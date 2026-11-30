@@ -5,7 +5,7 @@ use std::process::Command;
 
 use eframe::egui::{self, Color32, CornerRadius, Shadow, Stroke, Visuals};
 
-pub use fonts::{W, font};
+pub use fonts::{W, bytes as font_bytes, font};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Theme {

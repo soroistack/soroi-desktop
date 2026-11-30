@@ -1,0 +1,872 @@
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use eframe::egui::{
+    self, Align, Align2, Color32, CornerRadius, CursorIcon, Event, Key, Layout, Painter, Pos2,
+    Rect, Sense, Stroke, StrokeKind, TextureHandle, Ui, UiBuilder, ViewportCommand, pos2, vec2,
+};
+
+use super::marks::{self, Mark, Shape, Size, Tool};
+use super::paint::{self, View};
+use super::render;
+use crate::image::Image;
+use crate::shell::{self, Look, Shot};
+use crate::theme::parts::{self, Icon};
+use crate::theme::{Theme, W};
+
+pub const COLORS: [Color32; 8] = [
+    Color32::from_rgb(0xe5, 0x48, 0x4d),
+    Color32::from_rgb(0xf7, 0x6b, 0x15),
+    Color32::from_rgb(0xff, 0xc5, 0x3d),
+    Color32::from_rgb(0x30, 0xa4, 0x6c),
+    Color32::from_rgb(0x00, 0x90, 0xff),
+    Color32::from_rgb(0x8e, 0x4e, 0xc6),
+    Color32::from_rgb(0x1c, 0x1c, 0x1f),
+    Color32::WHITE,
+];
+
+const TOOLS: [(Tool, Icon, &str, Key); 10] = [
+    (Tool::Pointer, Icon::Pointer, "Select and move (V)", Key::V),
+    (Tool::Arrow, Icon::Arrow, "Arrow (A)", Key::A),
+    (Tool::Box, Icon::Box, "Box (R)", Key::R),
+    (Tool::Ellipse, Icon::Ellipse, "Ellipse (E)", Key::E),
+    (Tool::Pen, Icon::Pen, "Pen (P)", Key::P),
+    (Tool::Marker, Icon::Marker, "Highlighter (H)", Key::H),
+    (Tool::Text, Icon::Text, "Text (T)", Key::T),
+    (Tool::Step, Icon::Step, "Numbered step (N)", Key::N),
+    (Tool::Pixelate, Icon::Pixelate, "Pixelate (X)", Key::X),
+    (Tool::Crop, Icon::Crop, "Crop (C)", Key::C),
+];
+
+const BAR_H: f32 = 56.0;
+const FOOT_H: f32 = 30.0;
+
+/// One mark of each kind, for screenshots and the export test.
+pub fn sample_marks(w: f32, h: f32) -> Vec<Mark> {
+    let p = |x: f32, y: f32| pos2(w * x, h * y);
+    let m = |shape, color, size| Mark { shape, color, size };
+    vec![
+        m(
+            Shape::Pixelate(Rect::from_min_max(p(0.36, 0.45), p(0.51, 0.81))),
+            COLORS[0],
+            Size::M,
+        ),
+        m(
+            Shape::Box(Rect::from_min_max(p(0.72, 0.145), p(0.97, 0.33))),
+            COLORS[0],
+            Size::M,
+        ),
+        m(
+            Shape::Arrow {
+                from: p(0.6, 0.4),
+                to: p(0.705, 0.3),
+            },
+            COLORS[0],
+            Size::M,
+        ),
+        m(
+            Shape::Text {
+                at: p(0.42, 0.37),
+                text: "Late orders".into(),
+            },
+            COLORS[0],
+            Size::M,
+        ),
+        m(
+            Shape::Step {
+                at: p(0.965, 0.065),
+                n: 1,
+            },
+            COLORS[4],
+            Size::M,
+        ),
+        m(
+            Shape::Ellipse(Rect::from_min_max(p(0.69, 0.74), p(0.81, 0.82))),
+            COLORS[3],
+            Size::M,
+        ),
+        m(
+            Shape::Marker(vec![p(0.212, 0.1), p(0.3, 0.1)]),
+            COLORS[2],
+            Size::M,
+        ),
+    ]
+}
+
+/// What the window hands back when it closes.
+pub enum Outcome {
+    Save(Image),
+    Discard,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Drag {
+    Draw,
+    Move(Pos2),
+    Crop(Pos2),
+}
+
+#[derive(Clone, PartialEq)]
+struct Snapshot {
+    marks: Vec<Mark>,
+    crop: Option<Rect>,
+}
+
+pub struct Editor {
+    look: Look,
+    shot: Option<Shot>,
+    base: Image,
+    texture: TextureHandle,
+    shown_pixelation: Vec<(Rect, Size)>,
+    marks: Vec<Mark>,
+    crop: Option<Rect>,
+    history: Vec<Snapshot>,
+    at: usize,
+    tool: Tool,
+    before_crop: Tool,
+    color: Color32,
+    size: Size,
+    selected: Option<usize>,
+    drawing: Option<Mark>,
+    drag: Option<Drag>,
+    editing: Option<usize>,
+    crop_draft: Option<Rect>,
+    toast: Option<(String, Instant)>,
+    confirm_until: Option<Instant>,
+    saved: bool,
+    out: Arc<Mutex<Option<Outcome>>>,
+}
+
+impl Editor {
+    pub fn new(
+        cc: &eframe::CreationContext<'_>,
+        base: Image,
+        opts: &crate::cli::Options,
+        out: Arc<Mutex<Option<Outcome>>>,
+    ) -> Editor {
+        crate::theme::install(&cc.egui_ctx);
+        let mut e = Editor {
+            look: Look::new(opts.theme),
+            shot: Shot::new(opts.screenshot.clone()),
+            texture: shell::texture(&cc.egui_ctx, "picture", &base),
+            base,
+            shown_pixelation: Vec::new(),
+            marks: Vec::new(),
+            crop: None,
+            history: vec![Snapshot {
+                marks: Vec::new(),
+                crop: None,
+            }],
+            at: 0,
+            tool: Tool::Arrow,
+            before_crop: Tool::Arrow,
+            color: COLORS[0],
+            size: Size::M,
+            selected: None,
+            drawing: None,
+            drag: None,
+            editing: None,
+            crop_draft: None,
+            toast: None,
+            confirm_until: None,
+            saved: false,
+            out,
+        };
+        if opts.sample {
+            e.sample();
+        }
+        e
+    }
+
+    /// Marks for screenshots of the editor.
+    fn sample(&mut self) {
+        self.marks = sample_marks(self.base.w as f32, self.base.h as f32);
+        self.commit();
+        self.selected = Some(2);
+        self.tool = Tool::Pointer;
+    }
+
+    fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            marks: self.marks.clone(),
+            crop: self.crop,
+        }
+    }
+
+    fn commit(&mut self) {
+        let s = self.snapshot();
+        if self.history.get(self.at) == Some(&s) {
+            return;
+        }
+        self.history.truncate(self.at + 1);
+        self.history.push(s);
+        self.at = self.history.len() - 1;
+        self.saved = false;
+    }
+
+    fn restore(&mut self, to: usize) {
+        self.finish_text();
+        if let Some(s) = self.history.get(to).cloned() {
+            self.at = to;
+            self.marks = s.marks;
+            self.crop = s.crop;
+            self.selected = None;
+        }
+    }
+
+    fn dirty(&self) -> bool {
+        self.at > 0 && !self.saved
+    }
+
+    fn next_step(&self) -> u32 {
+        self.marks
+            .iter()
+            .filter_map(|m| {
+                if let Shape::Step { n, .. } = m.shape {
+                    Some(n)
+                } else {
+                    None
+                }
+            })
+            .max()
+            .unwrap_or(0)
+            + 1
+    }
+
+    fn set_tool(&mut self, tool: Tool) {
+        self.finish_text();
+        if tool == Tool::Crop && self.tool != Tool::Crop {
+            self.before_crop = self.tool;
+            self.crop_draft = self.crop;
+        }
+        if tool != Tool::Pointer {
+            self.selected = None;
+        }
+        self.tool = tool;
+    }
+
+    fn finish_text(&mut self) {
+        if let Some(i) = self.editing.take() {
+            if self.marks.get(i).is_some_and(|m| m.is_empty()) {
+                self.marks.remove(i);
+                self.selected = None;
+            } else {
+                self.commit();
+            }
+        }
+    }
+
+    fn apply_crop(&mut self) {
+        let full = Rect::from_min_size(Pos2::ZERO, vec2(self.base.w as f32, self.base.h as f32));
+        self.crop = self
+            .crop_draft
+            .map(|r| r.intersect(full))
+            .filter(|r| r.width() >= 4.0 && r.height() >= 4.0 && *r != full);
+        self.commit();
+        self.tool = self.before_crop;
+    }
+
+    /// Keeps the shown picture in step with the pixelated areas.
+    fn refresh_texture(&mut self, ctx: &egui::Context) {
+        let now: Vec<(Rect, Size)> = self
+            .marks
+            .iter()
+            .filter_map(|m| {
+                if let Shape::Pixelate(r) = m.shape {
+                    Some((r, m.size))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        if now != self.shown_pixelation {
+            let img = render::pixelated(&self.base, &self.marks);
+            self.texture = shell::texture(ctx, "picture", &img);
+            self.shown_pixelation = now;
+        }
+    }
+
+    fn rendered(&self, painter: &Painter) -> Result<Image, String> {
+        let measure = paint::measurer(painter);
+        render::render(&self.base, &self.marks, self.crop, &measure)
+    }
+
+    fn copy(&mut self, painter: &Painter) {
+        let result = self
+            .rendered(painter)
+            .and_then(|img| img.png_bytes())
+            .and_then(|png| crate::platform::clipboard::copy_png(&png));
+        self.toast = Some((
+            match result {
+                Ok(()) => "Copied to the clipboard".into(),
+                Err(e) => format!("Copy failed: {e}"),
+            },
+            Instant::now(),
+        ));
+    }
+
+    fn save(&mut self, ctx: &egui::Context, painter: &Painter) {
+        self.finish_text();
+        match self.rendered(painter) {
+            Ok(img) => {
+                self.saved = true;
+                self.close(ctx, Outcome::Save(img));
+            }
+            Err(e) => self.toast = Some((format!("Save failed: {e}"), Instant::now())),
+        }
+    }
+
+    fn close(&mut self, ctx: &egui::Context, outcome: Outcome) {
+        if let Ok(mut o) = self.out.lock() {
+            *o = Some(outcome);
+        }
+        ctx.send_viewport_cmd(ViewportCommand::Close);
+    }
+
+    /// Esc closes. With unsaved marks, the first Esc only asks.
+    fn try_discard(&mut self, ctx: &egui::Context) {
+        let asked = self.confirm_until.is_some_and(|t| Instant::now() < t);
+        if !self.dirty() || asked {
+            self.saved = true;
+            self.close(ctx, Outcome::Discard);
+        } else {
+            self.confirm_until = Some(Instant::now() + Duration::from_secs(3));
+            self.toast = Some((
+                "Unsaved marks. Press Esc again to discard, Enter to save".into(),
+                Instant::now(),
+            ));
+        }
+    }
+
+    fn text_input(&mut self, ctx: &egui::Context) {
+        let Some(i) = self.editing else { return };
+        let events = ctx.input(|inp| inp.events.clone());
+        let mut done = false;
+        for ev in events {
+            let Some(Mark {
+                shape: Shape::Text { text, .. },
+                ..
+            }) = self.marks.get_mut(i)
+            else {
+                return;
+            };
+            match ev {
+                Event::Text(s) | Event::Paste(s) => text.push_str(&s),
+                Event::Key {
+                    key: Key::Backspace,
+                    pressed: true,
+                    ..
+                } => {
+                    text.pop();
+                }
+                Event::Key {
+                    key: Key::Enter,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } if modifiers.shift => text.push('\n'),
+                Event::Key {
+                    key: Key::Enter | Key::Escape,
+                    pressed: true,
+                    ..
+                } => done = true,
+                _ => {}
+            }
+        }
+        if done {
+            self.finish_text();
+        }
+        ctx.request_repaint_after(Duration::from_millis(500));
+    }
+
+    fn keys(&mut self, ctx: &egui::Context, painter: &Painter) {
+        let (cmd, shift, copy) = ctx.input(|i| {
+            (
+                i.modifiers.command,
+                i.modifiers.shift,
+                i.events.iter().any(|e| matches!(e, Event::Copy)),
+            )
+        });
+        let pressed = |k: Key| ctx.input(|i| i.key_pressed(k));
+        if copy || (cmd && pressed(Key::C)) {
+            self.copy(painter);
+        } else if cmd && pressed(Key::S) {
+            self.save(ctx, painter);
+        } else if cmd && (pressed(Key::Y) || (shift && pressed(Key::Z))) {
+            if self.at + 1 < self.history.len() {
+                self.restore(self.at + 1);
+            }
+        } else if cmd && pressed(Key::Z) {
+            if self.at > 0 {
+                self.restore(self.at - 1);
+            }
+        } else if pressed(Key::Enter) {
+            if self.tool == Tool::Crop {
+                self.apply_crop();
+            } else {
+                self.save(ctx, painter);
+            }
+        } else if pressed(Key::Escape) {
+            if self.tool == Tool::Crop {
+                self.crop_draft = None;
+                self.tool = self.before_crop;
+            } else if self.selected.is_some() {
+                self.selected = None;
+            } else {
+                self.try_discard(ctx);
+            }
+        } else if pressed(Key::Delete) || pressed(Key::Backspace) {
+            if let Some(i) = self.selected.take() {
+                self.marks.remove(i);
+                self.commit();
+            }
+        } else if !cmd && let Some(&(tool, ..)) = TOOLS.iter().find(|(.., k)| pressed(*k)) {
+            self.set_tool(tool);
+        }
+    }
+
+    fn view(&self, canvas: Rect, ppp: f32) -> (View, Rect) {
+        let full = Rect::from_min_size(Pos2::ZERO, vec2(self.base.w as f32, self.base.h as f32));
+        let region = if self.tool == Tool::Crop {
+            full
+        } else {
+            self.crop.unwrap_or(full)
+        };
+        let room = canvas.shrink(24.0);
+        // Never larger than one picture pixel per screen pixel. Upscaled screenshots look blurry.
+        let zoom = (room.width() / region.width())
+            .min(room.height() / region.height())
+            .min(1.0 / ppp)
+            .max(0.01);
+        let origin = canvas.center() - region.center().to_vec2() * zoom;
+        (View { origin, zoom }, region)
+    }
+
+    fn top_mark(&self, p: Pos2, v: &View, painter: &Painter) -> Option<usize> {
+        let measure = paint::measurer(painter);
+        let slack = 6.0 / v.zoom;
+        (0..self.marks.len())
+            .rev()
+            .find(|&i| self.marks[i].hit(p, slack, &measure))
+    }
+
+    fn canvas(&mut self, ui: &mut Ui, t: &Theme, canvas: Rect) {
+        let (v, region) = self.view(canvas, ui.ctx().pixels_per_point());
+        let resp = ui.interact(
+            canvas,
+            egui::Id::unique("editor-canvas"),
+            Sense::click_and_drag(),
+        );
+        let painter = ui.painter().with_clip_rect(canvas);
+        let pos = ui.ctx().pointer_latest_pos().map(|p| v.to_image(p));
+        let origin = ui
+            .input(|i| i.pointer.press_origin())
+            .map(|p| v.to_image(p));
+        let shift = ui.input(|i| i.modifiers.shift);
+
+        if resp.drag_started()
+            && let Some(o) = origin
+        {
+            self.finish_text();
+            self.drag = match self.tool {
+                Tool::Pointer => match self.top_mark(o, &v, &painter) {
+                    Some(i) => {
+                        self.selected = Some(i);
+                        Some(Drag::Move(o))
+                    }
+                    None => {
+                        self.selected = None;
+                        None
+                    }
+                },
+                Tool::Crop => Some(Drag::Crop(o)),
+                Tool::Arrow
+                | Tool::Box
+                | Tool::Ellipse
+                | Tool::Pen
+                | Tool::Marker
+                | Tool::Pixelate => {
+                    let shape = match self.tool {
+                        Tool::Arrow => Shape::Arrow { from: o, to: o },
+                        Tool::Box => Shape::Box(Rect::from_two_pos(o, o)),
+                        Tool::Ellipse => Shape::Ellipse(Rect::from_two_pos(o, o)),
+                        Tool::Pen => Shape::Pen(vec![o]),
+                        Tool::Marker => Shape::Marker(vec![o]),
+                        _ => Shape::Pixelate(Rect::from_two_pos(o, o)),
+                    };
+                    self.drawing = Some(Mark {
+                        shape,
+                        color: self.color,
+                        size: self.size,
+                    });
+                    Some(Drag::Draw)
+                }
+                Tool::Text | Tool::Step => None,
+            };
+        }
+        if let (Some(p), true) = (pos, resp.dragged()) {
+            match self.drag {
+                Some(Drag::Move(last)) => {
+                    if let Some(m) = self.selected.and_then(|i| self.marks.get_mut(i)) {
+                        m.translate(p - last);
+                    }
+                    self.drag = Some(Drag::Move(p));
+                }
+                Some(Drag::Crop(o)) => self.crop_draft = Some(Rect::from_two_pos(o, p)),
+                Some(Drag::Draw) => {
+                    if let Some(m) = &mut self.drawing {
+                        match &mut m.shape {
+                            Shape::Arrow { from, to } => {
+                                *to = if shift {
+                                    marks::snap_angle(*from, p)
+                                } else {
+                                    p
+                                }
+                            }
+                            Shape::Box(r) | Shape::Ellipse(r) | Shape::Pixelate(r) => {
+                                let o = origin.unwrap_or(p);
+                                *r = if shift {
+                                    marks::square(o, p)
+                                } else {
+                                    Rect::from_two_pos(o, p)
+                                };
+                            }
+                            Shape::Pen(pts) | Shape::Marker(pts)
+                                if pts.last().is_none_or(|l| l.distance(p) * v.zoom > 1.5) =>
+                            {
+                                pts.push(p);
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                None => {}
+            }
+        }
+        if resp.drag_stopped() {
+            match self.drag.take() {
+                Some(Drag::Draw) => {
+                    if let Some(m) = self.drawing.take().filter(|m| !m.is_empty()) {
+                        self.marks.push(m);
+                        self.commit();
+                    }
+                }
+                Some(Drag::Move(_)) => self.commit(),
+                _ => {}
+            }
+        }
+        if resp.clicked()
+            && let Some(p) = origin
+        {
+            self.click(p, &v, &painter);
+        }
+        if resp.double_clicked()
+            && self.tool == Tool::Pointer
+            && let Some(i) = self
+                .selected
+                .filter(|&i| matches!(self.marks[i].shape, Shape::Text { .. }))
+        {
+            self.editing = Some(i);
+        }
+
+        self.paint(&painter, t, &v, region, canvas);
+        let hover_cursor = match self.tool {
+            Tool::Pointer => match (self.drag, pos.and_then(|p| self.top_mark(p, &v, &painter))) {
+                (Some(Drag::Move(_)), _) => CursorIcon::Grabbing,
+                (_, Some(_)) => CursorIcon::Grab,
+                _ => CursorIcon::Default,
+            },
+            Tool::Text => CursorIcon::Text,
+            _ => CursorIcon::Crosshair,
+        };
+        if resp.hovered() || self.drag.is_some() {
+            ui.ctx().set_cursor_icon(hover_cursor);
+        }
+    }
+
+    fn click(&mut self, p: Pos2, v: &View, painter: &Painter) {
+        let was_editing = self.editing.is_some();
+        self.finish_text();
+        match self.tool {
+            Tool::Pointer => self.selected = self.top_mark(p, v, painter),
+            Tool::Text if !was_editing => {
+                let hit = self
+                    .top_mark(p, v, painter)
+                    .filter(|&i| matches!(self.marks[i].shape, Shape::Text { .. }));
+                let i = hit.unwrap_or_else(|| {
+                    let at = p - vec2(self.size.font() * 0.45, self.size.font() * 0.7);
+                    self.marks.push(Mark {
+                        shape: Shape::Text {
+                            at,
+                            text: String::new(),
+                        },
+                        color: self.color,
+                        size: self.size,
+                    });
+                    self.marks.len() - 1
+                });
+                self.editing = Some(i);
+            }
+            Tool::Step => {
+                let n = self.next_step();
+                self.marks.push(Mark {
+                    shape: Shape::Step { at: p, n },
+                    color: self.color,
+                    size: self.size,
+                });
+                self.commit();
+            }
+            _ => {}
+        }
+    }
+
+    fn paint(&self, p: &Painter, t: &Theme, v: &View, region: Rect, canvas: Rect) {
+        let full = Rect::from_min_size(Pos2::ZERO, vec2(self.base.w as f32, self.base.h as f32));
+        let shown = v.rect(region);
+        p.rect_filled(shown.expand(1.0), CornerRadius::same(3), t.hl_med);
+        let pic = p.with_clip_rect(shown.intersect(canvas));
+        pic.image(
+            self.texture.id(),
+            v.rect(full),
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+            Color32::WHITE,
+        );
+        for (i, m) in self.marks.iter().enumerate() {
+            paint::mark(&pic, v, m, self.editing == Some(i));
+        }
+        if let Some(m) = &self.drawing {
+            paint::mark(&pic, v, m, false);
+            if let Shape::Pixelate(r) = m.shape {
+                pic.rect_filled(v.rect(r), CornerRadius::ZERO, Color32::from_black_alpha(60));
+                paint::dashed(&pic, v.rect(r), Color32::WHITE);
+            }
+        }
+        if let Some(m) = self.selected.and_then(|i| self.marks.get(i)) {
+            paint::dashed(p, paint::bounds(p, v, m), t.iris);
+        }
+        if self.tool == Tool::Crop {
+            let keep = v.rect(self.crop_draft.unwrap_or(full).intersect(full));
+            let dim = Color32::from_black_alpha(150);
+            for r in [
+                Rect::from_min_max(shown.min, pos2(shown.right(), keep.top())),
+                Rect::from_min_max(pos2(shown.left(), keep.bottom()), shown.max),
+                Rect::from_min_max(
+                    pos2(shown.left(), keep.top()),
+                    pos2(keep.left(), keep.bottom()),
+                ),
+                Rect::from_min_max(
+                    pos2(keep.right(), keep.top()),
+                    pos2(shown.right(), keep.bottom()),
+                ),
+            ] {
+                if r.is_positive() {
+                    pic.rect_filled(r, CornerRadius::ZERO, dim);
+                }
+            }
+            p.rect_stroke(
+                keep,
+                CornerRadius::ZERO,
+                Stroke::new(1.5, Color32::WHITE),
+                StrokeKind::Inside,
+            );
+            // Rule of thirds, like a camera finder.
+            for k in [1.0 / 3.0, 2.0 / 3.0] {
+                let x = keep.left() + keep.width() * k;
+                let y = keep.top() + keep.height() * k;
+                p.vline(
+                    x,
+                    keep.y_range(),
+                    Stroke::new(1.0, Color32::from_white_alpha(70)),
+                );
+                p.hline(
+                    keep.x_range(),
+                    y,
+                    Stroke::new(1.0, Color32::from_white_alpha(70)),
+                );
+            }
+        }
+    }
+
+    fn bar(&mut self, ui: &mut Ui, t: &Theme, bar: Rect, painter: &Painter) {
+        ui.painter().rect_filled(bar, CornerRadius::ZERO, t.surface);
+        ui.painter().hline(
+            bar.x_range(),
+            bar.bottom() - 0.5,
+            Stroke::new(1.0, t.hl_med),
+        );
+        let inner = bar.shrink2(vec2(12.0, 11.0));
+        ui.scope_builder(
+            UiBuilder::new()
+                .max_rect(inner)
+                .layout(Layout::left_to_right(Align::Center)),
+            |ui| {
+                ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
+                for (tool, ic, tip, _) in TOOLS {
+                    if parts::tool(ui, t, ic, self.tool == tool, tip).clicked() {
+                        self.set_tool(tool);
+                    }
+                }
+                parts::divider(ui, t);
+                let target = self.editing.or(self.selected);
+                let cur_color = target
+                    .and_then(|i| self.marks.get(i))
+                    .map(|m| m.color)
+                    .unwrap_or(self.color);
+                let cur_size = target
+                    .and_then(|i| self.marks.get(i))
+                    .map(|m| m.size)
+                    .unwrap_or(self.size);
+                for c in COLORS {
+                    if parts::swatch(ui, t, c, cur_color == c).clicked() {
+                        self.color = c;
+                        if let Some(m) = target.and_then(|i| self.marks.get_mut(i)) {
+                            m.color = c;
+                            if self.editing.is_none() {
+                                self.commit();
+                            }
+                        }
+                    }
+                }
+                parts::divider(ui, t);
+                for (s, r, tip) in [
+                    (Size::S, 2.5, "Thin"),
+                    (Size::M, 4.0, "Medium"),
+                    (Size::L, 6.0, "Thick"),
+                ] {
+                    if parts::width_button(ui, t, r, cur_size == s, tip).clicked() {
+                        self.size = s;
+                        if let Some(m) = target.and_then(|i| self.marks.get_mut(i)) {
+                            m.size = s;
+                            if self.editing.is_none() {
+                                self.commit();
+                            }
+                        }
+                    }
+                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing = vec2(6.0, 0.0);
+                    let label = if self.tool == Tool::Crop {
+                        "Apply crop"
+                    } else {
+                        "Save"
+                    };
+                    if parts::action(ui, t, Icon::Check, label, "Enter", true).clicked() {
+                        if self.tool == Tool::Crop {
+                            self.apply_crop();
+                        } else {
+                            self.save(ui.ctx(), painter);
+                        }
+                    }
+                    if parts::tool(ui, t, Icon::Copy, false, "Copy to the clipboard (Ctrl+C)")
+                        .clicked()
+                    {
+                        self.copy(painter);
+                    }
+                    parts::divider(ui, t);
+                    let redo = parts::tool(ui, t, Icon::Redo, false, "Redo (Ctrl+Shift+Z)");
+                    if redo.clicked() && self.at + 1 < self.history.len() {
+                        self.restore(self.at + 1);
+                    }
+                    let undo = parts::tool(ui, t, Icon::Undo, false, "Undo (Ctrl+Z)");
+                    if undo.clicked() && self.at > 0 {
+                        self.restore(self.at - 1);
+                    }
+                });
+            },
+        );
+    }
+
+    fn footer(&self, ui: &Ui, t: &Theme, foot: Rect) {
+        let p = ui.painter();
+        p.rect_filled(foot, CornerRadius::ZERO, t.surface);
+        p.hline(foot.x_range(), foot.top() + 0.5, Stroke::new(1.0, t.hl_med));
+        let (w, h) = match self.crop {
+            Some(c) => (c.width().round(), c.height().round()),
+            None => (self.base.w as f32, self.base.h as f32),
+        };
+        let y = foot.center().y;
+        parts::text(
+            p,
+            pos2(foot.left() + 16.0, y),
+            Align2::LEFT_CENTER,
+            &format!("{w} × {h}"),
+            W::MonoMedium,
+            11.5,
+            t.subtle,
+        );
+        let toast = self
+            .toast
+            .as_ref()
+            .filter(|(_, at)| at.elapsed() < Duration::from_secs(3))
+            .map(|(s, _)| s.as_str());
+        let hint = match (toast, self.tool, self.editing) {
+            (Some(s), ..) => s,
+            (_, _, Some(_)) => "Type the text. Enter finishes, Shift+Enter adds a line.",
+            (_, Tool::Pointer, _) => {
+                "Click a mark to select it. Drag to move, Delete removes, double-click edits text."
+            }
+            (_, Tool::Crop, _) => "Drag the area to keep. Enter applies, Esc cancels.",
+            (_, Tool::Text, _) => "Click where the text goes.",
+            (_, Tool::Step, _) => "Click to place the next number.",
+            (_, Tool::Arrow | Tool::Box | Tool::Ellipse, _) => {
+                "Drag to draw. Hold Shift for straight lines and squares."
+            }
+            _ => "Drag to draw. Enter saves and copies, Esc closes.",
+        };
+        let c = if toast.is_some() { t.text } else { t.muted };
+        parts::text(
+            p,
+            pos2(foot.right() - 16.0, y),
+            Align2::RIGHT_CENTER,
+            hint,
+            W::Medium,
+            12.0,
+            c,
+        );
+    }
+}
+
+impl eframe::App for Editor {
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        let t = self.look.apply(&ctx);
+        let painter = ui.painter().clone();
+        if ctx.input(|i| i.viewport().close_requested()) && !self.saved && self.dirty() {
+            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            self.try_discard(&ctx);
+        }
+        // The Enter that ends text entry must not also save.
+        let typing = self.editing.is_some();
+        self.text_input(&ctx);
+        if !typing {
+            self.keys(&ctx, &painter);
+        }
+        self.refresh_texture(&ctx);
+
+        let all = ui.max_rect();
+        ui.painter().rect_filled(all, CornerRadius::ZERO, t.base);
+        let bar = Rect::from_min_max(all.min, pos2(all.right(), all.top() + BAR_H));
+        let foot = Rect::from_min_max(pos2(all.left(), all.bottom() - FOOT_H), all.max);
+        let canvas = Rect::from_min_max(
+            pos2(all.left(), bar.bottom()),
+            pos2(all.right(), foot.top()),
+        );
+        self.canvas(ui, &t, canvas);
+        self.bar(ui, &t, bar, &painter);
+        self.footer(ui, &t, foot);
+        if self
+            .toast
+            .as_ref()
+            .is_some_and(|(_, at)| at.elapsed() < Duration::from_secs(3))
+        {
+            ctx.request_repaint_after(Duration::from_millis(250));
+        }
+        if let Some(shot) = &mut self.shot {
+            shot.tick(&ctx, true);
+        }
+    }
+
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        self.look.clear()
+    }
+}

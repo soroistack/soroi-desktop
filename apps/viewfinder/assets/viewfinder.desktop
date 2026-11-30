@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Viewfinder
+GenericName=Screenshot Tool
+Comment=Select an area, then mark up a screenshot or record and trim a video
+Exec=viewfinder
+Icon=viewfinder
+Terminal=false
+Categories=Graphics;Utility;
+Keywords=screenshot;screen;capture;record;recording;video;annotate;arrow;crop;trim;
+StartupWMClass=viewfinder

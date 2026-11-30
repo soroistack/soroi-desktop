@@ -64,3 +64,16 @@ pub fn install(ctx: &egui::Context) {
     }
     ctx.set_fonts(defs);
 }
+
+/// The raw font file for one weight. Apps that draw text without egui use it.
+pub fn bytes(w: W) -> &'static [u8] {
+    let i = match w {
+        W::Regular => 0,
+        W::Medium => 1,
+        W::SemiBold => 2,
+        W::Bold => 3,
+        W::Mono => 4,
+        W::MonoMedium => 5,
+    };
+    FILES[i].1
+}
