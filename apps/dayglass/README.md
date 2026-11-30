@@ -1,0 +1,104 @@
+# Dayglass
+
+A calendar popover for your bar, in the style of [Lookout](../lookout).
+Click the clock in waybar and a month grid with your day's agenda drops down. Google Calendar works
+with one pasted link, no Google Cloud project and no sign-in.
+
+![Month and agenda](assets/screenshots/month.png)
+
+- **Month and agenda**: a month grid with a dot per calendar on each day, week numbers, and the
+  selected day's events with times, places and a "Now" mark. Hover an event for its notes.
+- **Google Calendar and any iCal feed**: paste a calendar's secret iCal link. Outlook, iCloud,
+  Fastmail, Proton and sports schedules work the same way. Recurring events, exceptions, time
+  zones and all-day events are handled.
+- **Made for the bar**: `dayglass --toggle` opens or closes the popover, and it closes when you
+  click elsewhere. `dayglass --waybar` puts the next event in the bar, with today and tomorrow in
+  the tooltip.
+- **Works offline**: every feed is cached, so the popover opens at once with the last data and
+  syncs in the background every 10 minutes.
+- **Themes**: the same palettes as Lookout. *System* follows your GTK theme.
+
+## Add Google Calendar
+
+1. Open <https://calendar.google.com>, then **Settings**.
+2. Under **Settings for my calendars**, pick a calendar.
+3. In **Integrate calendar**, copy **Secret address in iCal format**.
+4. In Dayglass, press the gear (or `,`), paste the link and press **Add calendar**.
+
+Do it once for each calendar. The link is a password to that calendar: Dayglass keeps it in
+`~/.config/dayglass/settings` with mode 600. A public calendar also works from its ID, for example
+`et.ee#holiday@group.v.calendar.google.com`.
+
+Dayglass reads calendars. It does not create or change events.
+
+## Bar setup (Hyprland and waybar)
+
+`dayglass --hyprland` prints this.
+
+`~/.config/hypr/hyprland.lua`, to float the popover under the bar:
+
+```lua
+hl.window_rule({
+  name = "dayglass-popover",
+  match = { class = "^(dayglass)$" },
+  float = true,
+  pin = true,
+  size = "400 700",
+  move = "5 43",
+})
+```
+
+`~/.config/waybar/config.jsonc`:
+
+```jsonc
+"clock": { "on-click": "dayglass --toggle" /* , ... */ },
+"custom/dayglass": {
+  "exec": "dayglass --waybar",
+  "return-type": "json",
+  "interval": 60,
+  "on-click": "dayglass --toggle",
+  "format": "󰃭  {}",
+},
+```
+
+The module text is empty when nothing is coming up, so waybar hides it. Its `class` is `now`,
+`soon` (within an hour), `later` or `free`, for styling.
+
+## Install
+
+```
+yay -S soroi-dayglass-bin    # prebuilt
+yay -S soroi-dayglass        # builds from source
+```
+
+From source (Rust 1.88 or newer), in the repository root:
+
+```
+scripts/install.sh dayglass
+```
+
+## Keys
+
+| Key                     | Action                     |
+| ----------------------- | -------------------------- |
+| `←` `→` or `h` `l`      | Previous or next day       |
+| `↑` `↓` or `k` `j`      | Previous or next week      |
+| `PgUp` `PgDn`, scroll   | Previous or next month     |
+| `T` or `Home`           | Today                      |
+| `R`                     | Sync now                   |
+| `,`                     | Calendars and settings     |
+| `Esc`                   | Back, or close the popover |
+
+![Calendars in Rosé Pine Dawn](assets/screenshots/calendars.png)
+
+## Develop
+
+```
+cargo run -- --demo       # made-up calendars, nothing is saved
+cargo test
+dayglass --sync           # fetch every calendar and print the result
+```
+
+## License
+
+MIT

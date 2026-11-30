@@ -1,0 +1,7 @@
+/target
+/apps/lookout/site/node_modules
+/apps/lookout/site/.output
+/apps/lookout/site/dist
+/apps/lookout/site/.tanstack
+/apps/lookout/site/.nitro
+/apps/uplink/shots

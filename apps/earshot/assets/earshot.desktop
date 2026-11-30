@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Earshot
+GenericName=Volume Control
+Comment=Set volume, devices and profiles for every app
+Exec=earshot
+Icon=earshot
+Terminal=false
+Categories=AudioVideo;Audio;Mixer;Settings;
+Keywords=pipewire;pulseaudio;pavucontrol;pwvucontrol;volume;mixer;sound;audio;microphone;speaker;
+StartupWMClass=earshot

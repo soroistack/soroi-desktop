@@ -1,0 +1,12 @@
+[package]
+name = "soroi-desktop-theme"
+version = "0.1.0"
+description = "Palettes, fonts and motion shared by the Soroi Desktop apps"
+publish = false
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+dirs.workspace = true
+eframe.workspace = true

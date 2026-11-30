@@ -1,0 +1,35 @@
+name: ci
+
+# Tags and the "chore: release <app>-vX" commits are built and tested by release.yml.
+# Lookout is the only app that runs on macOS, so only Lookout is checked there.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["apps/lookout/site/**", "**.md"]
+  pull_request:
+
+jobs:
+  linux:
+    if: "!startsWith(github.event.head_commit.message, 'chore: release ')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Linux libraries for eframe and Earshot
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libpulse-dev
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - run: cargo build --workspace --release --locked
+
+  macos:
+    if: "!startsWith(github.event.head_commit.message, 'chore: release ')"
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p lookout --locked
+      - run: cargo build -p lookout --release --locked

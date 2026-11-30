@@ -1,0 +1,164 @@
+pub mod card;
+pub mod packages;
+pub mod side;
+
+use eframe::egui::{
+    self, Align, Align2, Color32, CornerRadius, CursorIcon, Frame, Label, Margin, RichText, Sense, Stroke, Ui, pos2,
+    text::{LayoutJob, TextFormat},
+    vec2,
+};
+
+use crate::check::{Level, Note, Pkg};
+use crate::theme::parts::{self, Icon};
+use crate::theme::{Theme, W, font};
+use crate::version::{self, Change};
+
+/// Page name in Bold 20 with a muted subtitle on the same baseline.
+pub fn title(ui: &mut Ui, t: &Theme, name: &str, sub: &str) {
+    let p = ui.painter().clone();
+    let ns = parts::text_size(&p, name, W::Bold, 20.0);
+    let ss = parts::text_size(&p, sub, W::Medium, 12.0);
+    let (r, _) = ui.allocate_exact_size(vec2(ns.x + 10.0 + ss.x, ns.y.max(30.0)), Sense::hover());
+    let n = parts::text(&p, r.left_center(), Align2::LEFT_CENTER, name, W::Bold, 20.0, t.text);
+    parts::text(&p, pos2(n.max.x + 10.0, n.bottom() - 1.0), Align2::LEFT_BOTTOM, sub, W::Medium, 12.0, t.muted);
+}
+
+pub fn level_color(t: &Theme, l: Level) -> Color32 {
+    match l {
+        Level::Attention => t.love,
+        Level::Caution => t.gold,
+        Level::Routine => t.foam,
+    }
+}
+
+pub fn level_label(l: Level) -> &'static str {
+    match l {
+        Level::Attention => "Needs attention",
+        Level::Caution => "Check after",
+        Level::Routine => "Routine",
+    }
+}
+
+/// Tag color for a note: routine notes stay quiet so the others stand out.
+pub fn tag_color(t: &Theme, l: Level) -> Color32 {
+    match l {
+        Level::Routine => t.subtle,
+        l => level_color(t, l),
+    }
+}
+
+pub fn change_color(t: &Theme, c: Change) -> Color32 {
+    match c {
+        Change::Major | Change::Epoch => t.gold,
+        Change::New => t.foam,
+        Change::Minor => t.text,
+        Change::Patch => t.subtle,
+        Change::Rebuild => t.muted,
+    }
+}
+
+pub fn repo_color(t: &Theme, repo: &str) -> Color32 {
+    match repo {
+        "core" => t.iris,
+        "extra" => t.foam,
+        "multilib" => t.gold,
+        "aur" => t.rose,
+        _ => t.subtle,
+    }
+}
+
+fn fmt(w: W, size: f32, c: Color32) -> TextFormat {
+    TextFormat { font_id: font(w, size), color: c, valign: Align::Center, ..Default::default() }
+}
+
+/// `3.6.5-1 → 4.1.0-1`, with the changed part of the new version in the change color.
+pub fn version_job(t: &Theme, p: &Pkg, size: f32) -> LayoutJob {
+    let mut job = LayoutJob::default();
+    let Some(old) = &p.old else {
+        job.append(&p.new, 0.0, fmt(W::MonoMedium, size, t.foam));
+        return job;
+    };
+    job.append(old, 0.0, fmt(W::Mono, size, t.muted));
+    job.append("→", 6.0, fmt(W::Mono, size, t.muted));
+    let cut = version::diff_start(old, &p.new);
+    job.append(&p.new[..cut], 6.0, fmt(W::Mono, size, t.subtle));
+    job.append(&p.new[cut..], 0.0, fmt(W::MonoMedium, size, t.readable(change_color(t, p.kind), t.surface)));
+    job
+}
+
+/// A command in mono on a sunken strip.
+pub fn code_line(ui: &mut Ui, t: &Theme, cmd: &str) {
+    Frame::NONE.fill(t.base).stroke(Stroke::new(1.0, t.hl_med)).corner_radius(6).inner_margin(Margin::symmetric(10, 7)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(RichText::new(cmd).font(font(W::MonoMedium, 13.0)).color(t.text));
+    });
+}
+
+/// A tinted box with a heading and the first `max` notes as bullets.
+pub fn note_box(ui: &mut Ui, t: &Theme, level: Level, head: &str, notes: &[Note], max: usize) {
+    let c = level_color(t, level);
+    Frame::NONE.fill(Theme::tint(c, 0.10)).corner_radius(8).inner_margin(Margin::same(12)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.spacing_mut().item_spacing.y = 5.0;
+        ui.label(RichText::new(head).font(font(W::SemiBold, 13.0)).color(t.readable(c, t.surface)));
+        for n in notes.iter().take(max) {
+            ui.add(Label::new(RichText::new(format!("•  {}", n.text)).font(font(W::Regular, 12.5)).color(t.text)).wrap());
+        }
+        if notes.len() > max {
+            ui.label(RichText::new(format!("and {} more", notes.len() - max)).font(font(W::Medium, 12.0)).color(t.muted));
+        }
+    });
+}
+
+/// One note as a card: tag, text, the items it names and a link. Returns the link when clicked.
+pub fn note_card(ui: &mut Ui, t: &Theme, n: &Note) -> Option<String> {
+    let c = level_color(t, n.level);
+    let mut open = None;
+    let resp = Frame::NONE
+        .fill(if n.level == Level::Routine { t.hl_low.lerp_to_gamma(t.overlay, 0.4) } else { Theme::tint(c, 0.09) })
+        .corner_radius(8)
+        .inner_margin(Margin { left: 14, right: 12, top: 10, bottom: 10 })
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 5.0;
+            ui.horizontal(|ui| {
+                let p = ui.painter().clone();
+                let label = n.tag.as_str();
+                let w = parts::text_size(&p, label, W::SemiBold, 11.0).x + 16.0;
+                let (r, _) = ui.allocate_exact_size(vec2(w, 20.0), Sense::hover());
+                parts::tag(&p, t, r.left_center(), label, tag_color(t, n.level), false);
+            });
+            ui.add(Label::new(RichText::new(&n.text).font(font(W::Regular, 12.5)).color(t.text)).wrap());
+            if !n.items.is_empty() {
+                let shown: Vec<&str> = n.items.iter().take(6).map(String::as_str).collect();
+                let mut s = shown.join("  ");
+                if n.items.len() > 6 {
+                    s.push_str(&format!("  +{}", n.items.len() - 6));
+                }
+                ui.add(Label::new(RichText::new(s).font(font(W::Mono, 11.0)).color(t.subtle)).wrap());
+            }
+            if let Some(url) = &n.link
+                && link(ui, t, "Read the post").clicked()
+            {
+                open = Some(url.clone());
+            }
+        });
+    if n.level != Level::Routine {
+        let r = resp.response.rect;
+        let bar = egui::Rect::from_min_size(pos2(r.min.x, r.min.y + 8.0), vec2(3.0, r.height() - 16.0));
+        ui.painter().rect_filled(bar, CornerRadius::same(2), c);
+    }
+    open
+}
+
+/// A small text link with an arrow icon.
+pub fn link(ui: &mut Ui, t: &Theme, label: &str) -> egui::Response {
+    let p = ui.painter().clone();
+    let ts = parts::text_size(&p, label, W::SemiBold, 12.0);
+    let (r, resp) = ui.allocate_exact_size(vec2(ts.x + 18.0, ts.y + 4.0), Sense::click());
+    let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+    let c = if resp.hovered() { t.text } else { t.iris };
+    let tr = parts::text(&p, r.left_center(), Align2::LEFT_CENTER, label, W::SemiBold, 12.0, c);
+    parts::icon(&p, pos2(tr.max.x + 9.0, r.center().y), Icon::Link, 11.0, c);
+    resp
+}

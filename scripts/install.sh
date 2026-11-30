@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Builds one app and installs it for this user: ~/.local/bin, the desktop file and the icons.
+# Usage: scripts/install.sh <app>
+set -euo pipefail
+cd "$(dirname "$0")/.."
+app="${1:?usage: scripts/install.sh <app>, for example beacon}"
+dir="apps/$app"
+[ -d "$dir" ] || { echo "No app named $app in apps/." >&2; exit 1; }
+
+cargo build --release -p "$app"
+install -Dm755 "target/release/$app" "$HOME/.local/bin/$app"
+install -Dm644 "$dir/assets/$app.desktop" "$HOME/.local/share/applications/$app.desktop"
+for s in 32 48 64 128 256 512; do
+  install -Dm644 "$dir/assets/icons/$app-$s.png" "$HOME/.local/share/icons/hicolor/${s}x${s}/apps/$app.png"
+done
+install -Dm644 "$dir/assets/icon.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/$app.svg"
+echo "Installed $HOME/.local/bin/$app"

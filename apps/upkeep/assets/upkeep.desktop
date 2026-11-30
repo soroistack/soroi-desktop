@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Upkeep
+GenericName=Update Manager
+Comment=See what a pacman and AUR upgrade changes, and what needs your attention
+Exec=upkeep
+Icon=upkeep
+Terminal=false
+Categories=System;PackageManager;
+Keywords=pacman;aur;yay;paru;update;upgrade;arch;
+StartupWMClass=upkeep

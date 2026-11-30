@@ -1,0 +1,341 @@
+//! Finds the pending upgrade without touching the system: a temporary sync database, the AUR and the news.
+
+pub mod aur;
+pub mod news;
+pub mod pacman;
+pub mod system;
+
+use std::collections::{HashMap, HashSet};
+use std::sync::mpsc::{self, Receiver};
+
+use eframe::egui;
+
+use crate::date;
+use crate::risk;
+use crate::version::{self, Change};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Level {
+    /// Nothing to do: pacman handles it.
+    Routine,
+    /// Do something after the upgrade: restart, log out, merge a file.
+    Caution,
+    /// Read or decide before the upgrade, or pacman stops to ask.
+    Attention,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Note {
+    pub level: Level,
+    /// One or two words for the table, like `reboot`.
+    pub tag: String,
+    pub text: String,
+    /// A page that explains it, like the news post.
+    pub link: Option<String>,
+    /// The packages or files it is about. Only global notes use it.
+    pub items: Vec<String>,
+}
+
+impl Note {
+    pub fn new(level: Level, tag: &str, text: impl Into<String>) -> Note {
+        Note { level, tag: tag.into(), text: text.into(), link: None, items: Vec::new() }
+    }
+
+    pub fn link(mut self, url: &str) -> Note {
+        self.link = Some(url.into());
+        self
+    }
+
+    pub fn items(mut self, items: Vec<String>) -> Note {
+        self.items = items;
+        self
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct AurInfo {
+    pub base: String,
+    pub maintainer: Option<String>,
+    pub out_of_date: Option<i64>,
+    pub last_modified: i64,
+    pub votes: u32,
+    pub popularity: f32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pkg {
+    pub name: String,
+    /// The repo, like `core`, or `aur`.
+    pub repo: String,
+    /// `None` when the upgrade installs it for the first time.
+    pub old: Option<String>,
+    pub new: String,
+    pub desc: String,
+    pub download: u64,
+    pub size_old: u64,
+    pub size_new: u64,
+    pub explicit: bool,
+    pub required_by: Vec<String>,
+    pub replaces: Vec<String>,
+    /// Config files under /etc that this machine changed. The upgrade can write a .pacnew next to them.
+    pub modified: Vec<String>,
+    /// Provides of the installed and the new version. Shared libraries show as `libssl.so=3-64`.
+    pub provides_old: Vec<String>,
+    pub provides_new: Vec<String>,
+    pub aur: Option<AurInfo>,
+    pub kind: Change,
+    pub notes: Vec<Note>,
+    pub level: Level,
+}
+
+impl Pkg {
+    pub fn new(name: &str, repo: &str, old: Option<&str>, new: &str) -> Pkg {
+        Pkg {
+            name: name.into(),
+            repo: repo.into(),
+            old: old.map(Into::into),
+            new: new.into(),
+            desc: String::new(),
+            download: 0,
+            size_old: 0,
+            size_new: 0,
+            explicit: false,
+            required_by: Vec::new(),
+            replaces: Vec::new(),
+            modified: Vec::new(),
+            provides_old: Vec::new(),
+            provides_new: Vec::new(),
+            aur: None,
+            kind: version::change(old, new),
+            notes: Vec::new(),
+            level: Level::Routine,
+        }
+    }
+
+    pub fn is_aur(&self) -> bool {
+        self.aur.is_some() || self.repo == "aur"
+    }
+
+    pub fn size_delta(&self) -> i64 {
+        self.size_new as i64 - self.size_old as i64
+    }
+
+    /// The page with the package's files, history and bug tracker.
+    pub fn page(&self) -> String {
+        if self.is_aur() {
+            format!("https://aur.archlinux.org/packages/{}", self.name)
+        } else {
+            format!("https://archlinux.org/packages/?q={}", self.name)
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct News {
+    pub title: String,
+    pub link: String,
+    pub date: i64,
+    pub summary: String,
+    /// Posted after the last full upgrade.
+    pub unread: bool,
+    /// Packages in this upgrade that the post is about.
+    pub pkgs: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Helper {
+    Yay,
+    Paru,
+    Pacman,
+}
+
+impl Helper {
+    pub fn detect() -> Helper {
+        if system::has("yay") {
+            Helper::Yay
+        } else if system::has("paru") {
+            Helper::Paru
+        } else {
+            Helper::Pacman
+        }
+    }
+
+    pub fn command(self) -> &'static str {
+        match self {
+            Helper::Yay => "yay -Syu",
+            Helper::Paru => "paru -Syu",
+            Helper::Pacman => "sudo pacman -Syu",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Disk {
+    pub free: u64,
+    pub total: u64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Report {
+    pub pkgs: Vec<Pkg>,
+    pub news: Vec<News>,
+    pub notes: Vec<Note>,
+    pub last_upgrade: Option<i64>,
+    pub checked: i64,
+    pub disk: Option<Disk>,
+    pub pacnew: Vec<String>,
+    pub held: Vec<String>,
+    pub foreign_missing: Vec<String>,
+    /// `(library, package)` from installed packages that this upgrade does not touch.
+    pub other_libs: Vec<(String, String)>,
+    pub plan_error: Option<String>,
+    pub helper: Helper,
+    /// Steps that failed without stopping the check, like the AUR being offline.
+    pub problems: Vec<String>,
+    pub verdict: Level,
+}
+
+impl Report {
+    pub fn empty(helper: Helper) -> Report {
+        Report {
+            pkgs: Vec::new(),
+            news: Vec::new(),
+            notes: Vec::new(),
+            last_upgrade: None,
+            checked: date::now(),
+            disk: None,
+            pacnew: Vec::new(),
+            held: Vec::new(),
+            foreign_missing: Vec::new(),
+            other_libs: Vec::new(),
+            plan_error: None,
+            helper,
+            problems: Vec::new(),
+            verdict: Level::Routine,
+        }
+    }
+
+    pub fn download(&self) -> u64 {
+        self.pkgs.iter().map(|p| p.download).sum()
+    }
+
+    pub fn size_delta(&self) -> i64 {
+        self.pkgs.iter().map(Pkg::size_delta).sum()
+    }
+
+    pub fn count(&self, f: impl Fn(&Pkg) -> bool) -> usize {
+        self.pkgs.iter().filter(|p| f(p)).count()
+    }
+
+}
+
+pub enum Msg {
+    Step(String),
+    Done(Box<Result<Report, String>>),
+}
+
+pub fn spawn(ctx: egui::Context, demo: bool) -> Receiver<Msg> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let send = |m: Msg| {
+            let _ = tx.send(m);
+            ctx.request_repaint();
+        };
+        let result = if demo { Ok(crate::demo::report()) } else { run(&send) };
+        send(Msg::Done(Box::new(result)));
+    });
+    rx
+}
+
+/// Runs the check on this thread and prints each step to stderr. For `upkeep --check`.
+pub fn run_now(demo: bool) -> Result<Report, String> {
+    if demo {
+        return Ok(crate::demo::report());
+    }
+    run(&|m: Msg| {
+        if let Msg::Step(s) = m {
+            eprintln!("{s}…");
+        }
+    })
+}
+
+fn step(send: &impl Fn(Msg), s: &str) {
+    send(Msg::Step(s.into()));
+}
+
+fn run(send: &impl Fn(Msg)) -> Result<Report, String> {
+    if !system::has("pacman") {
+        return Err("pacman is not installed. Upkeep checks Arch Linux systems.".into());
+    }
+    let mut r = Report::empty(Helper::detect());
+    step(send, "Syncing a temporary package database");
+    let db = pacman::sync_temp_db(&mut r.problems)?;
+
+    step(send, "Planning the upgrade");
+    let local = pacman::installed()?;
+    let foreign: HashSet<String> = pacman::foreign()?.into_iter().collect();
+    let plan = pacman::plan(&db, &local);
+    r.held = plan.held;
+    r.plan_error = plan.error;
+    let replace_prompts = plan.replaces;
+    let mut pkgs = plan.pkgs;
+
+    step(send, "Reading package details");
+    let names: Vec<&str> = pkgs.iter().map(|p| p.name.as_str()).collect();
+    let sync_info = pacman::sync_info(&db, &names);
+    let upgrading: Vec<&str> = pkgs.iter().filter(|p| p.old.is_some()).map(|p| p.name.as_str()).collect();
+    let local_info = pacman::local_info(&upgrading);
+    for p in &mut pkgs {
+        if let Some(s) = sync_info.get(&p.name) {
+            p.desc = s.desc.clone();
+            p.download = if p.download == 0 { s.download } else { p.download };
+            p.size_new = s.size;
+            if p.repo.is_empty() {
+                p.repo = s.repo.clone();
+            }
+            p.provides_new = s.provides.clone();
+            p.replaces = s.replaces.iter().filter(|x| local.contains_key(*x) && **x != p.name).cloned().collect();
+        }
+        if let Some(l) = local_info.get(&p.name) {
+            p.size_old = l.size;
+            p.explicit = l.explicit;
+            p.required_by = l.required_by.clone();
+            p.modified = l.modified.clone();
+            p.provides_old = l.provides.clone();
+        }
+    }
+    for (old, new) in replace_prompts {
+        if let Some(p) = pkgs.iter_mut().find(|p| p.name == new)
+            && !p.replaces.contains(&old)
+        {
+            p.replaces.push(old);
+        }
+    }
+
+    let in_plan: HashSet<&str> = pkgs.iter().map(|p| p.name.as_str()).collect();
+    r.other_libs = pacman::library_provides().into_iter().filter(|(_, n)| !in_plan.contains(n.as_str())).collect();
+
+    step(send, "Checking the AUR");
+    let foreign_versions: HashMap<&str, &str> =
+        foreign.iter().filter_map(|n| Some((n.as_str(), local.get(n)?.as_str()))).collect();
+    match aur::check(&foreign_versions) {
+        Ok(found) => {
+            r.foreign_missing = found.missing;
+            pkgs.extend(found.updates);
+        }
+        Err(e) => r.problems.push(format!("AUR check failed: {e}")),
+    }
+
+    step(send, "Reading Arch news");
+    r.last_upgrade = system::last_upgrade();
+    match news::fetch() {
+        Ok(items) => r.news = items,
+        Err(e) => r.problems.push(format!("Arch news failed: {e}")),
+    }
+    r.pacnew = system::pacnew_files();
+    r.disk = system::disk("/var/cache/pacman/pkg").or_else(|| system::disk("/"));
+    r.pkgs = pkgs;
+    r.checked = date::now();
+    risk::assess(&mut r, &foreign);
+    Ok(r)
+}

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Dayglass
+GenericName=Calendar
+Comment=Your calendars in a popover: month grid and agenda, with Google Calendar
+Exec=dayglass
+Icon=dayglass
+Terminal=false
+Categories=Office;Calendar;
+Keywords=calendar;agenda;google;ical;ics;events;
+StartupWMClass=dayglass

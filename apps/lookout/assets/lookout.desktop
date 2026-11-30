@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Lookout
+GenericName=System Monitor
+Comment=See and stop processes, CPU, memory and load
+Exec=lookout
+Icon=lookout
+Terminal=false
+Categories=System;Monitor;
+Keywords=htop;top;process;task;cpu;memory;kill;
+StartupWMClass=lookout

@@ -1,0 +1,19 @@
+[package]
+name = "lookout"
+version = "0.2.1"
+edition.workspace = true
+description = "A fast, good-looking system monitor for Linux and macOS, with Rosé Pine themes"
+license.workspace = true
+repository.workspace = true
+homepage = "https://lookout.kaarel.dev"
+readme = "README.md"
+keywords = ["htop", "system-monitor", "process", "gui", "egui"]
+categories = ["command-line-utilities", "gui"]
+
+[dependencies]
+soroi-desktop-theme.workspace = true
+dirs.workspace = true
+eframe.workspace = true
+libc.workspace = true
+png.workspace = true
+sysinfo = { version = "0.40.4", default-features = false, features = ["system", "user"] }

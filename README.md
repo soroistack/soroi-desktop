@@ -1,0 +1,67 @@
+# Soroi Desktop
+
+Small, fast desktop apps for Linux, from [Soroi](https://soroi.dev). Each app does one job,
+opens at once and follows your GTK theme, or uses one of the shared palettes: Rosé Pine (main,
+moon, dawn), Catppuccin Mocha and Latte, Tokyo Night, Gruvbox Dark, Nord and Dracula.
+
+No app needs an account. Apps that hold your data, like the calendar, work with local files and
+other services on their own. Sign in with Soroi to sync them with your Soroi workspace.
+
+| App                       | What it does                                                     |
+| ------------------------- | ---------------------------------------------------------------- |
+| [Lookout](apps/lookout)   | System monitor: CPU, memory, disks, network and processes        |
+| [Uplink](apps/uplink)     | Network manager: Wi-Fi, wired and VPN on one screen              |
+| [Earshot](apps/earshot)   | Volume control for PipeWire and PulseAudio                       |
+| [Dayglass](apps/dayglass) | Calendar popover for waybar, with Google Calendar and iCal feeds |
+| [Upkeep](apps/upkeep)     | Shows what a pacman and AUR upgrade changes before you run it    |
+| [Beacon](apps/beacon)     | Keyboard launcher: apps, calculator, system commands and Claude  |
+
+Lookout also runs on macOS. The other apps need Linux, and Upkeep needs Arch.
+
+## Install
+
+```
+yay -S soroi-lookout-bin    # every app: soroi-<app>-bin
+```
+
+Homebrew (Lookout):
+
+```
+brew tap soroistack/soroi-desktop https://github.com/soroistack/soroi-desktop
+brew install lookout
+```
+
+From source (Rust 1.88 or newer):
+
+```
+git clone https://github.com/soroistack/soroi-desktop
+cd soroi-desktop
+scripts/install.sh uplink      # binary in ~/.local/bin, desktop file and icons
+```
+
+## Layout
+
+```
+apps/<app>/        one app: its code, assets, README and AUR/Homebrew packaging
+crates/theme/      soroi-desktop-theme: palettes, fonts, motion and the GTK theme lookup
+scripts/           install, release and packaging scripts for every app
+Formula/           Homebrew formulas, written by the release workflow
+```
+
+Each app keeps its own widgets in `src/theme/parts.rs`. Everything in `crates/theme` is shared,
+so a palette or font change reaches every app.
+
+## Develop
+
+```
+cargo build                    # every app
+cargo run -p earshot -- --demo # one app, with made-up data
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+```
+
+Earshot needs libpulse to build. Releases are per app: see [RELEASING.md](RELEASING.md).
+
+## License
+
+MIT

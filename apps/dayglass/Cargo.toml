@@ -1,0 +1,22 @@
+[package]
+name = "dayglass"
+version = "0.1.0"
+edition.workspace = true
+description = "A calendar popover for your bar, with Google Calendar and any iCal feed, in Rosé Pine themes"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["calendar", "waybar", "ical", "google-calendar", "egui"]
+categories = ["gui"]
+
+[dependencies]
+soroi-desktop-theme.workspace = true
+chrono = "0.4.45"
+chrono-tz = "0.10.4"
+dirs.workspace = true
+eframe.workspace = true
+iana-time-zone = "0.1.65"
+libc.workspace = true
+png.workspace = true
+rrule = "0.14.0"
+ureq = { version = "3.5.2", default-features = false, features = ["rustls", "gzip"] }

@@ -1,0 +1,196 @@
+name: release
+
+# Runs when an app tag like lookout-v0.2.0 is pushed (scripts/release.sh does that).
+# Two independent tracks, because macOS runners are scarce and can wait a long time:
+# - Linux: build, create the GitHub release, publish the app's AUR packages.
+# - macOS: only for apps with packaging/homebrew. Build both Mac targets, add them to the
+#   same release, update the Homebrew formula.
+# A slow or cancelled macOS job never holds back the Linux release; re-run it on its own.
+on:
+  push:
+    tags: ["*-v*.*.*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      app: ${{ steps.version.outputs.app }}
+      version: ${{ steps.version.outputs.version }}
+      homebrew: ${{ steps.version.outputs.homebrew }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: version
+        name: Tag must name an app and match its version in Cargo.toml
+        run: |
+          app="${GITHUB_REF_NAME%-v*}"
+          tag="${GITHUB_REF_NAME##*-v}"
+          manifest="apps/$app/Cargo.toml"
+          if [ ! -f "$manifest" ]; then
+            echo "Tag $GITHUB_REF_NAME names no app in apps/" >&2
+            exit 1
+          fi
+          cargo_version=$(sed -n '/^\[package\]/,/^\[/ s/^version = "\(.*\)"/\1/p' "$manifest")
+          if [ "$tag" != "$cargo_version" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match $manifest version $cargo_version" >&2
+            exit 1
+          fi
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "version=$tag" >> "$GITHUB_OUTPUT"
+          if [ -f "apps/$app/packaging/homebrew/$app.rb.tmpl" ]; then
+            echo "homebrew=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "homebrew=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # ------------------------------------------------------------------ Linux track
+
+  build-linux:
+    needs: check
+    runs-on: ubuntu-latest
+    env:
+      APP: ${{ needs.check.outputs.app }}
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          key: linux
+      - run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libpulse-dev
+      # CI skips the release commit, so the tests run here.
+      - run: cargo test -p "$APP" -p soroi-desktop-theme --locked
+      - name: Build and package
+        run: scripts/package-release.sh "$APP" x86_64-unknown-linux-gnu
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: ${{ needs.check.outputs.app }}-v*.tar.gz*
+          if-no-files-found: error
+
+  release-linux:
+    needs: [check, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux
+          path: dist
+      - name: Create the release with the Linux archive
+        uses: softprops/action-gh-release@v3.0.4
+        with:
+          name: ${{ needs.check.outputs.app }} ${{ needs.check.outputs.version }}
+          files: dist/*
+
+  aur:
+    needs: [check, release-linux]
+    runs-on: ubuntu-latest
+    env:
+      APP: ${{ needs.check.outputs.app }}
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - id: names
+        name: Set the version in both PKGBUILDs and read the package names
+        run: |
+          for kind in aur aur-bin; do
+            p="apps/$APP/packaging/$kind/PKGBUILD"
+            sed -i -e "s/^pkgver=.*/pkgver=${VERSION}/" -e "s/^pkgrel=.*/pkgrel=1/" "$p"
+            echo "${kind/-/_}=$(sed -n 's/^pkgname=//p' "$p")" >> "$GITHUB_OUTPUT"
+          done
+      - name: Publish the prebuilt package to the AUR
+        uses: KSXGitHub/github-actions-deploy-aur@v4.2.0
+        with:
+          pkgname: ${{ steps.names.outputs.aur_bin }}
+          pkgbuild: apps/${{ needs.check.outputs.app }}/packaging/aur-bin/PKGBUILD
+          updpkgsums: true
+          commit_username: kaareloun
+          commit_email: kaareloun@users.noreply.github.com
+          ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          commit_message: Update to ${{ needs.check.outputs.version }}
+          ssh_keyscan_types: ed25519
+      - name: Publish the source package to the AUR
+        uses: KSXGitHub/github-actions-deploy-aur@v4.2.0
+        with:
+          pkgname: ${{ steps.names.outputs.aur }}
+          pkgbuild: apps/${{ needs.check.outputs.app }}/packaging/aur/PKGBUILD
+          updpkgsums: true
+          commit_username: kaareloun
+          commit_email: kaareloun@users.noreply.github.com
+          ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          commit_message: Update to ${{ needs.check.outputs.version }}
+          ssh_keyscan_types: ed25519
+      - name: Commit the PKGBUILDs to main
+        run: |
+          scripts/commit-to-main.sh "chore: update aur packages for ${APP} v${VERSION}" \
+            "apps/$APP/packaging/aur/PKGBUILD" "apps/$APP/packaging/aur-bin/PKGBUILD"
+
+  # ------------------------------------------------------------------ macOS track
+
+  build-macos:
+    needs: check
+    if: needs.check.outputs.homebrew == 'true'
+    runs-on: macos-latest
+    env:
+      APP: ${{ needs.check.outputs.app }}
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          key: macos
+      - name: Build and package
+        run: |
+          scripts/package-release.sh "$APP" aarch64-apple-darwin
+          scripts/package-release.sh "$APP" x86_64-apple-darwin
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: ${{ needs.check.outputs.app }}-v*.tar.gz*
+          if-no-files-found: error
+
+  homebrew:
+    # Waits for the Linux release, because the formula also points at the Linux archive.
+    needs: [check, build-macos, release-linux]
+    runs-on: ubuntu-latest
+    env:
+      APP: ${{ needs.check.outputs.app }}
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Add the macOS archives to the release
+        uses: softprops/action-gh-release@v3.0.4
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: |
+            dist/*apple-darwin.tar.gz
+            dist/*apple-darwin.tar.gz.sha256
+      - name: Write the Homebrew formula
+        run: |
+          sha() { cut -d' ' -f1 "dist/${APP}-v${VERSION}-$1.tar.gz.sha256"; }
+          mkdir -p Formula
+          sed -e "s/{{VERSION}}/${VERSION}/g" \
+              -e "s/{{SHA_MAC_ARM}}/$(sha aarch64-apple-darwin)/" \
+              -e "s/{{SHA_MAC_INTEL}}/$(sha x86_64-apple-darwin)/" \
+              -e "s/{{SHA_LINUX}}/$(sha x86_64-unknown-linux-gnu)/" \
+              "apps/$APP/packaging/homebrew/$APP.rb.tmpl" > "Formula/$APP.rb"
+      - name: Commit the formula to main
+        run: |
+          scripts/commit-to-main.sh "chore: update homebrew formula for ${APP} v${VERSION}" "Formula/$APP.rb"

@@ -1,0 +1,27 @@
+# static-web-server settings for the pre-rendered site.
+[general]
+host = "::"
+port = 3000
+root = "/public"
+compression = true
+# Off: the defaults cache images for a year under names that never change.
+cache-control-headers = false
+
+[advanced]
+
+# Vite puts a content hash in every file name under /assets, so these never change.
+[[advanced.headers]]
+source = "/assets/**"
+[advanced.headers.headers]
+Cache-Control = "public, max-age=31536000, immutable"
+
+# Pages always check for a new version, so a deploy shows at once.
+[[advanced.headers]]
+source = "/"
+[advanced.headers.headers]
+Cache-Control = "no-cache"
+
+[[advanced.headers]]
+source = "**/*.html"
+[advanced.headers.headers]
+Cache-Control = "no-cache"

@@ -1,0 +1,267 @@
+use chrono::{Duration, NaiveDate, NaiveTime};
+use eframe::egui::{Align2, CornerRadius, CursorIcon, Rect, ScrollArea, Sense, Ui, pos2, vec2};
+
+use crate::app::App;
+use crate::expand::Instance;
+use crate::theme::parts::{self, Icon};
+use crate::theme::{Theme, W};
+
+const ROW_H: f32 = 48.0;
+const CHIP_H: f32 = 24.0;
+
+pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, list: &[Instance]) {
+    let day = app.selected;
+    let items: Vec<&Instance> = list.iter().filter(|i| i.on(day)).collect();
+    day_header(ui, t, app, day, items.len());
+    ui.add_space(4.0);
+    if items.is_empty() {
+        empty(ui, t, app, list, day);
+        return;
+    }
+    let now = app.now;
+    ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 4.0;
+            for i in &items {
+                let hue = app
+                    .settings
+                    .calendars
+                    .get(i.cal)
+                    .map(|c| c.hue.color(t))
+                    .unwrap_or(t.subtle);
+                let cal = app
+                    .settings
+                    .calendars
+                    .get(i.cal)
+                    .map(|c| app.display_name(c))
+                    .unwrap_or_default();
+                if i.all_day
+                    || (i.start <= day.and_time(NaiveTime::MIN)
+                        && i.end >= day.and_time(NaiveTime::MIN) + Duration::days(1))
+                {
+                    let (r, resp) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), CHIP_H), Sense::hover());
+                    parts::tag(ui.painter(), t, r, &i.title, hue);
+                    hover_card(resp, i, &cal);
+                    continue;
+                }
+                let (r, resp) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
+                row(ui, t, r, i, day, now, hue, resp.hovered());
+                hover_card(resp, i, &cal);
+            }
+        });
+}
+
+fn day_header(ui: &mut Ui, t: &Theme, app: &App, day: NaiveDate, count: usize) {
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
+    let p = ui.painter();
+    let today = app.now.date();
+    let name = match (day - today).num_days() {
+        0 => format!("Today, {}", day.format("%-d %B")),
+        1 => format!("Tomorrow, {}", day.format("%-d %B")),
+        -1 => format!("Yesterday, {}", day.format("%-d %B")),
+        _ => day.format("%A, %-d %B").to_string(),
+    };
+    parts::text(
+        p,
+        r.left_center(),
+        Align2::LEFT_CENTER,
+        &name,
+        W::SemiBold,
+        14.0,
+        t.text,
+    );
+    let note = match count {
+        0 => String::new(),
+        1 => "1 event".into(),
+        n => format!("{n} events"),
+    };
+    parts::text(
+        p,
+        r.right_center(),
+        Align2::RIGHT_CENTER,
+        &note,
+        W::Medium,
+        11.0,
+        t.muted,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn row(
+    ui: &Ui,
+    t: &Theme,
+    r: Rect,
+    i: &Instance,
+    day: NaiveDate,
+    now: chrono::NaiveDateTime,
+    hue: eframe::egui::Color32,
+    hovered: bool,
+) {
+    let p = ui.painter();
+    let live = i.start <= now && now < i.end;
+    let past = i.end <= now;
+    if live {
+        p.rect_filled(r, CornerRadius::same(8), Theme::tint(hue, 0.12));
+    } else if hovered {
+        p.rect_filled(r, CornerRadius::same(8), t.surface);
+    }
+    let fade = |c: eframe::egui::Color32| if past { c.gamma_multiply(0.5) } else { c };
+    let bar = Rect::from_min_size(
+        pos2(r.min.x + 6.0, r.min.y + 8.0),
+        vec2(3.0, r.height() - 16.0),
+    );
+    p.rect_filled(bar, CornerRadius::same(2), fade(hue));
+
+    // A time outside this day shows as an arrow: the event began before it or ends after it.
+    let midnight = day.and_time(NaiveTime::MIN);
+    let start = if i.start < midnight {
+        "←".to_string()
+    } else {
+        i.start.format("%H:%M").to_string()
+    };
+    let end = if i.end > midnight + Duration::days(1) {
+        "→".to_string()
+    } else {
+        i.end.format("%H:%M").to_string()
+    };
+    let tx = r.min.x + 18.0;
+    parts::text(
+        p,
+        pos2(tx, r.min.y + 16.0),
+        Align2::LEFT_CENTER,
+        &start,
+        W::MonoMedium,
+        12.0,
+        fade(t.text),
+    );
+    if i.end > i.start {
+        parts::text(
+            p,
+            pos2(tx, r.min.y + 33.0),
+            Align2::LEFT_CENTER,
+            &end,
+            W::Mono,
+            11.0,
+            fade(t.muted),
+        );
+    }
+
+    let x = tx + 56.0;
+    let right_pad = if live { 52.0 } else { 8.0 };
+    let max = r.max.x - x - right_pad;
+    let has_loc = !i.location.is_empty();
+    let title_y = if has_loc {
+        r.min.y + 16.0
+    } else {
+        r.center().y
+    };
+    let title = parts::fit(p, &i.title, W::SemiBold, 13.0, max);
+    parts::text(
+        p,
+        pos2(x, title_y),
+        Align2::LEFT_CENTER,
+        &title,
+        W::SemiBold,
+        13.0,
+        fade(t.text),
+    );
+    if has_loc {
+        let place = i.location.lines().next().unwrap_or_default();
+        parts::icon(
+            p,
+            pos2(x + 5.0, r.min.y + 33.0),
+            Icon::Pin,
+            11.0,
+            fade(t.muted),
+        );
+        let place = parts::fit(p, place, W::Medium, 11.0, max - 14.0);
+        parts::text(
+            p,
+            pos2(x + 14.0, r.min.y + 33.0),
+            Align2::LEFT_CENTER,
+            &place,
+            W::Medium,
+            11.0,
+            fade(t.muted),
+        );
+    }
+    if live {
+        let tag = Rect::from_min_size(pos2(r.max.x - 48.0, r.center().y - 10.0), vec2(40.0, 20.0));
+        parts::tag(p, t, tag, "Now", hue);
+    }
+}
+
+fn hover_card(resp: eframe::egui::Response, i: &Instance, cal: &str) {
+    let when = if i.all_day {
+        let last = i.end.date() - Duration::days(1);
+        if last == i.start.date() {
+            "All day".to_string()
+        } else {
+            format!("{} – {}", i.start.format("%-d %b"), last.format("%-d %b"))
+        }
+    } else if i.start.date() == i.end.date() {
+        format!("{} – {}", i.start.format("%H:%M"), i.end.format("%H:%M"))
+    } else {
+        format!(
+            "{} – {}",
+            i.start.format("%-d %b %H:%M"),
+            i.end.format("%-d %b %H:%M")
+        )
+    };
+    let mut text = format!("{}\n{when} · {cal}", i.title);
+    if !i.location.is_empty() {
+        text.push_str(&format!("\n{}", i.location));
+    }
+    if !i.description.is_empty() {
+        let d: String = i.description.chars().take(400).collect();
+        text.push_str(&format!("\n\n{d}"));
+    }
+    resp.on_hover_text(text);
+}
+
+fn empty(ui: &mut Ui, t: &Theme, app: &mut App, list: &[Instance], day: NaiveDate) {
+    let p = ui.painter().clone();
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
+    parts::text(
+        &p,
+        r.left_center(),
+        Align2::LEFT_CENTER,
+        "Nothing planned",
+        W::Medium,
+        13.0,
+        t.muted,
+    );
+    let after = day.and_time(NaiveTime::MIN) + Duration::days(1);
+    let Some(next) = list.iter().find(|i| i.start >= after) else {
+        return;
+    };
+    let label = format!("Next: {} · {}", next.start.format("%a %-d %b"), next.title);
+    let label = parts::fit(&p, &label, W::Medium, 12.0, ui.available_width() - 16.0);
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
+    let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+    let hue = app
+        .settings
+        .calendars
+        .get(next.cal)
+        .map(|c| c.hue.color(t))
+        .unwrap_or(t.subtle);
+    if resp.hovered() {
+        p.rect_filled(r, CornerRadius::same(6), t.surface);
+    }
+    p.circle_filled(pos2(r.min.x + 6.0, r.center().y), 3.0, hue);
+    parts::text(
+        &p,
+        pos2(r.min.x + 16.0, r.center().y),
+        Align2::LEFT_CENTER,
+        &label,
+        W::Medium,
+        12.0,
+        t.subtle,
+    );
+    if resp.clicked() {
+        app.go(next.start.date());
+    }
+}

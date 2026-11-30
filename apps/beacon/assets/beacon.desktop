@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Beacon
+GenericName=Launcher
+Comment=Open apps, calculate, run system commands and ask Claude
+Exec=beacon
+Icon=beacon
+Terminal=false
+NoDisplay=true
+Categories=Utility;
+Keywords=launcher;run;search;raycast;vicinae;
+StartupWMClass=beacon

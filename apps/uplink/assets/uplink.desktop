@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Uplink
+GenericName=Network Manager
+Comment=Connect to Wi-Fi, wired and VPN networks
+Exec=uplink
+Icon=uplink
+Terminal=false
+Categories=Network;
+Keywords=wifi;wireless;network;internet;vpn;wireguard;ethernet;dns;networkmanager;
+StartupWMClass=uplink
