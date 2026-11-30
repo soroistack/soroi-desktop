@@ -11,7 +11,7 @@ use eframe::egui::{
 use super::export::{self, Crop, Job};
 use super::media::{self, Cmd, Info, Player};
 use crate::cli::Options;
-use crate::platform::{clipboard, notify, paths};
+use crate::platform::{clipboard, files, notify, paths};
 use crate::shell::{Look, Shot};
 use crate::theme::parts::{self, Icon};
 use crate::theme::{Theme, W};
@@ -211,7 +211,14 @@ impl Trimmer {
         ctx.request_repaint_after(Duration::from_millis(100));
         let done = ex.result.lock().ok().and_then(|mut r| r.take());
         match done {
-            Some(Ok(_)) => ctx.send_viewport_cmd(ViewportCommand::Close),
+            Some(Ok(saved)) => {
+                if self.fresh
+                    && let Err(e) = files::reveal(&saved)
+                {
+                    eprintln!("viewfinder: {e}");
+                }
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+            }
             Some(Err(e)) => {
                 self.error = Some((e, Instant::now()));
                 self.exporting = None;

@@ -10,7 +10,7 @@ Takes screenshots and screen recordings on Hyprland.
                            when one runs, so one key can start and stop it.
   viewfinder edit <png>    Opens an image in the editor. Saves to <name>-edited.png.
   viewfinder trim <video>  Opens a video in the trimmer. Saves to <name>-edited.mp4.
-  viewfinder stop          Stops the recording.
+  viewfinder stop          Stops the recording and shows the video in the file manager.
 
 Options:
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
