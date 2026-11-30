@@ -270,11 +270,18 @@ fn paint_row(ui: &Ui, t: &Theme, r: Rect, f: &Found, on: bool, hover: bool, inst
     let num = if installed_scope { format::size_short(f.size) } else { f.aur.as_ref().map(|a| a.votes.to_string()).unwrap_or_default() };
     parts::text(p, pos2(xs[4] + ws[4], mid), Align2::RIGHT_CENTER, &num, W::Mono, 12.0, t.subtle);
 
+    // Tags that do not fit are left out. The side panel shows them all.
+    let end = xs[5] + ws[5];
     let mut x = xs[5];
     for (label, level) in flags(f, installed_scope) {
+        if x + parts::text_size(p, label, W::SemiBold, 11.0).x + 16.0 > end {
+            break;
+        }
         x = parts::tag(p, t, pos2(x, mid), label, super::tag_color(t, level), false).max.x + 8.0;
     }
-    line(&f.desc, x, xs[5] + ws[5] - x, W::Regular, 12.5, t.subtle);
+    if end - x > 24.0 {
+        line(&f.desc, x, end - x, W::Regular, 12.5, t.subtle);
+    }
 }
 
 fn side(ui: &mut Ui, t: &Theme, app: &App, rect: Rect, acts: &mut Vec<Act>) {
@@ -371,7 +378,7 @@ fn detail(ui: &mut Ui, t: &Theme, app: &App, f: &Found, acts: &mut Vec<Act>) {
     if !f.desc.is_empty() {
         ui.add(Label::new(RichText::new(&f.desc).font(font(W::Regular, 13.0)).color(t.subtle)).wrap());
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let p = ui.painter().clone();
         let mut tag = |s: &str, c, mono| {
             let w = parts::text_size(&p, s, if mono { W::MonoMedium } else { W::SemiBold }, 11.0).x + 16.0;
