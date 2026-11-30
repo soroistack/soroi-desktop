@@ -1,5 +1,6 @@
 pub mod detail;
 pub mod list;
+pub mod pair;
 pub mod theme_menu;
 mod topbar;
 

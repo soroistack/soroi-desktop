@@ -3,6 +3,7 @@ mod app;
 mod demo;
 mod format;
 mod hw;
+mod pairing;
 mod poller;
 mod settings;
 mod theme;
@@ -11,13 +12,15 @@ mod views;
 
 use eframe::egui;
 
-const USAGE: &str = "usage: manifest [--theme <name>] [--demo] [--filter <text>] [--select <name>]
+const USAGE: &str = "usage: manifest [--theme <name>] [--demo] [--filter <text>] [--select <name>] [--pair]
 
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
   --demo    Shows made-up devices instead of this machine's, for screenshots.
   --filter  Starts with this filter.
   --select  Selects the first device whose name contains this text.
+  --pair    Opens the window that adds a Bluetooth device. With --demo, --pair-with <name> also
+            starts pairing that device, for screenshots.
   --list    Prints the devices as text and exits. Add --details for every value.
 
 Keys: / filter, arrows select, Enter eject or connect, Ctrl C copy details, R scan again.

@@ -20,6 +20,8 @@ on Windows, but it reads sysfs, so it needs no root and no daemon.
   charge cycles. Click a value to copy it. Click "Connected to" to walk the device tree.
 - **Actions**: eject a USB drive, mount or unmount its partitions, turn the Wi-Fi or Bluetooth
   radio on or off, connect or disconnect a paired Bluetooth device.
+- **Add a Bluetooth device**: lists the devices in pairing mode nearby with their signal, then
+  pairs, trusts and connects the one you pick. Passkeys and PINs show in the window.
 - **Copy details**: every value of a device as text, for a bug report or a forum post.
 - **Themes**: the same as Lookout. *System* follows your GTK theme.
 

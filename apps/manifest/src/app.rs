@@ -8,6 +8,7 @@ use eframe::egui::{self, Align2, ColorImage, Id, Key as K, Margin, Modifiers, Or
 
 use crate::actions::{self, Outcome};
 use crate::hw::{Action, Category, Device, Snapshot, Status};
+use crate::pairing::{self, Phase};
 use crate::poller::{self, Cmd};
 use crate::settings::Settings;
 use crate::theme::parts::{self, Icon};
@@ -25,6 +26,8 @@ pub struct Options {
     pub filter: Option<String>,
     pub theme_menu: bool,
     pub demo: bool,
+    pub pair: bool,
+    pub pair_with: Option<String>,
 }
 
 impl Options {
@@ -40,6 +43,11 @@ impl Options {
                 "--filter" => o.filter = Some(value()?),
                 "--theme-menu" => o.theme_menu = true,
                 "--demo" => o.demo = true,
+                "--pair" => o.pair = true,
+                "--pair-with" => {
+                    o.pair = true;
+                    o.pair_with = Some(value()?);
+                }
                 _ => return Err(format!("unknown argument {a}")),
             }
         }
@@ -87,6 +95,13 @@ pub struct App {
     toast: Option<Toast>,
     shot: Option<Shot>,
     select_title: Option<String>,
+    /// The open "Add a Bluetooth device" window. Dropping it stops discovery.
+    pub pairing: Option<pairing::Session>,
+    pub pair_pin: String,
+    pub pair_unnamed: bool,
+    pair_with: Option<String>,
+    /// A row to select once a scan lists it, like a device that was just paired.
+    select_key: Option<String>,
 }
 
 pub const SEARCH_ID: &str = "manifest-search";
@@ -136,6 +151,11 @@ impl App {
             toast: None,
             shot,
             select_title: opts.select,
+            pairing: opts.pair.then(|| pairing::Session::start(cc.egui_ctx.clone(), opts.demo)),
+            pair_pin: String::new(),
+            pair_unnamed: false,
+            pair_with: opts.pair_with,
+            select_key: None,
         }
     }
 
@@ -220,6 +240,35 @@ impl App {
         actions::spawn(ctx.clone(), self.out_tx.clone(), action, self.demo);
     }
 
+    pub fn open_pairing(&mut self, ctx: &egui::Context) {
+        if self.pairing.is_none() {
+            self.pairing = Some(pairing::Session::start(ctx.clone(), self.demo));
+            self.pair_pin.clear();
+            self.pair_unnamed = false;
+        }
+    }
+
+    /// Closes the pairing window when a device is paired, and selects that device.
+    fn check_pairing(&mut self) {
+        let Some(s) = &self.pairing else { return };
+        let st = s.state();
+        if let Some(want) = &self.pair_with
+            && let Some(d) = st.nearby.iter().find(|d| d.name.to_lowercase().contains(&want.to_lowercase()))
+        {
+            s.pair(&d.address, &d.name);
+            self.pair_with = None;
+        }
+        let Phase::Done { address, name, connected } = st.phase else { return };
+        self.pairing = None;
+        if connected {
+            self.toast_ok("Paired and connected", &name);
+        } else {
+            self.toast_ok("Paired", &format!("{name}. Connect it when it is ready"));
+        }
+        self.select_key = Some(format!("bluetooth:{address}"));
+        self.refresh();
+    }
+
     pub fn refresh(&self) {
         let _ = self.cmd.send(Cmd::Refresh);
     }
@@ -253,6 +302,12 @@ impl App {
         }
         self.track_hotplug();
         let Some(s) = &self.snap else { return };
+        if let Some(k) = &self.select_key
+            && s.devices.iter().any(|d| &d.key == k)
+        {
+            self.selected = self.select_key.take();
+            self.scroll_to_selected = true;
+        }
         if let Some(title) = self.select_title.take() {
             let lower = title.to_lowercase();
             if let Some(d) = s.devices.iter().find(|d| d.title.to_lowercase().contains(&lower)) {
@@ -319,6 +374,10 @@ impl App {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
+        // The pairing window handles its own keys.
+        if self.pairing.is_some() {
+            return;
+        }
         let press = |k: K, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
         let search = Id::unique(SEARCH_ID);
         if ctx.memory(|m| m.has_focus(search)) {
@@ -423,12 +482,18 @@ impl App {
     }
 
     fn screenshot(&mut self, ctx: &egui::Context) {
+        // A --pair-with shot waits for the pairing question.
+        let waiting = self.pair_with.is_some()
+            || self.pairing.as_ref().is_some_and(|s| {
+                let st = s.state();
+                matches!(st.phase, Phase::Pairing { .. }) && st.prompt.is_none()
+            });
         let Some(shot) = &mut self.shot else { return };
         ctx.request_repaint();
         ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
         shot.frames += 1;
         let need = 3;
-        if !shot.requested && shot.samples >= need && shot.frames >= 10 {
+        if !shot.requested && !waiting && shot.samples >= need && shot.frames >= 10 {
             let slot = shot.image.clone();
             ctx.request_screenshot(move |img| {
                 if let Ok(mut s) = slot.lock() {
@@ -464,7 +529,8 @@ impl eframe::App for App {
         self.take_samples();
         self.take_outcomes(&ctx);
         self.keys(&ctx);
-        if !self.busy.is_empty() {
+        self.check_pairing();
+        if !self.busy.is_empty() || self.pairing.is_some() {
             ctx.request_repaint_after(Duration::from_millis(16));
         } else if !self.new_at.is_empty() {
             ctx.request_repaint_after(Duration::from_secs(1));
@@ -477,6 +543,7 @@ impl eframe::App for App {
         if self.theme_menu {
             views::theme_menu::show(&ctx, &t, self);
         }
+        views::pair::show(&ctx, &t, self);
         self.show_toast(&ctx, &t);
         self.screenshot(&ctx);
     }

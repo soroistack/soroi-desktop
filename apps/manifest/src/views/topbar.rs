@@ -3,7 +3,7 @@ use eframe::egui::{Align, Align2, Layout, Sense, Ui, pos2, vec2};
 use super::title;
 use crate::app::App;
 use crate::hw::Status;
-use crate::theme::parts::{self, Icon};
+use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Theme, W};
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
@@ -45,6 +45,12 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             }
             if parts::icon_button(ui, t, Icon::Refresh, false).on_hover_text("Scan again (R)").clicked() {
                 app.refresh();
+            }
+            if parts::button(ui, t, "Add device", Btn::Secondary, Some(Icon::Bluetooth), None)
+                .on_hover_text("Pair a Bluetooth device")
+                .clicked()
+            {
+                app.open_pairing(ui.ctx());
             }
             ui.add_space(4.0);
             status(ui, t, !app.busy.is_empty());

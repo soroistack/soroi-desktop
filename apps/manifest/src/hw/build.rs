@@ -785,8 +785,9 @@ fn monitor(gpu: &Raw, o: &Output) -> Device {
     }
 }
 
-fn bluetooth(r: &Raw, b: &BtDev, p: &Parts) -> Device {
-    let (category, kind, what) = match b.icon.as_str() {
+/// Where a Bluetooth device goes, from its BlueZ icon name, and a word for what it is.
+pub fn bt_kind(icon: &str) -> (Category, Kind, &'static str) {
+    match icon {
         "audio-headset" => (Category::Audio, Kind::Headphones, "headset"),
         "audio-headphones" => (Category::Audio, Kind::Headphones, "headphones"),
         i if i.starts_with("audio") => (Category::Audio, Kind::Audio, "speaker"),
@@ -797,7 +798,11 @@ fn bluetooth(r: &Raw, b: &BtDev, p: &Parts) -> Device {
         "phone" => (Category::Bluetooth, Kind::Bluetooth, "phone"),
         "computer" => (Category::Bluetooth, Kind::Bluetooth, "computer"),
         _ => (Category::Bluetooth, Kind::Bluetooth, "device"),
-    };
+    }
+}
+
+fn bluetooth(r: &Raw, b: &BtDev, p: &Parts) -> Device {
+    let (category, kind, what) = bt_kind(&b.icon);
     let state = if b.connected { "Connected" } else { "Paired, not connected" };
     let act = Action::Bluetooth { address: b.address.clone(), connect: !b.connected, name: b.name.clone() };
     let mut rows =
