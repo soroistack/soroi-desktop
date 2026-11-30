@@ -148,6 +148,10 @@ fn single(ui: &mut Ui, t: &Theme, app: &mut App, inner: Rect, e: &Entry) {
         fact(ui, t, inner, y, "Location", &at, true);
     }
 
+    // The bar below has the picker's buttons.
+    if app.picking() {
+        return;
+    }
     let ctx = ui.ctx().clone();
     let entry = e.clone();
     actions(ui, inner, |ui| {
@@ -202,6 +206,9 @@ fn multi(ui: &mut Ui, t: &Theme, app: &mut App, inner: Rect, many: &[Entry]) {
     if shown < many.len() {
         parts::text(&p, pos2(inner.min.x + 24.0, y + 13.0), Align2::LEFT_CENTER, &format!("and {} more", many.len() - shown), W::Medium, 12.0, t.muted);
     }
+    if app.picking() {
+        return;
+    }
     let ctx = ui.ctx().clone();
     let in_trash = app.in_trash();
     actions(ui, inner, |ui| {
@@ -255,6 +262,7 @@ fn folder(ui: &mut Ui, t: &Theme, app: &mut App, inner: Rect) {
         y += 40.0;
     }
     y = rule(&p, t, inner, y);
+    let picking = app.picking();
     let keys: [(&str, &str); 9] = [
         ("Enter", "Open"),
         ("Backspace", "Up one folder"),
@@ -267,6 +275,9 @@ fn folder(ui: &mut Ui, t: &Theme, app: &mut App, inner: Rect) {
         ("Ctrl L", "Type a path"),
     ];
     for (k, what) in keys {
+        if picking && matches!(k, "Del" | "Ctrl C") {
+            continue;
+        }
         if y + 24.0 > inner.max.y {
             break;
         }

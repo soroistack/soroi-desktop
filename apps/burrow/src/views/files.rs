@@ -62,7 +62,7 @@ pub fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     let mut child = ui.new_child(UiBuilder::new().max_rect(rect).layout(Layout::left_to_right(Align::Center)));
     let ui = &mut child;
     ui.spacing_mut().item_spacing.x = 10.0;
-    let visible: Vec<&Entry> = app.listing.entries.iter().filter(|e| app.settings.hidden || !e.hidden()).collect();
+    let visible: Vec<&Entry> = app.listing.entries.iter().filter(|e| (app.settings.hidden || !e.hidden()) && app.pick_shows(e)).collect();
     let labels: Vec<String> = Tab::ALL
         .iter()
         .map(|tab| {
@@ -202,7 +202,8 @@ pub fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     }
     let has_clip = app.clip.is_some();
     let hidden_on = app.settings.hidden;
-    bg.context_menu(|ui| folder_menu(ui, t, &mut acts, in_trash, has_clip, hidden_on));
+    let picking = app.picking();
+    bg.context_menu(|ui| folder_menu(ui, t, &mut acts, in_trash, has_clip, hidden_on, picking));
 
     if let Some(msg) = empty_message(app) {
         let (head, sub) = msg;
@@ -260,7 +261,7 @@ pub fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
                     if resp.secondary_clicked() {
                         acts.push(Act::SelectIfNot(e.name.clone()));
                     }
-                    resp.context_menu(|ui| item_menu(ui, t, &mut acts, e, in_trash));
+                    resp.context_menu(|ui| item_menu(ui, t, &mut acts, e, in_trash, picking));
                 }
             })
         })
@@ -315,7 +316,7 @@ fn apply(ui: &Ui, app: &mut App, acts: Vec<Act>) {
 
 const MENU_W: f32 = 230.0;
 
-fn item_menu(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, e: &Entry, in_trash: bool) {
+fn item_menu(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, e: &Entry, in_trash: bool, picking: bool) {
     let mut item = |ui: &mut Ui, ic, label: &str, hint: Option<&str>, danger, act| {
         let hint = hint.map(parts::key_hint);
         if parts::menu_item(ui, t, ic, label, hint.as_deref(), danger, MENU_W).clicked() {
@@ -330,6 +331,13 @@ fn item_menu(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, e: &Entry, in_trash: b
         item(ui, Icon::Trash, "Delete for good", Some("Del"), true, Act::Delete);
         return;
     }
+    if picking {
+        let (ic, label) = if e.dir { (Icon::Folder, "Open") } else { (Icon::Check, "Pick") };
+        item(ui, ic, label, Some("Enter"), false, Act::Open(e.clone()));
+        item(ui, Icon::Copy, "Copy path", Some("Ctrl Shift C"), false, Act::CopyPath);
+        item(ui, Icon::Pencil, "Rename", Some("F2"), false, Act::Rename);
+        return;
+    }
     let open = if e.dir { "Open" } else { "Open in default app" };
     item(ui, if e.dir { Icon::Folder } else { Icon::Link }, open, Some("Enter"), false, Act::Open(e.clone()));
     separator(ui, t);
@@ -341,7 +349,7 @@ fn item_menu(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, e: &Entry, in_trash: b
     item(ui, Icon::Trash, "Move to trash", Some("Del"), true, Act::Trash);
 }
 
-fn folder_menu(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, in_trash: bool, has_clip: bool, hidden_on: bool) {
+fn folder_menu(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, in_trash: bool, has_clip: bool, hidden_on: bool, picking: bool) {
     let mut item = |ui: &mut Ui, ic, label: &str, hint: Option<&str>, danger, act| {
         let hint = hint.map(parts::key_hint);
         if parts::menu_item(ui, t, ic, label, hint.as_deref(), danger, MENU_W).clicked() {
@@ -354,10 +362,12 @@ fn folder_menu(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, in_trash: bool, has_
         return;
     }
     item(ui, Icon::Plus, "New folder", Some("Ctrl Shift N"), false, Act::NewFolder);
-    if has_clip {
+    if has_clip && !picking {
         item(ui, Icon::Paste, "Paste", Some("Ctrl V"), false, Act::Paste);
     }
-    item(ui, Icon::Terminal, "Open a terminal here", Some("F4"), false, Act::Terminal);
+    if !picking {
+        item(ui, Icon::Terminal, "Open a terminal here", Some("F4"), false, Act::Terminal);
+    }
     item(ui, Icon::Copy, "Copy folder path", Some("Ctrl Shift C"), false, Act::CopyPath);
     let label = if hidden_on { "Hide hidden files" } else { "Show hidden files" };
     item(ui, if hidden_on { Icon::EyeOff } else { Icon::Eye }, label, Some("Ctrl H"), false, Act::Hidden);
@@ -419,6 +429,12 @@ fn empty_message(app: &App) -> Option<(String, String)> {
     }
     if app.in_trash() && app.listing.entries.is_empty() {
         return Some(("The trash is empty".into(), "Items you delete wait here until you empty it.".into()));
+    }
+    if let Some(p) = &app.pick
+        && !app.listing.entries.iter().any(|e| p.shows(e))
+    {
+        let sub = if p.req.mode.picks_folder() { "Select picks this folder itself." } else { "No file here fits what the app asks for." };
+        return Some((if p.req.mode.picks_folder() { "No folders in here" } else { "Nothing to pick here" }.into(), sub.into()));
     }
     if app.listing.entries.is_empty() {
         return Some(("This folder is empty".into(), "Drop files here, or paste with Ctrl+V.".into()));

@@ -147,7 +147,7 @@ pub const APPS: &[App] = &[
         aur: true,
         runs: Runs::Anywhere,
         wire: &[bind("SUPER + E", "burrow")],
-        note: None,
+        note: Some((Runs::Anywhere, "Burrow: run `burrow --install-portal` to make it the file chooser of your apps.")),
     },
     App {
         name: "pinhole",

@@ -1,9 +1,12 @@
 mod app;
+mod clipboard;
 mod date;
 mod demo;
 mod format;
 mod fs;
+mod pick;
 mod places;
+mod portal;
 mod preview;
 mod search;
 mod settings;
@@ -16,6 +19,7 @@ const USAGE: &str = "usage: burrow [PATH] [--theme <name>] [--hidden] [--demo]
        burrow --search <text> [--inside] [--scope everywhere|home|here]
        burrow --find <text>
        burrow --grep <text>
+       burrow --install-portal | --remove-portal
 
   PATH      The folder to open, or a file to show in its folder. A file:// URI works too.
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
@@ -25,10 +29,13 @@ const USAGE: &str = "usage: burrow [PATH] [--theme <name>] [--hidden] [--demo]
   --inside  Searches the text in the files too.
   --find    Prints the best matches in the whole system, without a window.
   --grep    Prints the files that have the text in them, without a window.
+  --install-portal
+            Makes Burrow the file chooser of this user's apps. --remove-portal undoes it.
   --demo    Opens a made-up home folder instead of yours, for screenshots.
 
 Keys: Enter open, Backspace up, Alt+Left back, F2 rename, Del trash, Ctrl+Z undo trash,
-Ctrl+C/X/V copy, cut and paste, Ctrl+Shift+N new folder, Ctrl+F search everything,
+Ctrl+C/X/V copy, cut and paste, Ctrl+Shift+C copy the path,
+Ctrl+Shift+N new folder, Ctrl+F search everything,
 Ctrl+Shift+F search the text in files too,
 / filter this folder, Ctrl+L type a path,
 Ctrl+H hidden files, Tab next list, F4 terminal, F5 reload.";
@@ -50,6 +57,10 @@ fn main() -> Result<(), String> {
             let place = search::Place::system(&home);
             return if mode == "--grep" { search::grep(&place, &text) } else { search::find(&place, &text) };
         }
+        Some(clipboard::SERVE) => return clipboard::serve(args.get(1).map(String::as_str)),
+        Some(portal::SERVE) => return portal::serve(),
+        Some("--install-portal") => return portal::install::install(),
+        Some("--remove-portal") => return portal::install::remove(),
         _ => {}
     }
     let opts = app::Options::parse(&args).unwrap_or_else(|e| {
@@ -62,6 +73,9 @@ fn main() -> Result<(), String> {
         .with_inner_size([1360.0, 860.0])
         .with_min_inner_size([820.0, 520.0])
         .with_drag_and_drop(true);
+    if opts.pick.is_some() {
+        viewport = pick::viewport(viewport);
+    }
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);

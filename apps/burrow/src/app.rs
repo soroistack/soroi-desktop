@@ -12,7 +12,9 @@ use eframe::egui::{
 use crate::fs::ops::{self, JobKind, JobMsg};
 use crate::fs::trash::{Trash, Trashed};
 use crate::fs::{self, Entry, SortKey, Tab};
+use crate::clipboard;
 use crate::format;
+use crate::pick::{self, Pick, request::Request};
 use crate::places::{self, Places};
 use crate::search::text::Line;
 use crate::search::{Ask, Engine, Place, Reading, Scope, Status};
@@ -41,6 +43,7 @@ pub struct Options {
     pub search: Option<String>,
     pub scope: Option<Scope>,
     pub inside: bool,
+    pub pick: Option<Request>,
 }
 
 impl Options {
@@ -58,6 +61,7 @@ impl Options {
                 "--search" => o.search = Some(value()?),
                 "--scope" => o.scope = Some(Scope::from_key(&value()?).ok_or("unknown scope")?),
                 "--inside" => o.inside = true,
+                crate::portal::PICK => o.pick = Some(pick::read_request(&value()?)?),
                 "--hidden" => o.hidden = true,
                 "--theme-menu" => o.theme_menu = true,
                 "--demo" => o.demo = true,
@@ -180,6 +184,8 @@ pub struct Job {
 pub enum Confirm {
     DeleteForever(Vec<PathBuf>),
     EmptyTrash,
+    /// Save over this file.
+    Replace(PathBuf),
 }
 
 pub struct App {
@@ -210,7 +216,12 @@ pub struct App {
     /// Keeps the index while Burrow runs. It starts with the first search.
     engine: Option<Engine>,
     last_scope: Scope,
-    demo: bool,
+    pub demo: bool,
+    /// Set while this window picks files for another app.
+    pub pick: Option<Pick>,
+    /// The answer of the clipboard helper.
+    clip_rx: Option<Receiver<Result<(), String>>>,
+    paste_key: PasteKey,
     system_palette: Option<Palette>,
     applied: Option<Theme>,
     pub theme_menu: bool,
@@ -254,7 +265,16 @@ impl App {
             (home, trash, places)
         };
         let cwd = std::env::current_dir().unwrap_or_else(|_| home.clone());
-        let start = match &opts.path {
+        let mut places = places;
+        if opts.pick.is_some() {
+            places.places.retain(|p| p.icon != Icon::Trash);
+        }
+        let pick = opts.pick.map(|r| {
+            let parent = pick::parent::attach(cc, &r.parent);
+            Pick::new(r, parent)
+        });
+        let picked_dir = pick.as_ref().and_then(|p| pick::start_dir(&p.req));
+        let start = match opts.path.as_ref().or(picked_dir.as_ref()) {
             Some(p) => fs::expand(&p.to_string_lossy(), &home, if opts.demo { &home } else { &cwd }),
             None => home.clone(),
         };
@@ -293,6 +313,9 @@ impl App {
             engine: None,
             last_scope: opts.scope.unwrap_or(Scope::Everywhere),
             demo: opts.demo,
+            pick,
+            clip_rx: None,
+            paste_key: PasteKey::default(),
             system_palette: theme::detect_system(),
             applied: None,
             theme_menu: opts.theme_menu,
@@ -472,9 +495,18 @@ impl App {
         }
     }
 
+    /// The picker searches only for the kind that the app accepts, so the best matches can be picked.
+    fn search_kind(&self) -> Tab {
+        match &self.pick {
+            Some(p) if self.tab == Tab::All => p.kind(),
+            _ => self.tab,
+        }
+    }
+
     pub fn ask_search(&mut self) {
+        let kind = self.search_kind();
         let (Some(s), Some(e)) = (&mut self.search, &self.engine) else { return };
-        s.seq = e.ask(Ask { text: s.text.clone(), scope: s.scope, here: self.dir.clone(), kind: self.tab, inside: s.inside });
+        s.seq = e.ask(Ask { text: s.text.clone(), scope: s.scope, here: self.dir.clone(), kind, inside: s.inside });
     }
 
     pub fn set_scope(&mut self, scope: Scope) {
@@ -525,6 +557,13 @@ impl App {
         s.lines = a.lines;
         let had_none = self.listing.entries.is_empty();
         self.listing.entries = a.entries;
+        if let Some(p) = &self.pick {
+            self.listing.entries.retain(|e| p.shows(e));
+            if let Some(c) = &mut s.answer {
+                c.shown = self.listing.entries.len();
+                c.total = c.shown;
+            }
+        }
         self.table.rows = (0..self.listing.entries.len()).collect();
         self.table.dirty = false;
         let keep = !self.select_after.is_empty();
@@ -568,6 +607,8 @@ impl App {
 
     /// A click on a row. Ctrl adds or removes it, Shift selects the range from the anchor.
     pub fn click(&mut self, name: &str, mods: Modifiers) {
+        let one = self.pick.as_ref().is_some_and(|p| !p.many());
+        let mods = if one { Modifiers::NONE } else { mods };
         if mods.shift {
             self.select_range(name);
         } else if mods.command {
@@ -579,6 +620,7 @@ impl App {
         } else {
             self.sel.only(name);
         }
+        self.pick_clicked();
     }
 
     fn select_range(&mut self, to: &str) {
@@ -605,7 +647,7 @@ impl App {
             Some(i) => (i as isize).saturating_add(step).clamp(0, names.len() as isize - 1) as usize,
         };
         let name = names[next].clone();
-        if extend {
+        if extend && self.pick.as_ref().is_none_or(Pick::many) {
             if self.sel.anchor.is_none() {
                 self.sel.anchor = self.sel.cursor.clone().or(Some(name.clone()));
             }
@@ -613,10 +655,14 @@ impl App {
         } else {
             self.sel.only(&name);
         }
+        self.pick_clicked();
         self.table.scroll_to_cursor = true;
     }
 
     pub fn select_all(&mut self) {
+        if self.pick.as_ref().is_some_and(|p| !p.many()) {
+            return;
+        }
         self.sel.names = self.row_names().into_iter().collect();
     }
 
@@ -646,6 +692,13 @@ impl App {
             self.go(ctx, e.path.clone(), true);
             return;
         }
+        if self.picking() {
+            match picked.as_slice() {
+                [e] => self.pick_open(ctx, &e.clone()),
+                _ => self.pick_accept(ctx),
+            }
+            return;
+        }
         if self.shot.is_some() {
             return;
         }
@@ -657,7 +710,9 @@ impl App {
     }
 
     pub fn open_path(&mut self, ctx: &egui::Context, e: &Entry) {
-        if e.dir {
+        if self.picking() {
+            self.pick_open(ctx, e);
+        } else if e.dir {
             self.go(ctx, e.path.clone(), true);
         } else if self.shot.is_none()
             && let Err(err) = ops::open(&e.path)
@@ -716,6 +771,9 @@ impl App {
     }
 
     pub fn trash_selected(&mut self, ctx: &egui::Context) {
+        if self.picking() {
+            return;
+        }
         let paths: Vec<PathBuf> = self.selected().iter().map(|e| e.path.clone()).collect();
         if paths.is_empty() {
             return;
@@ -796,28 +854,43 @@ impl App {
         self.reload(ctx);
     }
 
+    /// Puts the selected files on the clipboard. A single image can also be pasted as an image.
     pub fn copy(&mut self, ctx: &egui::Context, cut: bool) {
         let paths: Vec<PathBuf> = self.selected().iter().map(|e| e.path.clone()).collect();
-        if paths.is_empty() || (cut && self.in_trash()) {
+        if paths.is_empty() || (cut && (self.in_trash() || self.picking())) {
             return;
         }
+        let image = !cut && paths.len() == 1 && clipboard::image_mime(&paths[0]).is_some();
         let text = paths.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("\n");
-        ctx.copy_text(text.clone());
+        if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+            self.clip_rx = Some(clipboard::offer(ctx, &paths, cut));
+        } else {
+            copy_fallback(ctx, &paths, cut, &text);
+        }
         let what = if paths.len() == 1 { ops::name_of(&paths[0]) } else { format::count(paths.len(), "item", "items") };
         let title = if cut { format!("Cut {what}") } else { format!("Copied {what}") };
-        self.toast(true, &title, "Paste with Ctrl+V in another folder");
+        self.toast(true, &title, if image { "Paste it as an image or as a file" } else { "Paste with Ctrl+V in another folder or app" });
         self.clip = Some(Clip { paths, cut, text });
     }
 
-    /// Pastes the copied items. Clipboard text that lists existing paths, from another app, works too.
-    pub fn paste(&mut self, ctx: &egui::Context, clipboard: Option<&str>) {
-        if self.in_trash() || self.job.is_some() || self.search.is_some() {
+    /// Pastes the copied items. Files that another app put on the clipboard, or text that lists existing paths, work too.
+    pub fn paste(&mut self, ctx: &egui::Context, text: Option<&str>) {
+        if self.in_trash() || self.job.is_some() || self.search.is_some() || self.picking() {
+            return;
+        }
+        if let Some(f) = clipboard::files() {
+            // A cut of our own also clears the faded rows, so it goes the same way as before.
+            let cut = match &self.clip {
+                Some(c) if c.paths == f.paths => c.cut,
+                _ => f.cut,
+            };
+            self.start_job(ctx, if cut { JobKind::Move } else { JobKind::Copy }, f.paths, cut);
             return;
         }
         // Paths copied as text after our own copy win. Other text, or a clipboard we could not write, leaves our copy.
-        let text_paths = clipboard.and_then(|t| fs::clipboard_paths(t, &self.home));
+        let text_paths = text.and_then(|t| fs::clipboard_paths(t, &self.home));
         let (paths, cut) = match (&self.clip, text_paths) {
-            (Some(c), Some(p)) if clipboard.map(str::trim) != Some(c.text.trim()) => (p, false),
+            (Some(c), Some(p)) if text.map(str::trim) != Some(c.text.trim()) => (p, false),
             (Some(c), _) => (c.paths.clone(), c.cut),
             (None, Some(p)) => (p, false),
             (None, None) => {
@@ -831,6 +904,18 @@ impl App {
     /// Files dropped on the window are copied here.
     fn dropped(&mut self, ctx: &egui::Context) {
         let paths: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
+        // The picker opens the folder of a dropped file and selects it.
+        if self.picking() {
+            if let Some(p) = paths.first() {
+                let dir = if p.is_dir() { Some(p.as_path()) } else { p.parent() };
+                if let Some(dir) = dir {
+                    self.go(ctx, dir.to_path_buf(), true);
+                    self.select_after = if p.is_dir() { Vec::new() } else { vec![ops::name_of(p)] };
+                    self.table.dirty = true;
+                }
+            }
+            return;
+        }
         if !paths.is_empty() && !self.in_trash() && self.job.is_none() && self.search.is_none() {
             self.start_job(ctx, JobKind::Copy, paths, false);
         }
@@ -856,7 +941,7 @@ impl App {
     }
 
     pub fn terminal_here(&mut self) {
-        if self.shot.is_some() {
+        if self.shot.is_some() || self.picking() {
             return;
         }
         // In the search it opens where the result is.
@@ -871,6 +956,9 @@ impl App {
     }
 
     pub fn ask_delete(&mut self) {
+        if self.picking() {
+            return;
+        }
         let paths: Vec<PathBuf> = self.selected().iter().map(|e| e.path.clone()).collect();
         if !paths.is_empty() {
             self.confirm = Some(Confirm::DeleteForever(paths));
@@ -888,6 +976,15 @@ impl App {
     // ---- Frame loop ----
 
     fn poll(&mut self, ctx: &egui::Context) {
+        // Some desktops let no helper set the clipboard. Then this window does.
+        if let Some(Ok(r)) = self.clip_rx.as_ref().map(Receiver::try_recv) {
+            self.clip_rx = None;
+            if let (Err(e), Some(c)) = (r, &self.clip) {
+                eprintln!("burrow: clipboard helper: {e}");
+                copy_fallback(ctx, &c.paths, c.cut, &c.text);
+            }
+        }
+        self.pick_frame(ctx);
         let mut msgs = Vec::new();
         let mut hung_up = false;
         if let Some(rx) = &self.listing.rx {
@@ -994,6 +1091,9 @@ impl App {
         self.poll_search(ctx);
         if self.search.is_none() && self.table.dirty && !self.listing.loading {
             self.table.rows = fs::rows(&self.listing.entries, self.tab, &self.filter, self.settings.hidden, self.settings.sort, self.settings.desc);
+            if let Some(p) = &self.pick {
+                self.table.rows.retain(|&i| self.listing.entries.get(i).is_some_and(|e| p.shows(e)));
+            }
             self.table.dirty = false;
             self.apply_select_after();
             let visible: BTreeSet<String> = self.row_names().into_iter().collect();
@@ -1008,7 +1108,10 @@ impl App {
         self.preview.want(ctx, cursor.as_ref(), line);
         self.preview.poll(ctx);
 
-        let title = format!("{} · Burrow", views::dir_label(self));
+        let title = match &self.pick {
+            Some(p) => p.title().to_string(),
+            None => format!("{} · Burrow", views::dir_label(self)),
+        };
         if title != self.title {
             ctx.send_viewport_cmd(ViewportCommand::Title(title.clone()));
             self.title = title;
@@ -1047,7 +1150,7 @@ impl App {
         if self.search.as_ref().is_some_and(|s| s.inside) { views::search::TALL_ROW_H } else { views::files::ROW_H }
     }
 
-    fn typing(ctx: &egui::Context) -> bool {
+    pub fn typing(ctx: &egui::Context) -> bool {
         ctx.memory(|m| m.focused().is_some())
     }
 
@@ -1058,6 +1161,10 @@ impl App {
         let find = Id::unique(FIND_ID);
         let in_find = self.search.is_some() && ctx.memory(|m| m.has_focus(find));
         let tab = std::mem::take(&mut self.tab_pressed);
+        let paste_key = std::mem::take(&mut self.paste_key.fired);
+        if self.pick_name_keys(ctx, tab) {
+            return;
+        }
         if tab && in_find {
             let at = self.search.as_ref().map_or(0, |s| Scope::ALL.iter().position(|x| *x == s.scope).unwrap_or(0));
             self.set_scope(Scope::ALL[(at + 1) % Scope::ALL.len()]);
@@ -1122,6 +1229,12 @@ impl App {
             if press(Key::C, Modifiers::COMMAND | Modifiers::SHIFT) {
                 self.copy_path(ctx);
             }
+            // Ctrl+C copies the marked search text, or the result when no text is marked.
+            let marked = egui::TextEdit::load_state(ctx, find).and_then(|s| s.cursor.char_range()).is_some_and(|r| !r.is_empty());
+            if !marked && ctx.input(|i| i.events.iter().any(|e| matches!(e, Event::Copy))) {
+                ctx.input_mut(|i| i.events.retain(|e| !matches!(e, Event::Copy)));
+                self.copy(ctx, false);
+            }
             let page = ((self.table.view_h / self.row_h()) as isize - 1).max(1);
             for (k, step) in [(Key::ArrowDown, 1), (Key::ArrowUp, -1), (Key::PageDown, page), (Key::PageUp, -page)] {
                 if press(k, Modifiers::NONE) {
@@ -1141,6 +1254,7 @@ impl App {
                 Event::Copy => self.copy(ctx, false),
                 Event::Cut => self.copy(ctx, true),
                 Event::Paste(text) => self.paste(ctx, Some(text)),
+                Event::PasteImage(_) => self.paste(ctx, None),
                 Event::Text(s) if self.search.is_some() => {
                     if let Some(q) = &mut self.search {
                         q.focus = true;
@@ -1154,6 +1268,9 @@ impl App {
                 _ => {}
             }
         }
+        if paste_key {
+            self.paste(ctx, None);
+        }
         self.dropped(ctx);
 
         if press(Key::Escape, Modifiers::NONE) {
@@ -1164,6 +1281,8 @@ impl App {
             } else if !self.filter.is_empty() {
                 self.filter.clear();
                 self.table.dirty = true;
+            } else if self.picking() {
+                self.pick_cancel(ctx);
             } else {
                 self.sel.clear();
             }
@@ -1173,6 +1292,9 @@ impl App {
         }
         if self.search.is_some() && press(Key::Enter, Modifiers::COMMAND) {
             self.show_in_folder(ctx);
+        }
+        if self.picking() && press(Key::Enter, Modifiers::COMMAND) {
+            self.pick_accept(ctx);
         }
         if press(Key::Enter, Modifiers::NONE) {
             self.open_selected(ctx);
@@ -1198,7 +1320,7 @@ impl App {
         if press(Key::Delete, Modifiers::NONE) {
             self.trash_selected(ctx);
         }
-        if press(Key::Z, Modifiers::COMMAND) {
+        if !self.picking() && press(Key::Z, Modifiers::COMMAND) {
             self.undo_trash(ctx);
         }
         if press(Key::A, Modifiers::COMMAND) {
@@ -1291,7 +1413,12 @@ impl App {
                 let n = std::fs::read_dir(self.trash.files()).map_or(0, Iterator::count);
                 ("Empty the trash?".to_string(), format!("This deletes {} for good. You cannot undo it.", format::count(n, "item", "items")), "Empty trash")
             }
+            Confirm::Replace(to) => {
+                let (title, body) = pick::replace_text(to, &self.home);
+                (title, body, "Replace")
+            }
         };
+        let icon = if matches!(c, Confirm::Replace(_)) { Icon::Check } else { Icon::Trash };
         let mut run = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
         let mut cancel = false;
         let modal = egui::Modal::new(Id::unique("confirm"))
@@ -1304,7 +1431,7 @@ impl App {
                 ui.label(egui::RichText::new(body).font(theme::font(W::Regular, 13.0)).color(t.subtle));
                 ui.add_space(12.0);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if parts::button(ui, t, action, Btn::Danger, Some(Icon::Trash), Some("Enter")).clicked() {
+                    if parts::button(ui, t, action, Btn::Danger, Some(icon), Some("Enter")).clicked() {
                         run = true;
                     }
                     if parts::button(ui, t, "Cancel", Btn::Ghost, None, Some("Esc")).clicked() {
@@ -1328,6 +1455,7 @@ impl App {
                     }
                     self.reload(ctx);
                 }
+                Some(Confirm::Replace(to)) => self.pick_done(ctx, &[to]),
                 None => {}
             }
         } else if cancel {
@@ -1410,6 +1538,7 @@ impl App {
 impl eframe::App for App {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         let in_path = ctx.memory(|m| m.has_focus(Id::unique(PATH_ID)));
+        self.paste_key.watch(&raw_input.events, ctx.input(|i| i.modifiers.command));
         raw_input.events.retain(|e| match e {
             Event::Key { key: Key::Tab, pressed, modifiers, .. } if modifiers.is_none() => {
                 if *pressed && in_path {
@@ -1449,6 +1578,50 @@ impl eframe::App for App {
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         self.applied.unwrap_or(Theme::MAIN).base.to_normalized_gamma_f32()
+    }
+}
+
+/// Sees Ctrl+V with no text and no image on the clipboard. egui sends no event for it, only the release of V.
+#[derive(Default)]
+struct PasteKey {
+    down: bool,
+    ctrl: Option<Instant>,
+    fired: bool,
+}
+
+impl PasteKey {
+    fn watch(&mut self, events: &[Event], ctrl: bool) {
+        if ctrl {
+            self.ctrl = Some(Instant::now());
+        }
+        for e in events {
+            match e {
+                Event::Paste(_) | Event::PasteImage(_) => self.down = true,
+                Event::Key { key: Key::V, pressed: true, .. } => self.down = true,
+                Event::Key { key: Key::V, pressed: false, modifiers, .. } => {
+                    let seen = std::mem::take(&mut self.down);
+                    let ctrl = modifiers.command || self.ctrl.is_some_and(|t| t.elapsed() < Duration::from_secs(1));
+                    self.fired |= !seen && ctrl;
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// The clipboard without a helper: the pixels of a single image, or the paths as text.
+fn copy_fallback(ctx: &egui::Context, paths: &[PathBuf], cut: bool, text: &str) {
+    let image = match paths {
+        [one] if !cut && clipboard::image_mime(one).is_some() => std::fs::read(one).ok().and_then(|b| clipboard::decode(&b)),
+        _ => None,
+    };
+    match image {
+        Some(img) => {
+            let rgba = img.to_rgba8();
+            let size = [rgba.width() as usize, rgba.height() as usize];
+            ctx.copy_image(ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()));
+        }
+        None => ctx.copy_text(text.to_string()),
     }
 }
 

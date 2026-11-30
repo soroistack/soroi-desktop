@@ -2,6 +2,7 @@ pub mod ops;
 pub mod trash;
 
 use std::cmp::Ordering;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
@@ -426,6 +427,29 @@ pub fn normalize(p: &Path) -> PathBuf {
 }
 
 pub fn percent_decode(s: &str) -> String {
+    String::from_utf8_lossy(&percent_bytes(s)).into_owned()
+}
+
+/// A `file://` URI as a path, byte for byte, so names that are not UTF-8 stay whole.
+pub fn from_uri(u: &str) -> Option<PathBuf> {
+    let rest = u.trim().strip_prefix("file://")?;
+    let path = &rest[rest.find('/')?..];
+    Some(PathBuf::from(std::ffi::OsString::from_vec(percent_bytes(path))))
+}
+
+pub fn uri(p: &Path) -> String {
+    let mut out = String::from("file://");
+    for &b in p.as_os_str().as_bytes() {
+        if b.is_ascii_alphanumeric() || b"/-._~".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+fn percent_bytes(s: &str) -> Vec<u8> {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
@@ -443,12 +467,23 @@ pub fn percent_decode(s: &str) -> String {
         out.push(b[i]);
         i += 1;
     }
-    String::from_utf8_lossy(&out).into_owned()
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn uris_round_trip() {
+        for p in ["/tmp/a b/100%.png", "/tmp/täht#1?.txt"] {
+            assert_eq!(from_uri(&uri(Path::new(p))), Some(PathBuf::from(p)));
+        }
+        assert_eq!(uri(Path::new("/a b")), "file:///a%20b");
+        let odd = PathBuf::from(std::ffi::OsString::from_vec(b"/tmp/\xff".to_vec()));
+        assert_eq!(from_uri(&uri(&odd)), Some(odd));
+        assert_eq!(from_uri("https://a/b"), None);
+    }
 
     #[test]
     fn natural_order() {

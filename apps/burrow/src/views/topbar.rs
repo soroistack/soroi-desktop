@@ -21,6 +21,11 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         let (mark, _) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::hover());
         parts::brand(ui.painter(), t, mark);
         ui.add_space(10.0);
+        if let Some(p) = &app.pick {
+            let title: String = p.title().chars().take(40).collect();
+            let (r, _) = ui.allocate_exact_size(vec2(parts::text_size(ui.painter(), &title, W::Bold, 14.0).x + 10.0, 30.0), Sense::hover());
+            parts::text(ui.painter(), r.left_center(), Align2::LEFT_CENTER, &title, W::Bold, 14.0, t.text);
+        }
         let ctx = ui.ctx().clone();
         if nav(ui, t, Icon::Back, !app.back.is_empty()).on_hover_text("Back (Alt Left)").clicked() {
             app.go_back(&ctx);
@@ -45,7 +50,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             if parts::icon_button(ui, t, hid, app.settings.hidden).on_hover_text(tip).clicked() {
                 app.toggle_hidden();
             }
-            if parts::icon_button(ui, t, Icon::Terminal, false).on_hover_text("Open a terminal here (F4)").clicked() {
+            if !app.picking() && parts::icon_button(ui, t, Icon::Terminal, false).on_hover_text("Open a terminal here (F4)").clicked() {
                 app.terminal_here();
             }
             if parts::icon_button(ui, t, Icon::Search, app.search.is_some()).on_hover_text("Search the whole system (Ctrl F)").clicked() {

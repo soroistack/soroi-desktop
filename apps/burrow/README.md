@@ -40,8 +40,10 @@ left, the folder in the middle, a preview and the details of what you select on 
 | `F4`                        | Open a terminal here                   |
 | `F5`                        | Reload                                 |
 
-Copy puts the file paths on the clipboard as text too, so you can paste them into a terminal.
-Paths copied as text in another app paste as files. Files dropped on the window are copied in.
+`Ctrl+C` copies the files themselves, not their paths. A single image also goes on the clipboard as an
+image, so it pastes into chats, editors and browsers. The copy stays after Burrow closes. `Ctrl+Shift+C`
+copies the path as text. Files copied in another file manager paste here, and so do paths copied as
+text. Files dropped on the window are copied in.
 
 ## Search
 
@@ -79,6 +81,24 @@ The text must match as you write it, spaces too, in any case. Nothing of it is i
 the files, the likely ones first, and stops after 500 matches. Home or This folder is faster than
 Everywhere. Binary files, PDF and office files, files over 8 MB, links and folders that tools fill are
 not read. A search of This folder inside such a folder does read it.
+
+## File chooser
+
+![Burrow picking images for another app](docs/picker.png)
+
+Burrow can be the window that opens when another app asks for a file, or for a place to save one:
+
+```
+burrow --install-portal   # --remove-portal undoes it
+```
+
+It serves the file chooser of `xdg-desktop-portal`, with the same places, search and previews. The
+command only writes to your home folder and restarts the portal. Browsers, Electron apps and Telegram
+use the portal on their own. GTK 3 apps need `GTK_USE_PORTAL=1`, GTK 4 apps `GDK_DEBUG=portals`, and Qt
+apps `QT_QPA_PLATFORMTHEME=xdgdesktopportal`.
+
+`Enter` or a double click picks a file, `Ctrl+Enter` picks the open folder, `Esc` cancels. When saving,
+`Tab` moves between the name and the files.
 
 ## Run
 

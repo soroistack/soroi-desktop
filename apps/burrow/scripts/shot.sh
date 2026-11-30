@@ -33,7 +33,7 @@ hyprctl dispatch "hl.dsp.exec_cmd([[exec $bin --screenshot $out $* > $log 2>&1]]
 for _ in $(seq 1 240); do
   [ -s "$out" ] && break
   # A window of ours on any other monitor is killed at once.
-  stray=$(hyprctl clients -j | jq -r --argjson m "$mon" '.[] | select(.class == "burrow" and .monitor != $m) | .pid')
+  stray=$(hyprctl clients -j | jq -r --argjson m "$mon" '.[] | select((.class == "burrow" or .class == "burrow-picker") and .monitor != $m) | .pid')
   if [ -n "$stray" ]; then
     kill $stray 2>/dev/null || true
     echo "window left the hidden output, killed it"

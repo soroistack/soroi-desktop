@@ -183,6 +183,7 @@ pub fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
         }
     }
     let now = date::now();
+    let picking = app.picking();
     let (rows, entries, sel, home) = (&app.table.rows, &app.listing.entries, &app.sel, &app.home);
     let out = ui
         .scope_builder(UiBuilder::new().max_rect(body), |ui| {
@@ -203,7 +204,7 @@ pub fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
                     if resp.secondary_clicked() {
                         acts.push(Act::SelectIfNot(e.name.clone()));
                     }
-                    resp.context_menu(|ui| menu(ui, t, &mut acts, e));
+                    resp.context_menu(|ui| menu(ui, t, &mut acts, e, picking));
                 }
             })
         })
@@ -236,7 +237,7 @@ pub fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     }
 }
 
-fn menu(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, e: &Entry) {
+fn menu(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, e: &Entry, picking: bool) {
     let mut item = |ui: &mut Ui, ic, label: &str, hint: Option<&str>, danger, act| {
         let hint = hint.map(parts::key_hint);
         if parts::menu_item(ui, t, ic, label, hint.as_deref(), danger, MENU_W).clicked() {
@@ -244,9 +245,17 @@ fn menu(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, e: &Entry) {
             ui.close();
         }
     };
-    let open = if e.dir { "Open" } else { "Open in default app" };
-    item(ui, if e.dir { Icon::Folder } else { Icon::Link }, open, Some("Enter"), false, Act::Open(e.clone()));
+    let (ic, open) = match (e.dir, picking) {
+        (true, _) => (Icon::Folder, "Open"),
+        (false, true) => (Icon::Check, "Pick"),
+        (false, false) => (Icon::Link, "Open in default app"),
+    };
+    item(ui, ic, open, Some("Enter"), false, Act::Open(e.clone()));
     item(ui, Icon::Folder, "Show in its folder", Some("Ctrl Enter"), false, Act::Show(e.name.clone()));
+    if picking {
+        item(ui, Icon::Copy, "Copy path", Some("Ctrl Shift C"), false, Act::CopyPath);
+        return;
+    }
     item(ui, Icon::Cut, "Cut", Some("Ctrl X"), false, Act::Cut);
     item(ui, Icon::Copy, "Copy", Some("Ctrl C"), false, Act::Copy);
     item(ui, Icon::Copy, "Copy path", Some("Ctrl Shift C"), false, Act::CopyPath);

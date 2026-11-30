@@ -1,5 +1,6 @@
 pub mod details;
 pub mod files;
+pub mod pick;
 pub mod search;
 pub mod sidebar;
 pub mod topbar;
@@ -15,8 +16,14 @@ use crate::theme::parts::{self, Icon};
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     topbar::show(ui, t, app);
     ui.add_space(14.0);
-    let rect = ui.available_rect_before_wrap();
+    let mut rect = ui.available_rect_before_wrap();
     ui.allocate_rect(rect, Sense::hover());
+    let picking = app.picking();
+    if picking {
+        let bar = Rect::from_min_max(pos2(rect.min.x, rect.max.y - pick::H), rect.max);
+        rect.max.y = bar.min.y - 12.0;
+        pick::show(ui, t, app, bar);
+    }
     let side_r = Rect::from_min_size(rect.min, vec2(212.0, rect.height()));
     let main = Rect::from_min_max(pos2(side_r.max.x + 14.0, rect.min.y), rect.max);
     sidebar::show(ui, t, app, side_r);
@@ -27,11 +34,12 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     toolbar(ui, t, app, tool_r);
     let body = Rect::from_min_max(pos2(main.min.x, tool_r.max.y + 10.0), main.max);
     // Narrow windows drop the details panel, so the file table keeps room for names.
-    if body.width() < DETAILS_MIN_BODY {
+    let (min_body, min_det) = if picking { (780.0, 260.0) } else { (DETAILS_MIN_BODY, 290.0) };
+    if body.width() < min_body {
         table(ui, t, app, body);
         return;
     }
-    let det_w = (body.width() * 0.3).clamp(290.0, 380.0);
+    let det_w = (body.width() * 0.3).clamp(min_det, 380.0);
     let det_r = Rect::from_min_max(pos2(body.max.x - det_w, body.min.y), body.max);
     let table_r = Rect::from_min_max(body.min, pos2(det_r.min.x - 12.0, body.max.y));
     table(ui, t, app, table_r);
