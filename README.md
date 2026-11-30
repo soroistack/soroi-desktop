@@ -16,6 +16,7 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Upkeep](apps/upkeep)     | Shows what a pacman and AUR upgrade changes before you run it    |
 | [Headroom](apps/headroom) | Shows what fills your disks, as a sunburst like Filelight        |
 | [Beacon](apps/beacon)     | Keyboard launcher: apps, calculator, system commands and Claude  |
+| [Latch](apps/latch)       | Lock screen: blurred wallpaper, clock and a quote of the day     |
 | [Viewfinder](apps/viewfinder) | Screenshots and recordings: select an area, mark it up or trim it |
 
 Lookout and Dayglass also run on macOS, where Dayglass lives in the menu bar. The other apps are

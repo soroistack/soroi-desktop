@@ -37,6 +37,7 @@ tap, and the AUR packages are pushed from here.
 | Upkeep   | `soroi-upkeep`, `soroi-upkeep-bin`     | none       |
 | Headroom | `soroi-headroom`, `soroi-headroom-bin` | none       |
 | Beacon   | `soroi-beacon`, `soroi-beacon-bin`     | none       |
+| Latch    | `soroi-latch`, `soroi-latch-bin`       | none       |
 
 Every app uses the `soroi-` prefix, like the other Soroi packages. It also avoids clashes:
 `uplink`, `beacon` and `earshot-bin` are other people's packages on the AUR. The binaries

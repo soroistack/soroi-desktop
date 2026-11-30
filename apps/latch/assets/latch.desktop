@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Latch
+GenericName=Lock Screen
+Comment=Lock the screen until you type your password
+Exec=latch
+Icon=latch
+Terminal=false
+Categories=System;Security;
+Keywords=lock;lockscreen;screen;hyprlock;swaylock;

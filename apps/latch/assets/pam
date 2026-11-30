@@ -1,0 +1,2 @@
+# PAM configuration for the Latch lock screen. Install as /etc/pam.d/latch.
+auth        include     login
