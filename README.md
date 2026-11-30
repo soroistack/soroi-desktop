@@ -45,7 +45,7 @@ scripts/install.sh uplink      # binary in ~/.local/bin, desktop file and icons
 apps/<app>/        one app: its code, assets, README and AUR/Homebrew packaging
 crates/theme/      soroi-desktop-theme: palettes, fonts, motion and the GTK theme lookup
 scripts/           install, release and packaging scripts for every app
-Formula/           Homebrew formulas, written by the release workflow
+site/              the Soroi Desktop landing page (TanStack Start, pre-rendered)
 ```
 
 Each app keeps its own widgets in `src/theme/parts.rs`. Everything in `crates/theme` is shared,
@@ -61,6 +61,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 ```
 
 Earshot needs libpulse to build. Releases are per app: see [RELEASING.md](RELEASING.md).
+
+The landing page is in `site/`: `pnpm install && pnpm dev` there serves it on port 3121.
 
 ## License
 

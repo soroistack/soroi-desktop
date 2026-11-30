@@ -5,3 +5,8 @@
 /apps/lookout/site/.tanstack
 /apps/lookout/site/.nitro
 /apps/uplink/shots
+/site/node_modules
+/site/dist
+/site/.output
+/site/.tanstack
+/site/.nitro

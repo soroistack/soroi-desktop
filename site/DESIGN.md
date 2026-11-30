@@ -1,0 +1,34 @@
+# Soroi Desktop site design
+
+Direction: plain, utilitarian product page that looks like the apps themselves. The screenshots carry
+the page. It is the Lookout site's design, widened to six apps.
+
+## Tokens
+
+- Colors: Rosé Pine tokens in `src/styles.css` (`base`, `surface`, `overlay`, `muted`, `subtle`, `text`,
+  `iris`, `foam`, `love`, `gold`, `rose`, `pine`, `hl-low`, `hl-med`, `hl-high`). Main on dark systems,
+  dawn on light ones. Iris is the only accent in the page chrome. The app icons bring their own colors.
+- Type: Montserrat (400 to 700) for text, JetBrains Mono for commands, labels and keys. Same fonts as the apps.
+- Radius: `rounded-2xl` for screenshots, the install box and the app index, `rounded-lg` for rows and buttons.
+- Shadow: `shadow-window`, tinted from the theme, only on screenshots and the install box.
+- Motion: one staggered `rise` on the hero app index (transform and opacity only), off with
+  `prefers-reduced-motion`. Hover moves the index arrow by `translate-x-1`.
+
+## Layout
+
+- Hero: 7/5 grid. Headline, text and install box on the left, the six-app index on the right.
+- One section per app, zig-zag on `lg` (text 5 columns, screenshot 7). Portrait screenshots (Dayglass)
+  are capped at `max-w-xs`.
+- "No account" and "Themes" close the page. Facts are labelled `dl` lists with `divide-y`, never cards.
+
+## Rules
+
+- No eyebrow badges, no colored or gradient words in headings, no icon-in-a-square feature grids.
+- Headings are plain nouns or app names. Copy says what each app does, in full sentences, and comes
+  from the app's README so the page never claims more than the app does.
+- Screenshots come from each app's `--demo` mode and live in `src/assets`, so their URLs change with
+  their content. Never put them in `public/`: the server caches those for a long time.
+- Install commands use the AUR names `soroi-<app>-bin`. A command can span lines with a trailing `\`.
+- Pages are pre-rendered. `sws.toml` sends `no-cache` for HTML and `immutable` for `/assets`.
+
+Last updated: 2026-11-30, first version.

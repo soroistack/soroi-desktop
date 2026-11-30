@@ -5,7 +5,7 @@ name: ci
 on:
   push:
     branches: [main]
-    paths-ignore: ["apps/lookout/site/**", "**.md"]
+    paths-ignore: ["site/**", "apps/lookout/site/**", "**.md"]
   pull_request:
 
 jobs:
