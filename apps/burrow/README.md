@@ -93,9 +93,10 @@ burrow --install-portal   # --remove-portal undoes it
 ```
 
 It serves the file chooser of `xdg-desktop-portal`, with the same places, search and previews. The
-command only writes to your home folder and restarts the portal. Browsers, Electron apps and Telegram
-use the portal on their own. GTK 3 apps need `GTK_USE_PORTAL=1`, GTK 4 apps `GDK_DEBUG=portals`, and Qt
-apps `QT_QPA_PLATFORMTHEME=xdgdesktopportal`.
+command only writes to your home folder and restarts the portal. Browsers, Electron apps, Telegram and
+GTK 4 apps use the portal on their own. The command also sets `GTK_USE_PORTAL=1` for GTK 3 apps, and
+`standard_dialogs=xdgdesktopportal` in qt5ct and qt6ct for Qt apps, when you use one of them. It prints
+what your desktop's own config still needs. Old GTK 3 apps that draw their own dialog keep it.
 
 `Enter` or a double click picks a file, `Ctrl+Enter` picks the open folder, `Esc` cancels. When saving,
 `Tab` moves between the name and the files.

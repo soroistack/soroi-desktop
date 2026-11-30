@@ -2,6 +2,7 @@
 //! asks for a file. It starts one `burrow --pick` window for each request.
 
 pub mod install;
+mod toolkits;
 
 use std::collections::HashMap;
 use std::ffi::OsString;

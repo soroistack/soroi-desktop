@@ -7,7 +7,7 @@ use std::process::Command;
 use zbus::blocking::Connection;
 use zbus::blocking::fdo::DBusProxy;
 
-use super::{BUS_NAME, SERVE};
+use super::{BUS_NAME, SERVE, toolkits};
 
 const INTERFACE: &str = "org.freedesktop.impl.portal.FileChooser";
 
@@ -15,6 +15,7 @@ struct Files {
     portal: PathBuf,
     service: PathBuf,
     config: PathBuf,
+    config_dir: PathBuf,
 }
 
 /// The first desktop named in XDG_CURRENT_DESKTOP picks the config file that xdg-desktop-portal reads first.
@@ -25,12 +26,14 @@ fn desktop() -> Option<String> {
 
 fn files() -> Result<Files, String> {
     let data = dirs::data_dir().ok_or("no data folder")?;
-    let config = dirs::config_dir().ok_or("no config folder")?.join("xdg-desktop-portal");
+    let config_dir = dirs::config_dir().ok_or("no config folder")?;
+    let config = config_dir.join("xdg-desktop-portal");
     let name = desktop().map_or("portals.conf".to_string(), |d| format!("{d}-portals.conf"));
     Ok(Files {
         portal: data.join("xdg-desktop-portal/portals/burrow.portal"),
         service: data.join(format!("dbus-1/services/{BUS_NAME}.service")),
         config: config.join(name),
+        config_dir,
     })
 }
 
@@ -46,8 +49,10 @@ pub fn install() -> Result<(), String> {
         Err(e) => return Err(format!("{}: {e}", f.config.display())),
     };
     write(&f.config, &with_burrow(&old))?;
+    let hints = toolkits::install(&f.config_dir)?;
     restart()?;
     println!("Burrow is now the file chooser.\n  {}\n  {}\n  {}\nUndo: burrow --remove-portal", f.portal.display(), f.service.display(), f.config.display());
+    print_hints(&hints);
     Ok(())
 }
 
@@ -68,12 +73,20 @@ pub fn remove() -> Result<(), String> {
             write(&f.config, &new)?;
         }
     }
+    let hints = toolkits::remove(&f.config_dir)?;
     restart()?;
     println!("Burrow is no longer the file chooser.");
+    print_hints(&hints);
     Ok(())
 }
 
-fn write(p: &Path, s: &str) -> Result<(), String> {
+fn print_hints(hints: &[String]) {
+    for h in hints {
+        println!("{h}");
+    }
+}
+
+pub fn write(p: &Path, s: &str) -> Result<(), String> {
     let run = || -> std::io::Result<()> {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d)?;
