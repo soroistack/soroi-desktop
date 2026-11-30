@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use eframe::egui::epaint::RectShape;
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, CursorIcon, Event, Key, Layout, Painter, Pos2,
     Rect, Sense, Stroke, StrokeKind, TextureHandle, Ui, UiBuilder, ViewportCommand, pos2, vec2,
@@ -14,15 +15,27 @@ use crate::shell::{self, Look, Shot};
 use crate::theme::parts::{self, Icon};
 use crate::theme::{Theme, W};
 
+/// Mark colors. Keys 1 to 8 pick them.
 pub const COLORS: [Color32; 8] = [
-    Color32::from_rgb(0xe5, 0x48, 0x4d),
-    Color32::from_rgb(0xf7, 0x6b, 0x15),
-    Color32::from_rgb(0xff, 0xc5, 0x3d),
-    Color32::from_rgb(0x30, 0xa4, 0x6c),
-    Color32::from_rgb(0x00, 0x90, 0xff),
-    Color32::from_rgb(0x8e, 0x4e, 0xc6),
-    Color32::from_rgb(0x1c, 0x1c, 0x1f),
+    Color32::from_rgb(0xf2, 0x3f, 0x43),
+    Color32::from_rgb(0xff, 0x8a, 0x1f),
+    Color32::from_rgb(0xff, 0xd2, 0x3f),
+    Color32::from_rgb(0x2f, 0xbf, 0x71),
+    Color32::from_rgb(0x2f, 0x7c, 0xf6),
+    Color32::from_rgb(0x9b, 0x5c, 0xf6),
+    Color32::from_rgb(0x1d, 0x1d, 0x22),
     Color32::WHITE,
+];
+
+const COLOR_KEYS: [Key; 8] = [
+    Key::Num1,
+    Key::Num2,
+    Key::Num3,
+    Key::Num4,
+    Key::Num5,
+    Key::Num6,
+    Key::Num7,
+    Key::Num8,
 ];
 
 const TOOLS: [(Tool, Icon, &str, Key); 10] = [
@@ -31,15 +44,14 @@ const TOOLS: [(Tool, Icon, &str, Key); 10] = [
     (Tool::Box, Icon::Box, "Box (R)", Key::R),
     (Tool::Ellipse, Icon::Ellipse, "Ellipse (E)", Key::E),
     (Tool::Pen, Icon::Pen, "Pen (P)", Key::P),
-    (Tool::Marker, Icon::Marker, "Highlighter (H)", Key::H),
+    (Tool::Highlight, Icon::Marker, "Highlighter (H)", Key::H),
     (Tool::Text, Icon::Text, "Text (T)", Key::T),
     (Tool::Step, Icon::Step, "Numbered step (N)", Key::N),
     (Tool::Pixelate, Icon::Pixelate, "Pixelate (X)", Key::X),
     (Tool::Crop, Icon::Crop, "Crop (C)", Key::C),
 ];
 
-const BAR_H: f32 = 56.0;
-const FOOT_H: f32 = 30.0;
+const BAR_H: f32 = 64.0;
 
 /// One mark of each kind, for screenshots and the export test.
 pub fn sample_marks(w: f32, h: f32) -> Vec<Mark> {
@@ -86,7 +98,7 @@ pub fn sample_marks(w: f32, h: f32) -> Vec<Mark> {
             Size::M,
         ),
         m(
-            Shape::Marker(vec![p(0.212, 0.1), p(0.3, 0.1)]),
+            Shape::Highlight(Rect::from_min_max(p(0.205, 0.075), p(0.305, 0.125))),
             COLORS[2],
             Size::M,
         ),
@@ -132,6 +144,9 @@ pub struct Editor {
     editing: Option<usize>,
     crop_draft: Option<Rect>,
     toast: Option<(String, Instant)>,
+    /// The color and size popover is open.
+    palette: bool,
+    pill_w: f32,
     confirm_until: Option<Instant>,
     saved: bool,
     out: Arc<Mutex<Option<Outcome>>>,
@@ -168,6 +183,8 @@ impl Editor {
             editing: None,
             crop_draft: None,
             toast: None,
+            palette: false,
+            pill_w: 520.0,
             confirm_until: None,
             saved: false,
             out,
@@ -388,6 +405,10 @@ impl Editor {
             )
         });
         let pressed = |k: Key| ctx.input(|i| i.key_pressed(k));
+        if self.palette && pressed(Key::Escape) {
+            self.palette = false;
+            return;
+        }
         if copy || (cmd && pressed(Key::C)) {
             self.copy(painter);
         } else if cmd && pressed(Key::S) {
@@ -422,6 +443,8 @@ impl Editor {
             }
         } else if !cmd && let Some(&(tool, ..)) = TOOLS.iter().find(|(.., k)| pressed(*k)) {
             self.set_tool(tool);
+        } else if !cmd && let Some(i) = COLOR_KEYS.iter().position(|k| pressed(*k)) {
+            self.set_color(COLORS[i]);
         }
     }
 
@@ -484,14 +507,14 @@ impl Editor {
                 | Tool::Box
                 | Tool::Ellipse
                 | Tool::Pen
-                | Tool::Marker
+                | Tool::Highlight
                 | Tool::Pixelate => {
                     let shape = match self.tool {
                         Tool::Arrow => Shape::Arrow { from: o, to: o },
                         Tool::Box => Shape::Box(Rect::from_two_pos(o, o)),
                         Tool::Ellipse => Shape::Ellipse(Rect::from_two_pos(o, o)),
                         Tool::Pen => Shape::Pen(vec![o]),
-                        Tool::Marker => Shape::Marker(vec![o]),
+                        Tool::Highlight => Shape::Highlight(Rect::from_two_pos(o, o)),
                         _ => Shape::Pixelate(Rect::from_two_pos(o, o)),
                     };
                     self.drawing = Some(Mark {
@@ -523,7 +546,10 @@ impl Editor {
                                     p
                                 }
                             }
-                            Shape::Box(r) | Shape::Ellipse(r) | Shape::Pixelate(r) => {
+                            Shape::Box(r)
+                            | Shape::Ellipse(r)
+                            | Shape::Pixelate(r)
+                            | Shape::Highlight(r) => {
                                 let o = origin.unwrap_or(p);
                                 *r = if shift {
                                     marks::square(o, p)
@@ -531,7 +557,7 @@ impl Editor {
                                     Rect::from_two_pos(o, p)
                                 };
                             }
-                            Shape::Pen(pts) | Shape::Marker(pts)
+                            Shape::Pen(pts)
                                 if pts.last().is_none_or(|l| l.distance(p) * v.zoom > 1.5) =>
                             {
                                 pts.push(p);
@@ -623,26 +649,26 @@ impl Editor {
     fn paint(&self, p: &Painter, t: &Theme, v: &View, region: Rect, canvas: Rect) {
         let full = Rect::from_min_size(Pos2::ZERO, vec2(self.base.w as f32, self.base.h as f32));
         let shown = v.rect(region);
-        p.rect_filled(shown.expand(1.0), CornerRadius::same(3), t.hl_med);
-        let pic = p.with_clip_rect(shown.intersect(canvas));
-        pic.image(
-            self.texture.id(),
-            v.rect(full),
-            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-            Color32::WHITE,
+        let corner = CornerRadius::same(8);
+        p.add(t.shadow().as_shape(shown, corner));
+        let uv = Rect::from_min_max(
+            (region.min.to_vec2() / full.size()).to_pos2(),
+            (region.max.to_vec2() / full.size()).to_pos2(),
         );
+        p.add(RectShape::filled(shown, corner, Color32::WHITE).with_texture(self.texture.id(), uv));
+        let pic = p.with_clip_rect(shown.intersect(canvas));
         for (i, m) in self.marks.iter().enumerate() {
-            paint::mark(&pic, v, m, self.editing == Some(i));
+            paint::mark(&pic, *v, m, self.editing == Some(i));
         }
         if let Some(m) = &self.drawing {
-            paint::mark(&pic, v, m, false);
+            paint::mark(&pic, *v, m, false);
             if let Shape::Pixelate(r) = m.shape {
                 pic.rect_filled(v.rect(r), CornerRadius::ZERO, Color32::from_black_alpha(60));
                 paint::dashed(&pic, v.rect(r), Color32::WHITE);
             }
         }
         if let Some(m) = self.selected.and_then(|i| self.marks.get(i)) {
-            paint::dashed(p, paint::bounds(p, v, m), t.iris);
+            paint::selection(p, *v, m, t.iris);
         }
         if self.tool == Tool::Crop {
             let keep = v.rect(self.crop_draft.unwrap_or(full).intersect(full));
@@ -687,141 +713,212 @@ impl Editor {
         }
     }
 
-    fn bar(&mut self, ui: &mut Ui, t: &Theme, bar: Rect, painter: &Painter) {
-        ui.painter().rect_filled(bar, CornerRadius::ZERO, t.surface);
-        ui.painter().hline(
-            bar.x_range(),
-            bar.bottom() - 0.5,
-            Stroke::new(1.0, t.hl_med),
-        );
-        let inner = bar.shrink2(vec2(12.0, 11.0));
-        ui.scope_builder(
-            UiBuilder::new()
-                .max_rect(inner)
-                .layout(Layout::left_to_right(Align::Center)),
-            |ui| {
-                ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
-                for (tool, ic, tip, _) in TOOLS {
-                    if parts::tool(ui, t, ic, self.tool == tool, tip).clicked() {
-                        self.set_tool(tool);
-                    }
-                }
-                parts::divider(ui, t);
-                let target = self.editing.or(self.selected);
-                let cur_color = target
-                    .and_then(|i| self.marks.get(i))
-                    .map(|m| m.color)
-                    .unwrap_or(self.color);
-                let cur_size = target
-                    .and_then(|i| self.marks.get(i))
-                    .map(|m| m.size)
-                    .unwrap_or(self.size);
-                for c in COLORS {
-                    if parts::swatch(ui, t, c, cur_color == c).clicked() {
-                        self.color = c;
-                        if let Some(m) = target.and_then(|i| self.marks.get_mut(i)) {
-                            m.color = c;
-                            if self.editing.is_none() {
-                                self.commit();
-                            }
-                        }
-                    }
-                }
-                parts::divider(ui, t);
-                for (s, r, tip) in [
-                    (Size::S, 2.5, "Thin"),
-                    (Size::M, 4.0, "Medium"),
-                    (Size::L, 6.0, "Thick"),
-                ] {
-                    if parts::width_button(ui, t, r, cur_size == s, tip).clicked() {
-                        self.size = s;
-                        if let Some(m) = target.and_then(|i| self.marks.get_mut(i)) {
-                            m.size = s;
-                            if self.editing.is_none() {
-                                self.commit();
-                            }
-                        }
-                    }
-                }
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing = vec2(6.0, 0.0);
-                    let label = if self.tool == Tool::Crop {
-                        "Apply crop"
-                    } else {
-                        "Save"
-                    };
-                    if parts::action(ui, t, Icon::Check, label, "Enter", true).clicked() {
-                        if self.tool == Tool::Crop {
-                            self.apply_crop();
-                        } else {
-                            self.save(ui.ctx(), painter);
-                        }
-                    }
-                    if parts::tool(ui, t, Icon::Copy, false, "Copy to the clipboard (Ctrl+C)")
-                        .clicked()
-                    {
-                        self.copy(painter);
-                    }
-                    parts::divider(ui, t);
-                    let redo = parts::tool(ui, t, Icon::Redo, false, "Redo (Ctrl+Shift+Z)");
-                    if redo.clicked() && self.at + 1 < self.history.len() {
-                        self.restore(self.at + 1);
-                    }
-                    let undo = parts::tool(ui, t, Icon::Undo, false, "Undo (Ctrl+Z)");
-                    if undo.clicked() && self.at > 0 {
-                        self.restore(self.at - 1);
-                    }
-                });
-            },
-        );
+    /// The mark that a color or size change applies to: the one being typed, else the selected one.
+    fn target(&self) -> Option<usize> {
+        self.editing.or(self.selected)
     }
 
-    fn footer(&self, ui: &Ui, t: &Theme, foot: Rect) {
-        let p = ui.painter();
-        p.rect_filled(foot, CornerRadius::ZERO, t.surface);
-        p.hline(foot.x_range(), foot.top() + 0.5, Stroke::new(1.0, t.hl_med));
-        let (w, h) = match self.crop {
-            Some(c) => (c.width().round(), c.height().round()),
-            None => (self.base.w as f32, self.base.h as f32),
-        };
-        let y = foot.center().y;
-        parts::text(
-            p,
-            pos2(foot.left() + 16.0, y),
-            Align2::LEFT_CENTER,
-            &format!("{w} × {h}"),
-            W::MonoMedium,
-            11.5,
-            t.subtle,
+    fn set_color(&mut self, c: Color32) {
+        self.color = c;
+        if let Some(m) = self.target().and_then(|i| self.marks.get_mut(i)) {
+            m.color = c;
+            if self.editing.is_none() {
+                self.commit();
+            }
+        }
+    }
+
+    fn set_size(&mut self, s: Size) {
+        self.size = s;
+        if let Some(m) = self.target().and_then(|i| self.marks.get_mut(i)) {
+            m.size = s;
+            if self.editing.is_none() {
+                self.commit();
+            }
+        }
+    }
+
+    /// The floating tool bar in the middle, and Copy and Save on the right.
+    fn bar(&mut self, ui: &mut Ui, t: &Theme, bar: Rect, painter: &Painter) {
+        let cur = self.target().and_then(|i| self.marks.get(i));
+        let (cur_color, cur_size) = cur
+            .map(|m| (m.color, m.size))
+            .unwrap_or((self.color, self.size));
+        let pill = Rect::from_center_size(bar.center(), vec2(self.pill_w, 46.0));
+        let mut swatch_btn = Rect::NOTHING;
+        let resp = ui.scope_builder(
+            UiBuilder::new()
+                .max_rect(pill)
+                .layout(Layout::left_to_right(Align::Center)),
+            |ui| {
+                egui::Frame::NONE
+                    .fill(t.surface)
+                    .stroke(Stroke::new(1.0, t.hl_med))
+                    .corner_radius(CornerRadius::same(12))
+                    .shadow(t.shadow_sm())
+                    .inner_margin(6)
+                    .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
+                        for (tool, ic, tip, _) in TOOLS {
+                            if parts::tool(ui, t, ic, self.tool == tool, tip).clicked() {
+                                self.set_tool(tool);
+                            }
+                        }
+                        parts::divider(ui, t);
+                        let r = parts::color_button(ui, t, cur_color, cur_size, self.palette);
+                        swatch_btn = r.rect;
+                        if r.clicked() {
+                            self.palette = !self.palette;
+                        }
+                        parts::divider(ui, t);
+                        let undo = parts::tool(ui, t, Icon::Undo, false, "Undo (Ctrl+Z)");
+                        if undo.clicked() && self.at > 0 {
+                            self.restore(self.at - 1);
+                        }
+                        let redo = parts::tool(ui, t, Icon::Redo, false, "Redo (Ctrl+Shift+Z)");
+                        if redo.clicked() && self.at + 1 < self.history.len() {
+                            self.restore(self.at + 1);
+                        }
+                    })
+                    .response
+                    .rect
+            },
         );
+        self.pill_w = resp.inner.width();
+
+        let right = Rect::from_min_max(
+            pos2(pill.right() + 12.0, bar.top()),
+            pos2(bar.right() - 16.0, bar.bottom()),
+        );
+        ui.scope_builder(
+            UiBuilder::new()
+                .max_rect(right)
+                .layout(Layout::right_to_left(Align::Center)),
+            |ui| {
+                ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
+                let crop = self.tool == Tool::Crop;
+                if parts::action(
+                    ui,
+                    t,
+                    Icon::Check,
+                    if crop { "Apply" } else { "Save" },
+                    "",
+                    true,
+                )
+                .on_hover_text(if crop {
+                    "Apply the crop (Enter)"
+                } else {
+                    "Save and copy (Enter)"
+                })
+                .clicked()
+                {
+                    if crop {
+                        self.apply_crop();
+                    } else {
+                        self.save(ui.ctx(), painter);
+                    }
+                }
+                if parts::action(ui, t, Icon::Copy, "Copy", "", false)
+                    .on_hover_text("Copy to the clipboard (Ctrl+C)")
+                    .clicked()
+                {
+                    self.copy(painter);
+                }
+            },
+        );
+
+        if self.palette {
+            self.palette_popover(ui.ctx(), t, swatch_btn, cur_color, cur_size);
+        }
+    }
+
+    fn palette_popover(
+        &mut self,
+        ctx: &egui::Context,
+        t: &Theme,
+        below: Rect,
+        cur_color: Color32,
+        cur_size: Size,
+    ) {
+        let at = pos2(below.center().x, below.bottom() + 12.0);
+        let area = egui::Area::new(egui::Id::unique("palette"))
+            .order(egui::Order::Foreground)
+            .pivot(Align2::CENTER_TOP)
+            .fixed_pos(at)
+            .show(ctx, |ui| {
+                egui::Frame::NONE
+                    .fill(t.surface)
+                    .stroke(Stroke::new(1.0, t.hl_med))
+                    .corner_radius(CornerRadius::same(12))
+                    .shadow(t.shadow())
+                    .inner_margin(8)
+                    .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
+                        ui.horizontal(|ui| {
+                            for (i, c) in COLORS.into_iter().enumerate() {
+                                let tip = format!("Color {} ({})", i + 1, i + 1);
+                                if parts::swatch(ui, t, c, cur_color == c)
+                                    .on_hover_text(tip)
+                                    .clicked()
+                                {
+                                    self.set_color(c);
+                                }
+                            }
+                            parts::divider(ui, t);
+                            for (s, r, tip) in [
+                                (Size::S, 2.0, "Thin"),
+                                (Size::M, 3.5, "Medium"),
+                                (Size::L, 5.5, "Thick"),
+                            ] {
+                                if parts::width_button(ui, t, r, cur_size == s, tip).clicked() {
+                                    self.set_size(s);
+                                }
+                            }
+                        });
+                    });
+            });
+        // A click anywhere else closes it, like a menu.
+        let clicked_out = ctx.input(|i| i.pointer.any_pressed())
+            && ctx
+                .pointer_interact_pos()
+                .is_some_and(|p| !area.response.rect.contains(p) && !below.contains(p));
+        if clicked_out || ctx.input(|i| i.key_pressed(Key::Escape)) {
+            self.palette = false;
+        }
+    }
+
+    /// A small chip over the bottom of the canvas: a toast, or what to do now.
+    fn hint(&self, ui: &Ui, t: &Theme, canvas: Rect) {
         let toast = self
             .toast
             .as_ref()
             .filter(|(_, at)| at.elapsed() < Duration::from_secs(3))
             .map(|(s, _)| s.as_str());
-        let hint = match (toast, self.tool, self.editing) {
+        let text = match (toast, self.editing, self.tool) {
             (Some(s), ..) => s,
-            (_, _, Some(_)) => "Type the text. Enter finishes, Shift+Enter adds a line.",
-            (_, Tool::Pointer, _) => {
-                "Click a mark to select it. Drag to move, Delete removes, double-click edits text."
-            }
-            (_, Tool::Crop, _) => "Drag the area to keep. Enter applies, Esc cancels.",
-            (_, Tool::Text, _) => "Click where the text goes.",
-            (_, Tool::Step, _) => "Click to place the next number.",
-            (_, Tool::Arrow | Tool::Box | Tool::Ellipse, _) => {
-                "Drag to draw. Hold Shift for straight lines and squares."
-            }
-            _ => "Drag to draw. Enter saves and copies, Esc closes.",
+            (_, Some(_), _) => "Enter finishes the text. Shift+Enter adds a line.",
+            (_, _, Tool::Crop) => "Drag the area to keep. Enter applies, Esc cancels.",
+            _ => return,
         };
-        let c = if toast.is_some() { t.text } else { t.muted };
+        let p = ui.painter();
+        let size = parts::text_size(p, text, W::Medium, 12.5) + vec2(24.0, 14.0);
+        let chip = Rect::from_center_size(pos2(canvas.center().x, canvas.bottom() - 28.0), size);
+        p.add(t.shadow_sm().as_shape(chip, CornerRadius::same(10)));
+        p.rect_filled(chip, CornerRadius::same(10), t.surface);
+        p.rect_stroke(
+            chip,
+            CornerRadius::same(10),
+            Stroke::new(1.0, t.hl_med),
+            StrokeKind::Inside,
+        );
         parts::text(
             p,
-            pos2(foot.right() - 16.0, y),
-            Align2::RIGHT_CENTER,
-            hint,
+            chip.center(),
+            Align2::CENTER_CENTER,
+            text,
             W::Medium,
-            12.0,
-            c,
+            12.5,
+            t.text,
         );
     }
 }
@@ -846,14 +943,10 @@ impl eframe::App for Editor {
         let all = ui.max_rect();
         ui.painter().rect_filled(all, CornerRadius::ZERO, t.base);
         let bar = Rect::from_min_max(all.min, pos2(all.right(), all.top() + BAR_H));
-        let foot = Rect::from_min_max(pos2(all.left(), all.bottom() - FOOT_H), all.max);
-        let canvas = Rect::from_min_max(
-            pos2(all.left(), bar.bottom()),
-            pos2(all.right(), foot.top()),
-        );
+        let canvas = Rect::from_min_max(pos2(all.left(), bar.bottom()), all.max);
         self.canvas(ui, &t, canvas);
         self.bar(ui, &t, bar, &painter);
-        self.footer(ui, &t, foot);
+        self.hint(ui, &t, canvas);
         if self
             .toast
             .as_ref()

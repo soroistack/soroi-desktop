@@ -6,7 +6,8 @@ use std::fmt::Write;
 use eframe::egui::{Color32, Pos2, Rect};
 use resvg::{tiny_skia, usvg};
 
-use super::marks::{self, ASCENT, Mark, Shape};
+use super::marks::{ASCENT, LINE, Mark, Shape};
+use super::prims::{self, Prim};
 use crate::image::{Image, PxRect};
 use crate::theme::{W, font_bytes};
 
@@ -83,8 +84,18 @@ fn draw_svg(img: &mut Image, svg: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn hex(c: Color32) -> String {
-    format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b())
+/// The value for a `fill="…"` or `stroke="…"` attribute. A translucent color closes the
+/// attribute and adds fill and stroke opacity, because SVG keeps alpha apart from the color.
+fn paint(c: Color32) -> String {
+    let [r, g, b, a] = c.to_srgba_unmultiplied();
+    if a == 255 {
+        format!("#{r:02x}{g:02x}{b:02x}")
+    } else {
+        format!(
+            "#{r:02x}{g:02x}{b:02x}\" fill-opacity=\"{0:.3}\" stroke-opacity=\"{0:.3}",
+            a as f32 / 255.0
+        )
+    }
 }
 
 fn esc(s: &str) -> String {
@@ -113,103 +124,118 @@ pub fn svg(w: u32, h: u32, marks: &[Mark], measure: &dyn Fn(&str, f32) -> f32) -
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">"#
     );
     for m in marks {
-        let c = hex(m.color);
-        let sw = m.width();
-        let stroke = format!(
-            r#"fill="none" stroke="{c}" stroke-width="{sw}" stroke-linecap="round" stroke-linejoin="round""#
-        );
-        match &m.shape {
-            Shape::Arrow { from, to } => {
-                let end = marks::shaft_end(*from, *to, sw);
-                let _ = write!(s, r#"<path d="{}" {stroke}/>"#, points(&[*from, end]));
-                let head = marks::arrow_head(*from, *to, sw);
-                let _ = write!(
-                    s,
-                    r#"<path d="{}Z" fill="{c}" stroke="{c}" stroke-width="{:.2}" stroke-linejoin="round"/>"#,
-                    points(&head),
-                    sw * 0.35
-                );
-            }
-            Shape::Box(r) => {
-                let _ = write!(
-                    s,
-                    r#"<rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="{:.2}" {stroke}/>"#,
-                    r.left(),
-                    r.top(),
-                    r.width(),
-                    r.height(),
-                    sw * 0.6
-                );
-            }
-            Shape::Ellipse(r) => {
-                let c2 = r.center();
-                let _ = write!(
-                    s,
-                    r#"<ellipse cx="{:.2}" cy="{:.2}" rx="{:.2}" ry="{:.2}" {stroke}/>"#,
-                    c2.x,
-                    c2.y,
-                    r.width() / 2.0,
-                    r.height() / 2.0
-                );
-            }
-            Shape::Pen(pts) => {
-                let _ = write!(s, r#"<path d="{}" {stroke}/>"#, points(pts));
-            }
-            Shape::Marker(pts) => {
-                let _ = write!(
-                    s,
-                    r#"<path d="{}" {stroke} stroke-opacity="0.42"/>"#,
-                    points(pts)
-                );
-            }
-            Shape::Text { at, text } => {
-                let l = marks::label(*at, text, m.size, measure);
-                let fg = hex(marks::on_color(m.color));
-                let _ = write!(
-                    s,
-                    r#"<rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="{:.2}" fill="{c}"/>"#,
-                    l.rect.left(),
-                    l.rect.top(),
-                    l.rect.width(),
-                    l.rect.height(),
-                    l.radius
-                );
-                for (top, line) in &l.lines {
-                    let _ = write!(
-                        s,
-                        r#"<text x="{:.2}" y="{:.2}" font-family="Montserrat" font-weight="600" font-size="{}" fill="{fg}" xml:space="preserve">{}</text>"#,
-                        top.x,
-                        top.y + l.font * ASCENT,
-                        l.font,
-                        esc(line)
-                    );
-                }
-            }
-            Shape::Step { at, n } => {
-                let r = m.size.step();
-                let fs = r * 1.1;
-                let _ = write!(
-                    s,
-                    r##"<circle cx="{:.2}" cy="{:.2}" r="{r}" fill="{c}" stroke="#ffffff" stroke-width="{:.2}"/>"##,
-                    at.x,
-                    at.y,
-                    (r * 0.12).max(1.0)
-                );
-                // egui centers the line box. Its baseline sits (ascent - line / 2) below the center.
-                let base = at.y + fs * (ASCENT - marks::LINE / 2.0);
-                let _ = write!(
-                    s,
-                    r#"<text x="{:.2}" y="{:.2}" text-anchor="middle" font-family="Montserrat" font-weight="700" font-size="{fs:.2}" fill="{}">{n}</text>"#,
-                    at.x,
-                    base,
-                    hex(marks::on_color(m.color))
-                );
-            }
-            Shape::Pixelate(_) => {}
+        for p in prims::of(m, measure) {
+            prim(&mut s, &p);
         }
     }
     s.push_str("</svg>");
     s
+}
+
+fn prim(s: &mut String, p: &Prim) {
+    match p {
+        Prim::Line {
+            pts,
+            width,
+            color,
+            round,
+        } => {
+            let cap = if *round { "round" } else { "butt" };
+            let _ = write!(
+                s,
+                r#"<path d="{}" fill="none" stroke="{}" stroke-width="{width:.2}" stroke-linecap="{cap}" stroke-linejoin="round"/>"#,
+                points(pts),
+                paint(*color)
+            );
+        }
+        Prim::Fill { pts, color } => {
+            let _ = write!(
+                s,
+                r#"<path d="{}Z" fill="{}"/>"#,
+                points(pts),
+                paint(*color)
+            );
+        }
+        Prim::Rect {
+            rect,
+            radius,
+            color,
+        } => {
+            let _ = write!(
+                s,
+                r#"<rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="{radius:.2}" fill="{}"/>"#,
+                rect.left(),
+                rect.top(),
+                rect.width(),
+                rect.height(),
+                paint(*color)
+            );
+        }
+        Prim::RectStroke {
+            rect,
+            radius,
+            width,
+            color,
+        } => {
+            let _ = write!(
+                s,
+                r#"<rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" rx="{radius:.2}" fill="none" stroke="{}" stroke-width="{width:.2}"/>"#,
+                rect.left(),
+                rect.top(),
+                rect.width(),
+                rect.height(),
+                paint(*color)
+            );
+        }
+        Prim::Ellipse {
+            center,
+            radius,
+            width,
+            color,
+        } => {
+            let _ = write!(
+                s,
+                r#"<ellipse cx="{:.2}" cy="{:.2}" rx="{:.2}" ry="{:.2}" fill="none" stroke="{}" stroke-width="{width:.2}"/>"#,
+                center.x,
+                center.y,
+                radius.x,
+                radius.y,
+                paint(*color)
+            );
+        }
+        Prim::Circle { center, r, color } => {
+            let _ = write!(
+                s,
+                r#"<circle cx="{:.2}" cy="{:.2}" r="{r:.2}" fill="{}"/>"#,
+                center.x,
+                center.y,
+                paint(*color)
+            );
+        }
+        Prim::Text {
+            at,
+            text,
+            size,
+            weight,
+            color,
+            centered,
+        } => {
+            let weight = if *weight == W::Bold { 700 } else { 600 };
+            // egui puts the baseline `ASCENT` below the line top. A centered line box has its
+            // middle at `at`, so its baseline sits (ASCENT - LINE / 2) below that.
+            let (x, y, anchor) = if *centered {
+                (at.x, at.y + size * (ASCENT - LINE / 2.0), "middle")
+            } else {
+                (at.x, at.y + size * ASCENT, "start")
+            };
+            let _ = write!(
+                s,
+                r#"<text x="{x:.2}" y="{y:.2}" text-anchor="{anchor}" font-family="Montserrat" font-weight="{weight}" font-size="{size:.2}" fill="{}" xml:space="preserve">{}</text>"#,
+                paint(*color),
+                esc(text)
+            );
+        }
+    }
 }
 
 #[cfg(test)]

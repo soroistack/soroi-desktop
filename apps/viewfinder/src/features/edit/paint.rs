@@ -1,11 +1,11 @@
-//! Draws marks on screen. `render.rs` draws the same marks into the saved file.
+//! Draws marks on screen from the shapes in `prims.rs`. `render.rs` draws the same shapes into the file.
 
 use eframe::egui::{
-    Align2, Color32, CornerRadius, Painter, Pos2, Rect, Shape as EShape, Stroke, StrokeKind, Vec2,
-    pos2,
+    Align2, Color32, CornerRadius, Painter, Pos2, Rect, Shape as EShape, Stroke, StrokeKind, vec2,
 };
 
 use super::marks::{self, Mark, Shape};
+use super::prims::{self, Prim};
 use crate::theme::{W, font};
 
 /// Maps picture pixels to screen points.
@@ -38,102 +38,112 @@ pub fn measurer(p: &Painter) -> impl Fn(&str, f32) -> f32 + '_ {
     }
 }
 
-pub fn mark(p: &Painter, v: &View, m: &Mark, caret: bool) {
-    let w = m.width() * v.zoom;
-    let st = Stroke::new(w, m.color);
-    match &m.shape {
-        Shape::Arrow { from, to } => {
-            let end = marks::shaft_end(*from, *to, m.width());
-            p.line_segment([v.to_screen(*from), v.to_screen(end)], st);
-            p.circle_filled(v.to_screen(*from), w / 2.0, m.color);
-            let head = marks::arrow_head(*from, *to, m.width()).map(|q| v.to_screen(q));
+fn radius(r: f32) -> CornerRadius {
+    CornerRadius::same(r.round().clamp(0.0, 255.0) as u8)
+}
+
+pub fn mark(p: &Painter, v: View, m: &Mark, caret: bool) {
+    let measure = measurer(p);
+    for prim in prims::of(m, &measure) {
+        draw(p, v, &prim);
+    }
+    if caret && let Shape::Text { at, text } = &m.shape {
+        let l = marks::label(*at, text, m.size, &measure);
+        let (top, last) = l.lines.last().cloned().unwrap_or((*at, String::new()));
+        let x = top.x + measure(&last, l.font) + l.font * 0.06;
+        let a = v.to_screen(Pos2::new(x, top.y + l.font * 0.12));
+        let b = v.to_screen(Pos2::new(x, top.y + l.font * (marks::LINE - 0.12)));
+        p.line_segment([a, b], Stroke::new(1.5, marks::on_color(m.color)));
+    }
+}
+
+fn draw(p: &Painter, v: View, prim: &Prim) {
+    let z = v.zoom;
+    match prim {
+        Prim::Line {
+            pts,
+            width,
+            color,
+            round,
+        } => {
+            let pts: Vec<Pos2> = pts.iter().map(|q| v.to_screen(*q)).collect();
+            let w = width * z;
+            if *round {
+                for q in [pts.first(), pts.last()].into_iter().flatten() {
+                    p.circle_filled(*q, w / 2.0, *color);
+                }
+            }
+            if pts.len() >= 2 {
+                p.add(EShape::line(pts, Stroke::new(w, *color)));
+            }
+        }
+        Prim::Fill { pts, color } => {
             p.add(EShape::convex_polygon(
-                head.to_vec(),
-                m.color,
-                Stroke::new(w * 0.35, m.color),
+                pts.iter().map(|q| v.to_screen(*q)).collect(),
+                *color,
+                Stroke::NONE,
             ));
         }
-        Shape::Box(r) => {
+        Prim::Rect {
+            rect,
+            radius: r,
+            color,
+        } => {
+            p.rect_filled(v.rect(*rect), radius(r * z), *color);
+        }
+        Prim::RectStroke {
+            rect,
+            radius: r,
+            width,
+            color,
+        } => {
             p.rect_stroke(
-                v.rect(*r),
-                CornerRadius::same((w * 0.6) as u8),
-                st,
+                v.rect(*rect),
+                radius(r * z),
+                Stroke::new(width * z, *color),
                 StrokeKind::Middle,
             );
         }
-        Shape::Ellipse(r) => {
-            let r = v.rect(*r);
-            p.add(EShape::ellipse_stroke(r.center(), r.size() / 2.0, st));
+        Prim::Ellipse {
+            center,
+            radius: r,
+            width,
+            color,
+        } => {
+            p.add(EShape::ellipse_stroke(
+                v.to_screen(*center),
+                *r * z,
+                Stroke::new(width * z, *color),
+            ));
         }
-        Shape::Pen(pts) => line(p, v, pts, st),
-        Shape::Marker(pts) => line(p, v, pts, Stroke::new(w, m.color.gamma_multiply(0.42))),
-        Shape::Text { at, text } => {
-            let measure = measurer(p);
-            let l = marks::label(*at, text, m.size, &measure);
-            let rect = v.rect(l.rect);
-            p.rect_filled(rect, CornerRadius::same((l.radius * v.zoom) as u8), m.color);
-            let fg = marks::on_color(m.color);
-            let mut end = rect.left_top();
-            for (top, s) in &l.lines {
-                let r = p.text(
-                    v.to_screen(*top),
-                    Align2::LEFT_TOP,
-                    s,
-                    font(W::SemiBold, l.font * v.zoom),
-                    fg,
-                );
-                end = pos2(r.right(), v.to_screen(*top).y);
-            }
-            if caret {
-                let h = l.font * marks::LINE * v.zoom;
-                p.line_segment(
-                    [end + egui_vec(1.5, 0.0), end + egui_vec(1.5, h)],
-                    Stroke::new(1.5, fg),
-                );
-            }
+        Prim::Circle { center, r, color } => {
+            p.circle_filled(v.to_screen(*center), r * z, *color);
         }
-        Shape::Step { at, n } => {
-            let c = v.to_screen(*at);
-            let r = m.size.step() * v.zoom;
-            p.circle_filled(c, r, m.color);
-            p.circle_stroke(c, r, Stroke::new((r * 0.12).max(1.0), Color32::WHITE));
+        Prim::Text {
+            at,
+            text,
+            size,
+            weight,
+            color,
+            centered,
+        } => {
+            let anchor = if *centered {
+                Align2::CENTER_CENTER
+            } else {
+                Align2::LEFT_TOP
+            };
             p.text(
-                c,
-                Align2::CENTER_CENTER,
-                n.to_string(),
-                font(W::Bold, r * 1.1),
-                marks::on_color(m.color),
+                v.to_screen(*at),
+                anchor,
+                text,
+                font(*weight, size * z),
+                *color,
             );
-        }
-        // The picture under it is already pixelated. Only a new, unfinished area needs an outline.
-        Shape::Pixelate(_) => {}
-    }
-}
-
-fn egui_vec(x: f32, y: f32) -> Vec2 {
-    Vec2::new(x, y)
-}
-
-fn line(p: &Painter, v: &View, pts: &[Pos2], st: Stroke) {
-    let screen: Vec<Pos2> = pts.iter().map(|q| v.to_screen(*q)).collect();
-    match screen.as_slice() {
-        [] => {}
-        [one] => {
-            p.circle_filled(*one, st.width / 2.0, st.color);
-        }
-        _ => {
-            p.circle_filled(screen[0], st.width / 2.0, st.color);
-            p.circle_filled(
-                *screen.last().unwrap_or(&screen[0]),
-                st.width / 2.0,
-                st.color,
-            );
-            p.add(EShape::line(screen, st));
         }
     }
 }
 
-/// A dashed frame, for the selected mark and for areas in progress.
+/// A dashed frame, for areas the user is still dragging out.
 pub fn dashed(p: &Painter, r: Rect, c: Color32) {
     let pts = [
         r.left_top(),
@@ -157,15 +167,29 @@ pub fn dashed(p: &Painter, r: Rect, c: Color32) {
     ));
 }
 
-/// The area a mark covers on screen, for the selection frame.
-pub fn bounds(p: &Painter, v: &View, m: &Mark) -> Rect {
-    let pad = m.width() / 2.0 + 4.0;
-    let r = match &m.shape {
-        Shape::Arrow { from, to } => Rect::from_two_pos(*from, *to),
-        Shape::Box(r) | Shape::Ellipse(r) | Shape::Pixelate(r) => *r,
-        Shape::Pen(pts) | Shape::Marker(pts) => Rect::from_points(pts),
-        Shape::Text { at, text } => marks::label(*at, text, m.size, &measurer(p)).rect,
-        Shape::Step { at, .. } => Rect::from_center_size(*at, egui_vec(2.0, 2.0) * m.size.step()),
-    };
-    v.rect(r.expand(pad))
+/// The frame around the selected mark.
+pub fn selection(p: &Painter, v: View, m: &Mark, c: Color32) {
+    let measure = measurer(p);
+    let r = v.rect(prims::bounds(&prims::of(m, &measure))).expand(6.0);
+    p.rect_stroke(
+        r,
+        CornerRadius::same(6),
+        Stroke::new(1.5, c),
+        StrokeKind::Middle,
+    );
+    for q in [
+        r.left_top(),
+        r.right_top(),
+        r.left_bottom(),
+        r.right_bottom(),
+    ] {
+        let h = Rect::from_center_size(q, vec2(7.0, 7.0));
+        p.rect_filled(h, CornerRadius::same(2), Color32::WHITE);
+        p.rect_stroke(
+            h,
+            CornerRadius::same(2),
+            Stroke::new(1.2, c),
+            StrokeKind::Middle,
+        );
+    }
 }

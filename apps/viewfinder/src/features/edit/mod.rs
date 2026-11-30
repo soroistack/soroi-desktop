@@ -3,6 +3,7 @@
 mod editor;
 pub mod marks;
 mod paint;
+mod prims;
 mod render;
 
 use std::path::PathBuf;

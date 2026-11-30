@@ -297,6 +297,30 @@ pub fn swatch(ui: &mut Ui, t: &Theme, c: Color32, selected: bool) -> Response {
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }
 
+/// The tool bar button that shows the current color and size, and opens their popover.
+pub fn color_button(
+    ui: &mut Ui,
+    t: &Theme,
+    c: Color32,
+    size: crate::features::edit::marks::Size,
+    open: bool,
+) -> Response {
+    use crate::features::edit::marks::Size;
+    let (rect, resp) = ui.allocate_exact_size(vec2(34.0, 34.0), Sense::click());
+    let hover = motion::toggle(ui.ctx(), resp.id.with("h"), resp.hovered() || open);
+    let p = ui.painter();
+    p.rect_filled(rect, CornerRadius::same(8), t.overlay.gamma_multiply(hover));
+    let r = match size {
+        Size::S => 6.0,
+        Size::M => 7.5,
+        Size::L => 9.0,
+    };
+    p.circle_filled(rect.center(), r, c);
+    p.circle_stroke(rect.center(), r, Stroke::new(1.0, t.hl_high));
+    resp.on_hover_cursor(CursorIcon::PointingHand)
+        .on_hover_text("Color and size (1 to 8)")
+}
+
 /// A dot that shows a stroke width.
 pub fn width_button(ui: &mut Ui, t: &Theme, radius: f32, selected: bool, tip: &str) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(28.0, 34.0), Sense::click());

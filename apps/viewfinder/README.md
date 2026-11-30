@@ -65,7 +65,7 @@ viewfinder stop          stop the recording
 | -------- | --------------------------------------------------------------------------------------- |
 | Select   | Enter mark up, C copy, R record, A whole screen, Esc cancel                             |
 | Editor   | V select, A arrow, R box, E ellipse, P pen, H highlighter, T text, N step, X pixelate, C crop |
-| Editor   | Shift draws straight lines and squares, Ctrl+Z undo, Ctrl+C copy, Enter save, Esc close  |
+| Editor   | 1 to 8 pick a color, Shift draws straight lines and squares, Ctrl+Z undo, Ctrl+C copy, Enter save, Esc close |
 | Trimmer  | Space play, I and O set the cut, arrows step one frame (Shift: one second), C crop       |
 
 ## Develop

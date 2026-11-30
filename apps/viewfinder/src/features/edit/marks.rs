@@ -1,6 +1,6 @@
 //! Marks on the picture. All positions are in picture pixels, so zoom never changes them.
 
-use eframe::egui::{Color32, Pos2, Rect, Vec2, pos2, vec2};
+use eframe::egui::{Color32, Pos2, Rect, Vec2, vec2};
 
 /// Montserrat's hhea metrics, in em. egui and resvg both place lines with them.
 pub const ASCENT: f32 = 0.968;
@@ -13,7 +13,7 @@ pub enum Tool {
     Box,
     Ellipse,
     Pen,
-    Marker,
+    Highlight,
     Text,
     Step,
     Pixelate,
@@ -38,19 +38,16 @@ impl Size {
     }
 
     pub fn stroke(self) -> f32 {
-        self.pick([3.0, 5.0, 9.0])
-    }
-
-    pub fn marker(self) -> f32 {
-        self.pick([14.0, 22.0, 34.0])
+        self.pick([3.0, 4.5, 7.0])
     }
 
     pub fn font(self) -> f32 {
-        self.pick([18.0, 26.0, 40.0])
+        self.pick([15.0, 20.0, 30.0])
     }
 
+    /// Radius of a numbered step.
     pub fn step(self) -> f32 {
-        self.pick([13.0, 17.0, 24.0])
+        self.pick([11.0, 14.0, 19.0])
     }
 
     pub fn block(self) -> f32 {
@@ -60,13 +57,23 @@ impl Size {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Shape {
-    Arrow { from: Pos2, to: Pos2 },
+    Arrow {
+        from: Pos2,
+        to: Pos2,
+    },
     Box(Rect),
     Ellipse(Rect),
     Pen(Vec<Pos2>),
-    Marker(Vec<Pos2>),
-    Text { at: Pos2, text: String },
-    Step { at: Pos2, n: u32 },
+    /// A translucent band over text, like a highlighter pen.
+    Highlight(Rect),
+    Text {
+        at: Pos2,
+        text: String,
+    },
+    Step {
+        at: Pos2,
+        n: u32,
+    },
     Pixelate(Rect),
 }
 
@@ -75,24 +82,6 @@ pub struct Mark {
     pub shape: Shape,
     pub color: Color32,
     pub size: Size,
-}
-
-/// The arrow head: tip, then the two back corners. The shaft ends at the middle of the back.
-pub fn arrow_head(from: Pos2, to: Pos2, width: f32) -> [Pos2; 3] {
-    let d = to - from;
-    let len = d.length().max(0.001);
-    let dir = d / len;
-    let head = (width * 3.6 + 8.0).min(len * 0.6);
-    let side = vec2(-dir.y, dir.x) * head * 0.5;
-    let back = to - dir * head;
-    [to, back + side, back - side]
-}
-
-pub fn shaft_end(from: Pos2, to: Pos2, width: f32) -> Pos2 {
-    let [_, a, b] = arrow_head(from, to, width);
-    // Stop a little inside the head, so the round cap never shows past it.
-    let mid = pos2((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
-    mid + (to - mid) * 0.3
 }
 
 /// Geometry of a text label: its box and the top left of each line.
@@ -105,7 +94,7 @@ pub struct Label {
 
 pub fn label(at: Pos2, text: &str, size: Size, measure: &dyn Fn(&str, f32) -> f32) -> Label {
     let font = size.font();
-    let pad = vec2(font * 0.45, font * 0.22);
+    let pad = vec2(font * 0.5, font * 0.24);
     let line_h = font * LINE;
     let rows: Vec<&str> = if text.is_empty() {
         vec![""]
@@ -126,7 +115,7 @@ pub fn label(at: Pos2, text: &str, size: Size, measure: &dyn Fn(&str, f32) -> f3
         rect,
         lines,
         font,
-        radius: font * 0.3,
+        radius: font * 0.32,
     }
 }
 
@@ -159,10 +148,7 @@ fn poly_dist(p: Pos2, pts: &[Pos2]) -> f32 {
 
 impl Mark {
     pub fn width(&self) -> f32 {
-        match self.shape {
-            Shape::Marker(_) => self.size.marker(),
-            _ => self.size.stroke(),
-        }
+        self.size.stroke()
     }
 
     /// True when `p` touches the mark. `slack` is the extra reach in picture pixels.
@@ -190,7 +176,8 @@ impl Mark {
                 let d = |a: f32, b: f32| ((p.x - c.x) / a).powi(2) + ((p.y - c.y) / b).powi(2);
                 d(rx, ry) <= 1.0 && d(ix, iy) >= 1.0
             }
-            Shape::Pen(pts) | Shape::Marker(pts) => poly_dist(p, pts) <= reach,
+            Shape::Pen(pts) => poly_dist(p, pts) <= reach,
+            Shape::Highlight(r) => r.expand(slack).contains(p),
             Shape::Text { at, text } => label(*at, text, self.size, measure)
                 .rect
                 .expand(slack)
@@ -206,8 +193,10 @@ impl Mark {
                 *from += d;
                 *to += d;
             }
-            Shape::Box(r) | Shape::Ellipse(r) | Shape::Pixelate(r) => *r = r.translate(d),
-            Shape::Pen(pts) | Shape::Marker(pts) => pts.iter_mut().for_each(|p| *p += d),
+            Shape::Box(r) | Shape::Ellipse(r) | Shape::Pixelate(r) | Shape::Highlight(r) => {
+                *r = r.translate(d)
+            }
+            Shape::Pen(pts) => pts.iter_mut().for_each(|p| *p += d),
             Shape::Text { at, .. } | Shape::Step { at, .. } => *at += d,
         }
     }
@@ -216,10 +205,10 @@ impl Mark {
     pub fn is_empty(&self) -> bool {
         match &self.shape {
             Shape::Arrow { from, to } => from.distance(*to) < 4.0,
-            Shape::Box(r) | Shape::Ellipse(r) | Shape::Pixelate(r) => {
+            Shape::Box(r) | Shape::Ellipse(r) | Shape::Pixelate(r) | Shape::Highlight(r) => {
                 r.width() < 3.0 || r.height() < 3.0
             }
-            Shape::Pen(pts) | Shape::Marker(pts) => pts.len() < 2,
+            Shape::Pen(pts) => pts.len() < 2,
             Shape::Text { text, .. } => text.trim().is_empty(),
             Shape::Step { .. } => false,
         }
@@ -244,6 +233,7 @@ pub fn square(from: Pos2, to: Pos2) -> Rect {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use eframe::egui::pos2;
 
     fn measure(s: &str, font: f32) -> f32 {
         s.len() as f32 * font * 0.5
