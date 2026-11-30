@@ -43,6 +43,7 @@ tap, and the AUR packages are pushed from here.
 | Burrow      | `soroi-burrow`, `soroi-burrow-bin`         | none       |
 | Pinhole     | `soroi-pinhole`, `soroi-pinhole-bin`       | none       |
 | Lineup      | `soroi-lineup`, `soroi-lineup-bin`         | none       |
+| Tailor      | `soroi-tailor`, `soroi-tailor-bin`         | none       |
 | Standby     | `soroi-standby`, `soroi-standby-bin`       | none       |
 | Backdrop    | `soroi-backdrop`, `soroi-backdrop-bin`     | none       |
 | Soroi Setup | `soroi-setup`, `soroi-setup-bin`           | none       |

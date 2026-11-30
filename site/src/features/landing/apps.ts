@@ -9,6 +9,7 @@ import lineupIcon from "~/assets/icons/lineup.svg";
 import lookoutIcon from "~/assets/icons/lookout.svg";
 import manifestIcon from "~/assets/icons/manifest.svg";
 import standbyIcon from "~/assets/icons/standby.svg";
+import tailorIcon from "~/assets/icons/tailor.svg";
 import upkeepIcon from "~/assets/icons/upkeep.svg";
 import uplinkIcon from "~/assets/icons/uplink.svg";
 import viewfinderIcon from "~/assets/icons/viewfinder.svg";
@@ -22,6 +23,7 @@ import lineupShot from "~/assets/screenshots/lineup.png";
 import lookoutShot from "~/assets/screenshots/lookout.png";
 import manifestShot from "~/assets/screenshots/manifest.png";
 import standbyShot from "~/assets/screenshots/standby.png";
+import tailorShot from "~/assets/screenshots/tailor.png";
 import upkeepShot from "~/assets/screenshots/upkeep.png";
 import uplinkShot from "~/assets/screenshots/uplink.png";
 import viewfinderShot from "~/assets/screenshots/viewfinder.png";
@@ -164,6 +166,27 @@ export const APPS: DesktopApp[] = [
       alt: "Lineup: three screens side by side in the arrangement, the list of screens and ports, and the resolution, refresh rate and scale of the selected screen",
       width: 1600,
       height: 1025,
+    },
+    systems: "Linux on Hyprland",
+  },
+  {
+    id: "tailor",
+    name: "Tailor",
+    job: "Settings and appearance",
+    group: "system",
+    summary:
+      "One place for what you otherwise set up by hand on a fresh install: GTK and Qt themes, icons, fonts, cursor, keyboard layouts, touchpad, brightness, night light and default apps. Every change applies at once.",
+    facts: [
+      ["Real previews", "Each theme shows as a small window in its own colors, with its real icons and cursors."],
+      ["GTK and Qt", "Writes gsettings, settings.ini, qt6ct, qt5ct and Kvantum, so both kinds of apps match."],
+      ["Hyprland", "Keyboard, touchpad and cursor apply live and are saved to one tailor.lua."],
+    ],
+    icon: tailorIcon,
+    shot: {
+      src: tailorShot,
+      alt: "Tailor: the list of settings pages, and the Appearance page with the color scheme and a grid of GTK themes, each drawn as a small window in its own colors",
+      width: 1600,
+      height: 1058,
     },
     systems: "Linux on Hyprland",
   },

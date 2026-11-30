@@ -1,0 +1,82 @@
+use eframe::egui::{Align2, CornerRadius, CursorIcon, Sense, Ui, pos2, vec2};
+
+use super::wrapped;
+use crate::app::{App, Page};
+use crate::state::Snapshot;
+use crate::sys::{light, xkb};
+use crate::theme::parts;
+use crate::theme::{Theme, W, motion};
+
+/// The current value under each page name, so the list doubles as an overview.
+fn summary(page: Page, s: &Snapshot) -> String {
+    match page {
+        Page::Appearance => format!("{} · {}", s.gtk.theme, s.gtk.icons),
+        Page::Fonts => format!("{} · {}", s.gtk.font, s.gtk.mono),
+        Page::Cursor => format!("{} · {}", s.gtk.cursor, s.gtk.cursor_size),
+        Page::Keyboard => {
+            let codes: Vec<String> = xkb::split(&s.input.kb_layout, &s.input.kb_variant).iter().map(|l| l.layout.to_uppercase()).collect();
+            codes.join(", ")
+        }
+        Page::Pointer => {
+            let mut v = vec![if s.touchpad { "Touchpad and mouse" } else { "Mouse" }.to_string()];
+            if s.touchpad && s.input.tap_to_click {
+                v.push("tap to click".into());
+            }
+            v.join(" · ")
+        }
+        Page::Display => {
+            let night = match s.night.mode {
+                light::Mode::Off => "night light off".to_string(),
+                _ => format!("night light {}K", s.night.temperature),
+            };
+            match s.screens.first() {
+                Some(sc) => format!("{}% · {night}", sc.percent),
+                None => night,
+            }
+        }
+        Page::Apps => {
+            let set = s.apps.iter().filter(|c| c.current.is_some()).count();
+            format!("{set} of {} set", s.apps.len())
+        }
+    }
+}
+
+pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
+    ui.spacing_mut().item_spacing.y = 2.0;
+    for (n, page) in Page::ALL.into_iter().enumerate() {
+        let on = app.page == page;
+        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 54.0), Sense::click());
+        let resp = resp.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(format!("Ctrl+{}", n + 1));
+        let hover = motion::toggle(ui.ctx(), resp.id.with("hover"), resp.hovered());
+        let p = ui.painter().clone();
+        if on {
+            p.rect_filled(rect, CornerRadius::same(8), t.overlay);
+        } else if hover > 0.0 {
+            p.rect_filled(rect, CornerRadius::same(8), t.overlay.gamma_multiply(0.6 * hover));
+        }
+        let tile = eframe::egui::Rect::from_center_size(pos2(rect.min.x + 26.0, rect.center().y), vec2(30.0, 30.0));
+        let (fill, ink) = if on { (Theme::tint(t.iris, 0.18), t.iris) } else { (t.overlay, t.subtle) };
+        p.rect_filled(tile, CornerRadius::same(8), fill);
+        parts::icon(&p, tile.center(), page.icon(), 16.0, ink);
+        let x = tile.max.x + 12.0;
+        let w = rect.max.x - x - 8.0;
+        parts::text(&p, pos2(x, rect.center().y - 9.0), Align2::LEFT_CENTER, page.label(), W::SemiBold, 13.0, if on { t.text } else { t.subtle });
+        if let Some(s) = &app.snap {
+            let mut g = wrapped(ui, &summary(page, s), W::Medium, 11.0, t.muted, f32::INFINITY);
+            if g.size().x > w {
+                let mut job = eframe::egui::text::LayoutJob::single_section(summary(page, s), eframe::egui::TextFormat {
+                    font_id: crate::theme::font(W::Medium, 11.0),
+                    color: t.muted,
+                    ..Default::default()
+                });
+                job.wrap = eframe::egui::text::TextWrapping::truncate_at_width(w);
+                g = p.layout_job(job);
+            }
+            p.galley(pos2(x, rect.center().y + 2.0), g, t.muted);
+        }
+        if resp.clicked() {
+            app.page = page;
+            app.popup = None;
+        }
+    }
+}

@@ -1,0 +1,71 @@
+# Tailor
+
+Settings and appearance for a Hyprland desktop, in one window. On a fresh install this is what
+you otherwise set up by hand with nwg-look, qt6ct, Kvantum Manager and a few `gsettings` calls.
+Every change applies at once. There is no Apply button.
+
+- **Appearance**: light or dark preference, GTK theme, icon theme, Qt style and Kvantum theme.
+  Each theme shows as a small window drawn in its own colors, and each icon theme with its real icons.
+- **Fonts**: interface and monospace family and size, with a preview in the font itself, plus
+  smoothing and hinting.
+- **Cursor**: theme with its real cursor images, size, and an optional sharper hyprcursor theme
+  for Hyprland itself.
+- **Keyboard**: layouts and variants in order, the keys that switch layouts, what Caps Lock does,
+  the Compose key, repeat delay and rate.
+- **Mouse and touchpad**: pointer speed and acceleration, natural scrolling, tap to click,
+  ignore while typing and touchpad scroll speed.
+- **Brightness and night light**: the laptop panel through `brightnessctl`, external screens
+  through `ddcutil`, and night light on a schedule or always on through `hyprsunset`.
+- **Default apps**: web browser, files, terminal, text editor, images, video, music, PDF and mail.
+
+## Where settings go
+
+| Setting                         | Written to                                                                                                  |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| GTK theme, icons, fonts, cursor | `gsettings`, `~/.config/gtk-3.0/settings.ini`, `~/.config/gtk-4.0/settings.ini`, xsettingsd if you use it  |
+| Default cursor for X11 apps     | `~/.icons/default/index.theme`                                                                              |
+| Qt style, icons, fonts          | `~/.config/qt6ct/qt6ct.conf`, `~/.config/qt5ct/qt5ct.conf`                                                  |
+| Kvantum theme                   | `~/.config/Kvantum/kvantum.kvconfig`                                                                        |
+| Keyboard, touchpad, cursor env  | `~/.config/hypr/tailor.lua`, applied live with `hyprctl`                                                    |
+| Night light                     | `~/.config/hypr/hyprsunset.conf`, and a `hyprsunset` autostart in `tailor.lua`                              |
+| Default apps                    | `~/.config/mimeapps.list`, and `~/.config/xdg-terminals.list` for the terminal                              |
+
+Tailor edits these files in place. Keys it does not own and comments stay as they are.
+
+On the first Hyprland change, Tailor adds `require("tailor")` at the end of `hyprland.lua`, so
+its values win over earlier ones. It also comments out `gsettings set ... cursor-theme` and
+`cursor-size` startup lines, which would put the old cursor back at each login. Before that first
+edit it saves `hyprland.lua.before-tailor`. A `hyprsunset.conf` you wrote by hand is kept as
+`hyprsunset.conf.before-tailor`.
+
+`tailor.lua` also sets `QT_QPA_PLATFORMTHEME=qt6ct` and `QT_STYLE_OVERRIDE`, so Qt apps follow
+these settings after the next login.
+
+With `hyprland.conf` instead of `hyprland.lua`, Hyprland changes apply but last until you log out.
+
+## Install
+
+Needs Hyprland, `brightnessctl`, fontconfig and xdg-utils. Optional: `hyprsunset` for night light
+(Tailor can install it), `qt6ct` and `kvantum` for Qt apps, `ddcutil` and the `i2c-dev` module for
+external screen brightness.
+
+```
+cargo build --release -p tailor
+scripts/install.sh tailor
+```
+
+## Use
+
+```
+tailor                     # opens on Appearance
+tailor --page keyboard     # appearance, fonts, cursor, keyboard, pointer, display or apps
+tailor --print             # prints the tailor.lua it would write from the current settings
+```
+
+Keys: `Ctrl 1` to `Ctrl 7` or `Ctrl ↑` `Ctrl ↓` switch pages, `F5` reads everything again.
+
+## Development
+
+`--demo` shows made-up settings and changes nothing. `scripts/shot.sh <out.png> --demo --page fonts`
+takes a screenshot on a hidden Hyprland output. `TAILOR_CONFIG_DIR=/tmp/x tailor` writes every
+file under that folder and runs no `gsettings` or `hyprctl` changes.

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Tailor
+GenericName=Settings
+Comment=Themes, fonts, cursor, keyboard, touchpad, brightness, night light and default apps
+Exec=tailor
+Icon=tailor
+Terminal=false
+Categories=Settings;DesktopSettings;
+Keywords=settings;appearance;theme;gtk;qt;kvantum;icons;fonts;cursor;keyboard;layout;touchpad;mouse;brightness;night light;default apps;hyprland;
+StartupWMClass=tailor
