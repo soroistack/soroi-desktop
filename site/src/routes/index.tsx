@@ -1,11 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { AppSection } from "~/features/landing/AppSection";
-import { APPS } from "~/features/landing/apps";
+import { APPS, GROUPS } from "~/features/landing/apps";
 import { Account } from "~/features/landing/Account";
 import { Footer } from "~/features/landing/Footer";
+import { GroupHeading } from "~/features/landing/GroupHeading";
 import { Hero } from "~/features/landing/Hero";
 import { Nav } from "~/features/landing/Nav";
+import { Platforms } from "~/features/landing/Platforms";
 import { Themes } from "~/features/landing/Themes";
 
 export const Route = createFileRoute("/")({ component: Home });
@@ -16,10 +18,19 @@ function Home() {
       <Nav />
       <main>
         <Hero />
+        <Platforms />
         <div id="apps" className="scroll-mt-8">
-          {APPS.map((app, i) => (
-            <AppSection key={app.id} app={app} flip={i % 2 === 1} />
-          ))}
+          {GROUPS.map((group) => {
+            const apps = APPS.filter((app) => app.group === group.id);
+            return (
+              <div key={group.id}>
+                <GroupHeading group={group} count={apps.length} />
+                {apps.map((app, i) => (
+                  <AppSection key={app.id} app={app} flip={i % 2 === 1} />
+                ))}
+              </div>
+            );
+          })}
         </div>
         <Account />
         <Themes />

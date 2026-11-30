@@ -1,32 +1,91 @@
+import backdropIcon from "~/assets/icons/backdrop.svg";
 import beaconIcon from "~/assets/icons/beacon.svg";
+import burrowIcon from "~/assets/icons/burrow.svg";
 import dayglassIcon from "~/assets/icons/dayglass.svg";
 import earshotIcon from "~/assets/icons/earshot.svg";
+import headroomIcon from "~/assets/icons/headroom.svg";
+import latchIcon from "~/assets/icons/latch.svg";
+import lineupIcon from "~/assets/icons/lineup.svg";
 import lookoutIcon from "~/assets/icons/lookout.svg";
+import manifestIcon from "~/assets/icons/manifest.svg";
 import upkeepIcon from "~/assets/icons/upkeep.svg";
 import uplinkIcon from "~/assets/icons/uplink.svg";
+import viewfinderIcon from "~/assets/icons/viewfinder.svg";
 import beaconShot from "~/assets/screenshots/beacon.png";
+import burrowShot from "~/assets/screenshots/burrow.png";
 import dayglassShot from "~/assets/screenshots/dayglass.png";
 import earshotShot from "~/assets/screenshots/earshot.png";
+import headroomShot from "~/assets/screenshots/headroom.png";
+import latchShot from "~/assets/screenshots/latch.png";
+import lineupShot from "~/assets/screenshots/lineup.png";
 import lookoutShot from "~/assets/screenshots/lookout.png";
+import manifestShot from "~/assets/screenshots/manifest.png";
 import upkeepShot from "~/assets/screenshots/upkeep.png";
 import uplinkShot from "~/assets/screenshots/uplink.png";
+import viewfinderShot from "~/assets/screenshots/viewfinder.png";
+
+export type GroupId = "both" | "system" | "desktop";
+
+export const GROUPS: { id: GroupId; title: string; platforms: string; note: string }[] = [
+  {
+    id: "both",
+    title: "Everyday",
+    platforms: "Linux and macOS",
+    note: "The calendar holds your data, and a system monitor is useful on any computer. Both run on macOS from Homebrew.",
+  },
+  {
+    id: "system",
+    title: "System tools",
+    platforms: "Linux",
+    note: "Tools for the parts of Linux that usually need a terminal: networks, sound, screens, devices, disks and updates.",
+  },
+  {
+    id: "desktop",
+    title: "Desktop",
+    platforms: "Linux",
+    note: "The pieces around your windows: a launcher, files, screenshots, the lock screen and the wallpaper.",
+  },
+];
 
 export type DesktopApp = {
   id: string;
   name: string;
   job: string;
+  group: GroupId;
   summary: string;
   facts: [string, string][];
   icon: string;
-  shot: { src: string; alt: string; width: number; height: number };
+  shot?: { src: string; alt: string; width: number; height: number };
   systems: string;
 };
 
 export const APPS: DesktopApp[] = [
   {
+    id: "dayglass",
+    name: "Dayglass",
+    job: "Calendar",
+    group: "both",
+    summary:
+      "Click the clock in your bar, or Dayglass in the macOS menu bar, and a month grid with the day's agenda drops down. Google Calendar works with one pasted link, with no sign-in.",
+    facts: [
+      ["Feeds", "Google, Outlook, iCloud, Fastmail, Proton and any other iCal feed."],
+      ["Bar", "The menu bar on macOS and waybar on Linux show the event that runs now or comes next."],
+      ["Offline", "Every feed is cached, so it opens at once and syncs in the background every 10 minutes."],
+    ],
+    icon: dayglassIcon,
+    shot: {
+      src: dayglassShot,
+      alt: "Dayglass: a month grid with a dot per calendar on each day, and the selected day's events below it",
+      width: 800,
+      height: 1400,
+    },
+    systems: "macOS in the menu bar, and Linux with waybar",
+  },
+  {
     id: "lookout",
     name: "Lookout",
     job: "System monitor",
+    group: "both",
     summary:
       "htop, in a window. It shows each CPU core, memory, swap and load, and lists every process, so you can find the one that misbehaves and stop it.",
     facts: [
@@ -41,12 +100,13 @@ export const APPS: DesktopApp[] = [
       width: 1360,
       height: 860,
     },
-    systems: "Linux and macOS",
+    systems: "macOS and Linux",
   },
   {
     id: "uplink",
     name: "Uplink",
     job: "Network manager",
+    group: "system",
     summary:
       "Wi-Fi, wired and VPN connections, live traffic and your addresses on one screen. It drives NetworkManager, so it works next to nm-applet, nmtui and the GNOME or KDE settings.",
     facts: [
@@ -67,6 +127,7 @@ export const APPS: DesktopApp[] = [
     id: "earshot",
     name: "Earshot",
     job: "Volume control",
+    group: "system",
     summary:
       "Outputs and the apps that play on the left, inputs and the apps that record on the right. It does what pavucontrol does, on one screen, for PipeWire and PulseAudio.",
     facts: [
@@ -84,29 +145,73 @@ export const APPS: DesktopApp[] = [
     systems: "Linux with PipeWire or PulseAudio",
   },
   {
-    id: "dayglass",
-    name: "Dayglass",
-    job: "Calendar popover",
+    id: "lineup",
+    name: "Lineup",
+    job: "Display manager",
+    group: "system",
     summary:
-      "Click the clock in your bar, or Dayglass in the macOS menu bar, and a month grid with the day's agenda drops down. Google Calendar works with one pasted link, with no sign-in.",
+      "See which screens are plugged in and which ports are empty, drag screens into place, and set resolution, refresh rate, scale, rotation and mirroring. Changes take effect at once.",
     facts: [
-      ["Feeds", "Google, Outlook, iCloud, Fastmail, Proton and any other iCal feed."],
-      ["Bar", "dayglass --waybar puts the next event in waybar, with today and tomorrow in the tooltip."],
-      ["Offline", "Every feed is cached, so it opens at once and syncs in the background every 10 minutes."],
+      ["Arrange", "Drag a screen and it snaps flush to its neighbours, with edges and centers in line."],
+      ["Safe", "After Apply, the old layout comes back in 15 seconds unless you press Keep."],
+      ["Per desk", "Screens that are not plugged in keep their rules, so each desk gets its own layout back."],
     ],
-    icon: dayglassIcon,
+    icon: lineupIcon,
     shot: {
-      src: dayglassShot,
-      alt: "Dayglass: a month grid with a dot per calendar on each day, and the selected day's events below it",
-      width: 800,
-      height: 1400,
+      src: lineupShot,
+      alt: "Lineup: three screens side by side in the arrangement, the list of screens and ports, and the resolution, refresh rate and scale of the selected screen",
+      width: 1600,
+      height: 1025,
     },
-    systems: "Linux with waybar, and macOS in the menu bar",
+    systems: "Linux on Hyprland",
+  },
+  {
+    id: "manifest",
+    name: "Manifest",
+    job: "Device manager",
+    group: "system",
+    summary:
+      "Every piece of hardware in your computer and everything plugged into it, its driver and its live state, on one screen. It reads sysfs, so it needs no root and no daemon.",
+    facts: [
+      ["Live", "Plug something in and it shows at once. Clock, load, temperature and battery update every two seconds."],
+      ["Drivers", "The driver and kernel module of each device, and the modules that would fit a device that has none."],
+      ["Actions", "Eject a USB drive, mount its partitions, switch Wi-Fi or Bluetooth, connect a paired device."],
+    ],
+    icon: manifestIcon,
+    shot: {
+      src: manifestShot,
+      alt: "Manifest: devices grouped as processor, graphics, monitors, storage, network and Bluetooth, and the details and outputs of the selected graphics card",
+      width: 1600,
+      height: 1025,
+    },
+    systems: "Linux",
+  },
+  {
+    id: "headroom",
+    name: "Headroom",
+    job: "Disk usage",
+    group: "system",
+    summary:
+      "See what fills your disks. It draws a folder or a whole disk as a sunburst: the center is the folder, each ring is one level deeper, and each slice is the space it takes.",
+    facts: [
+      ["Fast", "Folders are read on several threads. Sizes count like du: hard links once, one filesystem."],
+      ["At once", "Every scan is saved, so it opens with the last sizes and scans again in the background."],
+      ["Act", "Open an item, copy its path or move it to the trash. The chart updates without a new scan."],
+    ],
+    icon: headroomIcon,
+    shot: {
+      src: headroomShot,
+      alt: "Headroom: a sunburst of the home folder with the largest folders labelled, and a list of its contents with sizes",
+      width: 1360,
+      height: 860,
+    },
+    systems: "Linux",
   },
   {
     id: "upkeep",
     name: "Upkeep",
     job: "Update manager",
+    group: "system",
     summary:
       "Before you run pacman -Syu, it shows what the upgrade changes and which parts need you: a news post to read, a question pacman will ask, an AUR package to rebuild, a restart after.",
     facts: [
@@ -127,8 +232,8 @@ export const APPS: DesktopApp[] = [
     id: "beacon",
     name: "Beacon",
     job: "Launcher",
-    summary:
-      "Type to find an app, a command or an answer. It opens in about 60 ms and closes when you are done.",
+    group: "desktop",
+    summary: "Type to find an app, a command or an answer. It opens in about 60 ms and closes when you are done.",
     facts: [
       ["Apps", "Ranked by how often and how recently you open them. Ctrl+K shows an app's own actions."],
       ["Calculator", "2^10, 20% of 150, 50 + 10% or 15:35 + 01:44. Enter copies the result."],
@@ -142,5 +247,83 @@ export const APPS: DesktopApp[] = [
       height: 1000,
     },
     systems: "Linux on Wayland or X11",
+  },
+  {
+    id: "burrow",
+    name: "Burrow",
+    job: "File browser",
+    group: "desktop",
+    summary:
+      "Places and drives on the left, the folder in the middle, a preview and the details of what you select on the right. Made for the keyboard.",
+    facts: [
+      ["Fast", "Folders list on a thread, so big folders never freeze the window. Type a name to jump to it."],
+      ["Preview", "Images and text files preview in the side panel. Folders show how many items they hold."],
+      ["Safe", "Delete moves to the trash and Ctrl+Z puts it back. A copy never overwrites a file."],
+    ],
+    icon: burrowIcon,
+    shot: {
+      src: burrowShot,
+      alt: "Burrow: places and drives on the left, a folder of pictures in the middle, and a preview of the selected image on the right",
+      width: 1360,
+      height: 860,
+    },
+    systems: "Linux",
+  },
+  {
+    id: "viewfinder",
+    name: "Viewfinder",
+    job: "Screenshots",
+    group: "desktop",
+    summary:
+      "Press one key, select an area, then mark it up or record it. It replaces a grim, slurp and swappy setup and a wf-recorder script with one tool.",
+    facts: [
+      ["Select", "The screen freezes, so menus stay put. Drag an area, click a window, or press A for the whole screen."],
+      ["Mark up", "Arrows, boxes, a pen, text, numbered steps, pixelation and crop. Marks stay editable until you save."],
+      ["Record", "30 frames per second, with VAAPI when the GPU has it. Then trim the start and the end."],
+    ],
+    icon: viewfinderIcon,
+    shot: {
+      src: viewfinderShot,
+      alt: "Viewfinder: a screenshot in the editor with an arrow, boxes, a label and an ellipse, under a bar of drawing tools",
+      width: 1600,
+      height: 1084,
+    },
+    systems: "Linux on Hyprland",
+  },
+  {
+    id: "latch",
+    name: "Latch",
+    job: "Lock screen",
+    group: "desktop",
+    summary:
+      "Your wallpaper blurred, a large clock and a quote of the day. A password field fades in when you type. A drop-in for a simple hyprlock setup.",
+    facts: [
+      ["Compositors", "Hyprland, Sway, river, niri, labwc and others with the session lock protocol."],
+      ["Light", "The blurred screen is drawn once a minute and cached."],
+      ["Safe", "If Latch crashes, the compositor keeps the session locked."],
+    ],
+    icon: latchIcon,
+    shot: {
+      src: latchShot,
+      alt: "Latch: a blurred mountain wallpaper with a password field, a quote and a large clock",
+      width: 1280,
+      height: 720,
+    },
+    systems: "Linux on Wayland",
+  },
+  {
+    id: "backdrop",
+    name: "Backdrop",
+    job: "Wallpapers",
+    group: "desktop",
+    summary:
+      "Keep your wallpapers in sets, one folder per set, and Backdrop changes the image with the time of day. It draws through awww, so it works on Hyprland, Sway, niri and others.",
+    facts: [
+      ["By hour", "Name the files by hour, like 07-sunrise.jpg, and each image starts at its hour."],
+      ["Cycle", "Any other folder cycles through its images, every 5 minutes up to once a day."],
+      ["Lock screen", "A link always points at the shown image, for your lock screen."],
+    ],
+    icon: backdropIcon,
+    systems: "Linux on Wayland",
   },
 ];

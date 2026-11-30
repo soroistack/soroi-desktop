@@ -16,9 +16,13 @@ the page. It is the Lookout site's design, widened to six apps.
 
 ## Layout
 
-- Hero: 7/5 grid. Headline, text and install box on the left, the six-app index on the right.
-- One section per app, zig-zag on `lg` (text 5 columns, screenshot 7). Portrait screenshots (Dayglass)
-  are capped at `max-w-xs`.
+- Hero: 7/5 grid. Headline, text and install box on the left, the app index on the right, grouped
+  (Everyday, System tools, Desktop) with each group's platforms as plain mono text, never pills.
+- "Linux and macOS" section right after the hero: which apps run where, and why.
+- The apps follow in the same groups. Each group opens with a heading band (`bg-surface`, title, count,
+  platforms, one sentence). One section per app, zig-zag on `lg` (text 5 columns, screenshot 7).
+  Portrait screenshots (Dayglass) are capped at `max-w-xs`. An app without a screenshot gets one text
+  column. Apps that run on macOS show a `brew install` line under the AUR line.
 - "No account" and "Themes" close the page. Facts are labelled `dl` lists with `divide-y`, never cards.
 
 ## Rules
@@ -31,4 +35,4 @@ the page. It is the Lookout site's design, widened to six apps.
 - Install commands use the AUR names `soroi-<app>-bin`. A command can span lines with a trailing `\`.
 - Pages are pre-rendered. `sws.toml` sends `no-cache` for HTML and `immutable` for `/assets`.
 
-Last updated: 2026-11-30, first version.
+Last updated: 2026-11-30, thirteen apps and the platforms section.

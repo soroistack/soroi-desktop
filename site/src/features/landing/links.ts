@@ -5,8 +5,8 @@ export const INSTALL = [
   {
     id: "arch",
     label: "Arch Linux",
-    note: "Prebuilt, from the AUR. Leave out the ones you do not need. Without -bin, each one builds from source.",
-    command: "yay -S soroi-{lookout,uplink,earshot}-bin \\\n  soroi-{dayglass,upkeep,beacon}-bin",
+    note: "Prebuilt, from the AUR. Every app is soroi-<app>-bin, so add the ones you want. Without -bin, it builds from source.",
+    command: "yay -S soroi-dayglass-bin soroi-lookout-bin",
   },
   {
     id: "brew",

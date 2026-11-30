@@ -6,9 +6,9 @@ import lookoutShot from "~/assets/screenshots/lookout.png";
 import css from "~/styles.css?url";
 
 const SITE = "https://desktop.soroi.dev";
-const TITLE = "Soroi Desktop: small, fast apps for Linux";
+const TITLE = "Soroi Desktop: small, fast apps for Linux and macOS";
 const DESCRIPTION =
-  "A system monitor, a network manager, a volume control, a calendar popover, an Arch update manager and a launcher. Free, open source, no account.";
+  "Thirteen desktop apps: a calendar and a system monitor for Linux and macOS, and network, sound, display, device, disk, file, screenshot and lock screen tools for Linux. Free, open source, no account.";
 
 export const Route = createRootRoute({
   head: () => ({
