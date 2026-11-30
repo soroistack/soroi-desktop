@@ -9,9 +9,12 @@ dir="apps/$app"
 
 cargo build --release -p "$app"
 install -Dm755 "target/release/$app" "$HOME/.local/bin/$app"
-install -Dm644 "$dir/assets/$app.desktop" "$HOME/.local/share/applications/$app.desktop"
-for s in 32 48 64 128 256 512; do
-  install -Dm644 "$dir/assets/icons/$app-$s.png" "$HOME/.local/share/icons/hicolor/${s}x${s}/apps/$app.png"
-done
-install -Dm644 "$dir/assets/icon.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/$app.svg"
+# Command-line apps like soroi-setup have no desktop file and no icons.
+if [ -f "$dir/assets/$app.desktop" ]; then
+  install -Dm644 "$dir/assets/$app.desktop" "$HOME/.local/share/applications/$app.desktop"
+  for s in 32 48 64 128 256 512; do
+    install -Dm644 "$dir/assets/icons/$app-$s.png" "$HOME/.local/share/icons/hicolor/${s}x${s}/apps/$app.png"
+  done
+  install -Dm644 "$dir/assets/icon.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/$app.svg"
+fi
 echo "Installed $HOME/.local/bin/$app"

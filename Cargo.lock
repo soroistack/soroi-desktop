@@ -2812,6 +2812,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "soroi-setup"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "libc",
+ "serde_json",
+ "soroi-desktop-theme",
+ "ureq",
+]
+
+[[package]]
 name = "stable_deref_trait"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

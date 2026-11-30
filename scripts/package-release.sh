@@ -11,7 +11,11 @@ cargo build --release --locked -p "$app" --target "$target"
 name="$app-v${VERSION}-${target}"
 dir="apps/$app"
 mkdir -p "$name"
-cp "target/$target/release/$app" LICENSE "$dir/README.md" "$dir/assets/$app.desktop" "$dir/assets/icon.svg" "$name/"
-cp -r "$dir/assets/icons" "$name/icons"
+cp "target/$target/release/$app" LICENSE "$dir/README.md" "$name/"
+# Command-line apps like soroi-setup have no desktop file and no icons.
+if [ -f "$dir/assets/$app.desktop" ]; then
+  cp "$dir/assets/$app.desktop" "$dir/assets/icon.svg" "$name/"
+  cp -r "$dir/assets/icons" "$name/icons"
+fi
 tar czf "$name.tar.gz" "$name"
 shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
