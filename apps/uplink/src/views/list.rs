@@ -14,6 +14,7 @@ use crate::theme::{Theme, W, font};
 
 const ROW_H: f32 = 50.0;
 const HEAD_H: f32 = 34.0;
+const STATUS_GAP: f32 = 12.0;
 
 enum Act {
     Select(Entry),
@@ -209,24 +210,27 @@ fn paint_row(p: &Painter, t: &Theme, r: Rect, e: &Entry, on: bool, hover: bool, 
     kind_icon(p, t, ic, e, icon_c, 18.0);
 
     let x = r.min.x + 54.0;
-    let right_w = 120.0;
+    let text_w = (paint_status(p, t, r, e, busy, time) - STATUS_GAP - x).max(0.0);
     let title_c = if on { t.iris } else if dim { t.subtle } else { t.text };
     let mut job = LayoutJob::single_section(e.title.clone(), TextFormat { font_id: font(W::SemiBold, 13.0), color: title_c, ..Default::default() });
-    job.wrap = TextWrapping::truncate_at_width(r.width() - 54.0 - right_w);
+    job.wrap = TextWrapping::truncate_at_width(text_w);
     let g = p.layout_job(job);
     p.galley(pos2(x, r.center().y - 9.0 - g.size().y / 2.0), g, title_c);
     let sub = subtitle(e, now);
     let mut job = LayoutJob::single_section(sub, TextFormat { font_id: font(W::Medium, 11.0), color: t.muted, ..Default::default() });
-    job.wrap = TextWrapping::truncate_at_width(r.width() - 54.0 - right_w);
+    job.wrap = TextWrapping::truncate_at_width(text_w);
     let g = p.layout_job(job);
     p.galley(pos2(x, r.center().y + 9.0 - g.size().y / 2.0), g, t.muted);
+}
 
+/// Paints the right side of a row. Returns its left edge, so the text can stop before it.
+fn paint_status(p: &Painter, t: &Theme, r: Rect, e: &Entry, busy: Option<&str>, time: f64) -> f32 {
     let rx = r.max.x - 20.0;
     let mid = r.center().y;
     if let Some(label) = busy {
         let l = parts::text(p, pos2(rx, mid), Align2::RIGHT_CENTER, label, W::Medium, 11.0, t.iris);
         parts::spinner(p, pos2(l.min.x - 12.0, mid), 5.0, t.iris, time);
-        return;
+        return l.min.x - 17.0;
     }
     let mut cursor = rx;
     if let Some(n) = &e.network {
@@ -241,13 +245,15 @@ fn paint_row(p: &Painter, t: &Theme, r: Rect, e: &Entry, on: bool, hover: bool, 
         State::Connected => {
             let w = parts::text_size(p, "Connected", W::SemiBold, 11.0).x + 16.0;
             parts::tag(p, t, pos2(cursor - w, mid), "Connected", t.foam, false);
+            cursor - w
         }
         State::Connecting | State::Disconnecting => {
             let label = if e.state == State::Connecting { "Connecting" } else { "Disconnecting" };
             let l = parts::text(p, pos2(cursor, mid), Align2::RIGHT_CENTER, label, W::Medium, 11.0, t.iris);
             parts::spinner(p, pos2(l.min.x - 12.0, mid), 5.0, t.iris, time);
+            l.min.x - 17.0
         }
-        _ => {}
+        _ => cursor
     }
 }
 
@@ -264,11 +270,8 @@ pub fn kind_icon(p: &Painter, t: &Theme, center: eframe::egui::Pos2, e: &Entry, 
 
 fn subtitle(e: &Entry, now: u64) -> String {
     let mut parts: Vec<String> = Vec::new();
-    match e.state {
-        State::Connected => parts.push("Connected".into()),
-        State::Connecting | State::Disconnecting => {}
-        State::Available if e.uuid.is_some() && e.section == Section::Wifi => parts.push("Saved".into()),
-        _ => {}
+    if e.state == State::Available && e.uuid.is_some() && e.section == Section::Wifi {
+        parts.push("Saved".into());
     }
     match (e.section, &e.network) {
         (_, Some(n)) => {
@@ -300,6 +303,9 @@ fn subtitle(e: &Entry, now: u64) -> String {
         _ => {}
     }
     parts.retain(|s| !s.is_empty());
+    if parts.is_empty() && e.state == State::Connected {
+        parts.push("Connected".into());
+    }
     parts.join(" · ")
 }
 
