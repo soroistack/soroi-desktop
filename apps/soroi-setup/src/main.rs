@@ -1,5 +1,5 @@
 mod catalog;
-mod hypr;
+mod desktop;
 mod packages;
 mod setup;
 mod term;
@@ -9,39 +9,44 @@ use std::path::PathBuf;
 
 const USAGE: &str = "usage: soroi-setup [options]
 
-Sets up Soroi Desktop in three steps: installs the apps, writes the Hyprland autostart, binds
-and window rules, and sets one theme in every app. Without options it asks which apps and
-which theme, shows the plan and asks before it changes anything.
+Sets up Soroi Desktop in three steps: installs the apps, adds their autostart, shortcuts and
+window rules to your desktop, and sets one theme in every app. Without options it asks which
+desktop, apps and theme, shows the plan and asks before it changes anything.
 
+  --desktop <name> hyprland, sway, i3, niri, gnome, kde or other. Default: the one it detects
   --apps <a,b>     Set up these apps, for example --apps lookout,beacon,latch
-  --all            Set up every app
+  --all            Set up every app that fits the desktop
   --theme <name>   system, rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
                    catppuccin-latte, tokyo-night, gruvbox-dark, nord, dracula, or keep
   --source <dir>   Build from a soroi-desktop checkout with scripts/install.sh, not the AUR
   --reinstall      Install apps that are installed already
   --no-install     Skip the install step
-  --no-hypr        Skip the Hyprland step
+  --no-desktop     Skip the desktop step
   --no-theme       Skip the theme step
-  -n, --dry-run    Show the plan and the Hyprland file, change nothing
+  -n, --dry-run    Show the plan and the files it would write, change nothing
   -y, --yes        Do not ask. Needs --apps or --all
   --list           List the apps and what setup does for each
-  --remove-hypr    Delete ~/.config/hypr/soroi.lua and its require line
+  --remove-config  Remove what setup added to the desktop config
   -h, --help       Show this help
   -V, --version    Show the version
 
-Hyprland: writes ~/.config/hypr/soroi.lua and adds require(\"soroi\") to hyprland.lua, once.
-It skips a bind when your config binds that key already, and a daemon your config starts.
+Hyprland, Sway, i3 and niri: writes a soroi file next to the main config and includes it, once.
+GNOME: shortcuts in gsettings. GNOME, KDE and others: autostart files in ~/.config/autostart.
+It skips a shortcut your config has already, and a program your session starts already.
 Theme: sets theme=<name> in ~/.config/<app>/settings.";
 
 #[derive(Default)]
 pub struct Options {
     pub apps: Option<Vec<&'static catalog::App>>,
+    /// Every app that fits the desktop.
+    pub all: bool,
+    pub desktop: Option<desktop::Desktop>,
     /// Some(None) keeps each app's theme.
     pub theme: Option<Option<&'static str>>,
     pub source: Option<PathBuf>,
     pub reinstall: bool,
     pub no_install: bool,
-    pub no_hypr: bool,
+    pub no_desktop: bool,
     pub no_theme: bool,
     pub dry_run: bool,
     pub yes: bool,
@@ -50,11 +55,12 @@ pub struct Options {
 enum Mode {
     Setup(Options),
     List,
-    RemoveHypr,
+    RemoveConfig(Option<desktop::Desktop>),
 }
 
 fn parse(args: &[String]) -> Result<Mode, String> {
     let mut o = Options::default();
+    let mut remove = false;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         let mut value = || it.next().cloned().ok_or(format!("{a} needs a value"));
@@ -68,8 +74,12 @@ fn parse(args: &[String]) -> Result<Mode, String> {
                 std::process::exit(0);
             }
             "--list" => return Ok(Mode::List),
-            "--remove-hypr" => return Ok(Mode::RemoveHypr),
-            "--all" => o.apps = Some(catalog::APPS.iter().collect()),
+            "--remove-config" => remove = true,
+            "--all" => o.all = true,
+            "--desktop" => {
+                let v = value()?;
+                o.desktop = Some(desktop::Desktop::from_key(&v).ok_or(format!("unknown desktop {v}"))?);
+            }
             "--apps" => {
                 let v = value()?;
                 let apps = v
@@ -90,14 +100,14 @@ fn parse(args: &[String]) -> Result<Mode, String> {
             "--source" => o.source = Some(PathBuf::from(value()?)),
             "--reinstall" => o.reinstall = true,
             "--no-install" => o.no_install = true,
-            "--no-hypr" => o.no_hypr = true,
+            "--no-desktop" => o.no_desktop = true,
             "--no-theme" => o.no_theme = true,
             "-n" | "--dry-run" => o.dry_run = true,
             "-y" | "--yes" => o.yes = true,
             _ => return Err(format!("unknown argument {a}")),
         }
     }
-    Ok(Mode::Setup(o))
+    Ok(if remove { Mode::RemoveConfig(o.desktop) } else { Mode::Setup(o) })
 }
 
 fn main() {
@@ -115,7 +125,7 @@ fn main() {
             setup::list();
             Ok(())
         }
-        Mode::RemoveHypr => setup::remove_hypr(),
+        Mode::RemoveConfig(d) => setup::remove_config(d),
         Mode::Setup(o) => setup::run(o),
     };
     if let Err(e) = r {

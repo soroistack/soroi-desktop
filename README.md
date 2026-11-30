@@ -28,7 +28,7 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Standby](apps/standby)         | Power and idle: profiles, charge limit, idle timers and lid       |
 | [Viewfinder](apps/viewfinder)   | Screenshots and recordings: select an area, mark it up or trim it |
 | [Soroi Notes](apps/soroi-notes) | Soroi Notes in a native window: pages, page links and images      |
-| [soroi-setup](apps/soroi-setup) | First-run setup in the terminal: apps, Hyprland binds and a theme |
+| [soroi-setup](apps/soroi-setup) | First-run setup: apps, desktop shortcuts and autostart, a theme   |
 
 Lookout and Dayglass also run on macOS, where Dayglass lives in the menu bar. Soroi Notes is the
 next app for macOS. The other apps are Linux tools, and Upkeep needs Arch.
@@ -39,8 +39,9 @@ next app for macOS. The other apps are Linux tools, and Upkeep needs Arch.
 yay -S soroi-lookout-bin    # every app: soroi-<app>-bin
 ```
 
-Or set up the whole desktop at once. `soroi-setup` installs the apps you pick, writes their
-Hyprland autostart and binds, and sets one theme in all of them:
+Or set up the whole desktop at once. `soroi-setup` installs the apps you pick, adds their
+autostart and shortcuts to your desktop (Hyprland, Sway, i3, niri, GNOME, KDE and others),
+and sets one theme in all of them:
 
 ```
 yay -S soroi-setup-bin && soroi-setup

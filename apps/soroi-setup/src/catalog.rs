@@ -1,14 +1,44 @@
-//! The Soroi Desktop apps that setup knows, and the Hyprland lines each one wants.
+//! The Soroi Desktop apps that setup knows, where each one runs, and what it wants from the desktop.
 
-/// One line in the generated Hyprland file.
+/// Where an app or a line works.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Hypr {
-    /// Runs at Hyprland start. `proc` is the process name that shows it already runs.
-    Start { cmd: &'static str, proc: &'static str },
-    /// `keys` is "MODS + key", like Hyprland writes it.
-    Bind { keys: &'static str, cmd: &'static str },
-    /// A `hl.window_rule` table. `name` is the rule name, `body` the fields after it.
-    Rule { name: &'static str, body: &'static str },
+pub enum Runs {
+    Anywhere,
+    /// Any desktop on a system with pacman.
+    Arch,
+    /// Wayland compositors with the wlroots protocols: layer shell, session lock, screencopy, data control.
+    Wlroots,
+    /// Desktops that let dunst show the notifications. GNOME and KDE have their own.
+    Dunst,
+    Hyprland,
+}
+
+/// A window rule. Each desktop writes it in its own syntax.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rule {
+    /// Floats a small pinned window at the top left, under the bar.
+    Popover,
+    /// Keeps a launcher above other windows.
+    Launcher,
+}
+
+/// One thing setup adds to the desktop config.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wire {
+    /// Runs when the session starts.
+    Start { cmd: &'static str, on: Runs },
+    /// `keys` is "MODS + key" with SUPER, CTRL, ALT and SHIFT, and an xkb key name.
+    Bind { keys: &'static str, cmd: &'static str, on: Runs },
+    /// `app` is the Wayland app id and the X11 class.
+    Rule { app: &'static str, rule: Rule },
+}
+
+const fn start(cmd: &'static str) -> Wire {
+    Wire::Start { cmd, on: Runs::Anywhere }
+}
+
+const fn bind(keys: &'static str, cmd: &'static str) -> Wire {
+    Wire::Bind { keys, cmd, on: Runs::Anywhere }
 }
 
 pub struct App {
@@ -17,9 +47,10 @@ pub struct App {
     pub about: &'static str,
     /// False while the app has no AUR package.
     pub aur: bool,
-    pub hypr: &'static [Hypr],
-    /// Setup the tool cannot do, printed at the end.
-    pub note: Option<&'static str>,
+    pub runs: Runs,
+    pub wire: &'static [Wire],
+    /// Setup the tool cannot do, printed at the end on desktops that match `Runs`.
+    pub note: Option<(Runs, &'static str)>,
 }
 
 impl App {
@@ -34,42 +65,70 @@ pub const APPS: &[App] = &[
         label: "Lookout",
         about: "System monitor",
         aur: true,
-        hypr: &[Hypr::Bind { keys: "CTRL + SHIFT + Escape", cmd: "lookout" }],
+        runs: Runs::Anywhere,
+        wire: &[bind("CTRL + SHIFT + Escape", "lookout")],
         note: None,
     },
-    App { name: "uplink", label: "Uplink", about: "Network manager", aur: true, hypr: &[], note: None },
-    App { name: "earshot", label: "Earshot", about: "Volume control", aur: true, hypr: &[], note: None },
+    App {
+        name: "uplink",
+        label: "Uplink",
+        about: "Network manager",
+        aur: true,
+        runs: Runs::Anywhere,
+        wire: &[],
+        note: None,
+    },
+    App {
+        name: "earshot",
+        label: "Earshot",
+        about: "Volume control",
+        aur: true,
+        runs: Runs::Anywhere,
+        wire: &[],
+        note: None,
+    },
     App {
         name: "dayglass",
         label: "Dayglass",
-        about: "Calendar popover for waybar",
+        about: "Calendar popover",
         aur: true,
-        hypr: &[Hypr::Rule {
-            name: "dayglass-popover",
-            body: "match = { class = \"^(dayglass)$\" },\n  float = true,\n  pin = true,\n  size = \"400 700\",\n  move = \"5 43\",",
-        }],
-        note: Some("Dayglass: `dayglass --hyprland` prints the waybar module for ~/.config/waybar/config.jsonc."),
+        runs: Runs::Anywhere,
+        wire: &[Wire::Rule { app: "dayglass", rule: Rule::Popover }],
+        note: Some((
+            Runs::Wlroots,
+            "Dayglass: `dayglass --hyprland` prints the waybar module for ~/.config/waybar/config.jsonc.",
+        )),
     },
     App {
         name: "upkeep",
         label: "Upkeep",
         about: "Update manager for pacman and the AUR",
         aur: true,
-        hypr: &[],
+        runs: Runs::Arch,
+        wire: &[],
         note: None,
     },
-    App { name: "headroom", label: "Headroom", about: "Disk usage", aur: true, hypr: &[], note: None },
+    App {
+        name: "headroom",
+        label: "Headroom",
+        about: "Disk usage",
+        aur: true,
+        runs: Runs::Anywhere,
+        wire: &[],
+        note: None,
+    },
     App {
         name: "beacon",
         label: "Beacon",
         about: "Keyboard launcher",
         aur: true,
-        hypr: &[
-            Hypr::Bind { keys: "SUPER + space", cmd: "beacon" },
-            Hypr::Rule {
-                name: "beacon",
-                body: "match = { class = \"^(beacon)$\" },\n  pin = true,\n  stay_focused = true,\n  dim_around = true,",
-            },
+        runs: Runs::Anywhere,
+        wire: &[
+            bind("SUPER + space", "beacon"),
+            Wire::Rule { app: "beacon", rule: Rule::Launcher },
+            // The clipboard watcher uses wl-paste, which needs the data control protocol.
+            Wire::Start { cmd: "beacon --clipboard-watch", on: Runs::Wlroots },
+            Wire::Bind { keys: "SUPER + V", cmd: "beacon --clipboard", on: Runs::Wlroots },
         ],
         note: None,
     },
@@ -78,10 +137,8 @@ pub const APPS: &[App] = &[
         label: "Backdrop",
         about: "Wallpapers that change with the time of day",
         aur: true,
-        hypr: &[
-            Hypr::Start { cmd: "awww-daemon", proc: "awww-daemon" },
-            Hypr::Start { cmd: "backdrop --daemon", proc: "backdrop" },
-        ],
+        runs: Runs::Wlroots,
+        wire: &[start("awww-daemon"), start("backdrop --daemon")],
         note: None,
     },
     App {
@@ -89,7 +146,8 @@ pub const APPS: &[App] = &[
         label: "Burrow",
         about: "File browser",
         aur: true,
-        hypr: &[Hypr::Bind { keys: "SUPER + E", cmd: "burrow" }],
+        runs: Runs::Anywhere,
+        wire: &[bind("SUPER + E", "burrow")],
         note: None,
     },
     App {
@@ -97,29 +155,68 @@ pub const APPS: &[App] = &[
         label: "Pinhole",
         about: "Image viewer",
         aur: false,
-        hypr: &[],
-        note: Some(
+        runs: Runs::Anywhere,
+        wire: &[],
+        note: Some((
+            Runs::Anywhere,
             "Pinhole: run `xdg-mime default pinhole.desktop image/jpeg image/png image/gif image/webp` to open images with it.",
-        ),
+        )),
     },
     App {
         name: "latch",
         label: "Latch",
         about: "Lock screen",
         aur: true,
-        hypr: &[Hypr::Bind { keys: "SUPER + L", cmd: "pidof latch || latch" }],
-        note: Some("Latch: set `lock_cmd = pidof latch || latch` in ~/.config/hypr/hypridle.conf."),
+        runs: Runs::Wlroots,
+        wire: &[bind("SUPER + L", "pidof latch || latch")],
+        note: Some((
+            Runs::Wlroots,
+            "Latch: let your idle daemon lock with `pidof latch || latch` (hypridle: lock_cmd, swayidle: lock).",
+        )),
     },
-    App { name: "manifest", label: "Manifest", about: "Device manager", aur: true, hypr: &[], note: None },
-    App { name: "lineup", label: "Lineup", about: "Display manager for Hyprland", aur: true, hypr: &[], note: None },
-    App { name: "tailor", label: "Tailor", about: "Settings and appearance", aur: false, hypr: &[], note: None },
-    App { name: "standby", label: "Standby", about: "Power and idle settings", aur: true, hypr: &[], note: None },
+    App {
+        name: "manifest",
+        label: "Manifest",
+        about: "Device manager",
+        aur: true,
+        runs: Runs::Anywhere,
+        wire: &[],
+        note: None,
+    },
+    App {
+        name: "lineup",
+        label: "Lineup",
+        about: "Display manager for Hyprland",
+        aur: true,
+        runs: Runs::Hyprland,
+        wire: &[],
+        note: None,
+    },
+    App {
+        name: "tailor",
+        label: "Tailor",
+        about: "Settings and appearance",
+        aur: false,
+        runs: Runs::Hyprland,
+        wire: &[],
+        note: None,
+    },
+    App {
+        name: "standby",
+        label: "Standby",
+        about: "Power and idle settings",
+        aur: true,
+        runs: Runs::Hyprland,
+        wire: &[],
+        note: None,
+    },
     App {
         name: "viewfinder",
         label: "Viewfinder",
         about: "Screenshots and recordings",
         aur: true,
-        hypr: &[Hypr::Bind { keys: "Print", cmd: "viewfinder" }],
+        runs: Runs::Wlroots,
+        wire: &[bind("Print", "viewfinder")],
         note: None,
     },
     App {
@@ -127,7 +224,8 @@ pub const APPS: &[App] = &[
         label: "Tidings",
         about: "Notification center for dunst",
         aur: true,
-        hypr: &[Hypr::Start { cmd: "tidings --record", proc: "tidings" }],
+        runs: Runs::Dunst,
+        wire: &[start("tidings --record")],
         note: None,
     },
     App {
@@ -135,7 +233,8 @@ pub const APPS: &[App] = &[
         label: "Soroi Notes",
         about: "Soroi Notes in a native window",
         aur: false,
-        hypr: &[],
+        runs: Runs::Anywhere,
+        wire: &[],
         note: None,
     },
 ];
