@@ -2,12 +2,16 @@
 
 A calendar popover for your bar, in the style of [Lookout](../lookout).
 Click the clock in waybar, or the item in the macOS menu bar, and a month grid with your day's agenda
-drops down. Google Calendar works with one pasted link, no Google Cloud project and no sign-in.
+drops down. It works at once, with no account: add your own events, and add Google Calendar or any
+other iCal feed with one pasted link if you want.
 
 ![Month and agenda](assets/screenshots/month.png)
 
 - **Month and agenda**: a month grid with a dot per calendar on each day, week numbers, and the
   selected day's events with times, places and a "Now" mark. Hover an event for its notes.
+- **Your own events**: the built-in Personal calendar keeps events on this computer, in
+  `~/.local/share/dayglass/local.ics`. Press `N` or the `+` next to the day, or run `dayglass --new-event`.
+  Click one of your events to change or delete it.
 - **Google Calendar and any iCal feed**: paste a calendar's secret iCal link. Outlook, iCloud,
   Fastmail, Proton and sports schedules work the same way. Recurring events, exceptions, time
   zones and all-day events are handled.
@@ -29,7 +33,7 @@ Do it once for each calendar. The link is a password to that calendar: Dayglass 
 `~/.config/dayglass/settings` with mode 600. A public calendar also works from its ID, for example
 `et.ee#holiday@group.v.calendar.google.com`.
 
-Dayglass reads calendars. It does not create or change events.
+Dayglass reads feeds and never changes them. Events you add go in Personal, on this computer.
 
 ## Bar setup (Hyprland and waybar)
 

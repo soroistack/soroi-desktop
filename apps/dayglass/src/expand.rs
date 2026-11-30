@@ -12,6 +12,8 @@ use crate::tz;
 pub struct Instance {
     /// Index of the calendar in the settings.
     pub cal: usize,
+    /// The event's UID. The built-in calendar edits events by it.
+    pub uid: String,
     pub title: String,
     pub location: String,
     pub description: String,
@@ -141,6 +143,7 @@ fn instance(e: &Event, cal: usize, s: Begin, local: Tz) -> Instance {
     };
     Instance {
         cal,
+        uid: e.uid.clone(),
         title: if e.summary.is_empty() {
             "(No title)".into()
         } else {

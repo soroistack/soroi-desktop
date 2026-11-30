@@ -11,7 +11,7 @@ use crate::settings::{Calendar, Settings};
 use crate::store::Store;
 use crate::sync::{self, Done};
 use crate::theme::{self, Choice, Palette, Theme};
-use crate::{demo, single, tz, views};
+use crate::{demo, local, single, tz, views};
 
 #[derive(Default)]
 pub struct Options {
@@ -21,6 +21,8 @@ pub struct Options {
     pub popover: bool,
     pub screenshot: Option<PathBuf>,
     pub calendars: bool,
+    /// Opens the form for a new event in the built-in calendar.
+    pub new_event: bool,
     pub date: Option<NaiveDate>,
     /// Top-left corner of the window in points. The macOS menu bar item puts the popover under itself.
     pub at: Option<[f32; 2]>,
@@ -43,6 +45,7 @@ impl Options {
                 "--window" => {}
                 "--screenshot" => o.screenshot = Some(PathBuf::from(value()?)),
                 "--calendars" => o.calendars = true,
+                "--new-event" => o.new_event = true,
                 "--at" => {
                     let v = value()?;
                     o.at = Some(parse_at(&v).ok_or(format!("--at needs x,y, not {v}"))?);
@@ -71,6 +74,8 @@ fn parse_at(v: &str) -> Option<[f32; 2]> {
 pub enum View {
     Month,
     Calendars,
+    /// The form for a new or changed event in the built-in calendar.
+    Event,
 }
 
 #[derive(Default)]
@@ -99,6 +104,7 @@ pub struct App {
     pub selected: NaiveDate,
     pub view: View,
     pub add: AddForm,
+    pub event: local::Form,
     /// Index of the calendar whose remove button waits for a second click.
     pub confirm_remove: Option<usize>,
     /// Occurrences for the grid and the agenda, and the key they were made for.
@@ -118,7 +124,6 @@ impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, opts: Options) -> App {
         theme::install(&cc.egui_ctx);
         let demo = opts.demo;
-        let shooting = opts.screenshot.is_some();
         let mut settings = if demo {
             Settings::default()
         } else {
@@ -148,6 +153,7 @@ impl App {
                 View::Month
             },
             add: AddForm::default(),
+            event: local::Form::default(),
             confirm_remove: None,
             list: Vec::new(),
             list_key: None,
@@ -166,14 +172,14 @@ impl App {
             }),
             last_round: Instant::now(),
         };
-        if app.settings.calendars.is_empty() && !shooting {
-            app.view = View::Calendars;
-        }
         // macOS does not activate an app without a Dock icon on its own. Without focus the popover
         // would also never close on blur.
         #[cfg(target_os = "macos")]
         if app.popover {
             cc.egui_ctx.send_viewport_cmd(ViewportCommand::Focus);
+        }
+        if opts.new_event {
+            app.new_event();
         }
         app.name_from_feeds();
         let stale = app.store.stale(&app.settings.calendars);
@@ -255,6 +261,9 @@ impl App {
         let Some(c) = self.settings.calendars.get(i).cloned() else {
             return;
         };
+        if local::is_local(&c.url) {
+            return;
+        }
         self.change(|s| {
             s.calendars.remove(i);
         });
@@ -263,6 +272,70 @@ impl App {
             sync::remove_cache(&c.url);
         }
         self.confirm_remove = None;
+    }
+
+    /// The built-in calendar's index, when it is on the list. Demo runs have none.
+    pub fn local_index(&self) -> Option<usize> {
+        self.settings
+            .calendars
+            .iter()
+            .position(|c| local::is_local(&c.url))
+    }
+
+    pub fn new_event(&mut self) {
+        if self.local_index().is_none() {
+            return;
+        }
+        self.event = local::Form::new(self.selected, self.now);
+        self.view = View::Event;
+    }
+
+    pub fn edit_event(&mut self, uid: &str) {
+        if let Some(e) = local::events().into_iter().find(|e| e.uid == uid) {
+            self.event = local::Form::from_event(&e);
+            self.view = View::Event;
+        }
+    }
+
+    pub fn save_event(&mut self) {
+        let result = self.event.event(tz::local().name()).and_then(|e| {
+            let day = match &e.start {
+                Some(crate::ics::Stamp::Date(d)) => *d,
+                Some(crate::ics::Stamp::Zoned(d, _) | crate::ics::Stamp::Utc(d)) => d.date(),
+                None => self.selected,
+            };
+            local::put(e).map(|()| day)
+        });
+        match result {
+            Ok(day) => {
+                self.after_local_change();
+                self.go(day);
+            }
+            Err(e) => self.event.error = Some(e),
+        }
+    }
+
+    pub fn delete_event(&mut self) {
+        let Some(uid) = self.event.uid.clone() else {
+            return;
+        };
+        match local::delete(&uid) {
+            Ok(()) => self.after_local_change(),
+            Err(e) => self.event.error = Some(e),
+        }
+    }
+
+    /// Shows the built-in calendar again, even when it was hidden, so the change is visible.
+    fn after_local_change(&mut self) {
+        self.store.load_cache(local::URL);
+        if let Some(i) = self
+            .local_index()
+            .filter(|i| !self.settings.calendars[*i].on)
+        {
+            self.change(|s| s.calendars[i].on = true);
+        }
+        self.event = local::Form::default();
+        self.view = View::Month;
     }
 
     /// Name to show: the user's name, then the feed's own name, then the host.
@@ -343,7 +416,7 @@ impl App {
 
     fn keys(&mut self, ctx: &egui::Context) {
         if ctx.input(|i| i.key_pressed(Key::Escape)) {
-            if self.view == View::Calendars && !self.settings.calendars.is_empty() {
+            if self.view != View::Month {
                 self.view = View::Month;
             } else if self.popover {
                 ctx.send_viewport_cmd(ViewportCommand::Close);
@@ -373,6 +446,8 @@ impl App {
             self.sync_all(ctx);
         } else if pressed(Key::Comma) {
             self.view = View::Calendars;
+        } else if pressed(Key::N) {
+            self.new_event();
         }
     }
 
@@ -424,12 +499,18 @@ impl App {
 
     /// Short sync state for the footer, and whether it is an error.
     pub fn status(&self) -> (String, bool) {
-        if self.settings.calendars.is_empty() {
-            return ("No calendars yet".into(), false);
-        }
-        let cals: Vec<&Calendar> = self.settings.calendars.iter().filter(|c| c.on).collect();
-        if cals.is_empty() {
+        if self.settings.calendars.iter().all(|c| !c.on) {
             return ("All calendars are hidden".into(), false);
+        }
+        // The built-in calendar has nothing to sync. Only feeds count here.
+        let cals: Vec<&Calendar> = self
+            .settings
+            .calendars
+            .iter()
+            .filter(|c| c.on && !local::is_local(&c.url))
+            .collect();
+        if cals.is_empty() {
+            return ("Saved on this computer".into(), false);
         }
         let entries: Vec<_> = cals.iter().filter_map(|c| self.store.get(&c.url)).collect();
         if entries.iter().any(|e| e.loading) {
@@ -483,6 +564,7 @@ impl eframe::App for App {
                 match self.view {
                     View::Month => views::month::show(ui, &t, self, &list),
                     View::Calendars => views::calendars::show(ui, &t, self),
+                    View::Event => views::event::show(ui, &t, self),
                 }
             });
         self.list = list;

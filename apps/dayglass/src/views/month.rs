@@ -29,7 +29,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, list: &[Instance]) {
         views::agenda::show(ui, t, app, list);
     });
     ui.add_space(8.0);
-    views::footer(ui, t, app, &[("T", "today"), ("R", "sync")]);
+    views::footer(ui, t, app, &[("N", "new"), ("T", "today"), ("R", "sync")]);
 }
 
 fn header(ui: &mut Ui, t: &Theme, app: &mut App) {

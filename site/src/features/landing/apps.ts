@@ -72,7 +72,7 @@ export const APPS: DesktopApp[] = [
     job: "Calendar",
     group: "both",
     summary:
-      "Click the clock in your bar, or Dayglass in the macOS menu bar, and a month grid with the day's agenda drops down. Google Calendar works with one pasted link, with no sign-in.",
+      "Click the clock in your bar, or Dayglass in the macOS menu bar, and a month grid with the day's agenda drops down. Add your own events at once, with no account. Google Calendar works with one pasted link.",
     facts: [
       ["Feeds", "Google, Outlook, iCloud, Fastmail, Proton and any other iCal feed."],
       ["Bar", "The menu bar on macOS and waybar on Linux show the event that runs now or comes next."],

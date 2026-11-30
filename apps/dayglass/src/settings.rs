@@ -88,11 +88,25 @@ fn path() -> Option<PathBuf> {
 }
 
 impl Settings {
+    /// Every saved setup gets the built-in calendar, so events can be added without a feed.
     pub fn load() -> Settings {
         let text = path()
             .and_then(|p| std::fs::read_to_string(p).ok())
             .unwrap_or_default();
-        Settings::parse(&text)
+        let mut s = Settings::parse(&text);
+        if !s.calendars.iter().any(|c| crate::local::is_local(&c.url)) {
+            let hue = s.free_hue();
+            s.calendars.insert(
+                0,
+                Calendar {
+                    name: crate::local::NAME.into(),
+                    url: crate::local::URL.into(),
+                    hue,
+                    on: true,
+                },
+            );
+        }
+        s
     }
 
     /// One `calendar=<color> <on|off> <url> <name>` line per calendar. Unknown keys are skipped.

@@ -19,6 +19,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, list: &[Instance]) {
         return;
     }
     let now = app.now;
+    let mut edit = None;
     ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
@@ -36,26 +37,66 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, list: &[Instance]) {
                     .get(i.cal)
                     .map(|c| app.display_name(c))
                     .unwrap_or_default();
+                let editable = Some(i.cal) == app.local_index();
+                let sense = if editable {
+                    Sense::click()
+                } else {
+                    Sense::hover()
+                };
                 if i.all_day
                     || (i.start <= day.and_time(NaiveTime::MIN)
                         && i.end >= day.and_time(NaiveTime::MIN) + Duration::days(1))
                 {
                     let (r, resp) =
-                        ui.allocate_exact_size(vec2(ui.available_width(), CHIP_H), Sense::hover());
+                        ui.allocate_exact_size(vec2(ui.available_width(), CHIP_H), sense);
                     parts::tag(ui.painter(), t, r, &i.title, hue);
-                    hover_card(resp, i, &cal);
+                    if editable && resp.clicked() {
+                        edit = Some(i.uid.clone());
+                    }
+                    hover_card(resp, i, &cal, editable);
                     continue;
                 }
-                let (r, resp) =
-                    ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
+                let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), sense);
                 row(ui, t, r, i, day, now, hue, resp.hovered());
-                hover_card(resp, i, &cal);
+                if editable && resp.clicked() {
+                    edit = Some(i.uid.clone());
+                }
+                hover_card(resp, i, &cal, editable);
             }
         });
+    if let Some(uid) = edit {
+        app.edit_event(&uid);
+    }
 }
 
-fn day_header(ui: &mut Ui, t: &Theme, app: &App, day: NaiveDate, count: usize) {
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
+fn day_header(ui: &mut Ui, t: &Theme, app: &mut App, day: NaiveDate, count: usize) {
+    let full = ui.available_width();
+    let (row, _) = ui.allocate_exact_size(vec2(full, 24.0), Sense::hover());
+    let can_add = app.local_index().is_some();
+    let r = if can_add {
+        let add = Rect::from_min_size(pos2(row.max.x - 24.0, row.min.y), vec2(24.0, 24.0));
+        let resp = ui
+            .interact(add, ui.scope_id().with("add-event"), Sense::click())
+            .on_hover_cursor(CursorIcon::PointingHand)
+            .on_hover_text("New event  N");
+        if resp.hovered() {
+            ui.painter()
+                .rect_filled(add, CornerRadius::same(6), t.surface);
+        }
+        parts::icon(
+            ui.painter(),
+            add.center(),
+            Icon::Plus,
+            13.0,
+            if resp.hovered() { t.text } else { t.subtle },
+        );
+        if resp.clicked() {
+            app.new_event();
+        }
+        Rect::from_min_max(row.min, pos2(add.min.x - 8.0, row.max.y))
+    } else {
+        row
+    };
     let p = ui.painter();
     let today = app.now.date();
     let name = match (day - today).num_days() {
@@ -194,7 +235,7 @@ fn row(
     }
 }
 
-fn hover_card(resp: eframe::egui::Response, i: &Instance, cal: &str) {
+fn hover_card(resp: eframe::egui::Response, i: &Instance, cal: &str, editable: bool) {
     let when = if i.all_day {
         let last = i.end.date() - Duration::days(1);
         if last == i.start.date() {
@@ -219,7 +260,13 @@ fn hover_card(resp: eframe::egui::Response, i: &Instance, cal: &str) {
         let d: String = i.description.chars().take(400).collect();
         text.push_str(&format!("\n\n{d}"));
     }
-    resp.on_hover_text(text);
+    if editable {
+        text.push_str("\n\nClick to edit");
+        resp.on_hover_cursor(CursorIcon::PointingHand)
+            .on_hover_text(text);
+    } else {
+        resp.on_hover_text(text);
+    }
 }
 
 fn empty(ui: &mut Ui, t: &Theme, app: &mut App, list: &[Instance], day: NaiveDate) {
@@ -234,6 +281,32 @@ fn empty(ui: &mut Ui, t: &Theme, app: &mut App, list: &[Instance], day: NaiveDat
         13.0,
         t.muted,
     );
+    if app.local_index().is_some() {
+        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
+        let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+        if resp.hovered() {
+            p.rect_filled(r, CornerRadius::same(6), t.surface);
+        }
+        parts::icon(
+            &p,
+            pos2(r.min.x + 7.0, r.center().y),
+            Icon::Plus,
+            11.0,
+            t.iris,
+        );
+        parts::text(
+            &p,
+            pos2(r.min.x + 18.0, r.center().y),
+            Align2::LEFT_CENTER,
+            "Add an event",
+            W::Medium,
+            12.0,
+            if resp.hovered() { t.text } else { t.subtle },
+        );
+        if resp.clicked() {
+            app.new_event();
+        }
+    }
     let after = day.and_time(NaiveTime::MIN) + Duration::days(1);
     let Some(next) = list.iter().find(|i| i.start >= after) else {
         return;

@@ -138,6 +138,7 @@ mod tests {
     fn ev(title: &str, start: NaiveDateTime, mins: i64) -> Instance {
         Instance {
             cal: 0,
+            uid: String::new(),
             title: title.into(),
             location: String::new(),
             description: String::new(),

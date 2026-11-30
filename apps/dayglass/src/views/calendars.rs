@@ -55,7 +55,12 @@ fn list(ui: &mut Ui, t: &Theme, app: &mut App) {
     let mut remove = None;
     for (idx, c) in app.settings.calendars.clone().iter().enumerate() {
         let entry = app.store.get(&c.url);
+        let builtin = crate::local::is_local(&c.url);
         let (sub, bad) = match entry {
+            Some(e) if builtin => (
+                format!("On this computer · {} events", e.feed.events.len()),
+                false,
+            ),
             Some(e) if e.loading => ("Syncing…".to_string(), false),
             Some(e) if e.error.is_some() => (e.error.clone().unwrap_or_default(), true),
             Some(e) => {
@@ -122,7 +127,9 @@ fn list(ui: &mut Ui, t: &Theme, app: &mut App) {
                                 app.confirm_remove = None;
                             }
                         } else {
-                            if parts::icon_button(ui, t, Icon::X, false)
+                            if builtin {
+                                ui.add_space(28.0);
+                            } else if parts::icon_button(ui, t, Icon::X, false)
                                 .on_hover_text("Remove")
                                 .clicked()
                             {
@@ -153,7 +160,7 @@ fn list(ui: &mut Ui, t: &Theme, app: &mut App) {
 
 fn add_form(ui: &mut Ui, t: &Theme, app: &mut App) {
     ui.label(
-        RichText::new("Add a calendar")
+        RichText::new("Add a calendar feed")
             .font(font(W::SemiBold, 14.0))
             .color(t.text),
     );
@@ -182,10 +189,13 @@ fn add_form(ui: &mut Ui, t: &Theme, app: &mut App) {
         if parts::button(ui, t, "Add calendar", Btn::Primary, Some(Icon::Plus)).clicked() || enter {
             app.add_calendar(&ctx);
         }
-        if app.settings.calendars.is_empty()
-            && parts::button(ui, t, "Try demo calendars", Btn::Secondary, None).clicked()
-        {
-            app.change(|s| s.calendars = crate::demo::calendars());
+        let no_feeds = app
+            .settings
+            .calendars
+            .iter()
+            .all(|c| crate::local::is_local(&c.url));
+        if no_feeds && parts::button(ui, t, "Try demo calendars", Btn::Secondary, None).clicked() {
+            app.change(|s| s.calendars.extend(crate::demo::calendars()));
             let urls = app
                 .settings
                 .calendars
@@ -214,7 +224,7 @@ fn help(ui: &mut Ui, t: &Theme) {
         head(ui, "Other calendars");
         body(ui, "Any .ics or webcal:// link works: Outlook (Publish a calendar), iCloud (Public calendar), Fastmail, Proton, a sports schedule. A public Google calendar ID works too.");
         ui.add_space(4.0);
-        body(ui, "Dayglass only reads calendars. Links stay in ~/.config/dayglass/settings, readable only by you.");
+        body(ui, "Dayglass reads feeds and never changes them. Your own events go in Personal, which stays on this computer. Links stay in ~/.config/dayglass/settings, readable only by you.");
     });
 }
 

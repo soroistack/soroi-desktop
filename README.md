@@ -12,7 +12,7 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Lookout](apps/lookout)         | System monitor: CPU, memory, disks, network and processes         |
 | [Uplink](apps/uplink)           | Network manager: Wi-Fi, wired and VPN on one screen               |
 | [Earshot](apps/earshot)         | Volume control for PipeWire and PulseAudio                        |
-| [Dayglass](apps/dayglass)       | Calendar popover for waybar, with Google Calendar and iCal feeds  |
+| [Dayglass](apps/dayglass)       | Calendar popover for waybar: your own events, Google and iCal     |
 | [Upkeep](apps/upkeep)           | Shows what a pacman and AUR upgrade changes before you run it     |
 | [Headroom](apps/headroom)       | Shows what fills your disks, as a sunburst like Filelight         |
 | [Beacon](apps/beacon)           | Keyboard launcher: apps, calculator, system commands and Claude   |

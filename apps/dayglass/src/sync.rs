@@ -53,6 +53,9 @@ fn cache_path(url: &str) -> Option<PathBuf> {
 }
 
 pub fn read_cache(url: &str) -> Option<(String, SystemTime)> {
+    if crate::local::is_local(url) {
+        return crate::local::read();
+    }
     if demo::is_demo(url) {
         return Some((demo::feed(url), SystemTime::now()));
     }

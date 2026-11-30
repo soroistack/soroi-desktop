@@ -2,6 +2,7 @@ mod app;
 mod demo;
 mod expand;
 mod ics;
+mod local;
 #[cfg(target_os = "macos")]
 mod menubar;
 mod settings;
@@ -24,14 +25,16 @@ const USAGE: &str = "usage: dayglass [--toggle | --popover] [--theme <name>] [--
   --toggle    Opens the calendar as a popover, or closes it when it is open. Bind it to a bar click.
   --popover   Opens the calendar as a popover. It closes when it loses focus.
   --waybar    Prints JSON for a waybar custom module: the next event, today and tomorrow in the tooltip.
-  --sync      Downloads every calendar now and prints the result.
+  --sync      Downloads every calendar feed now and prints the result.
   --hyprland  Prints the Hyprland window rule and the waybar config for the popover.
   --theme     system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
               catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
   --demo      Shows made-up calendars, for screenshots and a first look. Nothing is saved.
   --date      Opens on this day, YYYY-MM-DD.
+  --new-event Opens the form for a new event. Events you add stay on this computer.
 
-Keys: arrows or hjkl move the day, PgUp PgDn month, T today, R sync, comma calendars, Esc close.";
+Keys: arrows or hjkl move the day, PgUp PgDn month, N new event, T today, R sync, comma calendars,
+Esc close.";
 
 const HYPRLAND: &str = r#"-- ~/.config/hypr/hyprland.lua: show the Dayglass popover under the bar, on top of other windows.
 hl.window_rule({
@@ -139,12 +142,17 @@ fn main() -> Result<(), String> {
 
 fn sync_now() -> Result<(), String> {
     let s = settings::Settings::load();
-    if s.calendars.is_empty() {
-        println!("No calendars yet. Run dayglass and add one.");
+    let feeds: Vec<_> = s
+        .calendars
+        .iter()
+        .filter(|c| !local::is_local(&c.url))
+        .collect();
+    if feeds.is_empty() {
+        println!("No calendar feeds. Events you add in Dayglass stay on this computer.");
         return Ok(());
     }
     let mut failed = 0;
-    for c in &s.calendars {
+    for c in feeds {
         let name = if c.name.is_empty() {
             "(unnamed)"
         } else {
