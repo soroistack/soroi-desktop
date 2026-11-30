@@ -1,7 +1,8 @@
 # AGENTS.md
 
-Rules the code does not show. The app is a native client of Soroi Notes (`apps/notes` in the Soroi web repo, ~/Code/soroi). It has no data of
-its own: every page, link and image lives on the Notes server.
+Rules the code does not show. The app is local-first: every page lives in `store` (one JSON file per page in the data
+folder) and works with no account. `sync` copies pages to and from Soroi Notes (`apps/notes` in the Soroi web repo,
+~/Code/soroi) only while an account is connected in Settings. Never add a screen that needs an account first.
 
 ## Before you finish
 
@@ -11,7 +12,8 @@ Commits and pushes follow the CLAUDE.md at the repository root.
 ## Structure
 
 - Rust 2024, eframe/egui 0.37, painted widgets. `src/theme/` comes from Lookout and Earshot, so the apps look alike.
-- One module per concern: `api` (HTTP), `backend` (worker thread), `doc` (ProseMirror JSON and Markdown),
+- One module per concern: `store` (pages on disk), `sync` (two-way sync), `api` (HTTP), `backend` (worker thread),
+  `doc` (ProseMirror JSON and Markdown),
   `editor` (TextEdit, highlight, images), `views` (drawing). Plain functions and structs, no traits for one implementation.
 - Views never call the network. They push an `Action`. `views/shell.rs` applies it.
 
@@ -23,9 +25,12 @@ Commits and pushes follow the CLAUDE.md at the repository root.
 - `[[Title]]` resolves by title. The label falls back to the page id when the title is empty, missing or
   shared by another page, so the round trip stays exact.
 - `page.text` and `page_link` are the server's job. The app sends only `title` and `doc`.
+- Local ids differ from server ids. Docs on disk hold local page ids and `local:<file>` images. `sync::to_server` and
+  `sync::from_server` translate them. Never write server ids into a local doc by hand.
+- Sync never overwrites an edit: a page changed on both sides keeps the server version and gets a conflict copy.
 - Image placeholders are `upload:<ticket>`. A page with an upload in progress does not save.
 
-## Sign-in
+## Connecting Soroi
 
 - Notes enables `@soroi/auth` tokens with the prefix `sn`. Only Notes accepts them.
 - `/desktop` (web) makes the token. It needs a sign-in in the last 15 minutes, or the password.

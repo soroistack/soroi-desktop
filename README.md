@@ -27,10 +27,10 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Skyline](apps/skyline)         | Status bar for Hyprland: workspaces, tray, network, sound, power  |
 | [Standby](apps/standby)         | Power and idle: profiles, charge limit, idle timers and lid       |
 | [Viewfinder](apps/viewfinder)   | Screenshots and recordings: select an area, mark it up or trim it |
-| [Soroi Notes](apps/soroi-notes) | Soroi Notes in a native window: pages, page links and images      |
+| [Notes](apps/soroi-notes)       | Notes on this computer: pages, page links and images, Soroi sync  |
 | [soroi-setup](apps/soroi-setup) | First-run setup: apps, desktop shortcuts and autostart, a theme   |
 
-Lookout and Dayglass also run on macOS, where Dayglass lives in the menu bar. Soroi Notes is the
+Lookout and Dayglass also run on macOS, where Dayglass lives in the menu bar. Notes is the
 next app for macOS. The other apps are Linux tools, and Upkeep needs Arch.
 
 ## Install

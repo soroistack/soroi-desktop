@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=Soroi Notes
+Name=Notes
 GenericName=Notes
-Comment=Your Soroi workspace's pages, links and images
+Comment=Pages, links and images, saved on this computer. Syncs with Soroi if you connect it
 Exec=soroi-notes
 Icon=soroi-notes
 Terminal=false

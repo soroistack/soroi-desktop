@@ -1,5 +1,5 @@
 //! The Soroi Notes web API: tRPC over HTTP with superjson bodies, and the file routes.
-//! Every request carries the desktop API token as `Authorization: Bearer`.
+//! Every request carries the desktop API token as `Authorization: Bearer`. Only sync and sharing use it.
 
 use std::time::Duration;
 
@@ -66,6 +66,23 @@ fn agent() -> ureq::Agent {
         .http_status_as_error(false)
         .build();
     ureq::Agent::new_with_config(config)
+}
+
+/// An image from any web address, without the token.
+pub fn fetch_public(src: &str) -> Result<Vec<u8>> {
+    if !(src.starts_with("https://") || src.starts_with("http://")) {
+        return Err(ApiError::Server("This image has no web address.".into()));
+    }
+    let mut resp = agent().get(src).call().map_err(|e| ApiError::Network(e.to_string()))?;
+    match resp.status().as_u16() {
+        200 => resp
+            .body_mut()
+            .with_config()
+            .limit(MAX_IMAGE_BYTES)
+            .read_to_vec()
+            .map_err(|e| ApiError::Network(e.to_string())),
+        s => Err(ApiError::Server(format!("The image failed to load ({s})."))),
+    }
 }
 
 pub fn percent_encode(s: &str) -> String {
@@ -196,19 +213,6 @@ impl Api {
         self.mutate("pages.remove", json!({ "pageId": id })).map(|_| ())
     }
 
-    pub fn search(&self, query: &str) -> Result<Vec<Hit>> {
-        let v = self.query("pages.search", Some(json!({ "query": query })))?;
-        Ok(v.as_array().map_or(Vec::new(), |a| {
-            a.iter()
-                .map(|h| Hit {
-                    id: str_of(h, "id"),
-                    title: str_of(h, "title"),
-                    snippet: h["snippet"].as_str().map(str::to_string),
-                })
-                .collect()
-        }))
-    }
-
     pub fn set_shared(&self, id: &str, shared: bool) -> Result<Option<String>> {
         Ok(self
             .mutate("pages.setShared", json!({ "pageId": id, "shared": shared }))?
@@ -322,8 +326,6 @@ mod tests {
         let back = api.get(&target.id).expect("target");
         assert!(back.backlinks.iter().any(|b| b.id == created.id), "backlink missing");
 
-        let hits = api.search("From the desktop").expect("search");
-        assert!(hits.iter().any(|h| h.id == created.id));
         let share = api.set_shared(&created.id, true).expect("share").expect("share id");
         assert!(share.len() > 10);
         assert_eq!(api.set_shared(&created.id, false).expect("unshare"), None);

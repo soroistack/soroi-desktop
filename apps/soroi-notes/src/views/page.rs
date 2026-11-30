@@ -13,6 +13,8 @@ const BAR: f32 = 52.0;
 
 pub fn show(ui: &mut Ui, t: &Theme, n: &mut Notes, actions: &mut Vec<Action>) {
     let full = ui.max_rect();
+    // Web and share links need the page on the server.
+    let cloud = n.account.is_some() || matches!(n.worker.backend, crate::backend::Backend::Demo(_));
     let Notes {
         open,
         pages,
@@ -94,22 +96,24 @@ pub fn show(ui: &mut Ui, t: &Theme, n: &mut Notes, actions: &mut Vec<Action>) {
             t.readable(t.love, t.base),
         );
     } else {
-        if button(ui, "web", parts::Icon::External, false, false, "Open on the web") {
+        if cloud && button(ui, "web", parts::Icon::External, false, false, "Open on the web") {
             actions.push(Action::OpenWeb(o.id.clone()));
         }
         let shared = o.share_id.is_some();
-        if button(
-            ui,
-            "share",
-            parts::Icon::Link,
-            shared,
-            false,
-            if shared {
-                "Shared. Click to turn the link off"
-            } else {
-                "Share a read-only link"
-            },
-        ) {
+        if cloud
+            && button(
+                ui,
+                "share",
+                parts::Icon::Link,
+                shared,
+                false,
+                if shared {
+                    "Shared. Click to turn the link off"
+                } else {
+                    "Share a read-only link"
+                },
+            )
+        {
             actions.push(Action::Share(o.id.clone(), !shared));
         }
         if !o.read_only && button(ui, "image", parts::Icon::Image, false, false, "Add an image") {
@@ -232,7 +236,7 @@ fn empty(ui: &mut Ui, t: &Theme, full: Rect, no_pages: bool, loaded: bool, openi
     let (title, body) = if opening || !loaded {
         ("Loading…", "")
     } else if no_pages {
-        ("No pages yet", "Start the first page of this workspace.")
+        ("No pages yet", "Start your first page. It saves on this computer.")
     } else {
         ("Pick a page", "Open one on the left, search, or start a new one.")
     };

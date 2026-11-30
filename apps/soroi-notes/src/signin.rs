@@ -120,7 +120,7 @@ fn handle(mut stream: TcpStream, state: &str, server: &str) -> Option<Event> {
         respond(
             &mut stream,
             "400 Bad Request",
-            &page("Sign-in did not match", "Start sign-in again in the Soroi Notes app."),
+            &page("Sign-in did not match", "Start again from Settings in the Notes app."),
         );
         return None;
     }
@@ -129,14 +129,17 @@ fn handle(mut stream: TcpStream, state: &str, server: &str) -> Option<Event> {
         respond(
             &mut stream,
             "400 Bad Request",
-            &page("Sign-in failed", "The browser sent no token. Start sign-in again in the app."),
+            &page(
+                "Sign-in failed",
+                "The browser sent no token. Start again from Settings in the Notes app.",
+            ),
         );
         return Some(Event::Failed("The browser sent no token.".into()));
     }
     respond(
         &mut stream,
         "200 OK",
-        &page("Signed in", "Go back to Soroi Notes. You can close this tab."),
+        &page("Connected", "Notes syncs with Soroi now. You can close this tab."),
     );
     Some(Event::Done(Account {
         server: server.to_string(),

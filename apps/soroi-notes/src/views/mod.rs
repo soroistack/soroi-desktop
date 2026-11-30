@@ -1,8 +1,8 @@
 pub mod page;
 pub mod palette;
+pub mod settings;
 pub mod shell;
 pub mod sidebar;
-pub mod signin;
 
 use eframe::egui::{Align2, CornerRadius, CursorIcon, Response, Sense, Ui, vec2};
 
@@ -14,7 +14,7 @@ pub enum Action {
     NewPage,
     /// Creates a page with this title and opens it.
     NewTitled(String),
-    SignOut,
+    Settings,
     ToggleTheme(eframe::egui::Rect),
     Search,
     PickImage,

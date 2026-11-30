@@ -48,6 +48,7 @@ pub enum Icon {
     Image,
     SignOut,
     Page,
+    Gear,
 }
 
 fn arc(center: Pos2, r: f32, from: f32, to: f32) -> Vec<Pos2> {
@@ -117,6 +118,15 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
             line(&[(6.5, 2.5), (2.5, 2.5), (2.5, 13.5), (6.5, 13.5)]);
             line(&[(6.0, 8.0), (13.5, 8.0)]);
             line(&[(10.5, 5.0), (13.5, 8.0), (10.5, 11.0)]);
+        }
+        Icon::Gear => {
+            p.circle_stroke(pt(8.0, 8.0), 2.25 * k, st);
+            p.circle_stroke(pt(8.0, 8.0), 4.75 * k, st);
+            for i in 0..8 {
+                let a = i as f32 * PI / 4.0;
+                let (s, c2) = a.sin_cos();
+                line(&[(8.0 + c2 * 4.75, 8.0 + s * 4.75), (8.0 + c2 * 6.5, 8.0 + s * 6.5)]);
+            }
         }
         Icon::Page => {
             line(&[(3.5, 1.75), (9.5, 1.75), (12.5, 4.75), (12.5, 14.25), (3.5, 14.25), (3.5, 1.75)]);

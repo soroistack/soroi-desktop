@@ -466,6 +466,51 @@ pub fn link_ids(doc: &Value) -> Vec<String> {
     ids
 }
 
+/// The image sources in a doc.
+pub fn image_srcs(doc: &Value) -> Vec<String> {
+    let mut srcs = Vec::new();
+    fn walk(v: &Value, srcs: &mut Vec<String>) {
+        if v["type"] == "image"
+            && let Some(src) = str_attr(v, "src")
+            && !srcs.iter().any(|s| s == src)
+        {
+            srcs.push(src.to_string());
+        }
+        for c in children(v) {
+            walk(c, srcs);
+        }
+    }
+    walk(doc, &mut srcs);
+    srcs
+}
+
+type Swap<'a> = &'a dyn Fn(&str) -> Option<String>;
+
+/// A copy of the doc with page link ids and image sources swapped. None keeps the value.
+/// Sync uses it, because this computer and the server give the same page different ids.
+pub fn map_refs(doc: &Value, link: Swap, src: Swap) -> Value {
+    let mut out = doc.clone();
+    fn walk(v: &mut Value, link: Swap, src: Swap) {
+        let (key, map): (&str, Swap) = match v["type"].as_str() {
+            Some("pageLink") => ("id", link),
+            Some("image") => ("src", src),
+            _ => ("", &|_| None),
+        };
+        if !key.is_empty()
+            && let Some(new) = v["attrs"][key].as_str().and_then(map)
+        {
+            v["attrs"][key] = new.into();
+        }
+        if let Some(c) = v.get_mut("content").and_then(Value::as_array_mut) {
+            for child in c {
+                walk(child, link, src);
+            }
+        }
+    }
+    walk(&mut out, link, src);
+    out
+}
+
 /// The Markdown for a doc, or None when the editor would change it.
 pub fn editable(doc: &Value, links: &Links) -> Option<String> {
     let md = to_markdown(doc, links);

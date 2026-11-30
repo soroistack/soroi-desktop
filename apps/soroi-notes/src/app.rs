@@ -7,19 +7,20 @@ use eframe::egui::{self, ColorImage, Frame, Key, Modifiers, TextEdit, Ui, Viewpo
 
 use crate::account::{Account, DEFAULT_SERVER};
 use crate::api::{Api, ApiError, Hit, Page, Summary};
-use crate::backend::{Backend, Cmd, Msg, Worker};
+use crate::backend::{Backend, Cmd, Local, Msg, Worker};
 use crate::demo::Demo;
 use crate::doc::{self, Links};
 use crate::editor::{self, Body};
 use crate::images::Images;
 use crate::settings::Settings;
 use crate::signin;
+use crate::store::Store;
 use crate::theme::{self, Choice, Palette, Theme};
 use crate::views;
 
 /// Saves wait this long after the last key press.
 const SAVE_AFTER: Duration = Duration::from_millis(700);
-/// The page list reloads this often, to show changes made on the web.
+/// The page list reloads this often, so pages that sync brought in show up.
 const POLL_EVERY: Duration = Duration::from_secs(30);
 
 #[derive(Default)]
@@ -28,7 +29,7 @@ pub struct Options {
     pub theme: Option<Choice>,
     pub demo: bool,
     pub server: Option<String>,
-    /// Screenshots only: "signin", "palette", "links" or "empty". The default opens the first page.
+    /// Screenshots only: "settings", "palette", "links" or "empty". The default opens the first page.
     pub screen: Option<String>,
 }
 
@@ -51,10 +52,21 @@ impl Options {
     }
 }
 
-pub struct SignIn {
+/// The "Connect to Soroi" form in Settings.
+pub struct Connect {
     pub server: String,
     pub pending: Option<signin::Pending>,
     pub error: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum SyncState {
+    /// No account connected. Notes stay on this computer.
+    Off,
+    Syncing,
+    /// The time of the last good sync, in seconds since 1970.
+    Done(i64),
+    Failed(String),
 }
 
 pub struct OpenPage {
@@ -96,7 +108,9 @@ pub struct Search {
 }
 
 pub struct Notes {
+    /// The connected Soroi account. None keeps every page on this computer only.
     pub account: Option<Account>,
+    pub sync: SyncState,
     pub worker: Worker,
     pub pages: Vec<Summary>,
     pub loaded: bool,
@@ -112,11 +126,6 @@ pub struct Notes {
     pub open_created: Option<String>,
 }
 
-pub enum Mode {
-    SignIn(SignIn),
-    Notes(Box<Notes>),
-}
-
 struct Shot {
     path: PathBuf,
     frames: u32,
@@ -127,7 +136,9 @@ struct Shot {
 }
 
 pub struct App {
-    pub mode: Mode,
+    pub notes: Box<Notes>,
+    pub connect: Connect,
+    pub settings_open: bool,
     pub settings: Settings,
     system_palette: Option<Palette>,
     applied: Option<Theme>,
@@ -135,15 +146,16 @@ pub struct App {
     pub toast: Option<(String, Instant)>,
     signin_tx: Sender<signin::Event>,
     signin_rx: Receiver<signin::Event>,
-    server: String,
     shot: Option<Shot>,
 }
 
 fn notes(account: Option<Account>, backend: Backend, ctx: &egui::Context) -> Box<Notes> {
     let worker = Worker::spawn(backend, ctx.clone());
     worker.send(Cmd::List);
+    let sync = if account.is_some() { SyncState::Syncing } else { SyncState::Off };
     Box::new(Notes {
         account,
+        sync,
         worker,
         pages: Vec::new(),
         loaded: false,
@@ -176,21 +188,31 @@ impl App {
             .or_else(|| std::env::var("SOROI_NOTES_URL").ok())
             .unwrap_or_else(|| DEFAULT_SERVER.to_string());
         let ctx = &cc.egui_ctx;
-        let signin_screen = opts.screen.as_deref() == Some("signin");
-        let mode = if opts.demo && !signin_screen {
-            Mode::Notes(notes(None, Backend::Demo(Arc::new(Mutex::new(Demo::new()))), ctx))
+        let mut problem = None;
+        let notes = if opts.demo {
+            notes(None, Backend::Demo(Arc::new(Mutex::new(Demo::new()))), ctx)
         } else {
-            match Account::load().filter(|_| !opts.demo && !signin_screen) {
-                Some(a) => {
-                    let backend = Backend::Http(Api::new(&a.server, &a.token));
-                    Mode::Notes(notes(Some(a), backend, ctx))
+            let account = Account::load();
+            let store = match Store::default_dir().ok_or("No data folder.".to_string()).and_then(Store::open) {
+                Ok(s) => s,
+                Err(e) => {
+                    problem = Some(format!("{e} Pages are not saved."));
+                    Store::memory()
                 }
-                None => Mode::SignIn(SignIn {
-                    server: server.clone(),
-                    pending: None,
-                    error: None,
-                }),
+            };
+            let first = store.list().first().map(|p| p.id.clone());
+            let local = Local {
+                store: Arc::new(Mutex::new(store)),
+                cloud: Arc::new(Mutex::new(account.as_ref().map(|a| Api::new(&a.server, &a.token)))),
+            };
+            let mut n = notes(account, Backend::Local(local), ctx);
+            // Opens the last page, or a blank one on the first start, so typing can begin at once.
+            match first {
+                Some(id) => open_id(&mut n, &id),
+                None => n.worker.send(Cmd::Create(String::new())),
             }
+            n.worker.sync();
+            n
         };
         let (signin_tx, signin_rx) = channel();
         let shot = opts.screenshot.map(|path| Shot {
@@ -201,8 +223,14 @@ impl App {
             started: Instant::now(),
             screen: opts.screen.clone(),
         });
-        App {
-            mode,
+        let mut app = App {
+            notes,
+            connect: Connect {
+                server,
+                pending: None,
+                error: None,
+            },
+            settings_open: opts.screen.as_deref() == Some("settings"),
             settings,
             system_palette: theme::detect_system(),
             applied: None,
@@ -210,9 +238,12 @@ impl App {
             toast: None,
             signin_tx,
             signin_rx,
-            server,
             shot,
+        };
+        if let Some(p) = problem {
+            app.toast(p);
         }
+        app
     }
 
     pub fn palette(&self, ctx: &egui::Context) -> Palette {
@@ -229,50 +260,58 @@ impl App {
         self.toast = Some((text.into(), Instant::now()));
     }
 
-    pub fn start_sign_in(&mut self, ctx: &egui::Context) {
-        let Mode::SignIn(s) = &mut self.mode else { return };
-        let server = s.server.trim().trim_end_matches('/').to_string();
+    /// Starts the browser sign-in. The pages stay usable while it waits.
+    pub fn start_connect(&mut self, ctx: &egui::Context) {
+        let c = &mut self.connect;
+        let server = c.server.trim().trim_end_matches('/').to_string();
         if !(server.starts_with("https://") || server.starts_with("http://")) {
-            s.error = Some("The address starts with https://".into());
+            c.error = Some("The address starts with https://".into());
             return;
         }
-        s.error = None;
+        c.error = None;
         match signin::start(&server, ctx.clone(), self.signin_tx.clone()) {
-            Ok(p) => s.pending = Some(p),
-            Err(e) => s.error = Some(e),
+            Ok(p) => c.pending = Some(p),
+            Err(e) => c.error = Some(e),
         }
     }
 
-    pub fn sign_out(&mut self, message: Option<String>) {
-        if let Mode::Notes(n) = &mut self.mode {
-            flush(n);
-            if n.account.is_some() {
-                Account::forget();
-            }
+    /// Stops syncing and forgets the token on this computer. Every page stays here.
+    pub fn disconnect(&mut self, message: Option<String>) {
+        let n = &mut self.notes;
+        if n.account.take().is_some() {
+            Account::forget();
         }
-        self.mode = Mode::SignIn(SignIn {
-            server: self.server.clone(),
-            pending: None,
-            error: message,
-        });
+        if let Backend::Local(l) = &n.worker.backend {
+            *l.cloud.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        }
+        n.sync = SyncState::Off;
+        self.connect.error = message;
     }
 
     fn take_sign_in(&mut self, ctx: &egui::Context) {
         while let Ok(ev) = self.signin_rx.try_recv() {
-            let Mode::SignIn(s) = &mut self.mode else { continue };
             match ev {
                 signin::Event::Done(a) => {
                     if let Err(e) = a.save() {
                         eprintln!("soroi-notes: cannot save the sign-in: {e}");
                     }
-                    self.server = a.server.clone();
-                    let backend = Backend::Http(Api::new(&a.server, &a.token));
-                    self.mode = Mode::Notes(notes(Some(a), backend, ctx));
+                    let n = &mut self.notes;
+                    if let Backend::Local(l) = &n.worker.backend {
+                        l.store().claim(&format!("{} {} {}", a.server, a.workspace, a.email));
+                        *l.cloud.lock().unwrap_or_else(|e| e.into_inner()) = Some(Api::new(&a.server, &a.token));
+                    }
+                    self.connect.server = a.server.clone();
+                    self.connect.pending = None;
+                    self.connect.error = None;
+                    n.account = Some(a);
+                    n.sync = SyncState::Syncing;
+                    n.worker.sync();
                     ctx.send_viewport_cmd(ViewportCommand::Focus);
+                    self.toast("Connected to Soroi. Your notes sync now.");
                 }
                 signin::Event::Failed(e) => {
-                    s.pending = None;
-                    s.error = Some(e);
+                    self.connect.pending = None;
+                    self.connect.error = Some(e);
                 }
             }
         }
@@ -280,7 +319,7 @@ impl App {
 
     /// Applies worker answers. Returns an error that ends the session.
     fn take_messages(&mut self, ctx: &egui::Context) -> Option<ApiError> {
-        let Mode::Notes(n) = &mut self.mode else { return None };
+        let n = &mut self.notes;
         let mut toast = None;
         let mut fatal = None;
         while let Ok(msg) = n.worker.rx.try_recv() {
@@ -326,6 +365,7 @@ impl App {
                         n.open_created = None;
                     }
                     n.pages.insert(0, s.clone());
+                    n.worker.sync();
                     if let Some(o) = &mut n.open {
                         o.links.pages = links_of(&n.pages);
                     }
@@ -354,6 +394,7 @@ impl App {
                     }
                     n.pages.retain(|p| p.id != id);
                     n.pages.insert(0, summary);
+                    n.worker.sync();
                     if let Some(o) = &mut n.open {
                         o.links.pages = links_of(&n.pages);
                     }
@@ -370,6 +411,7 @@ impl App {
                 }
                 Msg::Removed(id) => {
                     n.pages.retain(|p| p.id != id);
+                    n.worker.sync();
                     if n.open.as_ref().is_some_and(|o| o.id == id) {
                         n.open = None;
                     }
@@ -419,8 +461,35 @@ impl App {
                 Msg::Failed(e) => {
                     if e == ApiError::Unauthorized {
                         fatal = Some(e);
+                    } else if n.loaded {
+                        toast = Some(e.to_string());
                     } else {
                         n.error = Some(e.to_string());
+                    }
+                }
+                Msg::Syncing => {
+                    if n.account.is_some() {
+                        n.sync = SyncState::Syncing;
+                    }
+                }
+                Msg::Synced(result) => {
+                    if n.account.is_none() {
+                        continue;
+                    }
+                    match result {
+                        Ok(o) => {
+                            n.sync = SyncState::Done(crate::format::now());
+                            if o.changed {
+                                n.worker.send(Cmd::List);
+                            }
+                            if o.conflicts > 0 {
+                                toast = Some("A page changed here and on Soroi. Both versions are kept.".into());
+                            } else if let Some(r) = o.refused.first() {
+                                toast = Some(format!("Not synced: {r}"));
+                            }
+                        }
+                        Err(ApiError::Unauthorized) => fatal = Some(ApiError::Unauthorized),
+                        Err(e) => n.sync = SyncState::Failed(e.to_string()),
                     }
                 }
             }
@@ -432,19 +501,16 @@ impl App {
     }
 
     pub fn open(&mut self, id: &str) {
-        let Mode::Notes(n) = &mut self.mode else { return };
-        open_id(n, id);
+        open_id(&mut self.notes, id);
     }
 
     pub fn new_page(&mut self) {
-        if let Mode::Notes(n) = &mut self.mode {
-            n.worker.send(Cmd::Create(String::new()));
-        }
+        self.notes.worker.send(Cmd::Create(String::new()));
     }
 
     /// Starts an upload and puts a placeholder line after the cursor's line.
     pub fn add_image(&mut self, ctx: &egui::Context, bytes: Vec<u8>, name: String) {
-        let Mode::Notes(n) = &mut self.mode else { return };
+        let n = &mut self.notes;
         let Some(o) = n.open.as_mut().filter(|o| !o.read_only) else {
             return;
         };
@@ -460,7 +526,7 @@ impl App {
 
     /// Opens the system file picker, then uploads the picked image.
     pub fn pick_image(&mut self, ctx: &egui::Context) {
-        let Mode::Notes(n) = &mut self.mode else { return };
+        let n = &mut self.notes;
         let Some(o) = n.open.as_mut().filter(|o| !o.read_only) else {
             return;
         };
@@ -478,7 +544,7 @@ impl App {
                 i.consume_key(Modifiers::COMMAND, Key::S),
             )
         });
-        let Mode::Notes(n) = &mut self.mode else { return };
+        let n = &mut self.notes;
         if k {
             n.search = if n.search.is_some() { None } else { Some(Search::default()) };
         }
@@ -494,7 +560,7 @@ impl App {
     }
 
     fn tick(&mut self, ctx: &egui::Context) {
-        let Mode::Notes(n) = &mut self.mode else { return };
+        let n = &mut self.notes;
         if n.last_list.elapsed() > POLL_EVERY && ctx.input(|i| i.focused) {
             n.last_list = Instant::now();
             n.worker.send(Cmd::List);
@@ -528,9 +594,8 @@ impl App {
         shot.frames += 1;
         let screen = shot.screen.clone();
         let frames = shot.frames;
-        if frames == 3
-            && let Mode::Notes(n) = &mut self.mode
-        {
+        if frames == 3 {
+            let n = &mut self.notes;
             match screen.as_deref() {
                 Some("empty") => {}
                 Some("links") => {
@@ -545,9 +610,8 @@ impl App {
                 }
             }
         }
-        if frames == 8
-            && let Mode::Notes(n) = &mut self.mode
-        {
+        if frames == 8 {
+            let n = &mut self.notes;
             match screen.as_deref() {
                 Some("palette") => {
                     n.search = Some(Search {
@@ -700,19 +764,16 @@ impl eframe::App for App {
             self.applied = Some(t);
         }
         self.take_sign_in(&ctx);
-        if let Some(e) = self.take_messages(&ctx) {
-            let _ = e;
-            self.sign_out(Some("Your sign-in ended. Sign in again.".into()));
+        if self.take_messages(&ctx).is_some() && self.notes.account.is_some() {
+            self.disconnect(Some("Your Soroi sign-in ended. Connect again to keep syncing.".into()));
+            self.toast("Soroi sign-in ended. Your notes stay on this computer.");
         }
         self.keys(&ctx);
         self.tick(&ctx);
 
         Frame::NONE.fill(t.base).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
-            match &self.mode {
-                Mode::SignIn(_) => views::signin::show(ui, &t, self),
-                Mode::Notes(_) => views::shell::show(ui, &t, self),
-            }
+            views::shell::show(ui, &t, self);
         });
         views::shell::overlays(&ctx, &t, self);
         self.screenshot(&ctx);
@@ -720,8 +781,8 @@ impl eframe::App for App {
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         // Unsaved edits go out before the window closes. The call waits for the answer.
-        if let Mode::Notes(n) = &mut self.mode
-            && let Some(o) = &n.open
+        let n = &mut self.notes;
+        if let Some(o) = &n.open
             && o.dirty()
             && o.uploads.is_empty()
         {

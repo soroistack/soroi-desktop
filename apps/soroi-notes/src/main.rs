@@ -9,6 +9,8 @@ mod format;
 mod images;
 mod settings;
 mod signin;
+mod store;
+mod sync;
 mod theme;
 mod views;
 
@@ -16,11 +18,13 @@ use eframe::egui;
 
 const USAGE: &str = "usage: soroi-notes [--server <url>] [--theme <name>] [--demo]
 
-  --server  The Soroi Notes address to sign in to. Default: https://notes.soroi.dev,
+Notes keeps every page on this computer. Connect a Soroi account in Settings to sync.
+
+  --server  The Soroi Notes address that Settings connects to. Default: https://notes.soroi.dev,
             or SOROI_NOTES_URL. Local development: http://notes.soroi.localhost:3070
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
-  --demo    Shows made-up pages without signing in, for screenshots.
+  --demo    Shows made-up pages in memory, for screenshots.
 
 Keys: Ctrl K search, Ctrl N new page, Ctrl S save now, Ctrl B bold, Ctrl I italic,
 [[ link a page, Ctrl+click follow a link.";
@@ -43,7 +47,7 @@ fn main() -> Result<(), String> {
         std::process::exit(2);
     });
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title("Soroi Notes")
+        .with_title("Notes")
         .with_app_id("soroi-notes")
         .with_inner_size([1240.0, 820.0])
         .with_min_inner_size([720.0, 480.0]);
@@ -59,7 +63,7 @@ fn main() -> Result<(), String> {
         // Without vsync the app renders on a hidden workspace too.
         native.glow_options.vsync = false;
     }
-    eframe::run_native("Soroi Notes", native, Box::new(move |cc| Ok(Box::new(app::App::new(cc, opts))))).map_err(|e| e.to_string())
+    eframe::run_native("Notes", native, Box::new(move |cc| Ok(Box::new(app::App::new(cc, opts))))).map_err(|e| e.to_string())
 }
 
 fn icon() -> Option<egui::IconData> {

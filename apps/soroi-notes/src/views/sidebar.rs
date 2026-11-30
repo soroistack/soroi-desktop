@@ -53,18 +53,18 @@ pub fn show(ui: &mut Ui, t: &Theme, n: &Notes, actions: &mut Vec<Action>) {
         ui.painter(),
         head.min + vec2(44.0, 12.0),
         Align2::LEFT_CENTER,
-        "Soroi Notes",
+        "Notes",
         W::SemiBold,
         14.0,
         t.text,
     );
-    let workspace = n.account.as_ref().map_or("Demo workspace", |a| {
-        if a.workspace.is_empty() {
-            "Workspace"
-        } else {
-            a.workspace.as_str()
-        }
-    });
+    let demo = matches!(n.worker.backend, crate::backend::Backend::Demo(_));
+    let workspace = match &n.account {
+        Some(a) if a.workspace.is_empty() => "Soroi workspace",
+        Some(a) => a.workspace.as_str(),
+        None if demo => "Demo workspace",
+        None => "On this computer",
+    };
     let workspace = parts::fit(ui.painter(), workspace, W::Medium, 12.0, inner.width() - 48.0);
     parts::text(
         ui.painter(),
@@ -179,7 +179,7 @@ pub fn show(ui: &mut Ui, t: &Theme, n: &Notes, actions: &mut Vec<Action>) {
             }
         });
 
-    // Footer: theme and account.
+    // Footer: theme, sync state and settings.
     let foot = Rect::from_min_max(pos2(inner.min.x, inner.max.y - footer_h + 8.0), inner.max);
     ui.painter().hline(
         foot.x_range(),
@@ -193,24 +193,32 @@ pub fn show(ui: &mut Ui, t: &Theme, n: &Notes, actions: &mut Vec<Action>) {
     {
         actions.push(Action::ToggleTheme(theme_rect));
     }
-    let who = n.account.as_ref().map_or("Demo, not signed in".to_string(), |a| a.email.clone());
-    let who = parts::fit(ui.painter(), &who, W::Medium, 12.0, foot.width() - 84.0);
+    let status = if demo {
+        "Demo pages, not saved".to_string()
+    } else {
+        super::settings::sync_line(&n.sync)
+    };
+    let failed = matches!(n.sync, crate::app::SyncState::Failed(_));
+    let status = parts::fit(ui.painter(), &status, W::Medium, 12.0, foot.width() - 84.0);
     parts::text(
         ui.painter(),
         pos2(foot.min.x + 40.0, foot.center().y),
         Align2::LEFT_CENTER,
-        &who,
+        &status,
         W::Medium,
         12.0,
-        t.muted,
+        if failed { t.readable(t.love, t.surface) } else { t.muted },
     );
-    if n.account.is_some() {
-        let out_rect = Rect::from_min_size(pos2(foot.max.x - 30.0, foot.center().y - 15.0), vec2(30.0, 30.0));
-        if parts::icon_button(ui, t, Id::unique("sign-out"), out_rect, parts::Icon::SignOut, false, false)
-            .on_hover_text("Sign out on this computer")
-            .clicked()
-        {
-            actions.push(Action::SignOut);
-        }
+    let gear = Rect::from_min_size(pos2(foot.max.x - 30.0, foot.center().y - 15.0), vec2(30.0, 30.0));
+    let tip = if n.account.is_some() {
+        "Settings and Soroi sync"
+    } else {
+        "Settings. Connect to Soroi to sync"
+    };
+    if parts::icon_button(ui, t, Id::unique("settings"), gear, parts::Icon::Gear, false, false)
+        .on_hover_text(tip)
+        .clicked()
+    {
+        actions.push(Action::Settings);
     }
 }

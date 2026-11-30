@@ -2,11 +2,11 @@ use std::time::Duration;
 
 use eframe::egui::{self, Align2, CornerRadius, CursorIcon, Id, Order, Rect, Sense, Ui, UiBuilder, pos2, vec2};
 
-use crate::app::{App, Mode, Search, flush};
+use crate::app::{App, Search, flush};
 use crate::backend::Cmd;
 use crate::editor;
 use crate::theme::{Choice, Palette, Theme, W, parts};
-use crate::views::{Action, page, palette, sidebar};
+use crate::views::{Action, page, palette, settings, sidebar};
 
 const THEME_ANCHOR: &str = "theme-anchor";
 
@@ -15,7 +15,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let full = ui.max_rect();
     let mut actions = Vec::new();
     {
-        let Mode::Notes(n) = &mut app.mode else { return };
+        let n = &mut app.notes;
         let side = Rect::from_min_size(full.min, vec2(sidebar::WIDTH, full.height()));
         let main = Rect::from_min_max(pos2(side.max.x, full.min.y), full.max);
         let mut s = ui.new_child(UiBuilder::new().max_rect(side));
@@ -29,7 +29,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
 
 /// Dropped files and pasted clipboard images go into the open page.
 fn images_in(ctx: &egui::Context, app: &mut App) {
-    let Mode::Notes(n) = &app.mode else { return };
+    let n = &app.notes;
     let Some(o) = n.open.as_ref().filter(|o| !o.read_only) else {
         return;
     };
@@ -60,14 +60,14 @@ fn apply(ctx: &egui::Context, app: &mut App, actions: Vec<Action>) {
         match a {
             Action::Open(id) => app.open(&id),
             Action::NewPage => app.new_page(),
-            Action::SignOut => app.sign_out(None),
+            Action::Settings => app.settings_open = !app.settings_open,
             Action::ToggleTheme(anchor) => {
                 app.theme_menu = !app.theme_menu;
                 ctx.data_mut(|d| d.insert_temp(Id::unique(THEME_ANCHOR), anchor));
             }
             Action::PickImage => app.pick_image(ctx),
             _ => {
-                let Mode::Notes(n) = &mut app.mode else { continue };
+                let n = &mut app.notes;
                 match a {
                     Action::Search => n.search = if n.search.is_some() { None } else { Some(Search::default()) },
                     Action::NewTitled(title) => {
@@ -78,7 +78,15 @@ fn apply(ctx: &egui::Context, app: &mut App, actions: Vec<Action>) {
                     Action::CreateLinked(title) => n.worker.send(Cmd::Create(title)),
                     Action::Share(id, on) => n.worker.send(Cmd::Share(id, on)),
                     Action::Delete(id) => n.worker.send(Cmd::Remove(id)),
-                    Action::OpenWeb(id) => crate::signin::open_url(&format!("{}/p/{id}", n.worker.backend.base())),
+                    Action::OpenWeb(id) => match n.worker.backend.web_url(&id) {
+                        Some(url) => crate::signin::open_url(&url),
+                        None => {
+                            app.toast = Some((
+                                "This page is not on Soroi yet. It goes up with the next sync.".into(),
+                                std::time::Instant::now(),
+                            ))
+                        }
+                    },
                     Action::LoadImage(src) if n.images.want(&src) => n.worker.image(&src),
                     _ => {}
                 }
@@ -89,14 +97,15 @@ fn apply(ctx: &egui::Context, app: &mut App, actions: Vec<Action>) {
 
 pub fn overlays(ctx: &egui::Context, t: &Theme, app: &mut App) {
     let mut actions = Vec::new();
-    if let Mode::Notes(n) = &mut app.mode
-        && n.search.is_some()
-    {
-        palette::show(ctx, t, n, &mut actions);
+    if app.notes.search.is_some() {
+        palette::show(ctx, t, &mut app.notes, &mut actions);
     }
     apply(ctx, app, actions);
     if app.theme_menu {
         theme_menu(ctx, t, app);
+    }
+    if app.settings_open {
+        settings::show(ctx, t, app);
     }
     if let Some((text, at)) = &app.toast {
         let age = at.elapsed().as_secs_f32();
