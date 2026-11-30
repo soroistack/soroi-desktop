@@ -2,7 +2,8 @@ use std::collections::BTreeSet;
 
 use chrono::{Datelike, Duration, NaiveDate, Weekday};
 use eframe::egui::{
-    Align2, CornerRadius, CursorIcon, Layout, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2,
+    Align2, CornerRadius, CursorIcon, Layout, Rect, Response, Sense, Stroke, StrokeKind, Ui, pos2,
+    vec2,
 };
 
 use crate::app::App;
@@ -32,7 +33,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, list: &[Instance]) {
     views::footer(ui, t, app, &[("N", "new"), ("T", "today"), ("R", "sync")]);
 }
 
-fn header(ui: &mut Ui, t: &Theme, app: &mut App) {
+pub fn header(ui: &mut Ui, t: &Theme, app: &mut App) {
     ui.horizontal(|ui| {
         let month = app.month.format("%B").to_string();
         views::title(ui, t, &month, &app.month.year().to_string());
@@ -94,20 +95,7 @@ fn grid(ui: &mut Ui, t: &Theme, app: &mut App, list: &[Instance]) {
     }
 
     let (area, resp) = ui.allocate_exact_size(vec2(full, CELL_H * 6.0), Sense::hover());
-    // Scrolling over the grid changes the month, like the waybar calendar.
-    if resp.hovered() {
-        let dy = ui.input(|i| i.smooth_scroll_delta().y);
-        let acc_id = resp.id.with("scroll");
-        let acc = ui.data_mut(|d| {
-            let a = d.get_temp_mut_or_default::<f32>(acc_id);
-            *a += dy;
-            *a
-        });
-        if acc.abs() > 40.0 {
-            app.shift_month(if acc > 0.0 { -1 } else { 1 });
-            ui.data_mut(|d| d.insert_temp(acc_id, 0.0f32));
-        }
-    }
+    scroll(ui, &resp, app);
     let start = app.grid_start();
     let today = app.now.date();
     for row in 0..6 {
@@ -139,6 +127,23 @@ fn grid(ui: &mut Ui, t: &Theme, app: &mut App, list: &[Instance]) {
             if resp.clicked() {
                 app.go(day);
             }
+        }
+    }
+}
+
+/// Scrolling over the grid changes the month, like the waybar calendar.
+pub fn scroll(ui: &Ui, resp: &Response, app: &mut App) {
+    if resp.hovered() {
+        let dy = ui.input(|i| i.smooth_scroll_delta().y);
+        let acc_id = resp.id.with("scroll");
+        let acc = ui.data_mut(|d| {
+            let a = d.get_temp_mut_or_default::<f32>(acc_id);
+            *a += dy;
+            *a
+        });
+        if acc.abs() > 40.0 {
+            app.shift_month(if acc > 0.0 { -1 } else { 1 });
+            ui.data_mut(|d| d.insert_temp(acc_id, 0.0f32));
         }
     }
 }

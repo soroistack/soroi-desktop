@@ -191,7 +191,7 @@ fn row(
     }
 
     let x = tx + 56.0;
-    let right_pad = if live { 52.0 } else { 8.0 };
+    let right_pad = if live { 60.0 } else { 8.0 };
     let max = r.max.x - x - right_pad;
     let has_loc = !i.location.is_empty();
     let title_y = if has_loc {
@@ -230,12 +230,12 @@ fn row(
         );
     }
     if live {
-        let tag = Rect::from_min_size(pos2(r.max.x - 48.0, r.center().y - 10.0), vec2(40.0, 20.0));
+        let tag = Rect::from_min_size(pos2(r.max.x - 56.0, r.center().y - 10.0), vec2(48.0, 20.0));
         parts::tag(p, t, tag, "Now", hue);
     }
 }
 
-fn hover_card(resp: eframe::egui::Response, i: &Instance, cal: &str, editable: bool) {
+pub fn hover_card(resp: eframe::egui::Response, i: &Instance, cal: &str, editable: bool) {
     let when = if i.all_day {
         let last = i.end.date() - Duration::days(1);
         if last == i.start.date() {

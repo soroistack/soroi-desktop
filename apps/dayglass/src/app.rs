@@ -19,6 +19,8 @@ pub struct Options {
     pub demo: bool,
     /// Opened from the bar: closes when it loses focus, like a menu.
     pub popover: bool,
+    /// The large window with events in the day cells.
+    pub full: bool,
     pub screenshot: Option<PathBuf>,
     pub calendars: bool,
     /// Opens the form for a new event in the built-in calendar.
@@ -41,8 +43,7 @@ impl Options {
                 }
                 "--demo" => o.demo = true,
                 "--popover" | "--toggle" => o.popover = true,
-                // macOS opens the menu bar item without options. This opens the window as on Linux.
-                "--window" => {}
+                "--window" => o.full = true,
                 "--screenshot" => o.screenshot = Some(PathBuf::from(value()?)),
                 "--calendars" => o.calendars = true,
                 "--new-event" => o.new_event = true,
@@ -112,6 +113,7 @@ pub struct App {
     list_key: Option<(NaiveDate, NaiveDate, u64, u64)>,
     settings_rev: u64,
     popover: bool,
+    full: bool,
     had_focus: bool,
     demo: bool,
     system_palette: Option<Palette>,
@@ -159,6 +161,7 @@ impl App {
             list_key: None,
             settings_rev: 0,
             popover: opts.popover && opts.screenshot.is_none(),
+            full: opts.full,
             had_focus: false,
             demo,
             system_palette: theme::detect_system(),
@@ -561,6 +564,10 @@ impl eframe::App for App {
             .inner_margin(Margin::same(16))
             .show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
+                if self.full {
+                    views::full::show(ui, &t, self, &list);
+                    return;
+                }
                 match self.view {
                     View::Month => views::month::show(ui, &t, self, &list),
                     View::Calendars => views::calendars::show(ui, &t, self),
@@ -649,6 +656,7 @@ mod tests {
         let args = ["--popover", "--at", "10,20", "--window"].map(String::from);
         let o = Options::parse(&args).unwrap();
         assert!(o.popover);
+        assert!(o.full);
         assert_eq!(o.at, Some([10.0, 20.0]));
         assert!(Options::parse(&["--at".to_string()]).is_err());
     }

@@ -15,6 +15,8 @@ other iCal feed with one pasted link if you want.
 - **Google Calendar and any iCal feed**: paste a calendar's secret iCal link. Outlook, iCloud,
   Fastmail, Proton and sports schedules work the same way. Recurring events, exceptions, time
   zones and all-day events are handled.
+- **Full window**: `dayglass --window` opens a large month with the events in the day cells and the
+  selected day beside it. Double click a day to add an event. Click one of your events to change it.
 - **Made for the bar**: `dayglass --toggle` opens or closes the popover, and it closes when you
   click elsewhere. `dayglass --waybar` puts the next event in the bar, with today and tomorrow in
   the tooltip.
@@ -93,7 +95,7 @@ scripts/install.sh dayglass
 
 `dayglass` with no options puts the event that runs now, or the next one today, in the menu bar.
 A click opens the calendar under it, and a click or Esc closes it again. It has no Dock icon.
-`dayglass --window` opens the calendar as a normal window instead.
+`dayglass --window` opens the full calendar in a normal window.
 
 ## Keys
 
@@ -106,6 +108,8 @@ A click opens the calendar under it, and a click or Esc closes it again. It has 
 | `R`                     | Sync now                   |
 | `,`                     | Calendars and settings     |
 | `Esc`                   | Back, or close the popover |
+
+![The full window](assets/screenshots/window.png)
 
 ![Calendars in Rosé Pine Dawn](assets/screenshots/calendars.png)
 

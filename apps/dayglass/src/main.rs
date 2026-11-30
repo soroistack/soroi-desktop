@@ -17,13 +17,15 @@ mod waybar;
 use eframe::egui;
 
 const USAGE: &str = "usage: dayglass [--toggle | --popover] [--theme <name>] [--demo]
+       dayglass --window
        dayglass --waybar | --sync | --hyprland
 
   On macOS, dayglass with no options puts the next event in the menu bar. A click on it opens the
-  calendar. --window opens the calendar as a normal window instead.
+  calendar.
 
   --toggle    Opens the calendar as a popover, or closes it when it is open. Bind it to a bar click.
   --popover   Opens the calendar as a popover. It closes when it loses focus.
+  --window    Opens the full calendar: a large month with the events in it, and the day beside it.
   --waybar    Prints JSON for a waybar custom module: the next event, today and tomorrow in the tooltip.
   --sync      Downloads every calendar feed now and prints the result.
   --hyprland  Prints the Hyprland window rule and the waybar config for the popover.
@@ -91,16 +93,30 @@ fn main() -> Result<(), String> {
         eprintln!("dayglass: {e}\n\n{USAGE}");
         std::process::exit(2);
     });
-    if opts.screenshot.is_none() {
+    // The full window is not the popover that --toggle closes.
+    if opts.screenshot.is_none() && !opts.full {
         single::claim();
     }
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Dayglass")
-        .with_app_id("dayglass")
-        .with_inner_size([400.0, 700.0])
-        .with_min_inner_size([360.0, 560.0]);
+        // The popover's window rule matches its app ID, so the full window needs its own.
+        .with_app_id(if opts.full {
+            "dayglass-window"
+        } else {
+            "dayglass"
+        })
+        .with_inner_size(if opts.full {
+            [1240.0, 820.0]
+        } else {
+            [400.0, 700.0]
+        })
+        .with_min_inner_size(if opts.full {
+            [900.0, 580.0]
+        } else {
+            [360.0, 560.0]
+        });
     // Hyprland draws no title bars. A popover has none on any desktop.
-    if cfg!(target_os = "linux") || opts.popover {
+    if (cfg!(target_os = "linux") && !opts.full) || opts.popover {
         viewport = viewport.with_decorations(false);
     }
     if let Some(icon) = icon() {
