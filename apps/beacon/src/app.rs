@@ -8,9 +8,10 @@ use eframe::egui::{self, ColorImage, Event, Key, Modifiers, Rect, Ui, UiBuilder,
 
 use crate::features::apps::icons::Icons;
 use crate::features::claude::{self, Chat};
+use crate::features::clipboard::{self, page::ClipPage};
 use crate::features::{apps, calc, system, themes, web};
 use crate::items::{Action, Item, Page, Run};
-use crate::platform::{clipboard, instance, spawn};
+use crate::platform::{instance, spawn};
 use crate::search::rank;
 use crate::search::usage::{self, Usage};
 use crate::settings::Settings;
@@ -28,6 +29,7 @@ pub struct Options {
     pub actions: bool,
     pub page: Option<String>,
     pub ask: Option<String>,
+    pub clipboard: bool,
     pub stay: bool,
 }
 
@@ -44,6 +46,7 @@ impl Options {
                 "--page" => o.page = Some(value()?),
                 "--ask" => o.ask = Some(value()?),
                 "--actions" => o.actions = true,
+                "--clipboard" => o.clipboard = true,
                 "--stay" => o.stay = true,
                 _ => return Err(format!("unknown argument {a}")),
             }
@@ -56,6 +59,7 @@ enum View {
     Root,
     Chat(Chat),
     Theme { original: Choice, selected: usize },
+    Clipboard(ClipPage),
 }
 
 struct Confirm {
@@ -118,6 +122,7 @@ pub struct Preload {
 pub fn preload() -> Preload {
     let mut items = apps::items(&apps::desktop::scan());
     items.extend(system::items());
+    items.push(clipboard::item());
     Preload { items, usage: Usage::load(), system_palette: theme::detect_system() }
 }
 
@@ -171,6 +176,7 @@ impl App {
         match opts.page.as_deref() {
             Some("chat") => app.view = View::Chat(if shot { Chat::demo() } else { Chat::default() }),
             Some("theme") => app.open_page(Page::Theme),
+            Some("clipboard") => app.view = View::Clipboard(ClipPage::demo()),
             Some("confirm") => {
                 app.confirm = system::items().into_iter().find(|i| i.id == "system:shutdown").and_then(|i| {
                     match &i.actions[0].run {
@@ -192,6 +198,9 @@ impl App {
                 chat.ask(ctx, &app.settings.claude, q.trim());
             }
             app.view = View::Chat(chat);
+        }
+        if opts.clipboard {
+            app.open_page(Page::Clipboard);
         }
         if !app.query.is_empty() {
             search_bar::cursor_to_end(ctx, &app.query);
@@ -290,6 +299,9 @@ impl App {
                 ("Ask Claude".into(), v)
             }
             View::Theme { .. } => (String::new(), Vec::new()),
+            View::Clipboard(page) => {
+                page.current().map(|e| (clipboard::page::title(&e.text), clipboard::actions(e))).unwrap_or_default()
+            }
         }
     }
 
@@ -304,8 +316,8 @@ impl App {
         match run {
             Run::Launch(l) => self.finish(apps::launch(&l)),
             Run::Copy(text) => {
-                clipboard::copy(ctx, &text);
-                if matches!(self.view, View::Root) {
+                crate::platform::clipboard::copy(ctx, &text);
+                if matches!(self.view, View::Root | View::Clipboard(_)) {
                     self.close = true;
                 } else {
                     self.notify(true, "Copied", &text);
@@ -323,6 +335,16 @@ impl App {
                 self.input.clear();
             }
             Run::Page(p) => self.open_page(p),
+            Run::DeleteClip(text) => {
+                if let View::Clipboard(page) = &mut self.view {
+                    page.replace(clipboard::delete(&text));
+                }
+            }
+            Run::ClearClipboard => {
+                if let View::Clipboard(page) = &mut self.view {
+                    page.replace(clipboard::clear());
+                }
+            }
         }
     }
 
@@ -334,6 +356,10 @@ impl App {
                 let opts = themes::options("", Palette::RosePine, false);
                 let selected = opts.iter().position(|o| o.choice == current).unwrap_or(0);
                 self.view = View::Theme { original: current, selected };
+            }
+            Page::Clipboard => {
+                self.input.clear();
+                self.view = View::Clipboard(ClipPage::load());
             }
         }
     }
@@ -359,6 +385,7 @@ impl App {
     fn move_selection(&mut self, step: isize, count: usize) -> usize {
         let cur = match &self.view {
             View::Theme { selected, .. } => *selected,
+            View::Clipboard(page) => page.selected,
             _ => self.selected,
         };
         if count == 0 {
@@ -367,6 +394,10 @@ impl App {
         let next = (cur as isize).saturating_add(step).clamp(0, count as isize - 1) as usize;
         match &mut self.view {
             View::Theme { selected, .. } => *selected = next,
+            View::Clipboard(page) => {
+                page.selected = next;
+                page.scroll_to = true;
+            }
             _ => {
                 self.selected = next;
                 self.scroll_to = true;
@@ -405,6 +436,7 @@ impl App {
         let count = match &self.view {
             View::Root => self.count(),
             View::Theme { .. } => self.theme_options(ctx).len(),
+            View::Clipboard(page) => page.len(),
             View::Chat(_) => 0,
         };
         if !matches!(self.view, View::Chat(_)) {
@@ -478,6 +510,31 @@ impl App {
                     self.pick_theme(ctx, selected);
                 }
             }
+            View::Clipboard(page) => {
+                let all = Modifiers { ctrl: true, shift: true, ..Modifiers::NONE };
+                if press(Modifiers::NONE, Key::Escape) {
+                    if self.input.is_empty() {
+                        self.back();
+                    } else {
+                        self.input.clear();
+                        page.set_filter("");
+                    }
+                } else if let Some(e) = page.current().cloned() {
+                    let acts = clipboard::actions(&e);
+                    let run = if press(Modifiers::NONE, Key::Enter) {
+                        Some(&acts[0])
+                    } else if press(all, Key::D) {
+                        Some(&acts[2])
+                    } else if press(Modifiers::CTRL, Key::D) {
+                        Some(&acts[1])
+                    } else {
+                        None
+                    };
+                    if let Some(a) = run {
+                        self.run(ctx, a.run.clone(), None);
+                    }
+                }
+            }
         }
     }
 
@@ -545,8 +602,15 @@ impl App {
                     }
                     (false, b.back)
                 }
+                View::Clipboard(_) => {
+                    let b = search_bar::show(ui, t, &mut self.input, "Search clipboard history", true, None, focus);
+                    (false, b.back)
+                }
             })
             .inner;
+        if let View::Clipboard(page) = &mut self.view {
+            page.set_filter(&self.input);
+        }
         if changed.0 {
             self.dirty = true;
         }
@@ -560,7 +624,7 @@ impl App {
             self.rebuild();
         }
 
-        ui.scope_builder(UiBuilder::new().max_rect(body), |ui| match &self.view {
+        ui.scope_builder(UiBuilder::new().max_rect(body), |ui| match &mut self.view {
             View::Root => {
                 let picked = list::show(
                     ui,
@@ -583,6 +647,18 @@ impl App {
                 }
             }
             View::Chat(chat) => claude::chat::show(ui, t, chat),
+            View::Clipboard(page) => {
+                let (clicked, hovered) = clipboard::page::show(ui, t, page);
+                if let Some(i) = hovered.or(clicked) {
+                    page.selected = i;
+                }
+                if clicked.is_some()
+                    && let Some(e) = page.current()
+                {
+                    let text = e.text.clone();
+                    self.run(&ctx, Run::Copy(text), None);
+                }
+            }
             View::Theme { selected, .. } => {
                 let selected = *selected;
                 let opts = self.theme_options(&ctx);
@@ -606,6 +682,7 @@ impl App {
             View::Root => ("Beacon", self.selected_item().and_then(|i| i.actions.first()).map(|a| a.title.clone())),
             View::Chat(_) => ("Ask Claude", Some("Send".to_string())),
             View::Theme { .. } => ("Themes", Some("Use Theme".to_string())),
+            View::Clipboard(page) => ("Clipboard History", page.current().map(|_| "Copy".to_string())),
         };
         let has_actions = !self.current_actions().1.is_empty();
         let toast = self.toast.as_ref().map(|x| footer::Toast { ok: x.ok, title: &x.title, detail: &x.detail });

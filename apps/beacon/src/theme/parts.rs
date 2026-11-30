@@ -36,6 +36,7 @@ pub enum Icon {
     Forward,
     Open,
     Folder,
+    Clipboard,
 }
 
 /// Points on a circle arc in the 16 px icon grid. Angles in degrees, 0 is right, 90 is down.
@@ -143,6 +144,12 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
         }
         Icon::Folder => {
             closed(&[(2.0, 4.0), (6.5, 4.0), (8.0, 5.75), (14.0, 5.75), (14.0, 12.5), (2.0, 12.5)]);
+        }
+        Icon::Clipboard => {
+            line(&[(5.5, 3.0), (3.5, 3.0), (3.5, 14.25), (12.5, 14.25), (12.5, 3.0), (10.5, 3.0)]);
+            rect(5.75, 1.75, 10.25, 4.5, 1.0);
+            line(&[(6.0, 8.0), (10.0, 8.0)]);
+            line(&[(6.0, 10.75), (9.0, 10.75)]);
         }
     }
 }

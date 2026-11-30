@@ -12,6 +12,8 @@ answer. It opens in about 60 ms and closes when you are done.
   copies the result.
 - **Ask Claude**: press Tab, or pick "Ask Claude", and the answer streams into the window. Ask
   follow-ups in the same field. Ctrl+T continues the chat in Claude Code in a terminal.
+- **Clipboard History**: every text you copied, newest first, with a full preview. Type to
+  filter, Enter copies it again. Copies that password managers mark as sensitive are not kept.
 - **System**: Lock Screen, Suspend, Restart, Shut Down, Log Out. The last three ask first.
 - **Web**: search Google for the query, or open it when it looks like a URL.
 - **Themes**: Rosé Pine (main, moon, dawn), Catppuccin Mocha and Latte, Tokyo Night, Gruvbox
@@ -20,6 +22,8 @@ answer. It opens in about 60 ms and closes when you are done.
 On the first run, Beacon reads Vicinae's visit counts, so your usual apps rank first at once.
 
 ![Ask Claude](docs/claude.png)
+
+![Clipboard History](docs/clipboard.png)
 
 ## Install
 
@@ -54,6 +58,17 @@ hl.window_rule({
 })
 ```
 
+The clipboard history needs a watcher that records copies while Beacon is closed. It uses
+`wl-paste` from wl-clipboard. Start it at login, and bind a key that opens the history:
+
+```lua
+hl.on("hyprland.start", function()
+  hl.exec_cmd("beacon --clipboard-watch")
+end)
+
+hl.bind(mainMod .. " + " .. "V", hl.dsp.exec_cmd("beacon --clipboard"))
+```
+
 `beacon --ask "question"` opens straight into a Claude chat, if you want a key for that too.
 
 ## Keys
@@ -67,6 +82,8 @@ hl.window_rule({
 | `Tab`                 | Ask Claude the query                           |
 | `Ctrl Shift C`        | Copy the last answer (chat)                    |
 | `Ctrl T`              | Continue the chat in a terminal                |
+| `Ctrl D`              | Delete the clipboard entry                     |
+| `Ctrl Shift D`        | Clear the clipboard history                    |
 | `Esc`                 | Stop an answer, go back, clear, then close     |
 
 Beacon also closes when another window takes the focus.
@@ -86,7 +103,9 @@ Beacon also closes when another window takes the focus.
 Claude runs in your home folder with read-only tools (Read, Glob, Grep, WebFetch, WebSearch,
 Bash) in plan mode, so it can look things up but cannot change files.
 
-Launch counts live in `~/.local/state/beacon/usage`.
+Launch counts live in `~/.local/state/beacon/usage`. The clipboard history lives in
+`~/.local/state/beacon/clipboard`, readable only by you. It keeps the last 300 texts up to
+256 KB each.
 
 ## Add a feature
 
@@ -115,8 +134,8 @@ cargo run -- --stay                         # stay open when the focus moves
 cargo test
 ```
 
-`--screenshot <out.png>` with `--page chat|theme|confirm` or `--actions` renders one frame to a
-file and exits. The chat page then shows a made-up conversation.
+`--screenshot <out.png>` with `--page chat|theme|confirm|clipboard` or `--actions` renders one frame to a
+file and exits. The chat and clipboard pages then show made-up content.
 
 ## License
 

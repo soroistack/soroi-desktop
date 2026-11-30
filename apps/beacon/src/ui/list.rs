@@ -143,7 +143,7 @@ fn row(ui: &Ui, t: &Theme, rect: Rect, item: &Item, on: bool, hovered: bool, ico
 }
 
 /// Shortens `s` with an ellipsis until it fits `width`.
-fn clip(p: &eframe::egui::Painter, s: &str, w: W, size: f32, width: f32) -> String {
+pub fn clip(p: &eframe::egui::Painter, s: &str, w: W, size: f32, width: f32) -> String {
     if parts::text_size(p, s, w, size).x <= width {
         return s.to_string();
     }

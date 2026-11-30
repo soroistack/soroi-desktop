@@ -11,7 +11,8 @@ use eframe::egui;
 
 use platform::instance;
 
-const USAGE: &str = "usage: beacon [--theme <name>] [--query <text> | --ask <text>]
+const USAGE: &str = "usage: beacon [--theme <name>] [--query <text> | --ask <text> | --clipboard]
+       beacon --clipboard-watch
 
 Opens the launcher. Run it again while it is open to close it, so one key can toggle it.
 
@@ -19,6 +20,10 @@ Opens the launcher. Run it again while it is open to close it, so one key can to
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
   --query   Starts with this text in the search field.
   --ask     Opens a Claude chat and asks this question.
+  --clipboard
+            Opens the clipboard history.
+  --clipboard-watch
+            Records each text you copy, for the clipboard history. Start it once at login.
   --stay    Stays open when another window takes the focus.
 
 Keys: type to search, Enter opens, Ctrl+K lists actions, Tab asks Claude, Esc clears, then closes.";
@@ -36,6 +41,8 @@ fn main() -> Result<(), String> {
             println!("beacon {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
+        Some("--clipboard-watch") => return features::clipboard::watch(),
+        Some("--clipboard-store") => return features::clipboard::store(),
         _ => {}
     }
     let opts = app::Options::parse(&args).unwrap_or_else(|e| {

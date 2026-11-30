@@ -4,6 +4,7 @@
 pub mod apps;
 pub mod calc;
 pub mod claude;
+pub mod clipboard;
 pub mod system;
 pub mod themes;
 pub mod web;

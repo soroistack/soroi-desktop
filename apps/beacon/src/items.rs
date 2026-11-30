@@ -72,6 +72,7 @@ impl Action {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Theme,
+    Clipboard,
 }
 
 #[derive(Clone, Debug)]
@@ -92,4 +93,7 @@ pub enum Run {
     },
     AskClaude(String),
     Page(Page),
+    /// Removes this text from the clipboard history.
+    DeleteClip(String),
+    ClearClipboard,
 }
