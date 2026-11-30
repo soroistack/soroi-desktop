@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="123" fill="#31748f"/>
+  <mask id="cut">
+    <rect width="512" height="512" fill="#fff"/>
+    <circle cx="312" cy="214" r="126" fill="#000"/>
+  </mask>
+  <circle cx="236" cy="268" r="148" fill="#e0def4" mask="url(#cut)"/>
+  <circle cx="352" cy="176" r="22" fill="#e0def4"/>
+  <circle cx="296" cy="262" r="13" fill="#e0def4"/>
+</svg>

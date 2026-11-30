@@ -22,6 +22,7 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Manifest](apps/manifest)       | Device manager: every device, its driver and its live state       |
 | [Tidings](apps/tidings)         | Notification center for dunst: history, do not disturb, app rules |
 | [Lineup](apps/lineup)           | Display manager for Hyprland: arrange screens, modes and scale    |
+| [Standby](apps/standby)         | Power and idle: profiles, charge limit, idle timers and lid       |
 | [Viewfinder](apps/viewfinder)   | Screenshots and recordings: select an area, mark it up or trim it |
 | [Soroi Notes](apps/soroi-notes) | Soroi Notes in a native window: pages, page links and images      |
 | [soroi-setup](apps/soroi-setup) | First-run setup in the terminal: apps, Hyprland binds and a theme |

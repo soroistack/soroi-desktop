@@ -1,0 +1,128 @@
+//! Jobs that change the machine. They run on a thread and send one Outcome back.
+
+use std::process::Command;
+use std::sync::mpsc::Sender;
+use std::time::Duration;
+
+use eframe::egui;
+
+use crate::demo;
+use crate::model::{Config, Profile};
+use crate::sys::helper::Request;
+use crate::sys::hypridle;
+
+pub enum Job {
+    /// `battery` is the battery the charge limit is for, when it has thresholds.
+    Apply { draft: Box<Config>, live: Box<Config>, battery: Option<String>, tlp: bool },
+    Now(Profile),
+    FullCharge(String),
+}
+
+pub struct Outcome {
+    pub ok: bool,
+    pub title: String,
+    pub detail: String,
+}
+
+impl Outcome {
+    fn ok(title: &str, detail: impl Into<String>) -> Outcome {
+        Outcome { ok: true, title: title.into(), detail: detail.into() }
+    }
+
+    fn fail(title: &str, detail: impl Into<String>) -> Outcome {
+        Outcome { ok: false, title: title.into(), detail: detail.into() }
+    }
+}
+
+pub fn spawn(ctx: egui::Context, tx: Sender<Outcome>, job: Job, demo: Option<demo::Shared>) {
+    std::thread::spawn(move || {
+        let out = match demo {
+            Some(d) => run_demo(&d, job),
+            None => run(job),
+        };
+        let _ = tx.send(out);
+        ctx.request_repaint();
+    });
+}
+
+/// Runs the root helper through pkexec, which shows the polkit password prompt.
+fn as_root(r: &Request) -> Result<String, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let out = Command::new("pkexec").arg(exe).arg("--apply-system").args(r.to_args()).output().map_err(|e| format!("pkexec: {e}"))?;
+    let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    match out.status.code() {
+        Some(0) => Ok(stdout),
+        Some(126) => Err("The password prompt was closed".into()),
+        code => {
+            let err = String::from_utf8_lossy(&out.stderr);
+            let line = err.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
+            Err(if line.is_empty() { format!("pkexec exited with {code:?}") } else { line.trim_start_matches("standby: ").to_string() })
+        }
+    }
+}
+
+fn run(job: Job) -> Outcome {
+    match job {
+        Job::Apply { draft, live, battery, tlp } => {
+            let mut notes = Vec::new();
+            if draft.idle_differs(&live) {
+                if let Err(e) = hypridle::write(&draft.idle) {
+                    return Outcome::fail("Idle timers not saved", e);
+                }
+                match hypridle::restart() {
+                    Ok(n) => notes.push(n.to_string()),
+                    Err(e) => return Outcome::fail("Saved, but hypridle did not restart", e),
+                }
+            }
+            if draft.system_differs(&live) {
+                let tlp_changed = draft.profile_ac != live.profile_ac || draft.profile_bat != live.profile_bat || draft.limit != live.limit;
+                let profiles = draft.profile_ac.zip(draft.profile_bat).filter(|_| tlp && tlp_changed);
+                // The drop-in holds the limit too, so it always goes along. Otherwise a profile change drops it.
+                let charge = battery.map(|b| (b, draft.limit));
+                let r = Request {
+                    tlp: profiles.map(|(ac, bat)| (ac, bat, charge)),
+                    lid: (draft.lid != live.lid).then(|| draft.lid.clone()),
+                    ..Default::default()
+                };
+                if let Err(e) = as_root(&r) {
+                    let title = if notes.is_empty() { "Nothing changed" } else { "Idle timers saved, the rest did not change" };
+                    return Outcome::fail(title, e);
+                }
+            }
+            Outcome::ok("Applied", notes.join(" · "))
+        }
+        Job::Now(p) => match as_root(&Request { now: Some(p), ..Default::default() }) {
+            Ok(_) => Outcome::ok(p.label(), "Until you plug in or unplug"),
+            Err(e) => Outcome::fail("Profile not changed", e),
+        },
+        Job::FullCharge(b) => match as_root(&Request { fullcharge: Some(b), ..Default::default() }) {
+            Ok(_) => Outcome::ok("Charging to full", "The limit comes back on the next boot or Apply"),
+            Err(e) => Outcome::fail("Charge limit still on", e),
+        },
+    }
+}
+
+fn run_demo(d: &demo::Shared, job: Job) -> Outcome {
+    std::thread::sleep(Duration::from_millis(400));
+    let mut s = d.lock().unwrap_or_else(|e| e.into_inner());
+    match job {
+        Job::Apply { draft, .. } => {
+            if let Some(b) = &mut s.battery {
+                b.thresholds = draft.limit.or(b.thresholds);
+                if let Some((_, mode)) = &mut b.charge_types {
+                    *mode = if draft.limit.is_some() { "Custom" } else { "Standard" }.into();
+                }
+            }
+            s.config = *draft;
+            Outcome::ok("Applied", "Demo: nothing on this machine changed")
+        }
+        Job::Now(p) => {
+            s.tlp.now = Some((p, true));
+            Outcome::ok(p.label(), "Demo: nothing on this machine changed")
+        }
+        Job::FullCharge(_) => {
+            s.config.limit = None;
+            Outcome::ok("Charging to full", "Demo: nothing on this machine changed")
+        }
+    }
+}

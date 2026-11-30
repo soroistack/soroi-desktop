@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Standby
+GenericName=Power Settings
+Comment=Power profiles, battery charge limit, idle timers and lid actions
+Exec=standby
+Icon=standby
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=power;battery;charge;limit;idle;suspend;sleep;lock;lid;hypridle;tlp;profile;
+StartupWMClass=standby

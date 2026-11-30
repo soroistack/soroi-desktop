@@ -8,6 +8,7 @@ import latchIcon from "~/assets/icons/latch.svg";
 import lineupIcon from "~/assets/icons/lineup.svg";
 import lookoutIcon from "~/assets/icons/lookout.svg";
 import manifestIcon from "~/assets/icons/manifest.svg";
+import standbyIcon from "~/assets/icons/standby.svg";
 import upkeepIcon from "~/assets/icons/upkeep.svg";
 import uplinkIcon from "~/assets/icons/uplink.svg";
 import viewfinderIcon from "~/assets/icons/viewfinder.svg";
@@ -20,6 +21,7 @@ import latchShot from "~/assets/screenshots/latch.png";
 import lineupShot from "~/assets/screenshots/lineup.png";
 import lookoutShot from "~/assets/screenshots/lookout.png";
 import manifestShot from "~/assets/screenshots/manifest.png";
+import standbyShot from "~/assets/screenshots/standby.png";
 import upkeepShot from "~/assets/screenshots/upkeep.png";
 import uplinkShot from "~/assets/screenshots/uplink.png";
 import viewfinderShot from "~/assets/screenshots/viewfinder.png";
@@ -164,6 +166,27 @@ export const APPS: DesktopApp[] = [
       height: 1025,
     },
     systems: "Linux on Hyprland",
+  },
+  {
+    id: "standby",
+    name: "Standby",
+    job: "Power and idle",
+    group: "system",
+    summary:
+      "Power profiles, the battery charge limit, idle timers and what the lid does, on one screen. It writes the configs of TLP, hypridle and logind for you, and keeps your own lines.",
+    facts: [
+      ["Battery", "Stop charging at 80 percent to keep the battery healthy, and see its health and cycles."],
+      ["Idle", "Dim, lock, screen off and suspend timers, each for plugged in and on battery."],
+      ["One password", "Nothing changes until you apply. Apply asks for your password once."],
+    ],
+    icon: standbyIcon,
+    shot: {
+      src: standbyShot,
+      alt: "Standby: the battery with its charge limit and power profiles on the left, idle timers for plugged in and on battery and the lid actions on the right",
+      width: 1600,
+      height: 1025,
+    },
+    systems: "Linux on Hyprland with TLP",
   },
   {
     id: "manifest",

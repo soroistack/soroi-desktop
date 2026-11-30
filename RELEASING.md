@@ -42,6 +42,7 @@ tap, and the AUR packages are pushed from here.
 | Viewfinder  | `soroi-viewfinder`, `soroi-viewfinder-bin` | none       |
 | Burrow      | `soroi-burrow`, `soroi-burrow-bin`         | none       |
 | Lineup      | `soroi-lineup`, `soroi-lineup-bin`         | none       |
+| Standby     | `soroi-standby`, `soroi-standby-bin`       | none       |
 | Backdrop    | `soroi-backdrop`, `soroi-backdrop-bin`     | none       |
 | Soroi Setup | `soroi-setup`, `soroi-setup-bin`           | none       |
 | Soroi Notes | not packaged yet                           | none       |

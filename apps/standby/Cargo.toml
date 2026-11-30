@@ -1,0 +1,17 @@
+[package]
+name = "standby"
+version = "0.1.0"
+edition.workspace = true
+description = "Power and idle settings for Hyprland laptops: power profiles, charge limit, idle timers and lid"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["hyprland", "power", "battery", "hypridle", "tlp"]
+categories = ["gui"]
+
+[dependencies]
+soroi-desktop-theme.workspace = true
+dirs.workspace = true
+eframe.workspace = true
+libc.workspace = true
+png.workspace = true

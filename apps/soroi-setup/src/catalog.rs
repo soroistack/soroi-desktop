@@ -102,6 +102,7 @@ pub const APPS: &[App] = &[
     },
     App { name: "manifest", label: "Manifest", about: "Device manager", aur: true, hypr: &[], note: None },
     App { name: "lineup", label: "Lineup", about: "Display manager for Hyprland", aur: true, hypr: &[], note: None },
+    App { name: "standby", label: "Standby", about: "Power and idle settings", aur: true, hypr: &[], note: None },
     App {
         name: "viewfinder",
         label: "Viewfinder",

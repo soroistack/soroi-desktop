@@ -17,5 +17,9 @@ if [ -f "$dir/assets/$app.desktop" ]; then
   cp "$dir/assets/$app.desktop" "$dir/assets/icon.svg" "$name/"
   cp -r "$dir/assets/icons" "$name/icons"
 fi
+# Apps with a root helper, like Standby, ship a polkit policy.
+for policy in "$dir"/assets/*.policy; do
+  if [ -f "$policy" ]; then cp "$policy" "$name/"; fi
+done
 tar czf "$name.tar.gz" "$name"
 shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
