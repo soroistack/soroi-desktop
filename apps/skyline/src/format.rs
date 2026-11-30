@@ -107,6 +107,7 @@ pub fn tooltip(model: &Model, target: &Target) -> Option<Vec<String>> {
                         format!("#{} updates", u.repo + u.aur),
                         format!("{} from the repositories", u.repo),
                         format!("{} from the AUR", u.aur),
+                        "~Right click opens Upkeep".into(),
                     ]
                 }
             }

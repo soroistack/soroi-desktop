@@ -16,16 +16,17 @@ title, the tray, network, battery, brightness, notifications, volume and package
 - **Battery**: charge, charging, and time left (click to switch) with the level drawn in the icon.
 - **Brightness and volume**: scroll to change. Click the volume to mute.
 - **Notifications**: click for do not disturb, with Tidings or dunst; the count of waiting notifications shows while paused.
-- **Updates**: pending pacman and AUR updates, checked every hour. Click opens Upkeep, right click its
-  packages page, middle click checks again.
+- **Updates**: pending pacman and AUR updates, checked every hour and after Upkeep closes.
 - **Calendar**: the next event from [Dayglass](../dayglass), gold when it is soon. Hover for the
-  day's agenda, click the clock or the event to open the calendar.
+  day's agenda, click the clock or the event to open the calendar, right click for the full window.
 - **Tooltips**: hover any module for details: addresses, time left, the agenda, update counts.
 - **Fits any width**: on a narrow screen, less important modules give up their place first.
 
-Clicks open the other Soroi Desktop apps by default: [Uplink](../uplink) for networks,
-[Earshot](../earshot) for sound, [Upkeep](../upkeep) for updates, [Tidings](../tidings) for
-notifications. Every click can run your own command instead.
+A left click acts in the bar. A right click opens the module's Soroi Desktop app:
+[Dayglass](../dayglass) for the clock and the event, [Uplink](../uplink) for networks,
+[Earshot](../earshot) for sound, [Standby](../standby) for the battery, [Tailor](../tailor) for
+brightness, [Tidings](../tidings) for notifications and [Upkeep](../upkeep) for updates. Every click
+can run your own command instead.
 
 ## Install
 

@@ -512,11 +512,6 @@ impl Skyline {
             }
             (Module::Volume, Button::Left) => audio::toggle_mute(),
             (Module::Notifications, Button::Left) => notify::toggle_pause(),
-            (Module::Updates, Button::Middle) => {
-                if let Some(r) = &self.refresh {
-                    let _ = r.updates.send(());
-                }
-            }
             _ => {}
         }
     }

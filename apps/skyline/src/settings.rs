@@ -174,15 +174,18 @@ impl Settings {
     }
 }
 
-/// Defaults open the sibling Soroi Desktop apps. Modules with built-in actions (mute, focus) have none here.
+/// A right click opens the module's Soroi Desktop app. A left click acts in the bar, except that the clock and the
+/// event open the calendar popover.
 fn default_command(module: Module, button: Button) -> Option<&'static str> {
     match (module, button) {
         (Module::Clock | Module::Calendar, Button::Left) => Some("dayglass --toggle"),
+        (Module::Clock | Module::Calendar, Button::Right) => Some("dayglass --window"),
         (Module::Network, Button::Right) => Some("uplink"),
+        (Module::Battery, Button::Right) => Some("standby"),
+        (Module::Backlight, Button::Right) => Some("tailor --page display"),
         (Module::Volume, Button::Right) => Some("earshot"),
         (Module::Notifications, Button::Right) => Some("tidings"),
-        (Module::Updates, Button::Left) => Some("upkeep"),
-        (Module::Updates, Button::Right) => Some("upkeep --page packages"),
+        (Module::Updates, Button::Right) => Some("upkeep --page updates"),
         _ => None,
     }
 }
@@ -218,8 +221,9 @@ mod tests {
         assert!(s.bottom);
         assert_eq!(s.command(Module::Volume, Button::Right).as_deref(), Some("pavucontrol"));
         assert_eq!(s.command(Module::Network, Button::Right), None);
-        assert_eq!(s.command(Module::Updates, Button::Left).as_deref(), Some("upkeep"));
-        assert_eq!(s.command(Module::Updates, Button::Right).as_deref(), Some("upkeep --page packages"));
+        assert_eq!(s.command(Module::Updates, Button::Right).as_deref(), Some("upkeep --page updates"));
+        assert_eq!(s.command(Module::Updates, Button::Left), None);
+        assert_eq!(s.command(Module::Clock, Button::Right).as_deref(), Some("dayglass --window"));
         assert_eq!(s.theme, Choice::Fixed(Palette::Nord));
         assert!(!s.shows(Module::Tray));
     }
