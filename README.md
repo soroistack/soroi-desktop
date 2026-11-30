@@ -16,7 +16,8 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Upkeep](apps/upkeep)     | Shows what a pacman and AUR upgrade changes before you run it    |
 | [Beacon](apps/beacon)     | Keyboard launcher: apps, calculator, system commands and Claude  |
 
-Lookout also runs on macOS. The other apps need Linux, and Upkeep needs Arch.
+Lookout and Dayglass also run on macOS, where Dayglass lives in the menu bar. The other apps are
+Linux tools, and Upkeep needs Arch.
 
 ## Install
 
@@ -24,11 +25,11 @@ Lookout also runs on macOS. The other apps need Linux, and Upkeep needs Arch.
 yay -S soroi-lookout-bin    # every app: soroi-<app>-bin
 ```
 
-Homebrew (Lookout):
+Homebrew, for Lookout and Dayglass on macOS:
 
 ```
 brew tap soroistack/soroi-desktop https://github.com/soroistack/soroi-desktop
-brew install lookout
+brew install lookout dayglass
 ```
 
 From source (Rust 1.88 or newer):

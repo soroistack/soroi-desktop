@@ -2,6 +2,8 @@ mod app;
 mod demo;
 mod expand;
 mod ics;
+#[cfg(target_os = "macos")]
+mod menubar;
 mod settings;
 mod single;
 mod store;
@@ -15,6 +17,9 @@ use eframe::egui;
 
 const USAGE: &str = "usage: dayglass [--toggle | --popover] [--theme <name>] [--demo]
        dayglass --waybar | --sync | --hyprland
+
+  On macOS, dayglass with no options puts the next event in the menu bar. A click on it opens the
+  calendar. --window opens the calendar as a normal window instead.
 
   --toggle    Opens the calendar as a popover, or closes it when it is open. Bind it to a bar click.
   --popover   Opens the calendar as a popover. It closes when it loses focus.
@@ -69,6 +74,14 @@ fn main() -> Result<(), String> {
             return Ok(());
         }
         Some("--toggle") if single::close_running() => return Ok(()),
+        #[cfg(target_os = "macos")]
+        None | Some("--menubar") => {
+            if !single::claim_menubar() {
+                println!("Dayglass is in the menu bar already.");
+                return Ok(());
+            }
+            return menubar::run();
+        }
         _ => {}
     }
     let opts = app::Options::parse(&args).unwrap_or_else(|e| {
@@ -90,10 +103,26 @@ fn main() -> Result<(), String> {
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);
     }
+    if let Some(at) = opts.at {
+        viewport = viewport.with_position(at);
+    }
+    #[cfg(target_os = "macos")]
+    if opts.popover {
+        viewport = viewport.with_window_level(egui::WindowLevel::AlwaysOnTop);
+    }
+    #[allow(unused_mut)]
     let mut native = eframe::NativeOptions {
         viewport,
         ..Default::default()
     };
+    #[cfg(target_os = "macos")]
+    if opts.popover {
+        // A popover from the menu bar gets no Dock icon and no app menu.
+        native.event_loop_builder = Some(Box::new(|b| {
+            use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
+            b.with_activation_policy(ActivationPolicy::Accessory);
+        }));
+    }
     if opts.screenshot.is_some() {
         // Without vsync the app renders on a hidden workspace too.
         native.glow_options.vsync = false;

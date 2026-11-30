@@ -20,3 +20,7 @@ libc.workspace = true
 png.workspace = true
 rrule = "0.14.0"
 ureq = { version = "3.5.2", default-features = false, features = ["rustls", "gzip"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tray-icon = { version = "0.27.0", default-features = false }
+winit = { version = "0.30.13", default-features = false }

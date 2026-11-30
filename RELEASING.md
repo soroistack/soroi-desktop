@@ -16,7 +16,7 @@ The tag starts `.github/workflows/release.yml`, which checks that the tag names 
   with the Linux archive, push the app's two AUR packages with fresh checksums and `.SRCINFO`
   (one builds from source, the `-bin` one uses the prebuilt archive), and commit the PKGBUILDs
   to `main`.
-- **macOS**, only for apps with `packaging/homebrew/<app>.rb.tmpl` (Lookout today): build
+- **macOS**, only for apps with `packaging/homebrew/<app>.rb.tmpl` (Lookout and Dayglass): build
   Apple silicon and Intel in one job, add both archives to the same release, write
   `Formula/<app>.rb` and commit it to `main`.
 
@@ -28,14 +28,14 @@ tap, and the AUR packages are pushed from here.
 
 ## Package names
 
-| App      | AUR                                    | Homebrew  |
-| -------- | -------------------------------------- | --------- |
-| Lookout  | `soroi-lookout`, `soroi-lookout-bin`   | `lookout` |
-| Uplink   | `soroi-uplink`, `soroi-uplink-bin`     | none      |
-| Earshot  | `soroi-earshot`, `soroi-earshot-bin`   | none      |
-| Dayglass | `soroi-dayglass`, `soroi-dayglass-bin` | none      |
-| Upkeep   | `soroi-upkeep`, `soroi-upkeep-bin`     | none      |
-| Beacon   | `soroi-beacon`, `soroi-beacon-bin`     | none      |
+| App      | AUR                                    | Homebrew   |
+| -------- | -------------------------------------- | ---------- |
+| Lookout  | `soroi-lookout`, `soroi-lookout-bin`   | `lookout`  |
+| Uplink   | `soroi-uplink`, `soroi-uplink-bin`     | none       |
+| Earshot  | `soroi-earshot`, `soroi-earshot-bin`   | none       |
+| Dayglass | `soroi-dayglass`, `soroi-dayglass-bin` | `dayglass` |
+| Upkeep   | `soroi-upkeep`, `soroi-upkeep-bin`     | none       |
+| Beacon   | `soroi-beacon`, `soroi-beacon-bin`     | none       |
 
 Every app uses the `soroi-` prefix, like the other Soroi packages. It also avoids clashes:
 `uplink`, `beacon` and `earshot-bin` are other people's packages on the AUR. The binaries

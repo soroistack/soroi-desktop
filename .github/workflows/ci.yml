@@ -1,7 +1,7 @@
 name: ci
 
 # Tags and the "chore: release <app>-vX" commits are built and tested by release.yml.
-# Lookout is the only app that runs on macOS, so only Lookout is checked there.
+# Lookout and Dayglass also run on macOS, so only they are checked there.
 on:
   push:
     branches: [main]
@@ -31,5 +31,5 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test -p lookout --locked
-      - run: cargo build -p lookout --release --locked
+      - run: cargo test -p lookout -p dayglass --locked
+      - run: cargo build -p lookout -p dayglass --release --locked

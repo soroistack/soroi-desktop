@@ -88,7 +88,7 @@ export const APPS: DesktopApp[] = [
     name: "Dayglass",
     job: "Calendar popover",
     summary:
-      "Click the clock in your bar and a month grid with the day's agenda drops down. Google Calendar works with one pasted link, with no sign-in.",
+      "Click the clock in your bar, or Dayglass in the macOS menu bar, and a month grid with the day's agenda drops down. Google Calendar works with one pasted link, with no sign-in.",
     facts: [
       ["Feeds", "Google, Outlook, iCloud, Fastmail, Proton and any other iCal feed."],
       ["Bar", "dayglass --waybar puts the next event in waybar, with today and tomorrow in the tooltip."],
@@ -101,7 +101,7 @@ export const APPS: DesktopApp[] = [
       width: 800,
       height: 1400,
     },
-    systems: "Linux, made for waybar",
+    systems: "Linux with waybar, and macOS in the menu bar",
   },
   {
     id: "upkeep",

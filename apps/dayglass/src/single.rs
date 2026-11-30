@@ -45,6 +45,28 @@ pub fn close_running() -> bool {
     ok
 }
 
+/// Takes the menu bar lock for the life of this process. False when another menu bar item holds it,
+/// for example one started at login next to one started by hand. The kernel drops the lock on exit.
+#[cfg(target_os = "macos")]
+pub fn claim_menubar() -> bool {
+    use std::os::fd::AsRawFd;
+    let path = std::env::temp_dir().join("dayglass-menubar.lock");
+    let Ok(file) = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path)
+    else {
+        return true;
+    };
+    // SAFETY: flock(2) on a descriptor that stays open, because the file is leaked below.
+    let held = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0;
+    if held {
+        std::mem::forget(file);
+    }
+    held
+}
+
 pub fn claim() {
     let _ = std::fs::write(pid_path(), std::process::id().to_string());
 }

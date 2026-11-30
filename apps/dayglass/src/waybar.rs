@@ -9,9 +9,19 @@ use crate::store::Store;
 use crate::{sync, tz};
 
 pub fn run() -> String {
+    let (text, class, tooltip) = summary();
+    format!(
+        "{{\"text\":{},\"tooltip\":{},\"class\":\"{class}\",\"alt\":\"{class}\"}}",
+        json(&text),
+        json(&tooltip)
+    )
+}
+
+/// The bar text, its class and the tooltip. Fetches the stale feeds first, so it can block on the network.
+/// The waybar module and the macOS menu bar item both run it about once a minute.
+pub fn summary() -> (String, &'static str, String) {
     let settings = Settings::load();
     let mut store = Store::from_cache(&settings.calendars);
-    // Waybar runs this every minute. Only stale feeds go to the network.
     for url in store.stale(&settings.calendars) {
         let result = sync::fetch(&url);
         store.apply(sync::Done { url, result });
@@ -21,12 +31,7 @@ pub fn run() -> String {
     let today = now.date();
     let list = store.instances(&settings.calendars, today, today + Duration::days(2), local);
     let (text, class) = bar_text(&list, now);
-    let tooltip = tooltip(&list, now);
-    format!(
-        "{{\"text\":{},\"tooltip\":{},\"class\":\"{class}\",\"alt\":\"{class}\"}}",
-        json(&text),
-        json(&tooltip)
-    )
+    (text, class, tooltip(&list, now))
 }
 
 fn bar_text(list: &[Instance], now: NaiveDateTime) -> (String, &'static str) {

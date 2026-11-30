@@ -5,8 +5,9 @@ export function Themes() {
     <section className="mx-auto max-w-6xl px-4 py-24 sm:px-6">
       <h2 className="text-3xl font-bold tracking-tight">Themes</h2>
       <p className="mt-4 max-w-xl text-lg leading-relaxed text-pretty text-subtle">
-        All six apps share one set of palettes. The default, System, reads your GTK theme: a Rosé Pine, Catppuccin, Tokyo
-        Night, Gruvbox, Nord or Dracula theme gets the matching palette, and any other theme gets dark or light.
+        All six apps share one set of palettes. The default, System, reads your GTK theme: a Rosé Pine, Catppuccin,
+        Tokyo Night, Gruvbox, Nord or Dracula theme gets the matching palette, and any other theme gets dark or light.
+        On macOS it follows light and dark mode.
       </p>
       <ul className="mt-10 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {THEMES.map((theme) => (

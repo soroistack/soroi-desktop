@@ -1,8 +1,8 @@
 # Dayglass
 
 A calendar popover for your bar, in the style of [Lookout](../lookout).
-Click the clock in waybar and a month grid with your day's agenda drops down. Google Calendar works
-with one pasted link, no Google Cloud project and no sign-in.
+Click the clock in waybar, or the item in the macOS menu bar, and a month grid with your day's agenda
+drops down. Google Calendar works with one pasted link, no Google Cloud project and no sign-in.
 
 ![Month and agenda](assets/screenshots/month.png)
 
@@ -71,11 +71,25 @@ yay -S soroi-dayglass-bin    # prebuilt
 yay -S soroi-dayglass        # builds from source
 ```
 
+macOS, with Homebrew:
+
+```
+brew tap soroistack/soroi-desktop https://github.com/soroistack/soroi-desktop
+brew install dayglass
+brew services start dayglass    # in the menu bar now and at every login
+```
+
 From source (Rust 1.88 or newer), in the repository root:
 
 ```
 scripts/install.sh dayglass
 ```
+
+## macOS menu bar
+
+`dayglass` with no options puts the event that runs now, or the next one today, in the menu bar.
+A click opens the calendar under it, and a click or Esc closes it again. It has no Dock icon.
+`dayglass --window` opens the calendar as a normal window instead.
 
 ## Keys
 

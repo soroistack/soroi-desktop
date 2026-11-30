@@ -22,6 +22,8 @@ pub struct Options {
     pub screenshot: Option<PathBuf>,
     pub calendars: bool,
     pub date: Option<NaiveDate>,
+    /// Top-left corner of the window in points. The macOS menu bar item puts the popover under itself.
+    pub at: Option<[f32; 2]>,
 }
 
 impl Options {
@@ -37,8 +39,14 @@ impl Options {
                 }
                 "--demo" => o.demo = true,
                 "--popover" | "--toggle" => o.popover = true,
+                // macOS opens the menu bar item without options. This opens the window as on Linux.
+                "--window" => {}
                 "--screenshot" => o.screenshot = Some(PathBuf::from(value()?)),
                 "--calendars" => o.calendars = true,
+                "--at" => {
+                    let v = value()?;
+                    o.at = Some(parse_at(&v).ok_or(format!("--at needs x,y, not {v}"))?);
+                }
                 "--date" => {
                     let v = value()?;
                     o.date = Some(
@@ -51,6 +59,12 @@ impl Options {
         }
         Ok(o)
     }
+}
+
+fn parse_at(v: &str) -> Option<[f32; 2]> {
+    let (x, y) = v.split_once(',')?;
+    let (x, y) = (x.trim().parse::<f32>().ok()?, y.trim().parse::<f32>().ok()?);
+    (x.is_finite() && y.is_finite()).then_some([x, y])
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -154,6 +168,12 @@ impl App {
         };
         if app.settings.calendars.is_empty() && !shooting {
             app.view = View::Calendars;
+        }
+        // macOS does not activate an app without a Dock icon on its own. Without focus the popover
+        // would also never close on blur.
+        #[cfg(target_os = "macos")]
+        if app.popover {
+            cc.egui_ctx.send_viewport_cmd(ViewportCommand::Focus);
         }
         app.name_from_feeds();
         let stale = app.store.stale(&app.settings.calendars);
@@ -527,4 +547,27 @@ fn save_png(path: &std::path::Path, img: &ColorImage) -> Result<(), String> {
     enc.set_depth(png::BitDepth::Eight);
     let mut writer = enc.write_header().map_err(|e| e.to_string())?;
     writer.write_image_data(&bytes).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn at_takes_two_numbers() {
+        assert_eq!(parse_at("812,30"), Some([812.0, 30.0]));
+        assert_eq!(parse_at(" 6.5 , 31 "), Some([6.5, 31.0]));
+        assert_eq!(parse_at("812"), None);
+        assert_eq!(parse_at("a,b"), None);
+        assert_eq!(parse_at("inf,3"), None);
+    }
+
+    #[test]
+    fn at_and_window_parse() {
+        let args = ["--popover", "--at", "10,20", "--window"].map(String::from);
+        let o = Options::parse(&args).unwrap();
+        assert!(o.popover);
+        assert_eq!(o.at, Some([10.0, 20.0]));
+        assert!(Options::parse(&["--at".to_string()]).is_err());
+    }
 }

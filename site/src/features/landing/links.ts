@@ -9,6 +9,12 @@ export const INSTALL = [
     command: "yay -S soroi-{lookout,uplink,earshot}-bin \\\n  soroi-{dayglass,upkeep,beacon}-bin",
   },
   {
+    id: "brew",
+    label: "macOS",
+    note: "Homebrew, prebuilt. Lookout and Dayglass run on macOS. The services line puts Dayglass in the menu bar at every login.",
+    command: "brew tap soroistack/soroi-desktop \\\n  https://github.com/soroistack/soroi-desktop\nbrew install lookout dayglass\nbrew services start dayglass",
+  },
+  {
     id: "source",
     label: "From source",
     note: "Needs Rust 1.88 or newer. It installs the binary, the desktop file and the icons for your user.",
