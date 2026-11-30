@@ -401,7 +401,7 @@ export const APPS: DesktopApp[] = [
     summary:
       "Places and drives on the left, the folder in the middle, a preview and the details of what you select on the right. Made for the keyboard.",
     facts: [
-      ["Fast", "Folders list on a thread, so big folders never freeze the window. Type a name to jump to it."],
+      ["Search", "Ctrl+F finds files and folders on the whole system as you type, best match first."],
       ["Preview", "Images and text files preview in the side panel. Folders show how many items they hold."],
       ["Safe", "Delete moves to the trash and Ctrl+Z puts it back. A copy never overwrites a file."],
     ],
