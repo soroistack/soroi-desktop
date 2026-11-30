@@ -153,7 +153,7 @@ fn path_masks(ix: &Index, base: &NameHits, delta: &NameHits) -> Vec<u8> {
     m
 }
 
-fn place_score(flags: u8, is_dir: bool, name_len: usize) -> i32 {
+pub fn place_score(flags: u8, is_dir: bool, name_len: usize) -> i32 {
     let mut s = -4 * depth(flags) as i32 - name_len.min(60) as i32;
     if flags & NOISE != 0 {
         s -= 450;
@@ -273,7 +273,7 @@ pub fn search(ix: &Index, q: &Query, scope: Option<&[bool]>, limit: usize, threa
     Some(Found { hits, total })
 }
 
-fn kind_shows(tab: Tab, name: &[u8]) -> bool {
+pub fn kind_shows(tab: Tab, name: &[u8]) -> bool {
     let kind = Kind::from_name(&String::from_utf8_lossy(name), false);
     tab.shows_kind(kind)
 }

@@ -89,15 +89,19 @@ fn single(ui: &mut Ui, t: &Theme, app: &mut App, inner: Rect, e: &Entry) {
             let r = Rect::from_center_size(room.center(), size);
             p.image(tex.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), egui::Color32::WHITE);
         }
-        Some(Preview::Text { lines, more }) => {
+        Some(Preview::Text { lines, more, hit }) => {
             let clip = pbox.shrink(10.0);
             let tp = p.with_clip_rect(clip);
             let mut y = clip.min.y;
-            for l in lines {
+            for (i, l) in lines.iter().enumerate() {
                 if y > clip.max.y {
                     break;
                 }
-                tp.text(pos2(clip.min.x, y), Align2::LEFT_TOP, l, font(W::Mono, 11.0), t.subtle);
+                let on = *hit == Some(i);
+                if on {
+                    tp.rect_filled(Rect::from_min_size(pos2(clip.min.x - 4.0, y - 1.0), vec2(clip.width() + 8.0, 15.0)), CornerRadius::same(3), Theme::tint(t.gold, 0.14));
+                }
+                tp.text(pos2(clip.min.x, y), Align2::LEFT_TOP, l, font(W::Mono, 11.0), if on { t.text } else { t.subtle });
                 y += 15.0;
             }
             if *more && y > clip.max.y {
@@ -280,7 +284,7 @@ fn search_tips(ui: &Ui, t: &Theme, inner: Rect) {
     let r = parts::text(&p, inner.min, Align2::LEFT_TOP, "Search", W::Bold, 16.0, t.text);
     let at = pos2(inner.min.x, r.max.y + 6.0);
     let about = p.layout(
-        "Names that start with your words come first. Hidden folders and folders that tools fill, like node_modules, come last."
+        "Names that start with your words come first. Hidden folders and folders that tools fill, like node_modules, come last. Text inside also reads the files."
             .into(),
         font(W::Medium, 12.0),
         t.subtle,
@@ -293,6 +297,7 @@ fn search_tips(ui: &Ui, t: &Theme, inner: Rect) {
         ("Enter", "Open"),
         ("Ctrl Enter", "Show in its folder"),
         ("Tab", "Everywhere, Home, This folder"),
+        ("Ctrl Shift F", "Search inside files too"),
         ("Ctrl Shift C", "Copy the path"),
         ("Esc", "Close the search"),
     ] {
@@ -305,7 +310,7 @@ fn search_tips(ui: &Ui, t: &Theme, inner: Rect) {
 }
 
 /// `1310000000` as `1 310 000 000`, so long byte counts read at a glance.
-fn group(n: u64) -> String {
+pub fn group(n: u64) -> String {
     let s = n.to_string();
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {

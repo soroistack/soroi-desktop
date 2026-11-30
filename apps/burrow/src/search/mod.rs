@@ -1,9 +1,11 @@
-//! Search by name over the whole system. One thread keeps the index, one answers queries from it.
+//! Search by name, and by text on request, over the whole system. One thread keeps the index, one answers queries from it.
 
 pub mod index;
 pub mod matcher;
+pub mod text;
 pub mod walk;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -13,12 +15,19 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use eframe::egui;
 
 use crate::fs::{Entry, Tab};
-use index::Index;
+use index::{Base, Index};
 use matcher::Query;
+use text::{Line, Phrase, Resume};
 use walk::Skip;
 
 /// Rows shown. The status line has the full count.
 pub const LIMIT: usize = 500;
+/// Names shown when text is searched too, so the text matches are not far down.
+const NAMES_WITH_TEXT: usize = 20;
+/// How often new text matches show.
+const BATCH: Duration = Duration::from_millis(120);
+/// Text is read when typing stops for this long.
+const TYPING: Duration = Duration::from_millis(250);
 /// A saved index older than this is made again, so folders that are not checked one by one catch up.
 const MAX_AGE: u64 = 7 * 24 * 3600;
 
@@ -80,13 +89,35 @@ pub struct Ask {
     pub scope: Scope,
     pub here: PathBuf,
     pub kind: Tab,
+    /// Also looks for the text in the files.
+    pub inside: bool,
 }
 
+#[derive(Default)]
 pub struct Answer {
     pub seq: u64,
+    /// Name matches, then the files that only match by their text.
     pub entries: Vec<Entry>,
+    /// How many match by name.
     pub total: usize,
+    /// How many of `entries` match by name.
+    pub named: usize,
     pub took: Duration,
+    /// The matching line by `Entry::name`.
+    pub lines: HashMap<String, Line>,
+    /// `None` when no text was asked for.
+    pub reading: Option<Reading>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Reading {
+    /// The text is too short to look for.
+    pub short: bool,
+    pub over: bool,
+    /// Stopped at the limit.
+    pub full: bool,
+    pub done: usize,
+    pub of: usize,
 }
 
 /// What the status line shows.
@@ -96,6 +127,16 @@ pub struct Status {
     /// The first full index is being made.
     pub building: bool,
     pub refreshing: bool,
+}
+
+/// What a text search found so far. It outlives a change of the index, unlike the rest of an answer.
+struct TextPass {
+    seq: u64,
+    base: Arc<Base>,
+    resume: Resume,
+    read: usize,
+    entries: Vec<Entry>,
+    lines: HashMap<String, Line>,
 }
 
 struct Shared {
@@ -172,6 +213,12 @@ impl Engine {
         drop(slot);
         self.shared.wake.notify_all();
         seq
+    }
+
+    /// Drops the open question, so nothing reads the disk for a closed search.
+    pub fn quiet(&self) {
+        *lock(&self.shared.ask) = None;
+        self.shared.seq.fetch_add(1, Relaxed);
     }
 
     /// The newest answer, if one came since the last call.
@@ -264,6 +311,7 @@ fn answer(s: &Shared, tx: &Sender<Answer>) {
     let mut scope: Option<(u64, PathBuf, Vec<bool>)> = None;
     let mut index_id = 0u64;
     let mut last: Option<Arc<Index>> = None;
+    let mut pass: Option<TextPass> = None;
     loop {
         let (seq, ask_seq, ask) = {
             let mut a = lock(&s.ask);
@@ -287,7 +335,7 @@ fn answer(s: &Shared, tx: &Sender<Answer>) {
             index_id += 1;
         }
         let began = Instant::now();
-        let cancel = || s.seq.load(Relaxed) != seq;
+        let cancel = || s.seq.load(Relaxed) != seq || s.stop.load(Relaxed);
         let below = match ask.scope {
             Scope::Everywhere => None,
             Scope::Home => Some(&s.place.home),
@@ -302,7 +350,7 @@ fn answer(s: &Shared, tx: &Sender<Answer>) {
         }
         let set = below.filter(|d| **d != s.place.root).and(scope.as_ref()).map(|(_, _, v)| v.as_slice());
         let q = Query { words: matcher::words(&ask.text), kind: ask.kind };
-        let Some(found) = matcher::search(&ix, &q, set, LIMIT, threads, &cancel) else { continue };
+        let Some(found) = matcher::search(&ix, &q, set, if ask.inside { NAMES_WITH_TEXT } else { LIMIT }, threads, &cancel) else { continue };
         let took = began.elapsed();
         // The disk decides in the end: what is gone does not show.
         let mut entries = Vec::with_capacity(found.hits.len());
@@ -310,31 +358,138 @@ fn answer(s: &Shared, tx: &Sender<Answer>) {
             if cancel() {
                 break;
             }
-            if let Some(mut e) = Entry::from_path(&h.path) {
-                // Results come from many folders, so the whole path is the key that selection uses.
-                e.name = h.path.to_string_lossy().into_owned();
-                entries.push(e);
-            }
+            entries.extend(result(&h.path));
         }
         if cancel() {
             continue;
         }
         let total = found.total - (found.hits.len() - entries.len());
-        if tx.send(Answer { seq: ask_seq, entries, total, took }).is_err() {
+        let phrase = if ask.inside { Phrase::new(&ask.text) } else { None };
+        let send = |a: Answer| {
+            let ok = tx.send(a).is_ok();
+            s.ctx.request_repaint();
+            ok
+        };
+        let names = entries;
+        let Some(phrase) = phrase else {
+            let reading = ask.inside.then_some(Reading { short: true, over: true, ..Default::default() });
+            if !send(Answer { seq: ask_seq, named: names.len(), entries: names, total, took, reading, ..Default::default() }) {
+                return;
+            }
+            continue;
+        };
+        let mut p = match pass.take().filter(|p| p.seq == ask_seq) {
+            Some(p) => p,
+            None => TextPass { seq: ask_seq, base: ix.base.clone(), resume: Resume::Start, read: 0, entries: Vec::new(), lines: HashMap::new() },
+        };
+        if !Arc::ptr_eq(&p.base, &ix.base) {
+            (p.base, p.resume, p.read) = (ix.base.clone(), Resume::Start, 0);
+        }
+        let tell = |p: &TextPass, reading: Reading| {
+            // A file that matches by name too keeps its place.
+            let more = p.entries.iter().filter(|e| !names.iter().any(|n| n.name == e.name)).cloned();
+            let entries = names.iter().cloned().chain(more).collect();
+            send(Answer { seq: ask_seq, entries, total, named: names.len(), took: began.elapsed(), lines: p.lines.clone(), reading: Some(reading) })
+        };
+        if !tell(&p, Reading::default()) {
             return;
         }
-        s.ctx.request_repaint();
+        let typed = Instant::now();
+        while !cancel() && (typed.elapsed() < TYPING || s.building.load(Relaxed)) {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let noise = ask.scope == Scope::Here && ix.find_dir(&ask.here).is_some_and(|d| ix.flags(d) & index::NOISE != 0);
+        let files = text::candidates(&ix, set, ask.kind, noise, p.resume, &cancel);
+        if cancel() {
+            pass = Some(p);
+            continue;
+        }
+        let read = p.read;
+        let limit = text::LIMIT.saturating_sub(p.entries.len());
+        let done = read_texts(&ix, &files, &phrase, limit, threads, &cancel, |hits, mut reading| {
+            for h in hits {
+                let Some(e) = result(&h.path) else { continue };
+                if p.lines.insert(e.name.clone(), h.line).is_none() {
+                    p.entries.push(e);
+                }
+            }
+            reading.done += read;
+            reading.of += read;
+            tell(&p, reading)
+        });
+        p.resume = text::resume_after(&files, done, threads, p.resume);
+        p.read += done;
+        pass = Some(p);
     }
 }
 
-/// `burrow --find`: prints the best matches, and the times on stderr.
-pub fn find(place: &Place, text: &str) -> Result<(), String> {
+/// Results come from many folders, so the whole path is the key that selection uses.
+fn result(path: &Path) -> Option<Entry> {
+    let mut e = Entry::from_path(path)?;
+    e.name = path.to_string_lossy().into_owned();
+    Some(e)
+}
+
+/// Reads `files` and gives what matches to `each` in batches, until `each` says no, `limit` match or all are read.
+/// Returns how many were read.
+fn read_texts(
+    ix: &Index,
+    files: &[text::Candidate],
+    phrase: &Phrase,
+    limit: usize,
+    threads: usize,
+    cancel: &(dyn Fn() -> bool + Sync),
+    mut each: impl FnMut(Vec<text::Hit>, Reading) -> bool,
+) -> usize {
+    let (done, stop) = (AtomicUsize::new(0), AtomicBool::new(false));
+    let (tx, rx) = mpsc::channel();
+    let mut found = 0;
+    std::thread::scope(|sc| {
+        let halt = || stop.load(Relaxed) || cancel();
+        let done = &done;
+        sc.spawn(move || text::read_all(ix, files, phrase, threads, done, tx, &halt));
+        let mut over = false;
+        while !over && !cancel() {
+            let tick = Instant::now();
+            let mut hits = Vec::new();
+            while tick.elapsed() < BATCH && found < limit && !cancel() {
+                match rx.recv_timeout(BATCH.saturating_sub(tick.elapsed())) {
+                    Ok(h) => {
+                        hits.push(h);
+                        found += 1;
+                    }
+                    Err(mpsc::RecvTimeoutError::Timeout) => break,
+                    Err(mpsc::RecvTimeoutError::Disconnected) => {
+                        over = true;
+                        break;
+                    }
+                }
+            }
+            let full = found >= limit;
+            over |= full;
+            if !each(hits, Reading { short: false, over, full, done: done.load(Relaxed), of: files.len() }) {
+                break;
+            }
+        }
+        stop.store(true, Relaxed);
+    });
+    // Threads that were stopped can have found more. Their files count as read.
+    let rest: Vec<text::Hit> = rx.try_iter().take(limit.saturating_sub(found)).collect();
+    let done = done.into_inner();
+    if !rest.is_empty() {
+        each(rest, Reading { done, of: files.len(), ..Default::default() });
+    }
+    done
+}
+
+/// Opens the index, or makes it, for use without a window. Prints the times on stderr.
+fn open(place: &Place) -> Result<Index, String> {
     let stop = AtomicBool::new(false);
     let skip = (place.skip)();
     let began = Instant::now();
     let base = place.file.as_ref().and_then(|f| index::load(f, &place.root));
     let loaded = began.elapsed();
-    let ix = match base.map(|b| Index::from_base(&place.root, b)) {
+    Ok(match base.map(|b| Index::from_base(&place.root, b)) {
         Some(ix) => {
             let t = Instant::now();
             let ix = walk::refresh(&place.root, &place.home, &ix.base, &skip, &stop).unwrap_or(ix);
@@ -354,7 +509,32 @@ pub fn find(place: &Place, text: &str) -> Result<(), String> {
             eprintln!("indexed in {walked:.1?}, saved in {:.1?}", began.elapsed() - walked);
             Index::from_base(&place.root, base)
         }
-    };
+    })
+}
+
+/// `burrow --grep`: prints the files with the text, with the line, as they are found.
+pub fn grep(place: &Place, text: &str) -> Result<(), String> {
+    use std::io::Write;
+    let phrase = Phrase::new(text).ok_or("the text needs two characters or more")?;
+    let ix = open(place)?;
+    let t = Instant::now();
+    let files = text::candidates(&ix, None, Tab::All, false, Resume::Start, &|| false);
+    eprintln!("{} files to read, picked in {:.1?}", files.len(), t.elapsed());
+    let t = Instant::now();
+    let mut out = std::io::stdout().lock();
+    let mut last = Reading::default();
+    read_texts(&ix, &files, &phrase, text::LIMIT, walk::threads(), &|| false, |hits, reading| {
+        last = reading;
+        hits.iter().all(|h| writeln!(out, "{}:{}: {}", h.path.display(), h.line.number, h.line.text).is_ok())
+    });
+    let end = if last.full { ", stopped at the limit" } else { "" };
+    eprintln!("{} files read in {:.1?}{end}", last.done, t.elapsed());
+    Ok(())
+}
+
+/// `burrow --find`: prints the best matches, and the times on stderr.
+pub fn find(place: &Place, text: &str) -> Result<(), String> {
+    let ix = open(place)?;
     let t = Instant::now();
     let q = Query { words: matcher::words(text), kind: Tab::All };
     let found = matcher::search(&ix, &q, None, LIMIT, walk::threads(), &|| false).unwrap_or_default();
@@ -368,4 +548,51 @@ pub fn find(place: &Place, text: &str) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Asks for text and waits for the last answer.
+    fn lines(e: &Engine, text: &str) -> Vec<(String, usize)> {
+        let ask = Ask { text: text.into(), scope: Scope::Everywhere, here: "/".into(), kind: Tab::All, inside: true };
+        let seq = e.ask(ask);
+        let began = Instant::now();
+        let mut last = Vec::new();
+        while began.elapsed() < Duration::from_secs(10) {
+            if let Some(a) = e.poll().filter(|a| a.seq == seq) {
+                last = a.lines.iter().map(|(n, l)| (n.rsplit('/').next().unwrap().to_string(), l.number)).collect();
+                last.sort();
+                assert_eq!(a.entries.len(), a.named + a.lines.len());
+                // A refresh that ends later brings the question up again.
+                if e.ready() && a.reading.is_some_and(|r| r.over) && e.shared.seq.load(Relaxed) > seq {
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        last
+    }
+
+    #[test]
+    fn finds_text_that_is_new_since_the_saved_index() {
+        let dir = std::env::temp_dir().join(format!("burrow-engine-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let root = dir.join("root");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("one.txt"), "a\nthe radiator\n").unwrap();
+        let place = Place { root: root.clone(), home: root.clone(), file: Some(dir.join("index")), skip: Skip::none };
+        let ctx = egui::Context::default();
+
+        let e = Engine::start(&ctx, place.clone());
+        assert_eq!(lines(&e, "Radiator"), vec![("one.txt".to_string(), 2)]);
+        drop(e);
+
+        std::fs::write(root.join("two.txt"), "radiator").unwrap();
+        let e = Engine::start(&ctx, place);
+        assert_eq!(lines(&e, "radiator"), vec![("one.txt".to_string(), 2), ("two.txt".to_string(), 1)]);
+        drop(e);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

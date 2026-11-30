@@ -13,7 +13,8 @@ use crate::app::{App, FIND_ID};
 use crate::date;
 use crate::format;
 use crate::fs::{self, Entry, Tab};
-use crate::search::{Scope, index, matcher};
+use crate::search::text::Line;
+use crate::search::{Reading, Scope, index, matcher};
 use crate::theme::parts::{self, Icon};
 use crate::theme::{Theme, W, font};
 
@@ -22,6 +23,10 @@ const PAD: f32 = 14.0;
 const SIZE_W: f32 = 76.0;
 const DATE_W: f32 = 92.0;
 const MENU_W: f32 = 230.0;
+/// With room for the matching line under the name.
+pub const TALL_ROW_H: f32 = 48.0;
+
+const INSIDE: &str = "Text inside";
 
 /// The query field. It takes the place of the breadcrumb.
 pub fn field(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
@@ -32,8 +37,12 @@ pub fn field(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     let stroke = if focused { Stroke::new(1.5, t.iris) } else { Stroke::new(1.0, t.hl_med) };
     p.rect(rect, CornerRadius::same(8), t.surface, stroke, StrokeKind::Inside);
     parts::icon(&p, pos2(rect.min.x + 18.0, rect.center().y), Icon::Search, 14.0, if focused { t.iris } else { t.muted });
-    let inner = Rect::from_min_max(pos2(rect.min.x + 34.0, rect.min.y + 1.0), pos2(rect.max.x - 62.0, rect.max.y - 1.0));
-    let hint = egui::RichText::new("Search files and folders by name").font(font(W::Medium, 13.0)).color(t.muted);
+    let ks = parts::kbd_size(&p, "Esc");
+    let chip_w = 34.0 + parts::text_size(&p, INSIDE, W::SemiBold, 12.0).x;
+    let chip = Rect::from_min_size(pos2(rect.max.x - 22.0 - ks.x - chip_w, rect.center().y - 11.0), vec2(chip_w, 22.0));
+    let inner = Rect::from_min_max(pos2(rect.min.x + 34.0, rect.min.y + 1.0), pos2(chip.min.x - 8.0, rect.max.y - 1.0));
+    let hint = if s.inside { "Search names and the text in files" } else { "Search files and folders by name" };
+    let hint = egui::RichText::new(hint).font(font(W::Medium, 13.0)).color(t.muted);
     let edit = TextEdit::singleline(&mut s.text)
         .id(id)
         .frame(egui::Frame::NONE)
@@ -52,11 +61,24 @@ pub fn field(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
             st.store(ui.ctx(), id);
         }
     }
-    let ks = parts::kbd_size(&p, "Esc");
+    let on = s.inside;
+    let toggle = ui.interact(chip, id.with("inside"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+    let (fill, tc) = match (on, toggle.hovered()) {
+        (true, _) => (Theme::tint(t.iris, 0.16), t.iris),
+        (_, true) => (t.overlay, t.text),
+        _ => (egui::Color32::TRANSPARENT, t.subtle),
+    };
+    p.rect_filled(chip, CornerRadius::same(5), fill);
+    parts::icon(&p, pos2(chip.min.x + 15.0, chip.center().y), Icon::Doc, 13.0, tc);
+    parts::text(&p, pos2(chip.min.x + 26.0, chip.center().y), Align2::LEFT_CENTER, INSIDE, W::SemiBold, 12.0, tc);
     let k = parts::kbd(&p, t, pos2(rect.max.x - 10.0 - ks.x, rect.center().y), "Esc");
     let close = ui.interact(k.expand(4.0), id.with("close"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
     if resp.changed() {
         app.ask_search();
+    }
+    let about = if on { "Search names only" } else { "Search the text in files too. It reads the disk, so it is slower." };
+    if toggle.on_hover_text(format!("{about} {}", parts::key_hint("Ctrl Shift F"))).clicked() {
+        app.set_inside(!on);
     }
     if close.on_hover_text("Close the search").clicked() {
         app.close_search(ui.ctx());
@@ -146,15 +168,18 @@ pub fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     }
     let text = app.search.as_ref().map(|s| s.text.clone()).unwrap_or_default();
     let words = matcher::words(&text);
+    let Some(open) = app.search.as_ref() else { return };
+    let row_h = if open.inside { TALL_ROW_H } else { ROW_H };
+    let lines = &open.lines;
     let mut scroll = ScrollArea::vertical().id_salt("find").auto_shrink([false, false]);
     if std::mem::take(&mut app.table.scroll_to_cursor)
         && let Some(i) = app.sel.cursor.as_ref().and_then(|n| app.table.rows.iter().position(|&i| app.listing.entries.get(i).is_some_and(|e| &e.name == n)))
     {
-        let (top, off) = (i as f32 * ROW_H, app.table.offset);
+        let (top, off) = (i as f32 * row_h, app.table.offset);
         if top < off {
             scroll = scroll.vertical_scroll_offset(top);
-        } else if top + ROW_H > off + body.height() {
-            scroll = scroll.vertical_scroll_offset(top + ROW_H - body.height());
+        } else if top + row_h > off + body.height() {
+            scroll = scroll.vertical_scroll_offset(top + row_h - body.height());
         }
     }
     let now = date::now();
@@ -162,14 +187,14 @@ pub fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     let out = ui
         .scope_builder(UiBuilder::new().max_rect(body), |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            scroll.show_rows(ui, ROW_H, rows.len(), |ui, range| {
+            scroll.show_rows(ui, row_h, rows.len(), |ui, range| {
                 for &i in &rows[range] {
                     let Some(e) = entries.get(i) else { continue };
-                    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::click());
+                    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), row_h), Sense::click());
                     let on = sel.names.contains(&e.name);
                     let cursor = sel.cursor.as_deref() == Some(e.name.as_str());
                     let folder = e.path.parent().map(|d| fs::tilde(d, home)).unwrap_or_default();
-                    paint_row(ui, t, r, e, &folder, &words, [on, cursor, resp.hovered()], now);
+                    paint_row(ui, t, r, e, &folder, &words, lines.get(&e.name), [on, cursor, resp.hovered()], now);
                     if resp.double_clicked() {
                         acts.push(Act::Open(e.clone()));
                     } else if resp.clicked() {
@@ -249,7 +274,11 @@ fn empty_message(app: &App) -> (String, String) {
     };
     let seen = if st.building { format!("Reading the disk for the first time: {} so far", amount(st.entries)) } else { String::new() };
     if matcher::words(&s.text).is_empty() {
-        let sub = if st.building { seen } else { "Type a part of a name. More words narrow it down, and they match folders too.".into() };
+        let sub = if st.building {
+            seen
+        } else if s.inside {
+            "Type a part of a name, or text from a file. Text must match as you write it, in any case.".into()
+        } else { "Type a part of a name. More words narrow it down, and they match folders too.".into() };
         let head = if st.building || st.entries == 0 { format!("Search {where_}") } else { format!("Search {} {where_}", amount(st.entries)) };
         // The count is for the whole index, so it only fits the widest scope.
         let head = if s.scope == Scope::Everywhere { head } else { format!("Search {where_}") };
@@ -258,12 +287,23 @@ fn empty_message(app: &App) -> (String, String) {
     if s.answer.is_none() || st.building {
         return ("Searching".into(), seen);
     }
+    match s.answer.and_then(|a| a.reading) {
+        Some(r) if r.short => return ("No name matches".into(), "Text needs two characters or more.".into()),
+        Some(r) if !r.over => return ("No name matches, reading files".into(), read_so_far(r)),
+        _ => {}
+    }
     let mut tips = Vec::new();
+    if !s.inside {
+        tips.push("Text inside looks in the files too.");
+    }
     if s.scope != Scope::Everywhere {
         tips.push("Tab searches everywhere.");
     }
     if app.tab != Tab::All {
         tips.push("Only one kind shows, All shows the rest.");
+    }
+    if s.inside {
+        tips.push("Binary files, files over 8 MB and folders like node_modules are not read.");
     }
     (format!("Nothing {where_} matches \u{201c}{}\u{201d}", s.text.trim()), tips.join(" "))
 }
@@ -288,7 +328,7 @@ fn marks(name: &str, words: &[Vec<u8>]) -> Vec<Range<usize>> {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn paint_row(ui: &Ui, t: &Theme, r: Rect, e: &Entry, folder: &str, words: &[Vec<u8>], [on, cursor, hover]: [bool; 3], now: i64) {
+fn paint_row(ui: &Ui, t: &Theme, r: Rect, e: &Entry, folder: &str, words: &[Vec<u8>], line: Option<&Line>, [on, cursor, hover]: [bool; 3], now: i64) {
     let p = ui.painter();
     let fill = r.shrink2(vec2(6.0, 1.0));
     if on {
@@ -300,7 +340,7 @@ fn paint_row(ui: &Ui, t: &Theme, r: Rect, e: &Entry, folder: &str, words: &[Vec<
         p.rect_filled(fill, CornerRadius::same(6), t.overlay);
     }
     let (xs, ws) = layout(r);
-    let mid = r.center().y;
+    let mid = r.center().y - if line.is_some() { 9.0 } else { 0.0 };
     let bg = if on { t.surface.lerp_to_gamma(t.iris, 0.16) } else { t.surface };
     glyph(p, t, pos2(xs[0] + 8.0, mid), e, 16.0, bg);
 
@@ -328,6 +368,18 @@ fn paint_row(ui: &Ui, t: &Theme, r: Rect, e: &Entry, folder: &str, words: &[Vec<
         parts::text(p, pos2(xs[2] + ws[2], mid), Align2::RIGHT_CENTER, &format::size(e.size), W::Mono, 12.0, t.subtle);
     }
     parts::text(p, pos2(xs[3], mid), Align2::LEFT_CENTER, &date::short(e.modified, now), W::Medium, 12.0, t.subtle);
+    if let Some(l) = line {
+        let fmt = |color, background| TextFormat { font_id: font(W::Mono, 11.0), color, background, ..Default::default() };
+        let none = egui::Color32::TRANSPARENT;
+        let mut job = LayoutJob::default();
+        job.append(&format!("{}  ", l.number), 0.0, fmt(t.muted, none));
+        job.append(&l.text[..l.mark.start], 0.0, fmt(t.subtle, none));
+        job.append(&l.text[l.mark.clone()], 0.0, fmt(t.readable(t.gold, bg), Theme::tint(t.gold, 0.14)));
+        job.append(&l.text[l.mark.end..], 0.0, fmt(t.subtle, none));
+        job.wrap = TextWrapping::truncate_at_width(xs[3] + ws[3] - xs[0] - 24.0);
+        let g = p.layout_job(job);
+        p.galley(pos2(xs[0] + 24.0, r.center().y + 10.0 - g.size().y / 2.0), g, t.subtle);
+    }
 }
 
 /// Drops the first folders of a long path. The last ones say the most.
@@ -353,18 +405,36 @@ fn cut_start(p: &egui::Painter, path: &str, room: f32) -> String {
     format!("\u{2026}{}", chars[(keep + 1).min(chars.len())..].iter().collect::<String>())
 }
 
+fn read_so_far(r: Reading) -> String {
+    if r.of == 0 { "Picking the files to read".into() } else { format!("{} of {} files read", thousands(r.done), thousands(r.of)) }
+}
+
+/// `1 234 567`.
+fn thousands(n: usize) -> String {
+    super::details::group(n as u64)
+}
+
 /// What the top bar says: how many match and how long it took, or what the index does.
 pub fn status(app: &App) -> (String, bool) {
     let st = app.search_status();
     if st.building {
         return (format!("Indexing, {}", amount(st.entries)), true);
     }
-    let label = match app.search.as_ref().and_then(|s| s.answer) {
-        Some(a) if a.total > a.shown => format!("Best {} of {} \u{b7} {} ms", a.shown, a.total, a.took.as_millis().max(1)),
-        Some(a) => format!("{} \u{b7} {} ms", format::count(a.total, "match", "matches"), a.took.as_millis().max(1)),
-        None => String::new(),
+    let Some(a) = app.search.as_ref().and_then(|s| s.answer) else { return (String::new(), st.refreshing) };
+    let Some(r) = a.reading else {
+        let ms = a.took.as_millis().max(1);
+        let names = if a.total > a.shown { format!("Best {} of {}", a.shown, a.total) } else { format::count(a.total, "match", "matches") };
+        return (format!("{names} \u{b7} {ms} ms"), st.refreshing);
     };
-    (label, st.refreshing)
+    let names = if a.total > a.shown { format!("Best {} of {} names", a.shown, thousands(a.total)) } else { format::count(a.total, "name", "names") };
+    let texts = if r.full { format!("first {} with the text", a.texts) } else { format!("{} with the text", a.texts) };
+    let rest = match r {
+        Reading { short: true, .. } => return (format!("{names} \u{b7} text needs two characters"), st.refreshing),
+        Reading { over: true, .. } => format!("{:.1} s", a.took.as_secs_f32()),
+        Reading { of: 0, .. } => "reading".into(),
+        _ => format!("{}%", r.done * 100 / r.of),
+    };
+    (format!("{names} \u{b7} {texts} \u{b7} {rest}"), st.refreshing || !r.over)
 }
 
 #[cfg(test)]

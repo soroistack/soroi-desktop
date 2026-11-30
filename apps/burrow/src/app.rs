@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, Mutex};
@@ -14,7 +14,8 @@ use crate::fs::trash::{Trash, Trashed};
 use crate::fs::{self, Entry, SortKey, Tab};
 use crate::format;
 use crate::places::{self, Places};
-use crate::search::{Ask, Engine, Place, Scope, Status};
+use crate::search::text::Line;
+use crate::search::{Ask, Engine, Place, Reading, Scope, Status};
 use crate::preview::Previewer;
 use crate::settings::Settings;
 use crate::theme::parts::{self, Btn, Icon};
@@ -39,6 +40,7 @@ pub struct Options {
     pub demo: bool,
     pub search: Option<String>,
     pub scope: Option<Scope>,
+    pub inside: bool,
 }
 
 impl Options {
@@ -55,6 +57,7 @@ impl Options {
                 "--tab" => o.tab = Some(Tab::from_key(&value()?).ok_or("unknown tab")?),
                 "--search" => o.search = Some(value()?),
                 "--scope" => o.scope = Some(Scope::from_key(&value()?).ok_or("unknown scope")?),
+                "--inside" => o.inside = true,
                 "--hidden" => o.hidden = true,
                 "--theme-menu" => o.theme_menu = true,
                 "--demo" => o.demo = true,
@@ -126,8 +129,12 @@ pub struct Table {
 
 #[derive(Clone, Copy)]
 pub struct Counted {
+    /// By name.
     pub shown: usize,
     pub total: usize,
+    /// Files with the text in them.
+    pub texts: usize,
+    pub reading: Option<Reading>,
     pub took: Duration,
 }
 
@@ -135,6 +142,10 @@ pub struct Counted {
 pub struct Search {
     pub text: String,
     pub scope: Scope,
+    /// Searches the text in the files too. Off for each new search, because it reads the disk.
+    pub inside: bool,
+    /// The matching line by `Entry::name`.
+    pub lines: HashMap<String, Line>,
     /// Puts the keyboard focus in the field on the next frame.
     pub focus: bool,
     pub answer: Option<Counted>,
@@ -297,6 +308,7 @@ impl App {
             app.open_search(&cc.egui_ctx);
             if let Some(s) = &mut app.search {
                 s.text = q;
+                s.inside = opts.inside;
             }
             app.ask_search();
         }
@@ -359,6 +371,7 @@ impl App {
         }
         let from = std::mem::replace(&mut self.dir, dir);
         self.search = None;
+        self.quiet_search();
         self.sel.clear();
         self.select_after = from.strip_prefix(&self.dir).ok().and_then(|r| r.components().next()).map(|c| c.as_os_str().to_string_lossy().into_owned()).into_iter().collect();
         self.filter.clear();
@@ -424,7 +437,7 @@ impl App {
         }
         let place = if self.demo { Place::only(&self.home) } else { Place::system(&self.home) };
         self.engine.get_or_insert_with(|| Engine::start(ctx, place)).update();
-        self.search = Some(Search { text: String::new(), scope: self.last_scope, focus: true, answer: None, seq: 0, shown_for: 0 });
+        self.search = Some(Search { text: String::new(), scope: self.last_scope, inside: false, lines: HashMap::new(), focus: true, answer: None, seq: 0, shown_for: 0 });
         // A folder listing that comes late must not replace the results.
         self.listing.seq += 1;
         self.listing.rx = None;
@@ -447,20 +460,35 @@ impl App {
         if self.search.take().is_none() {
             return;
         }
+        self.quiet_search();
         ctx.memory_mut(|m| m.surrender_focus(Id::unique(FIND_ID)));
         self.clear_rows();
         self.load(ctx);
     }
 
+    fn quiet_search(&self) {
+        if let Some(e) = &self.engine {
+            e.quiet();
+        }
+    }
+
     pub fn ask_search(&mut self) {
         let (Some(s), Some(e)) = (&mut self.search, &self.engine) else { return };
-        s.seq = e.ask(Ask { text: s.text.clone(), scope: s.scope, here: self.dir.clone(), kind: self.tab });
+        s.seq = e.ask(Ask { text: s.text.clone(), scope: s.scope, here: self.dir.clone(), kind: self.tab, inside: s.inside });
     }
 
     pub fn set_scope(&mut self, scope: Scope) {
         self.last_scope = scope;
         if let Some(s) = &mut self.search {
             s.scope = scope;
+        }
+        self.ask_search();
+    }
+
+    pub fn set_inside(&mut self, on: bool) {
+        if let Some(s) = &mut self.search {
+            s.inside = on;
+            s.focus = true;
         }
         self.ask_search();
     }
@@ -493,7 +521,9 @@ impl App {
         }
         let new_text = s.shown_for != a.seq;
         s.shown_for = a.seq;
-        s.answer = (!s.text.trim().is_empty()).then_some(Counted { shown: a.entries.len(), total: a.total, took: a.took });
+        s.answer = (!s.text.trim().is_empty()).then_some(Counted { shown: a.named, total: a.total, texts: a.lines.len(), reading: a.reading, took: a.took });
+        s.lines = a.lines;
+        let had_none = self.listing.entries.is_empty();
         self.listing.entries = a.entries;
         self.table.rows = (0..self.listing.entries.len()).collect();
         self.table.dirty = false;
@@ -503,7 +533,11 @@ impl App {
         }
         let here: BTreeSet<&String> = self.listing.entries.iter().map(|e| &e.name).collect();
         self.sel.names.retain(|n| here.contains(n));
-        let lost = self.sel.cursor.as_ref().is_none_or(|c| !here.contains(c));
+        // Text matches come in parts. A selection that was cleared stays so when more come.
+        let lost = match &self.sel.cursor {
+            Some(c) => !here.contains(c),
+            None => had_none,
+        };
         if (new_text && !keep) || lost {
             self.sel.clear();
             if let Some(first) = self.listing.entries.first().map(|e| e.name.clone()) {
@@ -970,7 +1004,8 @@ impl App {
         }
 
         let cursor = if self.sel.names.len() == 1 { self.cursor_entry().cloned() } else { None };
-        self.preview.want(ctx, cursor.as_ref());
+        let line = cursor.as_ref().and_then(|e| self.search.as_ref()?.lines.get(&e.name)).map(|l| l.number);
+        self.preview.want(ctx, cursor.as_ref(), line);
         self.preview.poll(ctx);
 
         let title = format!("{} · Burrow", views::dir_label(self));
@@ -1008,6 +1043,10 @@ impl App {
         }
     }
 
+    fn row_h(&self) -> f32 {
+        if self.search.as_ref().is_some_and(|s| s.inside) { views::search::TALL_ROW_H } else { views::files::ROW_H }
+    }
+
     fn typing(ctx: &egui::Context) -> bool {
         ctx.memory(|m| m.focused().is_some())
     }
@@ -1041,6 +1080,12 @@ impl App {
         if press(Key::L, Modifiers::COMMAND) {
             self.close_search(ctx);
             self.path_edit = Some(fs::tilde(&self.dir, &self.home) + "/");
+        }
+        // Before Ctrl+F, which would match with Shift held too.
+        if press(Key::F, Modifiers::COMMAND | Modifiers::SHIFT) {
+            let on = self.search.as_ref().is_none_or(|s| !s.inside);
+            self.open_search(ctx);
+            self.set_inside(on);
         }
         if press(Key::F, Modifiers::COMMAND) {
             self.open_search(ctx);
@@ -1077,7 +1122,7 @@ impl App {
             if press(Key::C, Modifiers::COMMAND | Modifiers::SHIFT) {
                 self.copy_path(ctx);
             }
-            let page = ((self.table.view_h / views::files::ROW_H) as isize - 1).max(1);
+            let page = ((self.table.view_h / self.row_h()) as isize - 1).max(1);
             for (k, step) in [(Key::ArrowDown, 1), (Key::ArrowUp, -1), (Key::PageDown, page), (Key::PageUp, -page)] {
                 if press(k, Modifiers::NONE) {
                     self.move_cursor(step, false);
@@ -1168,7 +1213,7 @@ impl App {
         if press(Key::F4, Modifiers::NONE) {
             self.terminal_here();
         }
-        let page = ((self.table.view_h / views::files::ROW_H) as isize - 1).max(1);
+        let page = ((self.table.view_h / self.row_h()) as isize - 1).max(1);
         for (k, step) in [
             (Key::ArrowDown, 1),
             (Key::ArrowUp, -1),
@@ -1329,7 +1374,7 @@ impl App {
 
     fn screenshot(&mut self, ctx: &egui::Context) {
         let found = match (&self.search, &self.engine) {
-            (Some(s), Some(e)) => e.ready() && s.shown_for == s.seq,
+            (Some(s), Some(e)) => e.ready() && s.shown_for == s.seq && s.answer.is_none_or(|a| a.reading.is_none_or(|r| r.over)),
             _ => true,
         };
         let ready = found && !self.listing.loading && !matches!(self.preview.current, Some(crate::preview::Preview::Loading));

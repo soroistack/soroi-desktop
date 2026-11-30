@@ -7,36 +7,42 @@ use std::sync::mpsc::{self, Receiver};
 use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
 
 use crate::fs::{Entry, Kind};
+use crate::search::text::MAX_BYTES;
 
 const MAX_IMAGE_BYTES: u64 = 80 << 20;
 const MAX_SIDE: u32 = 720;
 const TEXT_BYTES: usize = 24 << 10;
 const TEXT_LINES: usize = 300;
+/// The panel shows about 50. A minified file has its text on one line.
+const LINE_CHARS: usize = 400;
+/// Lines shown above the line of a text match.
+const ABOVE: usize = 4;
 
 pub enum Preview {
     None,
     Loading,
     Image { tex: TextureHandle, w: u32, h: u32 },
-    Text { lines: Vec<String>, more: bool },
+    /// `hit` is the place in `lines` of the text match.
+    Text { lines: Vec<String>, more: bool, hit: Option<usize> },
 }
 
 enum Loaded {
     None,
     Image(ColorImage, u32, u32),
-    Text(Vec<String>, bool),
+    Text(Vec<String>, bool, Option<usize>),
 }
 
 #[derive(Default)]
 pub struct Previewer {
-    key: Option<(PathBuf, i64, u64)>,
+    key: Option<(PathBuf, i64, u64, Option<usize>)>,
     rx: Option<Receiver<Loaded>>,
     pub current: Option<Preview>,
 }
 
 impl Previewer {
-    /// Starts loading `e`, unless it is already shown. `None` clears the preview.
-    pub fn want(&mut self, ctx: &egui::Context, e: Option<&Entry>) {
-        let key = e.map(|e| (e.path.clone(), e.modified, e.size));
+    /// Starts loading `e`, unless it is already shown. `None` clears the preview. Text starts near `line`.
+    pub fn want(&mut self, ctx: &egui::Context, e: Option<&Entry>, line: Option<usize>) {
+        let key = e.map(|e| (e.path.clone(), e.modified, e.size, line));
         if key == self.key {
             return;
         }
@@ -46,7 +52,11 @@ impl Previewer {
             self.current = None;
             return;
         };
-        let kind = kind_of(e);
+        let kind = match kind_of(e) {
+            // A file that matched by its text is text.
+            What::Nothing if line.is_some() => What::Text,
+            k => k,
+        };
         if kind == What::Nothing {
             self.current = Some(Preview::None);
             return;
@@ -58,7 +68,7 @@ impl Previewer {
         std::thread::spawn(move || {
             let out = match kind {
                 What::Image => image(&path),
-                What::Text => text(&path),
+                What::Text => text(&path, line),
                 What::Nothing => Loaded::None,
             };
             let _ = tx.send(out);
@@ -73,7 +83,7 @@ impl Previewer {
         self.rx = None;
         self.current = Some(match l {
             Loaded::None => Preview::None,
-            Loaded::Text(lines, more) => Preview::Text { lines, more },
+            Loaded::Text(lines, more, hit) => Preview::Text { lines, more, hit },
             Loaded::Image(img, w, h) => {
                 let tex = ctx.load_texture("burrow-preview", img, TextureOptions::LINEAR);
                 Preview::Image { tex, w, h }
@@ -113,20 +123,24 @@ fn image(path: &Path) -> Loaded {
     Loaded::Image(ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()), w, h)
 }
 
-/// The first lines of a text file. A NUL byte means a binary file, which gets no preview.
-fn text(path: &Path) -> Loaded {
+/// The first lines of a text file, or the ones around `line`. A NUL byte means a binary file, which gets no preview.
+fn text(path: &Path, line: Option<usize>) -> Loaded {
     let Ok(f) = std::fs::File::open(path) else { return Loaded::None };
+    let max = if line.is_some() { MAX_BYTES as usize } else { TEXT_BYTES };
     let mut buf = Vec::with_capacity(TEXT_BYTES);
-    if f.take(TEXT_BYTES as u64 + 1).read_to_end(&mut buf).is_err() || buf.contains(&0) {
+    if f.take(max as u64 + 1).read_to_end(&mut buf).is_err() || buf.contains(&0) {
         return Loaded::None;
     }
-    let mut more = buf.len() > TEXT_BYTES;
-    buf.truncate(TEXT_BYTES);
+    let mut more = buf.len() > max;
+    buf.truncate(max);
     let s = String::from_utf8_lossy(&buf);
-    let mut lines: Vec<String> = s.lines().map(|l| l.replace('\t', "    ")).collect();
+    let skip = line.map_or(0, |l| l.saturating_sub(ABOVE + 1));
+    let mut lines: Vec<String> = s.lines().skip(skip).take(TEXT_LINES + 1).map(|l| l.chars().take(LINE_CHARS).collect::<String>().replace('\t', "    ")).collect();
     if lines.len() > TEXT_LINES {
         lines.truncate(TEXT_LINES);
         more = true;
     }
-    Loaded::Text(lines, more)
+    // The file can change after the search, so the line may be gone.
+    let hit = line.map(|l| l - 1 - skip).filter(|&h| h < lines.len());
+    Loaded::Text(lines, more, hit)
 }
