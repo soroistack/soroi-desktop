@@ -49,6 +49,7 @@ pub enum Icon {
     Gear,
     Plus,
     Pin,
+    Check,
 }
 
 /// Paints an icon in a 16 px box scaled to `size`.
@@ -95,6 +96,7 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
             line(&[(8.0, 3.5), (8.0, 12.5)]);
             line(&[(3.5, 8.0), (12.5, 8.0)]);
         }
+        Icon::Check => line(&[(3.5, 8.5), (6.5, 11.5), (12.5, 4.5)]),
         Icon::Pin => {
             p.circle_stroke(pt(8.0, 6.5), 1.6 * k, st);
             let drop: Vec<Pos2> = (0..=16)

@@ -27,6 +27,10 @@ pub struct Event {
     /// Set on an event that replaces one occurrence of a recurring event with the same UID.
     pub recurrence_id: Option<Stamp>,
     pub cancelled: bool,
+    /// When the first VALARM rings, counted from the start. Negative is before it.
+    pub alarm: Option<Duration>,
+    /// Set on tasks from Notes: true when the task is done.
+    pub done: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -58,6 +62,11 @@ pub fn parse(text: &str) -> Feed {
                 nested = 0;
             }
             ("BEGIN", _) if event.is_some() => nested += 1,
+            ("TRIGGER", v) if nested == 1 => {
+                if let Some(e) = event.as_mut().filter(|e| e.alarm.is_none()) {
+                    e.alarm = duration(v);
+                }
+            }
             ("END", v) if v.eq_ignore_ascii_case("VEVENT") && nested == 0 => {
                 if let Some(e) = event.take() {
                     feed.events.push(e);
@@ -94,6 +103,7 @@ fn apply(e: &mut Event, p: &Prop) {
             .exdates
             .extend(p.value.split(',').filter_map(|v| p.stamp(v))),
         "RECURRENCE-ID" => e.recurrence_id = p.stamp(p.value),
+        "X-SOROI-TASK" => e.done = Some(p.value.eq_ignore_ascii_case("DONE")),
         "STATUS" => e.cancelled = p.value.eq_ignore_ascii_case("CANCELLED"),
         _ => {}
     }
@@ -255,6 +265,8 @@ mod tests {
         let e = &f.events[0];
         assert_eq!(e.summary, "Plan, review and ship");
         assert_eq!(e.location, "Room \"A\": 2");
+        assert_eq!(e.alarm, Some(Duration::minutes(-10)));
+        assert_eq!(f.events[1].alarm, None);
         let nine_thirty = NaiveDate::from_ymd_opt(2026, 11, 30)
             .unwrap()
             .and_hms_opt(9, 30, 0)

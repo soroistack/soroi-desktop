@@ -263,6 +263,7 @@ pub fn run(store: &Mutex<Store>, remote: &dyn Remote) -> Result<Outcome> {
                     doc: d,
                     updated_at: page.updated_at.clone(),
                     share_id: page.share_id,
+                    plan: page.plan,
                     remote_id: Some(rid.clone()),
                     remote_at: Some(page.updated_at),
                     dirty: false,
@@ -334,6 +335,7 @@ mod tests {
                 excerpt: String::new(),
                 shared: false,
                 updated_at: Fake::at(p.3),
+                plan: Default::default(),
             }
         }
         fn web_edit(&self, id: &str, title: &str) {
@@ -364,6 +366,7 @@ mod tests {
                 doc: p.2.clone(),
                 share_id: None,
                 updated_at: Fake::at(p.3),
+                plan: Default::default(),
                 backlinks: Vec::new(),
             })
         }

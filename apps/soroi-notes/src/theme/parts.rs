@@ -49,6 +49,11 @@ pub enum Icon {
     SignOut,
     Page,
     Gear,
+    Calendar,
+    Bell,
+    Left,
+    Right,
+    X,
 }
 
 fn arc(center: Pos2, r: f32, from: f32, to: f32) -> Vec<Pos2> {
@@ -128,12 +133,61 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
                 line(&[(8.0 + c2 * 4.75, 8.0 + s * 4.75), (8.0 + c2 * 6.5, 8.0 + s * 6.5)]);
             }
         }
+        Icon::Calendar => {
+            rect(2.5, 3.5, 13.5, 13.5, 2.0);
+            line(&[(2.5, 6.75), (13.5, 6.75)]);
+            line(&[(5.5, 2.0), (5.5, 4.5)]);
+            line(&[(10.5, 2.0), (10.5, 4.5)]);
+        }
+        Icon::Bell => {
+            let mut body = vec![pt(3.0, 11.5), pt(4.25, 9.75)];
+            body.extend(arc(pt(8.0, 6.5), 3.75 * k, PI, PI * 2.0));
+            body.extend([pt(11.75, 9.75), pt(13.0, 11.5), pt(3.0, 11.5)]);
+            p.add(Shape::line(body, st));
+            p.add(Shape::line(arc(pt(8.0, 12.25), 1.5 * k, PI * 0.1, PI * 0.9), st));
+        }
+        Icon::Left => line(&[(9.75, 4.0), (5.75, 8.0), (9.75, 12.0)]),
+        Icon::Right => line(&[(6.25, 4.0), (10.25, 8.0), (6.25, 12.0)]),
+        Icon::X => {
+            line(&[(4.5, 4.5), (11.5, 11.5)]);
+            line(&[(11.5, 4.5), (4.5, 11.5)]);
+        }
         Icon::Page => {
             line(&[(3.5, 1.75), (9.5, 1.75), (12.5, 4.75), (12.5, 14.25), (3.5, 14.25), (3.5, 1.75)]);
             line(&[(6.0, 8.0), (10.0, 8.0)]);
             line(&[(6.0, 11.0), (8.5, 11.0)]);
         }
     }
+}
+
+/// A square check box, 16 px.
+pub fn checkbox(p: &Painter, t: &Theme, center: Pos2, on: bool) {
+    let r = Rect::from_center_size(center, vec2(16.0, 16.0));
+    let radius = CornerRadius::same(5);
+    if on {
+        p.rect_filled(r, radius, t.iris);
+        icon(p, center, Icon::Check, 12.0, if t.dark { t.base } else { t.surface });
+    } else {
+        p.rect_stroke(r, radius, Stroke::new(1.5, t.muted), StrokeKind::Inside);
+    }
+}
+
+/// The round check mark of a task. Overdue tasks get a love ring.
+pub fn task_circle(ui: &Ui, t: &Theme, id: Id, center: Pos2, r: f32, done: bool, overdue: bool) -> Response {
+    let hit = Rect::from_center_size(center, Vec2::splat(r * 2.0 + 8.0));
+    let resp = ui.interact(hit, id, Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+    let p = ui.painter();
+    if done {
+        p.circle_filled(center, r, t.iris);
+        icon(p, center, Icon::Check, r * 1.6, if t.dark { t.base } else { t.surface });
+    } else {
+        let c = if overdue { t.readable(t.love, t.surface) } else { t.muted };
+        p.circle_stroke(center, r, Stroke::new(1.5, if resp.hovered() { t.iris } else { c }));
+        if resp.hovered() {
+            icon(p, center, Icon::Check, r * 1.5, t.iris);
+        }
+    }
+    resp
 }
 
 /// The Soroi Notes mark, like the web logo: a page with a folded corner and a link dot on a dark tile.

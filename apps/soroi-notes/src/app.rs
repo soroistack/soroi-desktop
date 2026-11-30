@@ -12,6 +12,8 @@ use crate::demo::Demo;
 use crate::doc::{self, Links};
 use crate::editor::{self, Body};
 use crate::images::Images;
+use crate::instance::{self, Ask};
+use crate::plan::{self, Plan};
 use crate::settings::Settings;
 use crate::signin;
 use crate::store::Store;
@@ -29,8 +31,12 @@ pub struct Options {
     pub theme: Option<Choice>,
     pub demo: bool,
     pub server: Option<String>,
-    /// Screenshots only: "settings", "palette", "links" or "empty". The default opens the first page.
+    /// Screenshots only: "settings", "palette", "links", "when" or "empty". The default opens the first page.
     pub screen: Option<String>,
+    /// A page id to open at the start.
+    pub open: Option<String>,
+    /// Checks a task off, or opens it again, without a window.
+    pub done: Option<(String, bool)>,
 }
 
 impl Options {
@@ -45,6 +51,9 @@ impl Options {
                 "--demo" => o.demo = true,
                 "--server" => o.server = Some(value()?),
                 "--screen" => o.screen = Some(value()?),
+                "--open" => o.open = Some(value()?),
+                "--done" => o.done = Some((value()?, true)),
+                "--undone" => o.done = Some((value()?, false)),
                 _ => return Err(format!("unknown argument {a}")),
             }
         }
@@ -74,6 +83,7 @@ pub struct OpenPage {
     pub title: String,
     pub body: Body,
     pub share_id: Option<String>,
+    pub plan: Plan,
     pub updated_at: String,
     pub backlinks: Vec<Summary>,
     pub links: Links,
@@ -124,6 +134,10 @@ pub struct Notes {
     pub error: Option<String>,
     /// The title of a page asked for from search. It opens when the server confirms it.
     pub open_created: Option<String>,
+    /// The open date menu.
+    pub when: Option<views::when::Menu>,
+    /// Shows every planned page in the sidebar.
+    pub all_planned: bool,
 }
 
 struct Shot {
@@ -146,6 +160,8 @@ pub struct App {
     pub toast: Option<(String, Instant)>,
     signin_tx: Sender<signin::Event>,
     signin_rx: Receiver<signin::Event>,
+    asks: Receiver<Ask>,
+    listening: bool,
     shot: Option<Shot>,
 }
 
@@ -167,6 +183,8 @@ fn notes(account: Option<Account>, backend: Backend, ctx: &egui::Context) -> Box
         ticket: 0,
         error: None,
         open_created: None,
+        when: None,
+        all_planned: false,
     })
 }
 
@@ -200,7 +218,13 @@ impl App {
                     Store::memory()
                 }
             };
-            let first = store.list().first().map(|p| p.id.clone());
+            let list = store.list();
+            let asked = opts.open.clone().filter(|id| list.iter().any(|p| p.id == *id));
+            let first = asked.or_else(|| list.first().map(|p| p.id.clone()));
+            // After a restart the reminder process may not run yet.
+            if opts.screenshot.is_none() && list.iter().any(|p| p.plan.when.is_some_and(|w| w.remind.is_some())) {
+                instance::start_reminders();
+            }
             let local = Local {
                 store: Arc::new(Mutex::new(store)),
                 cloud: Arc::new(Mutex::new(account.as_ref().map(|a| Api::new(&a.server, &a.token)))),
@@ -215,6 +239,11 @@ impl App {
             n
         };
         let (signin_tx, signin_rx) = channel();
+        let (ask_tx, asks) = channel();
+        let listening = !opts.demo && opts.screenshot.is_none();
+        if listening {
+            instance::listen(ctx.clone(), ask_tx);
+        }
         let shot = opts.screenshot.map(|path| Shot {
             path,
             frames: 0,
@@ -238,6 +267,8 @@ impl App {
             toast: None,
             signin_tx,
             signin_rx,
+            asks,
+            listening,
             shot,
         };
         if let Some(p) = problem {
@@ -378,6 +409,7 @@ impl App {
                             doc: doc::from_markdown("", &Links::default()),
                             share_id: None,
                             updated_at: s.updated_at,
+                            plan: s.plan,
                             backlinks: Vec::new(),
                         };
                         n.open = Some(open_page(page, &n.pages, blank));
@@ -407,6 +439,11 @@ impl App {
                         o.in_flight = None;
                         o.save_error = Some(error.to_string());
                         o.retry_at = Some(Instant::now() + Duration::from_secs(5));
+                    }
+                }
+                Msg::Planned(summary) => {
+                    if let Some(p) = n.pages.iter_mut().find(|p| p.id == summary.id) {
+                        *p = summary;
                     }
                 }
                 Msg::Removed(id) => {
@@ -504,6 +541,53 @@ impl App {
         open_id(&mut self.notes, id);
     }
 
+    pub fn set_plan(&mut self, id: &str, plan: Plan) {
+        let n = &mut self.notes;
+        let mut reminds = false;
+        if let Some(p) = n.pages.iter_mut().find(|p| p.id == id) {
+            reminds = p.plan.when.and_then(|w| w.remind).is_none();
+            p.plan = plan;
+        }
+        if let Some(o) = n.open.as_mut().filter(|o| o.id == id) {
+            o.plan = plan;
+        }
+        n.worker.send(Cmd::Plan(id.to_string(), plan));
+        reminds &= plan.when.is_some_and(|w| w.remind.is_some());
+        let demo = matches!(n.worker.backend, Backend::Demo(_));
+        if reminds && !demo && !instance::start_reminders() {
+            self.toast("Reminders need Dayglass, the Soroi calendar. Install it to get notifications.");
+        }
+    }
+
+    pub fn toggle_when(&mut self, anchor: egui::Rect) {
+        let n = &mut self.notes;
+        n.when = match (&n.when, &n.open) {
+            (None, Some(o)) => Some(views::when::Menu::new(&o.id, &o.plan, anchor, plan::now().date())),
+            _ => None,
+        };
+    }
+
+    /// Requests from later starts of Notes, and from Dayglass.
+    fn take_asks(&mut self, ctx: &egui::Context) {
+        while let Ok(ask) = self.asks.try_recv() {
+            match ask {
+                Ask::Focus => instance::focus(ctx),
+                Ask::Open(id) => {
+                    if self.notes.pages.iter().any(|p| p.id == id) {
+                        self.open(&id);
+                    }
+                    instance::focus(ctx);
+                }
+                Ask::Done(id, done) => {
+                    let plan = self.notes.pages.iter().find(|p| p.id == id).map(|p| p.plan);
+                    if let Some(plan) = plan.filter(|p| p.done.is_some()) {
+                        self.set_plan(&id, Plan { done: Some(done), ..plan });
+                    }
+                }
+            }
+        }
+    }
+
     pub fn new_page(&mut self) {
         self.notes.worker.send(Cmd::Create(String::new()));
     }
@@ -537,13 +621,22 @@ impl App {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
-        let (k, n_key, s) = ctx.input_mut(|i| {
+        let (k, n_key, s, date, task) = ctx.input_mut(|i| {
             (
                 i.consume_key(Modifiers::COMMAND, Key::K),
                 i.consume_key(Modifiers::COMMAND, Key::N),
                 i.consume_key(Modifiers::COMMAND, Key::S),
+                i.consume_key(Modifiers::COMMAND, Key::D),
+                i.consume_key(Modifiers::COMMAND, Key::T),
             )
         });
+        if date && let Some(rect) = views::page::date_chip(ctx) {
+            self.toggle_when(rect);
+        }
+        if task && let Some((id, plan)) = self.notes.open.as_ref().map(|o| (o.id.clone(), o.plan)) {
+            let done = if plan.done.is_some() { None } else { Some(false) };
+            self.set_plan(&id, Plan { done, ..plan });
+        }
         let n = &mut self.notes;
         if k {
             n.search = if n.search.is_some() { None } else { Some(Search::default()) };
@@ -553,6 +646,9 @@ impl App {
         }
         if s {
             flush(n);
+        }
+        if n.when.is_some() && n.search.is_none() && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+            n.when = None;
         }
         if n.search.is_some() && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
             n.search = None;
@@ -620,6 +716,11 @@ impl App {
                         ..Search::default()
                     })
                 }
+                Some("when") => {
+                    if let Some(rect) = views::page::date_chip(ctx) {
+                        self.toggle_when(rect);
+                    }
+                }
                 Some("links") => {
                     if let Some(o) = &mut n.open {
                         o.body.text.push_str("\n\nSee [[La");
@@ -679,6 +780,7 @@ fn open_page(p: Page, pages: &[Summary], focus_title: bool) -> OpenPage {
         title: p.title,
         body: Body { text, menu: None },
         share_id: p.share_id,
+        plan: p.plan,
         updated_at: p.updated_at,
         backlinks: p.backlinks,
         links,
@@ -701,6 +803,7 @@ fn open_id(n: &mut Notes, id: &str) {
     }
     flush(n);
     n.search = None;
+    n.when = None;
     n.opening = Some(id.to_string());
     n.worker.send(Cmd::Get(id.to_string()));
 }
@@ -768,6 +871,7 @@ impl eframe::App for App {
             self.disconnect(Some("Your Soroi sign-in ended. Connect again to keep syncing.".into()));
             self.toast("Soroi sign-in ended. Your notes stay on this computer.");
         }
+        self.take_asks(&ctx);
         self.keys(&ctx);
         self.tick(&ctx);
 
@@ -780,6 +884,9 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if self.listening {
+            instance::release();
+        }
         // Unsaved edits go out before the window closes. The call waits for the answer.
         let n = &mut self.notes;
         if let Some(o) = &n.open

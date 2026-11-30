@@ -7,5 +7,5 @@ Exec=soroi-notes
 Icon=soroi-notes
 Terminal=false
 Categories=Office;
-Keywords=notes;wiki;pages;markdown;soroi;
+Keywords=notes;tasks;todo;reminders;wiki;pages;markdown;soroi;
 StartupWMClass=soroi-notes

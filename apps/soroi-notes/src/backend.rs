@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::api::{Api, ApiError, Hit, Page, Result, Summary};
 use crate::demo::Demo;
+use crate::plan::Plan;
 use crate::store::Store;
 
 /// The pages on this computer, and the Soroi connection when there is one.
@@ -81,6 +82,13 @@ impl Backend {
         match self {
             Backend::Local(l) => l.store().update(id, title, doc),
             Backend::Demo(d) => Backend::demo(d, |d| d.update(id, title, doc)),
+        }
+    }
+
+    pub fn set_plan(&self, id: &str, plan: Plan) -> Result<Summary> {
+        match self {
+            Backend::Local(l) => l.store().set_plan(id, plan),
+            Backend::Demo(d) => Backend::demo(d, |d| d.set_plan(id, plan)),
         }
     }
 
@@ -161,6 +169,7 @@ pub enum Cmd {
         doc: Option<Value>,
         rev: u64,
     },
+    Plan(String, Plan),
     Remove(String),
     Search(String, u64),
     Share(String, bool),
@@ -173,6 +182,7 @@ pub enum Msg {
     Created(Summary),
     Saved { id: String, rev: u64, summary: Summary },
     SaveFailed { id: String, error: ApiError },
+    Planned(Summary),
     Removed(String),
     Hits(u64, Vec<Hit>),
     Shared(String, Option<String>),
@@ -322,6 +332,7 @@ fn run(b: &Backend, cmd: Cmd) -> Msg {
             Ok(summary) => Msg::Saved { id, rev, summary },
             Err(error) => Msg::SaveFailed { id, error },
         },
+        Cmd::Plan(id, plan) => b.set_plan(&id, plan).map_or_else(Msg::Failed, Msg::Planned),
         Cmd::Remove(id) => b.remove(&id).map_or_else(Msg::Failed, |()| Msg::Removed(id)),
         Cmd::Search(q, seq) => b.search(&q).map_or_else(Msg::Failed, |hits| Msg::Hits(seq, hits)),
         Cmd::Share(id, on) => b.set_shared(&id, on).map_or_else(Msg::Failed, |s| Msg::Shared(id, s)),

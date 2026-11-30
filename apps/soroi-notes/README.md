@@ -8,6 +8,13 @@ Soroi Notes on the web and on your other computers.
 - **Pages**: the sidebar lists your pages, newest first. `Ctrl N` starts a page.
 - **Editor**: Markdown you can see. `#` headings, `-` and `1.` lists, `>` quotes, code blocks, `**bold**`,
   `*italic*`, `~~strike~~`, `<u>underline</u>`, `` `code` `` and `[links](https://…)`. `Ctrl B` and `Ctrl I` wrap the selection.
+- **Dates, events and reminders**: `Add date` under the title (`Ctrl D`) sets a day, a time and an end. The page shows
+  in the Dayglass calendar and in the bar. `Remind me` sends a desktop notification at the start, or 10 minutes,
+  an hour or a day before. Reminders need Dayglass.
+- **Tasks**: `Make it a task` (`Ctrl T`) gives the page a check mark. A task needs no date. The sidebar lists open
+  tasks and coming events under Planned, overdue ones in red.
+- **Title and text**: `Tab` or `Enter` goes from the title to the text. `Shift Tab` goes back. On an indented line
+  `Shift Tab` moves the line out first.
 - **Page links**: type `[[` to pick a page or create one. `Ctrl`+click follows a page link or a web link.
   The page shows the pages that link to it.
 - **Images**: drop an image file on the page, paste one with `Ctrl V`, or use the image button
@@ -20,11 +27,15 @@ Soroi Notes on the web and on your other computers.
 
 `~/.local/share/soroi-notes/` (on macOS `~/Library/Application Support/soroi-notes/`):
 
-- `pages/<id>.json`: one file per page, with the title and the doc.
+- `pages/<id>.json`: one file per page, with the title, the doc, the date and the task state.
 - `files/`: images you added. `cache/`: images that came from Soroi.
 - `sync.json`: the sync state. It is empty until you connect Soroi.
 
+Notes runs once. A second start, `soroi-notes --open <id>` or `--done <id>` goes to the running window.
+
 ## Soroi sync
+
+Dates, reminders and task states stay on this computer. Soroi Notes on the web does not store them yet.
 
 Nothing leaves the computer until you press **Connect to Soroi** in Settings (the gear, bottom left).
 The app then listens on a random port of `127.0.0.1` and opens `<server>/desktop`. There you confirm,

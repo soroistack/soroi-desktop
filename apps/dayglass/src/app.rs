@@ -11,7 +11,7 @@ use crate::settings::{Calendar, Settings};
 use crate::store::Store;
 use crate::sync::{self, Done};
 use crate::theme::{self, Choice, Palette, Theme};
-use crate::{demo, local, single, tz, views};
+use crate::{demo, local, notes, remind, single, tz, views};
 
 #[derive(Default)]
 pub struct Options {
@@ -120,6 +120,8 @@ pub struct App {
     applied: Option<Theme>,
     shot: Option<Shot>,
     last_round: Instant,
+    /// When the built-in calendars changed on disk, so a change made in Notes shows at once.
+    disk: notes::Stamps,
 }
 
 impl App {
@@ -174,12 +176,16 @@ impl App {
                 started: Instant::now(),
             }),
             last_round: Instant::now(),
+            disk: notes::stamps(),
         };
         // macOS does not activate an app without a Dock icon on its own. Without focus the popover
         // would also never close on blur.
         #[cfg(target_os = "macos")]
         if app.popover {
             cc.egui_ctx.send_viewport_cmd(ViewportCommand::Focus);
+        }
+        if !demo && app.shot.is_none() {
+            remind::ensure(&app.store, &app.settings.calendars);
         }
         if opts.new_event {
             app.new_event();
@@ -264,7 +270,7 @@ impl App {
         let Some(c) = self.settings.calendars.get(i).cloned() else {
             return;
         };
-        if local::is_local(&c.url) {
+        if notes::is_builtin(&c.url) {
             return;
         }
         self.change(|s| {
@@ -291,6 +297,36 @@ impl App {
         }
         self.event = local::Form::new(self.selected, self.now);
         self.view = View::Event;
+    }
+
+    /// What a click on the event does, for its hover card. None when nothing happens.
+    pub fn click_hint(&self, i: &Instance) -> Option<&'static str> {
+        if Some(i.cal) == self.local_index() {
+            Some("Click to edit")
+        } else {
+            notes::page_id(&i.uid).map(|_| "Click to open in Notes")
+        }
+    }
+
+    pub fn click_event(&mut self, uid: &str) {
+        match notes::page_id(uid) {
+            Some(id) => notes::open(id),
+            None => self.edit_event(uid),
+        }
+    }
+
+    /// Reads the built-in calendars again when their files changed.
+    fn watch_disk(&mut self) {
+        let disk = notes::stamps();
+        if self.demo || disk == self.disk {
+            return;
+        }
+        self.disk = disk;
+        for c in self.settings.calendars.clone() {
+            if notes::is_builtin(&c.url) {
+                self.store.load_cache(&c.url);
+            }
+        }
     }
 
     pub fn edit_event(&mut self, uid: &str) {
@@ -331,6 +367,7 @@ impl App {
     /// Shows the built-in calendar again, even when it was hidden, so the change is visible.
     fn after_local_change(&mut self) {
         self.store.load_cache(local::URL);
+        remind::ensure(&self.store, &self.settings.calendars);
         if let Some(i) = self
             .local_index()
             .filter(|i| !self.settings.calendars[*i].on)
@@ -510,7 +547,7 @@ impl App {
             .settings
             .calendars
             .iter()
-            .filter(|c| c.on && !local::is_local(&c.url))
+            .filter(|c| c.on && !notes::is_builtin(&c.url))
             .collect();
         if cals.is_empty() {
             return ("Saved on this computer".into(), false);
@@ -549,6 +586,7 @@ impl eframe::App for App {
         }
         self.now = now;
         self.take_done();
+        self.watch_disk();
         if self.last_round.elapsed() > sync::STALE {
             let stale = self.store.stale(&self.settings.calendars);
             self.sync(&ctx, stale);

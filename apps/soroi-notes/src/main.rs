@@ -7,6 +7,8 @@ mod doc;
 mod editor;
 mod format;
 mod images;
+mod instance;
+mod plan;
 mod settings;
 mod signin;
 mod store;
@@ -15,11 +17,15 @@ mod theme;
 mod views;
 
 use eframe::egui;
+use instance::Ask;
 
-const USAGE: &str = "usage: soroi-notes [--server <url>] [--theme <name>] [--demo]
+const USAGE: &str = "usage: soroi-notes [--open <page id>] [--server <url>] [--theme <name>] [--demo]
+       soroi-notes --done <page id> | --undone <page id>
 
 Notes keeps every page on this computer. Connect a Soroi account in Settings to sync.
 
+  --open    Opens this page. A Notes that already runs opens it in its window.
+  --done    Checks a task off without a window. --undone opens it again.
   --server  The Soroi Notes address that Settings connects to. Default: https://notes.soroi.dev,
             or SOROI_NOTES_URL. Local development: http://notes.soroi.localhost:3070
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
@@ -27,6 +33,7 @@ Notes keeps every page on this computer. Connect a Soroi account in Settings to 
   --demo    Shows made-up pages in memory, for screenshots.
 
 Keys: Ctrl K search, Ctrl N new page, Ctrl S save now, Ctrl B bold, Ctrl I italic,
+Ctrl D date and reminder, Ctrl T task, Shift Tab from the text to the title,
 [[ link a page, Ctrl+click follow a link.";
 
 fn main() -> Result<(), String> {
@@ -46,6 +53,15 @@ fn main() -> Result<(), String> {
         eprintln!("soroi-notes: {e}\n\n{USAGE}");
         std::process::exit(2);
     });
+    if let Some((id, done)) = &opts.done {
+        return mark_done(id, *done);
+    }
+    if !opts.demo && opts.screenshot.is_none() {
+        let ask = opts.open.clone().map_or(Ask::Focus, Ask::Open);
+        if instance::send(&ask) {
+            return Ok(());
+        }
+    }
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Notes")
         .with_app_id("soroi-notes")
@@ -64,6 +80,22 @@ fn main() -> Result<(), String> {
         native.glow_options.vsync = false;
     }
     eframe::run_native("Notes", native, Box::new(move |cc| Ok(Box::new(app::App::new(cc, opts))))).map_err(|e| e.to_string())
+}
+
+/// A running Notes holds the pages in memory, so it makes the change. Else the page file changes here.
+fn mark_done(id: &str, done: bool) -> Result<(), String> {
+    if instance::send(&Ask::Done(id.to_string(), done)) {
+        return Ok(());
+    }
+    let mut store = store::Store::open(store::Store::default_dir().ok_or("No data folder.")?)?;
+    let plan = store.find(id).ok_or("Page not found.")?.plan;
+    if plan.done.is_none() {
+        return Err("The page is not a task.".into());
+    }
+    store
+        .set_plan(id, plan::Plan { done: Some(done), ..plan })
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 fn icon() -> Option<egui::IconData> {

@@ -5,6 +5,15 @@ use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Theme, W, font};
 use crate::views;
 
+/// Minutes before the start. A whole day reminds at 09:00.
+const LEADS: [(u32, &str); 4] = [
+    (0, "At start"),
+    (10, "10 min"),
+    (60, "1 hour"),
+    (1440, "1 day"),
+];
+const DAY_LEADS: [(u32, &str); 2] = [(0, "On the day, 09:00"), (1440, "The day before")];
+
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let editing = app.event.uid.is_some();
     ui.horizontal(|ui| {
@@ -72,6 +81,26 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                         label(ui, "Ends");
                         enter |= field(ui, &mut f.end, "10:00", 90.0).lost_focus();
                     });
+                });
+            }
+            ui.horizontal(|ui| {
+                if parts::switch(ui, t, f.remind.is_some()).clicked() {
+                    f.remind = if f.remind.is_some() { None } else { Some(0) };
+                }
+                ui.add_space(4.0);
+                let (r, _) = ui.allocate_exact_size(vec2(80.0, 24.0), Sense::hover());
+                parts::text(ui.painter(), r.left_center(), eframe::egui::Align2::LEFT_CENTER, "Remind me", W::Medium, 13.0, t.subtle);
+            });
+            if let Some(lead) = f.remind {
+                let leads: &[(u32, &str)] = if f.all_day { &DAY_LEADS } else { &LEADS };
+                let shown = if leads.iter().any(|l| l.0 == lead) { lead } else { 0 };
+                ui.horizontal(|ui| {
+                    for (minutes, name) in leads {
+                        let kind = if shown == *minutes { Btn::Secondary } else { Btn::Ghost };
+                        if parts::button(ui, t, name, kind, None).clicked() {
+                            f.remind = Some(*minutes);
+                        }
+                    }
                 });
             }
             ui.add_space(4.0);

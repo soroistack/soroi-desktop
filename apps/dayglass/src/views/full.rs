@@ -155,7 +155,7 @@ fn cell(
     };
     let mut open = None;
     for (k, i) in items.iter().take(shown).enumerate() {
-        let editable = Some(i.cal) == app.local_index();
+        let hint = app.click_hint(i);
         let chip_r = line(k);
         let chip_resp = ui
             .interact(chip_r, id.with(("chip", k)), Sense::click())
@@ -163,12 +163,16 @@ fn cell(
         let cal = app.settings.calendars.get(i.cal);
         let hue = cal.map_or(t.subtle, |c| c.hue.color(t));
         let name = cal.map(|c| app.display_name(c)).unwrap_or_default();
-        let past = i.end <= app.now || !in_month;
+        let over = match i.done {
+            Some(done) => done,
+            None => i.end <= app.now,
+        };
+        let past = over || !in_month;
         chip(p, t, chip_r, i, day, hue, past, chip_resp.hovered());
         if chip_resp.clicked() {
-            open = Some((editable, i.uid.clone()));
+            open = Some((hint.is_some(), i.uid.clone()));
         }
-        agenda::hover_card(chip_resp, i, &name, editable);
+        agenda::hover_card(chip_resp, i, &name, hint);
     }
     let rest = items.len() - shown;
     if rest > 0 {
@@ -177,11 +181,11 @@ fn cell(
         parts::text(p, at, Align2::LEFT_CENTER, &more, W::Medium, 11.0, t.muted);
     }
 
-    if let Some((editable, uid)) = open {
+    if let Some((clickable, uid)) = open {
         app.go(day);
         app.view = View::Month;
-        if editable {
-            app.edit_event(&uid);
+        if clickable {
+            app.click_event(&uid);
         }
     } else if resp.double_clicked() {
         app.go(day);

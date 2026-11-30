@@ -89,6 +89,7 @@ export const APPS: DesktopApp[] = [
       ["Feeds", "Google, Outlook, iCloud, Fastmail, Proton and any other iCal feed."],
       ["Bar", "The menu bar on macOS and waybar on Linux show the event that runs now or comes next."],
       ["Offline", "Every feed is cached, so it opens at once and syncs in the background every 10 minutes."],
+      ["Reminders", "Remind me on an event sends a desktop notification. Pages with a date in Notes show in the calendar too."],
     ],
     icon: dayglassIcon,
     shot: {
@@ -382,6 +383,7 @@ export const APPS: DesktopApp[] = [
     facts: [
       ["Markdown", "Headings, lists, quotes and code look right while you type. Paste or drop an image to show it inline."],
       ["Links", "Type [[ to link a page or start a new one. Each page lists the pages that link to it."],
+      ["Tasks and dates", "Give a page a date, a check mark or a reminder. It shows in the Dayglass calendar and in the bar."],
       ["Sync", "Off until you connect. A page changed in two places keeps both versions, so nothing is lost."],
     ],
     icon: notesIcon,

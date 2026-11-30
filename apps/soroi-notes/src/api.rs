@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use crate::plan::Plan;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Summary {
     pub id: String,
@@ -12,6 +14,8 @@ pub struct Summary {
     pub excerpt: String,
     pub shared: bool,
     pub updated_at: String,
+    /// Only on this computer. The server does not store it.
+    pub plan: Plan,
 }
 
 #[derive(Clone, Debug)]
@@ -21,6 +25,7 @@ pub struct Page {
     pub doc: Value,
     pub share_id: Option<String>,
     pub updated_at: String,
+    pub plan: Plan,
     pub backlinks: Vec<Summary>,
 }
 
@@ -108,6 +113,7 @@ fn summary(v: &Value) -> Summary {
         excerpt: str_of(v, "excerpt"),
         shared: v["shared"].as_bool().unwrap_or(false),
         updated_at: str_of(v, "updatedAt"),
+        plan: Plan::default(),
     }
 }
 
@@ -190,6 +196,7 @@ impl Api {
             doc: p["doc"].clone(),
             share_id: p["shareId"].as_str().map(str::to_string),
             updated_at: str_of(p, "updatedAt"),
+            plan: Plan::default(),
             backlinks: summaries(&v["backlinks"]),
         })
     }

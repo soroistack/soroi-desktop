@@ -5,6 +5,9 @@ mod ics;
 mod local;
 #[cfg(target_os = "macos")]
 mod menubar;
+mod notes;
+mod notify;
+mod remind;
 mod settings;
 mod single;
 mod store;
@@ -18,7 +21,7 @@ use eframe::egui;
 
 const USAGE: &str = "usage: dayglass [--toggle | --popover] [--theme <name>] [--demo]
        dayglass --window
-       dayglass --waybar | --sync | --hyprland
+       dayglass --waybar | --remind | --sync | --hyprland
 
   On macOS, dayglass with no options puts the next event in the menu bar. A click on it opens the
   calendar.
@@ -27,6 +30,8 @@ const USAGE: &str = "usage: dayglass [--toggle | --popover] [--theme <name>] [--
   --popover   Opens the calendar as a popover. It closes when it loses focus.
   --window    Opens the full calendar: a large month with the events in it, and the day beside it.
   --waybar    Prints JSON for a waybar custom module: the next event, today and tomorrow in the tooltip.
+  --remind    Sends the desktop notifications for Remind me, from events and from pages in Notes. It keeps
+              running. The bar, the calendar and Notes start it when there is something to remind of.
   --sync      Downloads every calendar feed now and prints the result.
   --hyprland  Prints the Hyprland window rule and the waybar config for the popover.
   --theme     system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
@@ -73,6 +78,10 @@ fn main() -> Result<(), String> {
             println!("{}", waybar::run());
             return Ok(());
         }
+        Some("--remind") => {
+            remind::run();
+            return Ok(());
+        }
         Some("--sync") => return sync_now(),
         Some("--hyprland") => {
             println!("{HYPRLAND}");
@@ -81,7 +90,7 @@ fn main() -> Result<(), String> {
         Some("--toggle") if single::close_running() => return Ok(()),
         #[cfg(target_os = "macos")]
         None | Some("--menubar") => {
-            if !single::claim_menubar() {
+            if !single::claim_lock("dayglass-menubar.lock") {
                 println!("Dayglass is in the menu bar already.");
                 return Ok(());
             }
@@ -161,7 +170,7 @@ fn sync_now() -> Result<(), String> {
     let feeds: Vec<_> = s
         .calendars
         .iter()
-        .filter(|c| !local::is_local(&c.url))
+        .filter(|c| !notes::is_builtin(&c.url))
         .collect();
     if feeds.is_empty() {
         println!("No calendar feeds. Events you add in Dayglass stay on this computer.");

@@ -12,6 +12,12 @@ other iCal feed with one pasted link if you want.
 - **Your own events**: the built-in Personal calendar keeps events on this computer, in
   `~/.local/share/dayglass/local.ics`. Press `N` or the `+` next to the day, or run `dayglass --new-event`.
   Click one of your events to change or delete it.
+- **Notes**: pages with a date in [Notes](../soroi-notes) show in a built-in calendar. Click one to open it in Notes,
+  and check a task off in the agenda. Dayglass only reads the pages.
+- **Reminders**: turn on `Remind me` on an event, or on a page in Notes, and a desktop notification shows at the
+  start, or 10 minutes, an hour or a day before. A whole day reminds at 09:00. The notification can open the event,
+  snooze it for 10 minutes, or mark a task done. One that came due while the computer slept shows after.
+  `dayglass --remind` sends them. The bar, the calendar and Notes start it when there is something to remind of.
 - **Google Calendar and any iCal feed**: paste a calendar's secret iCal link. Outlook, iCloud,
   Fastmail, Proton and sports schedules work the same way. Recurring events, exceptions, time
   zones and all-day events are handled.

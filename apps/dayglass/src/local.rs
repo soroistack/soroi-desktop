@@ -4,9 +4,12 @@
 use std::path::PathBuf;
 use std::time::SystemTime;
 
-use chrono::{NaiveDate, NaiveDateTime, Utc};
+use chrono::{Duration, NaiveDate, NaiveDateTime, Utc};
 
 use crate::ics::{self, Event, Stamp};
+
+/// A whole day reminds at 09:00.
+pub const DAY_START: i64 = 9 * 60;
 
 /// The settings link of the built-in calendar. It is not a web address, so sync skips it.
 pub const URL: &str = "local:";
@@ -14,6 +17,21 @@ pub const NAME: &str = "Personal";
 
 pub fn is_local(url: &str) -> bool {
     url == URL
+}
+
+/// Changes whenever the file does.
+pub fn changed() -> Option<SystemTime> {
+    std::fs::metadata(path()?).ok()?.modified().ok()
+}
+
+/// Minutes before the start to the alarm offset that iCalendar stores, and back.
+pub fn alarm(minutes: u32, all_day: bool) -> Duration {
+    Duration::minutes(if all_day { DAY_START } else { 0 } - i64::from(minutes))
+}
+
+fn minutes_before(alarm: Duration, all_day: bool) -> u32 {
+    let from = if all_day { DAY_START } else { 0 };
+    (from - alarm.num_minutes()).clamp(0, i64::from(u32::MAX)) as u32
 }
 
 fn path() -> Option<PathBuf> {
@@ -30,7 +48,7 @@ pub fn read() -> Option<(String, SystemTime)> {
             Some((text, at))
         }
         // No file yet: an empty calendar, so the app shows it as ready.
-        Err(_) => Some((to_ics(&[]), SystemTime::now())),
+        Err(_) => Some((to_ics(NAME, &[]), SystemTime::now())),
     }
 }
 
@@ -46,7 +64,7 @@ fn save(events: &[Event]) -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     let tmp = p.with_extension("tmp");
-    std::fs::write(&tmp, to_ics(events)).map_err(|e| e.to_string())?;
+    std::fs::write(&tmp, to_ics(NAME, events)).map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, &p).map_err(|e| e.to_string())
 }
 
@@ -105,13 +123,18 @@ fn stamp(name: &str, s: &Stamp) -> String {
     }
 }
 
-pub fn to_ics(events: &[Event]) -> String {
+fn trigger(d: &Duration) -> String {
+    let sign = if *d < Duration::zero() { "-" } else { "" };
+    format!("TRIGGER:{sign}PT{}M", d.num_minutes().abs())
+}
+
+pub fn to_ics(name: &str, events: &[Event]) -> String {
     let mut out = String::new();
     for l in [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
         "PRODID:-//Soroi//Dayglass//EN",
-        "X-WR-CALNAME:Personal",
+        &format!("X-WR-CALNAME:{}", escape(name)),
     ] {
         fold(l, &mut out);
     }
@@ -138,6 +161,17 @@ pub fn to_ics(events: &[Event]) -> String {
         if let Some(r) = &e.rrule {
             lines.push(format!("RRULE:{r}"));
         }
+        if let Some(done) = e.done {
+            lines.push(format!(
+                "X-SOROI-TASK:{}",
+                if done { "DONE" } else { "OPEN" }
+            ));
+        }
+        if let Some(a) = &e.alarm {
+            lines.extend(["BEGIN:VALARM".into(), "ACTION:DISPLAY".into()]);
+            lines.push(format!("DESCRIPTION:{}", escape(&e.summary)));
+            lines.extend([trigger(a), "END:VALARM".into()]);
+        }
         lines.push("END:VEVENT".into());
         for l in &lines {
             fold(l, &mut out);
@@ -159,6 +193,8 @@ pub struct Form {
     pub end: String,
     pub location: String,
     pub notes: String,
+    /// Minutes before the start. None sends no notification.
+    pub remind: Option<u32>,
     pub error: Option<String>,
     pub confirm_delete: bool,
 }
@@ -204,6 +240,7 @@ impl Form {
             f.all_day = matches!(s, Stamp::Date(_));
             f.date = wall(s).format("%Y-%m-%d").to_string();
             f.start = wall(s).format("%H:%M").to_string();
+            f.remind = e.alarm.map(|a| minutes_before(a, f.all_day));
         }
         f.end = e
             .end
@@ -246,6 +283,7 @@ impl Form {
             description: self.notes.trim().to_string(),
             start: Some(start),
             end: Some(end),
+            alarm: self.remind.map(|m| alarm(m, self.all_day)),
             ..Event::default()
         })
     }
@@ -269,7 +307,10 @@ mod tests {
         f.location = "Tartu mnt 1\nfloor 2".into();
         f.notes = "Bring the card. ".repeat(10);
         let e = f.event("Europe/Tallinn").unwrap();
-        let text = to_ics(std::slice::from_ref(&e));
+        assert_eq!(e.alarm, None);
+        f.remind = Some(10);
+        let e = f.event("Europe/Tallinn").unwrap();
+        let text = to_ics(NAME, std::slice::from_ref(&e));
         assert!(text.lines().all(|l| l.len() <= 76), "{text}");
         let back = &feed_of(&text).events[0];
         assert_eq!(back.summary, e.summary);
@@ -277,6 +318,8 @@ mod tests {
         assert_eq!(back.description, e.description);
         assert_eq!(back.start, e.start);
         assert_eq!(Form::from_event(back).start, "15:00");
+        assert_eq!(Form::from_event(back).remind, Some(10));
+        assert_eq!(back.description, e.description, "the alarm text stays out");
         assert_eq!(feed_of(&text).name.as_deref(), Some("Personal"));
     }
 
@@ -300,6 +343,14 @@ mod tests {
             f.event("UTC").unwrap().start,
             Some(Stamp::Date(_))
         ));
+        // A whole day reminds at 09:00, or at 09:00 the day before.
+        f.remind = Some(0);
+        assert_eq!(f.event("UTC").unwrap().alarm, Some(Duration::hours(9)));
+        f.remind = Some(1440);
+        let e = f.event("UTC").unwrap();
+        assert_eq!(e.alarm, Some(Duration::hours(-15)));
+        let back = &feed_of(&to_ics(NAME, &[e])).events[0];
+        assert_eq!(Form::from_event(back).remind, Some(1440));
         f.date = "3.12.2026".into();
         assert!(f.event("UTC").is_err());
     }

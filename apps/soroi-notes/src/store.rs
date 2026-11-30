@@ -10,6 +10,7 @@ use crate::account::random_u64;
 use crate::api::{ApiError, Hit, Page, Result, Summary};
 use crate::doc::{self, Links};
 use crate::format;
+use crate::plan::Plan;
 
 #[derive(Clone, Debug)]
 pub struct LocalPage {
@@ -18,6 +19,8 @@ pub struct LocalPage {
     pub doc: Value,
     pub updated_at: String,
     pub share_id: Option<String>,
+    /// Date, reminder and task state. Sync keeps it, because the server does not store it.
+    pub plan: Plan,
     /// The id of the page on the server. The server picks its own ids, so they differ for pages made here.
     pub remote_id: Option<String>,
     /// The server's `updatedAt` at the last sync. Another value on the server means it changed there.
@@ -71,12 +74,15 @@ fn safe_name(s: &str) -> String {
 }
 
 fn page_json(p: &LocalPage) -> Value {
+    let plan = p.plan.to_json();
     json!({
         "id": p.id,
         "title": p.title,
         "doc": p.doc,
         "updatedAt": p.updated_at,
         "shareId": p.share_id,
+        "when": plan["when"],
+        "done": plan["done"],
         "remoteId": p.remote_id,
         "remoteAt": p.remote_at,
         "dirty": p.dirty,
@@ -95,6 +101,7 @@ fn page_from(v: &Value) -> Option<LocalPage> {
         },
         updated_at: s("updatedAt").unwrap_or_else(|| format::iso(format::now())),
         share_id: s("shareId"),
+        plan: Plan::from_json(v),
         remote_id: s("remoteId"),
         remote_at: s("remoteAt"),
         dirty: v["dirty"].as_bool().unwrap_or(true),
@@ -193,6 +200,7 @@ impl Store {
             excerpt: text.chars().take(160).collect(),
             shared: p.share_id.is_some(),
             updated_at: p.updated_at.clone(),
+            plan: p.plan,
         }
     }
 
@@ -224,6 +232,7 @@ impl Store {
             doc: p.doc.clone(),
             share_id: p.share_id.clone(),
             updated_at: p.updated_at.clone(),
+            plan: p.plan,
             backlinks: backlinks.into_iter().map(Store::summary).collect(),
         })
     }
@@ -239,6 +248,7 @@ impl Store {
             doc: d,
             updated_at: format::iso(format::now()),
             share_id: None,
+            plan: Plan::default(),
             remote_id: None,
             remote_at: None,
             dirty: true,
@@ -272,6 +282,18 @@ impl Store {
             p.dirty = true;
             p.version += 1;
         }
+        let s = Store::summary(p);
+        if changed {
+            self.write(id);
+        }
+        Ok(s)
+    }
+
+    /// Sets the date, reminder and task state. The page keeps its place in the list and does not sync.
+    pub fn set_plan(&mut self, id: &str, plan: Plan) -> Result<Summary> {
+        let p = self.find_mut(id).ok_or(ApiError::Server("Page not found.".into()))?;
+        let changed = p.plan != plan;
+        p.plan = plan;
         let s = Store::summary(p);
         if changed {
             self.write(id);
@@ -420,6 +442,26 @@ mod tests {
         assert_eq!(s.file(&img).as_deref(), Some(&b"png"[..]));
         assert_eq!(s.search("hello")[0].id, a.id);
         assert!(s.search("nothing like this").is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn plans_survive_a_restart_and_do_not_sync() {
+        let dir = temp_dir("plan");
+        let mut s = Store::open(dir.clone()).unwrap();
+        let a = s.create("Dinner");
+        s.find_mut(&a.id).unwrap().dirty = false;
+        let plan = Plan {
+            when: Some(crate::plan::When::on(chrono::NaiveDate::from_ymd_opt(2026, 12, 3).unwrap())),
+            done: Some(false),
+        };
+        assert_eq!(s.set_plan(&a.id, plan).unwrap().updated_at, a.updated_at);
+        assert!(!s.find(&a.id).unwrap().dirty);
+        // An edit of the text keeps the plan.
+        s.update(&a.id, Some("Dinner at eight"), None).unwrap();
+        let s = Store::open(dir.clone()).unwrap();
+        assert_eq!(s.get(&a.id).unwrap().plan, plan);
+        assert_eq!(s.list()[0].plan, plan);
         let _ = std::fs::remove_dir_all(dir);
     }
 

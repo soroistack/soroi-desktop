@@ -26,6 +26,7 @@ pub fn summary() -> (String, &'static str, String) {
         let result = sync::fetch(&url);
         store.apply(sync::Done { url, result });
     }
+    crate::remind::ensure(&store, &settings.calendars);
     let local = tz::local();
     let now = Local::now().with_timezone(&local).naive_local();
     let today = now.date();
@@ -35,7 +36,7 @@ pub fn summary() -> (String, &'static str, String) {
 }
 
 fn bar_text(list: &[Instance], now: NaiveDateTime) -> (String, &'static str) {
-    let timed = list.iter().filter(|i| !i.all_day);
+    let timed = list.iter().filter(|i| !i.all_day && i.done != Some(true));
     if let Some(i) = timed.clone().find(|i| i.start <= now && now < i.end) {
         return (
             format!("{}  until {}", short(&i.title), i.end.format("%H:%M")),
@@ -77,7 +78,7 @@ fn tooltip(list: &[Instance], now: NaiveDateTime) -> String {
             } else {
                 i.start.format("%H:%M").to_string()
             };
-            let past = !i.all_day && i.end <= now;
+            let past = i.done == Some(true) || (!i.all_day && i.end <= now);
             let line = format!("<tt>{when:<7}</tt>  {}", pango(&i.title));
             out.push('\n');
             out.push_str(&if past {
@@ -145,6 +146,8 @@ mod tests {
             start,
             end: start + Duration::minutes(mins),
             all_day: false,
+            alarm: None,
+            done: None,
         }
     }
 
@@ -167,6 +170,14 @@ mod tests {
             ("09:30  Standup".into(), "later")
         );
         assert_eq!(bar_text(&list, at(13, 0)).1, "free");
+        let mut task = ev("Call Mari", at(12, 0), 0);
+        task.done = Some(false);
+        assert_eq!(
+            bar_text(&[task.clone()], at(11, 30)).0,
+            "Call Mari  in 30 min"
+        );
+        task.done = Some(true);
+        assert_eq!(bar_text(&[task], at(11, 30)).1, "free");
         assert!(tooltip(&list, at(10, 0)).contains("Review &amp; plan"));
     }
 

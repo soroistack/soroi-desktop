@@ -30,6 +30,11 @@ Commits and pushes follow the CLAUDE.md at the repository root.
 - Sync never overwrites an edit: a page changed on both sides keeps the server version and gets a conflict copy.
 - Image placeholders are `upload:<ticket>`. A page with an upload in progress does not save.
 
+- `plan` (date, reminder, task) lives in the page file only. The server does not know it, so sync must keep it.
+  Dayglass reads the same JSON in `apps/dayglass/src/notes.rs`. Change both together.
+- One process owns the pages. Other programs change a page through `instance` (the socket), never in the file while
+  Notes runs.
+
 ## Connecting Soroi
 
 - Notes enables `@soroi/auth` tokens with the prefix `sn`. Only Notes accepts them.

@@ -21,6 +21,10 @@ pub struct Instance {
     pub start: NaiveDateTime,
     pub end: NaiveDateTime,
     pub all_day: bool,
+    /// When the reminder rings, counted from the start.
+    pub alarm: Option<Duration>,
+    /// Set on tasks: true when done.
+    pub done: Option<bool>,
 }
 
 impl Instance {
@@ -89,7 +93,7 @@ enum Begin {
     At(DateTime<Utc>),
 }
 
-fn instant(dt: NaiveDateTime, zone: Tz) -> DateTime<Utc> {
+pub fn instant(dt: NaiveDateTime, zone: Tz) -> DateTime<Utc> {
     // A time in a DST gap does not exist. It moves forward by the gap, like Google does.
     let local = zone.from_local_datetime(&dt).earliest().or_else(|| {
         zone.from_local_datetime(&(dt + Duration::hours(1)))
@@ -154,6 +158,8 @@ fn instance(e: &Event, cal: usize, s: Begin, local: Tz) -> Instance {
         start,
         end: start + len,
         all_day,
+        alarm: e.alarm,
+        done: e.done,
     }
 }
 

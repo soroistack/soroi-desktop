@@ -48,6 +48,8 @@ pub struct Output {
     /// Image sources in the text, to load.
     pub sources: Vec<String>,
     pub focused: bool,
+    /// Shift+Tab asks to go back to the title.
+    pub to_title: bool,
 }
 
 #[derive(Clone)]
@@ -76,6 +78,15 @@ fn set_cursor(ctx: &egui::Context, id: Id, ci: usize) {
         state.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(ci))));
         TextEdit::store_state(ctx, id, state);
     }
+}
+
+/// True when the cursor's line starts with a space or a tab. Shift+Tab moves that line out instead.
+fn indented(ctx: &egui::Context, id: Id, text: &str) -> bool {
+    let cursor = TextEdit::load_state(ctx, id)
+        .and_then(|s| s.cursor.char_range())
+        .map_or(0, |r| byte_index(text, r.primary.index.0));
+    let line_start = text[..cursor].rfind('\n').map_or(0, |i| i + 1);
+    text[line_start..].starts_with([' ', '\t'])
 }
 
 /// The `[[query` right before the cursor on the same line, if any.
@@ -153,6 +164,9 @@ pub fn show(ui: &mut Ui, body: &mut Body, input: &Input) -> Output {
 
     // Keys the menu and the shortcuts own. They are taken before the TextEdit sees them.
     let mut pick: Option<Pick> = None;
+    if focused && body.menu.is_none() && !indented(&ctx, id, &body.text) {
+        out.to_title = ctx.input_mut(|i| i.consume_key(Modifiers::SHIFT, Key::Tab));
+    }
     if focused && !input.read_only {
         if let Some(menu) = body.menu.as_mut() {
             let list = candidates(input.pages, input.page_id, &menu.query);

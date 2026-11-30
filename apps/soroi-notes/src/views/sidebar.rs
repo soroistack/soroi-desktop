@@ -2,6 +2,7 @@ use eframe::egui::{self, Align2, CornerRadius, CursorIcon, Id, Rect, Sense, Ui, 
 
 use crate::app::Notes;
 use crate::format;
+use crate::plan::{self, Plan};
 use crate::theme::{Theme, W, motion, parts};
 use crate::views::{Action, kbd, mod_key};
 
@@ -31,6 +32,131 @@ fn row(ui: &mut Ui, t: &Theme, icon: parts::Icon, label: &str, keys: &str) -> eg
     );
     kbd(ui, t, pos2(rect.max.x - 8.0, rect.center().y), keys);
     resp
+}
+
+/// The planned pages that show before "more".
+const PLANNED: usize = 6;
+
+/// Open tasks and coming events, the earliest first. Tasks without a date come last.
+fn planned(ui: &mut Ui, t: &Theme, n: &Notes, actions: &mut Vec<Action>) {
+    let now = plan::now();
+    let mut list: Vec<_> = n.pages.iter().filter(|p| p.plan.planned(now)).collect();
+    if list.is_empty() {
+        return;
+    }
+    list.sort_by_key(|p| (p.plan.when.is_none(), p.plan.when.map(|w| w.start())));
+    let w = ui.available_width();
+    let heading = |ui: &mut Ui, text: &str| {
+        let (r, _) = ui.allocate_exact_size(vec2(w, 20.0), Sense::hover());
+        parts::text(
+            ui.painter(),
+            r.left_center() + vec2(6.0, 0.0),
+            Align2::LEFT_CENTER,
+            text,
+            W::SemiBold,
+            11.5,
+            t.muted,
+        );
+    };
+    heading(ui, "Planned");
+    ui.spacing_mut().item_spacing.y = 2.0;
+    let open_id = n.open.as_ref().map(|o| o.id.as_str());
+    let max = if n.all_planned || list.len() == PLANNED + 1 {
+        list.len()
+    } else {
+        PLANNED
+    };
+    // Every planned page at once scrolls, so the page list keeps its room.
+    let height = (ui.available_height() - 260.0).max(120.0);
+    egui::ScrollArea::vertical()
+        .id_salt("planned")
+        .max_height(height)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            for p in list.iter().take(max) {
+                let (rect, resp) = ui.allocate_exact_size(vec2(w, 32.0), Sense::click());
+                let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+                let hover = motion::toggle(ui.ctx(), Id::unique(("plan-row", &p.id)), resp.hovered());
+                let selected = open_id == Some(p.id.as_str());
+                let fill = if selected { t.overlay } else { t.hl_low.gamma_multiply(hover) };
+                ui.painter().rect_filled(rect, CornerRadius::same(7), fill);
+                let overdue = p.plan.overdue(now);
+                let mark = pos2(rect.min.x + 17.0, rect.center().y);
+                match p.plan.done {
+                    Some(done) => {
+                        let id = Id::unique(("plan-task", &p.id));
+                        if parts::task_circle(ui, t, id, mark, 7.0, done, overdue)
+                            .on_hover_text("Mark it done")
+                            .clicked()
+                        {
+                            actions.push(Action::Plan(
+                                p.id.clone(),
+                                Plan {
+                                    done: Some(!done),
+                                    ..p.plan
+                                },
+                            ));
+                        }
+                    }
+                    None => parts::icon(ui.painter(), mark, parts::Icon::Calendar, 13.0, t.readable(t.foam, t.surface)),
+                }
+                let when = p.plan.when.map(|w| w.short(now.date())).unwrap_or_default();
+                let when_w = parts::text_size(ui.painter(), &when, W::Medium, 11.0).x;
+                let untitled = p.title.trim().is_empty();
+                let title = if untitled { "Untitled" } else { p.title.as_str() };
+                let c = if untitled {
+                    t.muted
+                } else {
+                    t.subtle.lerp_to_gamma(t.text, 0.6 + 0.4 * hover)
+                };
+                let shown = parts::fit(ui.painter(), title, W::Medium, 13.0, rect.width() - when_w - 50.0);
+                parts::text(
+                    ui.painter(),
+                    pos2(rect.min.x + 32.0, rect.center().y),
+                    Align2::LEFT_CENTER,
+                    &shown,
+                    W::Medium,
+                    13.0,
+                    c,
+                );
+                parts::text(
+                    ui.painter(),
+                    pos2(rect.max.x - 10.0, rect.center().y),
+                    Align2::RIGHT_CENTER,
+                    &when,
+                    W::Medium,
+                    11.0,
+                    if overdue { t.readable(t.love, t.surface) } else { t.muted },
+                );
+                if resp.clicked() {
+                    actions.push(Action::Open(p.id.clone()));
+                }
+            }
+        });
+    if list.len() > max || n.all_planned {
+        let (r, resp) = ui.allocate_exact_size(vec2(w, 24.0), Sense::click());
+        let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+        let label = if n.all_planned {
+            "Show less".to_string()
+        } else {
+            format!("{} more", list.len() - max)
+        };
+        let c = if resp.hovered() { t.text } else { t.muted };
+        parts::text(
+            ui.painter(),
+            pos2(r.min.x + 32.0, r.center().y),
+            Align2::LEFT_CENTER,
+            &label,
+            W::Medium,
+            11.5,
+            c,
+        );
+        if resp.clicked() {
+            actions.push(Action::AllPlanned);
+        }
+    }
+    ui.spacing_mut().item_spacing.y = 4.0;
+    ui.add_space(10.0);
 }
 
 pub fn show(ui: &mut Ui, t: &Theme, n: &Notes, actions: &mut Vec<Action>) {
@@ -84,6 +210,7 @@ pub fn show(ui: &mut Ui, t: &Theme, n: &Notes, actions: &mut Vec<Action>) {
         actions.push(Action::NewPage);
     }
     ui.add_space(12.0);
+    planned(ui, t, n, actions);
     let (label, _) = ui.allocate_exact_size(vec2(inner.width(), 20.0), Sense::hover());
     parts::text(
         ui.painter(),

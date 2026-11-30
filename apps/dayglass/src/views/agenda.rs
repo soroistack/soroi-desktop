@@ -1,5 +1,7 @@
 use chrono::{Duration, NaiveDate, NaiveTime};
-use eframe::egui::{Align2, CornerRadius, CursorIcon, Rect, ScrollArea, Sense, Ui, pos2, vec2};
+use eframe::egui::{
+    Align2, CornerRadius, CursorIcon, Rect, ScrollArea, Sense, Stroke, Ui, pos2, vec2,
+};
 
 use crate::app::App;
 use crate::expand::Instance;
@@ -37,8 +39,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, list: &[Instance]) {
                     .get(i.cal)
                     .map(|c| app.display_name(c))
                     .unwrap_or_default();
-                let editable = Some(i.cal) == app.local_index();
-                let sense = if editable {
+                let hint = app.click_hint(i);
+                let sense = if hint.is_some() {
                     Sense::click()
                 } else {
                     Sense::hover()
@@ -50,22 +52,55 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, list: &[Instance]) {
                     let (r, resp) =
                         ui.allocate_exact_size(vec2(ui.available_width(), CHIP_H), sense);
                     parts::tag(ui.painter(), t, r, &i.title, hue);
-                    if editable && resp.clicked() {
+                    if hint.is_some() && resp.clicked() {
                         edit = Some(i.uid.clone());
                     }
-                    hover_card(resp, i, &cal, editable);
+                    task_mark(ui, t, r, i);
+                    hover_card(resp, i, &cal, hint);
                     continue;
                 }
                 let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), sense);
                 row(ui, t, r, i, day, now, hue, resp.hovered());
-                if editable && resp.clicked() {
+                if hint.is_some() && resp.clicked() {
                     edit = Some(i.uid.clone());
                 }
-                hover_card(resp, i, &cal, editable);
+                task_mark(ui, t, r, i);
+                hover_card(resp, i, &cal, hint);
             }
         });
     if let Some(uid) = edit {
-        app.edit_event(&uid);
+        app.click_event(&uid);
+    }
+}
+
+/// The round check mark at the right of a task from Notes.
+fn task_mark(ui: &Ui, t: &Theme, r: Rect, i: &Instance) {
+    let (Some(done), Some(id)) = (i.done, crate::notes::page_id(&i.uid)) else {
+        return;
+    };
+    let hit = Rect::from_center_size(pos2(r.max.x - 18.0, r.center().y), vec2(24.0, 24.0));
+    let resp = ui
+        .interact(
+            hit,
+            ui.scope_id().with(("task", &i.uid, i.start)),
+            Sense::click(),
+        )
+        .on_hover_cursor(CursorIcon::PointingHand)
+        .on_hover_text(if done {
+            "Open it again"
+        } else {
+            "Mark it done"
+        });
+    let p = ui.painter();
+    if done {
+        p.circle_filled(hit.center(), 8.0, t.iris);
+        parts::icon(p, hit.center(), Icon::Check, 12.0, t.on_accent(t.iris));
+    } else {
+        let c = if resp.hovered() { t.iris } else { t.muted };
+        p.circle_stroke(hit.center(), 7.5, Stroke::new(1.5, c));
+    }
+    if resp.clicked() {
+        crate::notes::set_done(id, !done);
     }
 }
 
@@ -143,7 +178,10 @@ fn row(
 ) {
     let p = ui.painter();
     let live = i.start <= now && now < i.end;
-    let past = i.end <= now;
+    let past = match i.done {
+        Some(done) => done,
+        None => i.end <= now,
+    };
     if live {
         p.rect_filled(r, CornerRadius::same(8), Theme::tint(hue, 0.12));
     } else if hovered {
@@ -191,7 +229,11 @@ fn row(
     }
 
     let x = tx + 56.0;
-    let right_pad = if live { 60.0 } else { 8.0 };
+    let right_pad = match () {
+        _ if i.done.is_some() => 40.0,
+        _ if live => 60.0,
+        _ => 8.0,
+    };
     let max = r.max.x - x - right_pad;
     let has_loc = !i.location.is_empty();
     let title_y = if has_loc {
@@ -229,13 +271,13 @@ fn row(
             fade(t.muted),
         );
     }
-    if live {
+    if live && i.done.is_none() {
         let tag = Rect::from_min_size(pos2(r.max.x - 56.0, r.center().y - 10.0), vec2(48.0, 20.0));
         parts::tag(p, t, tag, "Now", hue);
     }
 }
 
-pub fn hover_card(resp: eframe::egui::Response, i: &Instance, cal: &str, editable: bool) {
+pub fn hover_card(resp: eframe::egui::Response, i: &Instance, cal: &str, hint: Option<&str>) {
     let when = if i.all_day {
         let last = i.end.date() - Duration::days(1);
         if last == i.start.date() {
@@ -243,6 +285,8 @@ pub fn hover_card(resp: eframe::egui::Response, i: &Instance, cal: &str, editabl
         } else {
             format!("{} – {}", i.start.format("%-d %b"), last.format("%-d %b"))
         }
+    } else if i.start == i.end {
+        i.start.format("%H:%M").to_string()
     } else if i.start.date() == i.end.date() {
         format!("{} – {}", i.start.format("%H:%M"), i.end.format("%H:%M"))
     } else {
@@ -260,8 +304,11 @@ pub fn hover_card(resp: eframe::egui::Response, i: &Instance, cal: &str, editabl
         let d: String = i.description.chars().take(400).collect();
         text.push_str(&format!("\n\n{d}"));
     }
-    if editable {
-        text.push_str("\n\nClick to edit");
+    if i.alarm.is_some() {
+        text.push_str("\nReminder on");
+    }
+    if let Some(hint) = hint {
+        text.push_str(&format!("\n\n{hint}"));
         resp.on_hover_cursor(CursorIcon::PointingHand)
             .on_hover_text(text);
     } else {

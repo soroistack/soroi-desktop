@@ -55,10 +55,14 @@ fn list(ui: &mut Ui, t: &Theme, app: &mut App) {
     let mut remove = None;
     for (idx, c) in app.settings.calendars.clone().iter().enumerate() {
         let entry = app.store.get(&c.url);
-        let builtin = crate::local::is_local(&c.url);
+        let builtin = crate::notes::is_builtin(&c.url);
         let (sub, bad) = match entry {
             Some(e) if builtin => (
-                format!("On this computer · {} events", e.feed.events.len()),
+                if crate::notes::is_notes(&c.url) {
+                    format!("Pages with a date · {}", e.feed.events.len())
+                } else {
+                    format!("On this computer · {} events", e.feed.events.len())
+                },
                 false,
             ),
             Some(e) if e.loading => ("Syncing…".to_string(), false),
@@ -193,7 +197,7 @@ fn add_form(ui: &mut Ui, t: &Theme, app: &mut App) {
             .settings
             .calendars
             .iter()
-            .all(|c| crate::local::is_local(&c.url));
+            .all(|c| crate::notes::is_builtin(&c.url));
         if no_feeds && parts::button(ui, t, "Try demo calendars", Btn::Secondary, None).clicked() {
             app.change(|s| s.calendars.extend(crate::demo::calendars()));
             let urls = app

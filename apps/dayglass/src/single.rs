@@ -25,7 +25,7 @@ pub fn running() -> Option<i32> {
         let is_app = args.first().is_some_and(|a| a.ends_with(b"dayglass"));
         let no_window = args
             .iter()
-            .any(|a| matches!(*a, b"--waybar" | b"--sync" | b"--hyprland"));
+            .any(|a| matches!(*a, b"--waybar" | b"--remind" | b"--sync" | b"--hyprland"));
         (is_app && !no_window).then_some(pid)
     }
     #[cfg(not(target_os = "linux"))]
@@ -45,26 +45,30 @@ pub fn close_running() -> bool {
     ok
 }
 
-/// Takes the menu bar lock for the life of this process. False when another menu bar item holds it,
-/// for example one started at login next to one started by hand. The kernel drops the lock on exit.
-#[cfg(target_os = "macos")]
-pub fn claim_menubar() -> bool {
+/// Takes a lock that only one process can hold. The kernel drops it when the file closes.
+fn lock(name: &str) -> Option<std::fs::File> {
     use std::os::fd::AsRawFd;
-    let path = std::env::temp_dir().join("dayglass-menubar.lock");
-    let Ok(file) = std::fs::OpenOptions::new()
+    let dir = dirs::runtime_dir().unwrap_or_else(std::env::temp_dir);
+    let file = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
-        .open(path)
-    else {
-        return true;
-    };
-    // SAFETY: flock(2) on a descriptor that stays open, because the file is leaked below.
+        .open(dir.join(name))
+        .ok()?;
+    // SAFETY: flock(2) on a descriptor that `file` keeps open.
     let held = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0;
-    if held {
-        std::mem::forget(file);
-    }
-    held
+    held.then_some(file)
+}
+
+/// Holds the lock for the life of this process. False when another process holds it,
+/// for example one started at login next to one started by hand.
+pub fn claim_lock(name: &str) -> bool {
+    lock(name).map(std::mem::forget).is_some()
+}
+
+/// True when no process holds the lock.
+pub fn lock_free(name: &str) -> bool {
+    lock(name).is_some()
 }
 
 pub fn claim() {

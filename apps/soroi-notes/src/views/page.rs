@@ -5,11 +5,92 @@ use eframe::egui::{self, Align2, CornerRadius, CursorIcon, Id, Key, Rect, Sense,
 use crate::app::Notes;
 use crate::editor;
 use crate::format;
+use crate::plan::{self, Plan};
 use crate::theme::{Theme, W, font, parts};
 use crate::views::{Action, kbd, mod_key, primary_button};
 
 const COLUMN: f32 = 720.0;
 const BAR: f32 = 52.0;
+
+fn chip_key() -> Id {
+    Id::unique("date-chip")
+}
+
+/// Where the date chip of the open page is, so the keyboard shortcut opens the menu under it.
+pub fn date_chip(ctx: &egui::Context) -> Option<Rect> {
+    ctx.data(|d| d.get_temp(chip_key()))
+}
+
+/// A button for a page property: an icon, a label, and a fill when it is set.
+fn chip(ui: &mut Ui, t: &Theme, icon: parts::Icon, label: &str, color: egui::Color32, set: bool, bell: bool) -> egui::Response {
+    let size = parts::text_size(ui.painter(), label, W::Medium, 12.5);
+    let w = 32.0 + size.x + 10.0 + if bell { 18.0 } else { 0.0 };
+    let (r, resp) = ui.allocate_exact_size(vec2(w, 28.0), Sense::click());
+    let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+    let fill = match () {
+        _ if resp.hovered() => t.overlay,
+        _ if set => t.surface,
+        _ => egui::Color32::TRANSPARENT,
+    };
+    let p = ui.painter();
+    p.rect_filled(r, CornerRadius::same(7), fill);
+    let c = if resp.hovered() && !set { t.text } else { color };
+    parts::icon(p, pos2(r.min.x + 17.0, r.center().y), icon, 14.0, c);
+    let end = parts::text(
+        p,
+        pos2(r.min.x + 31.0, r.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        W::Medium,
+        12.5,
+        c,
+    );
+    if bell {
+        parts::icon(
+            p,
+            pos2(end.max.x + 14.0, r.center().y),
+            parts::Icon::Bell,
+            13.0,
+            t.readable(t.gold, t.base),
+        );
+    }
+    resp
+}
+
+/// The line under the title: the date with its reminder, and the task switch.
+fn plan_row(ui: &mut Ui, t: &Theme, id: &str, page_plan: Plan, actions: &mut Vec<Action>) {
+    let now = plan::now();
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        let label = page_plan.when.map_or("Add date".to_string(), |w| w.label(now.date()));
+        let color = match () {
+            _ if page_plan.overdue(now) => t.readable(t.love, t.base),
+            _ if page_plan.when.is_some() => t.text,
+            _ => t.muted,
+        };
+        let bell = page_plan.when.is_some_and(|w| w.remind.is_some());
+        let date = chip(ui, t, parts::Icon::Calendar, &label, color, page_plan.when.is_some(), bell)
+            .on_hover_text(format!("Date, end and reminder  {} D", mod_key()));
+        ui.ctx().data_mut(|d| d.insert_temp(chip_key(), date.rect));
+        if date.clicked() {
+            actions.push(Action::When(date.rect));
+        }
+        let task = page_plan.done.is_some();
+        let (label, tip) = if task {
+            ("Task", "Make it a plain page")
+        } else {
+            ("Make it a task", "Task with a check mark")
+        };
+        let color = if task { t.text } else { t.muted };
+        if chip(ui, t, parts::Icon::Check, label, color, task, false)
+            .on_hover_text(format!("{tip}  {} T", mod_key()))
+            .clicked()
+        {
+            let done = if task { None } else { Some(false) };
+            actions.push(Action::Plan(id.to_string(), Plan { done, ..page_plan }));
+        }
+    });
+}
 
 pub fn show(ui: &mut Ui, t: &Theme, n: &mut Notes, actions: &mut Vec<Action>) {
     let full = ui.max_rect();
@@ -134,13 +215,18 @@ pub fn show(ui: &mut Ui, t: &Theme, n: &mut Notes, actions: &mut Vec<Action>) {
                 ui.set_width(w);
                 ui.add_space(18.0);
                 let title_id = Id::unique(("title", &o.id));
+                // Tab and Enter go to the text. Without this, Tab would stop at the buttons in between.
+                if ui.memory(|m| m.has_focus(title_id)) && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Tab)) {
+                    ui.memory_mut(|m| m.request_focus(editor::editor_id(&o.id)));
+                }
                 let title = ui.add(
                     TextEdit::singleline(&mut o.title)
                         .id(title_id)
                         .frame(egui::Frame::NONE)
                         .margin(vec2(0.0, 0.0))
                         .font(font(W::SemiBold, 30.0))
-                        .text_color(t.text)
+                        .text_color(if o.plan.done == Some(true) { t.muted } else { t.text })
+                        .lock_focus(true)
                         .hint_text("Untitled")
                         .desired_width(f32::INFINITY)
                         .char_limit(200),
@@ -156,6 +242,16 @@ pub fn show(ui: &mut Ui, t: &Theme, n: &mut Notes, actions: &mut Vec<Action>) {
                 if title.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                     ui.ctx().memory_mut(|m| m.request_focus(editor::editor_id(&o.id)));
                 }
+                if let Some(done) = o.plan.done {
+                    let at = pos2(title.rect.min.x - 20.0, title.rect.center().y);
+                    let overdue = o.plan.overdue(plan::now());
+                    let tip = if done { "Open it again" } else { "Mark it done" };
+                    if parts::task_circle(ui, t, Id::unique("page-task"), at, 9.0, done, overdue).on_hover_text(tip).clicked() {
+                        actions.push(Action::Plan(o.id.clone(), Plan { done: Some(!done), ..o.plan }));
+                    }
+                }
+                ui.add_space(8.0);
+                plan_row(ui, t, &o.id, o.plan, actions);
                 ui.add_space(14.0);
 
                 if o.read_only {
@@ -174,6 +270,9 @@ pub fn show(ui: &mut Ui, t: &Theme, n: &mut Notes, actions: &mut Vec<Action>) {
                 if out.changed {
                     o.rev += 1;
                     o.edited_at = Instant::now();
+                }
+                if out.to_title {
+                    ui.memory_mut(|m| m.request_focus(title_id));
                 }
                 if let Some(id) = out.open_page {
                     actions.push(Action::Open(id));

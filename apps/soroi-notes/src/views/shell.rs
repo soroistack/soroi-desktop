@@ -6,7 +6,7 @@ use crate::app::{App, Search, flush};
 use crate::backend::Cmd;
 use crate::editor;
 use crate::theme::{Choice, Palette, Theme, W, parts};
-use crate::views::{Action, page, palette, settings, sidebar};
+use crate::views::{Action, page, palette, settings, sidebar, when};
 
 const THEME_ANCHOR: &str = "theme-anchor";
 
@@ -66,6 +66,9 @@ fn apply(ctx: &egui::Context, app: &mut App, actions: Vec<Action>) {
                 ctx.data_mut(|d| d.insert_temp(Id::unique(THEME_ANCHOR), anchor));
             }
             Action::PickImage => app.pick_image(ctx),
+            Action::Plan(id, plan) => app.set_plan(&id, plan),
+            Action::AllPlanned => app.notes.all_planned = !app.notes.all_planned,
+            Action::When(anchor) => app.toggle_when(anchor),
             _ => {
                 let n = &mut app.notes;
                 match a {
@@ -100,6 +103,7 @@ pub fn overlays(ctx: &egui::Context, t: &Theme, app: &mut App) {
     if app.notes.search.is_some() {
         palette::show(ctx, t, &mut app.notes, &mut actions);
     }
+    when::show(ctx, t, &mut app.notes, &mut actions);
     apply(ctx, app, actions);
     if app.theme_menu {
         theme_menu(ctx, t, app);

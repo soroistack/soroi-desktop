@@ -5,6 +5,7 @@ use serde_json::Value;
 use crate::api::{ApiError, Hit, Page, Result, Summary};
 use crate::doc::{self, Links};
 use crate::format;
+use crate::plan::{self, Plan, When};
 
 struct DemoPage {
     id: String,
@@ -12,6 +13,7 @@ struct DemoPage {
     doc: Value,
     share_id: Option<String>,
     updated: i64,
+    plan: Plan,
 }
 
 pub struct Demo {
@@ -58,6 +60,32 @@ fn id(n: u32) -> String {
     format!("d0000000-0000-4000-8000-{n:012x}")
 }
 
+/// Dates around today, so the sidebar always shows a plan.
+fn demo_plan(title: &str) -> Plan {
+    let today = plan::now().date();
+    let timed = |days: i64, h: u32, end: Option<u32>| {
+        let mut w = When::on(today + chrono::Duration::days(days));
+        w.time = chrono::NaiveTime::from_hms_opt(h, 0, 0);
+        w.remind = Some(10);
+        w.with_end(end.map(|e| (w.date, chrono::NaiveTime::from_hms_opt(e, 30, 0))))
+    };
+    match title {
+        "Product roadmap" => Plan {
+            when: Some(timed(1, 10, Some(11))),
+            done: None,
+        },
+        "Launch checklist" => Plan {
+            when: Some(When::on(today + chrono::Duration::days(3))),
+            done: Some(false),
+        },
+        "Reading list" => Plan {
+            when: None,
+            done: Some(false),
+        },
+        _ => Plan::default(),
+    }
+}
+
 impl Demo {
     pub fn new() -> Demo {
         let now = format::now();
@@ -76,6 +104,7 @@ impl Demo {
                 doc: doc::from_markdown(md, &links),
                 share_id: (i == 1).then(|| "demo-share-link".to_string()),
                 updated: now - ago,
+                plan: demo_plan(title),
             })
             .collect();
         Demo { pages, next: 100 }
@@ -89,6 +118,7 @@ impl Demo {
             excerpt: text.chars().take(160).collect(),
             shared: p.share_id.is_some(),
             updated_at: format::iso(p.updated),
+            plan: p.plan,
         }
     }
 
@@ -119,6 +149,7 @@ impl Demo {
             doc: p.doc.clone(),
             share_id: p.share_id.clone(),
             updated_at: format::iso(p.updated),
+            plan: p.plan,
             backlinks,
         })
     }
@@ -131,6 +162,7 @@ impl Demo {
             doc: doc::from_markdown("", &Links::default()),
             share_id: None,
             updated: format::now(),
+            plan: Plan::default(),
         };
         let s = Demo::summary(&p);
         self.pages.push(p);
@@ -146,6 +178,12 @@ impl Demo {
             p.doc = d.clone();
         }
         p.updated = format::now();
+        Ok(Demo::summary(p))
+    }
+
+    pub fn set_plan(&mut self, id: &str, plan: Plan) -> Result<Summary> {
+        let p = self.find(id)?;
+        p.plan = plan;
         Ok(Demo::summary(p))
     }
 

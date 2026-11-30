@@ -667,10 +667,12 @@ dependencies = [
  "libc",
  "png",
  "rrule",
+ "serde_json",
  "soroi-desktop-theme",
  "tray-icon",
  "ureq",
  "winit",
+ "zbus",
 ]
 
 [[package]]
@@ -3149,6 +3151,7 @@ name = "soroi-notes"
 version = "0.1.0"
 dependencies = [
  "arboard",
+ "chrono",
  "dirs",
  "eframe",
  "image",

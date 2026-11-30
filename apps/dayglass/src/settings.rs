@@ -89,6 +89,7 @@ fn path() -> Option<PathBuf> {
 
 impl Settings {
     /// Every saved setup gets the built-in calendar, so events can be added without a feed.
+    /// Pages with a date get their own calendar once Notes is in use.
     pub fn load() -> Settings {
         let text = path()
             .and_then(|p| std::fs::read_to_string(p).ok())
@@ -101,6 +102,19 @@ impl Settings {
                 Calendar {
                     name: crate::local::NAME.into(),
                     url: crate::local::URL.into(),
+                    hue,
+                    on: true,
+                },
+            );
+        }
+        let has_notes = s.calendars.iter().any(|c| crate::notes::is_notes(&c.url));
+        if !has_notes && crate::notes::in_use() {
+            let hue = s.free_hue();
+            s.calendars.insert(
+                1.min(s.calendars.len()),
+                Calendar {
+                    name: crate::notes::NAME.into(),
+                    url: crate::notes::URL.into(),
                     hue,
                     on: true,
                 },

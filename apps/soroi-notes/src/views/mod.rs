@@ -3,9 +3,11 @@ pub mod palette;
 pub mod settings;
 pub mod shell;
 pub mod sidebar;
+pub mod when;
 
 use eframe::egui::{Align2, CornerRadius, CursorIcon, Response, Sense, Ui, vec2};
 
+use crate::plan::Plan;
 use crate::theme::{Theme, W, motion, parts};
 
 /// What a view asks the app to do after drawing, so views never hold two borrows of the app.
@@ -21,6 +23,12 @@ pub enum Action {
     Share(String, bool),
     Delete(String),
     OpenWeb(String),
+    /// Sets the date, reminder and task state of a page.
+    Plan(String, Plan),
+    /// Shows every planned page in the sidebar, or the first few.
+    AllPlanned,
+    /// Opens or closes the date menu under this rect.
+    When(eframe::egui::Rect),
     CreateLinked(String),
     LoadImage(String),
 }
