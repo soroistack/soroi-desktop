@@ -14,6 +14,7 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Earshot](apps/earshot)   | Volume control for PipeWire and PulseAudio                       |
 | [Dayglass](apps/dayglass) | Calendar popover for waybar, with Google Calendar and iCal feeds |
 | [Upkeep](apps/upkeep)     | Shows what a pacman and AUR upgrade changes before you run it    |
+| [Headroom](apps/headroom) | Shows what fills your disks, as a sunburst like Filelight        |
 | [Beacon](apps/beacon)     | Keyboard launcher: apps, calculator, system commands and Claude  |
 
 Lookout and Dayglass also run on macOS, where Dayglass lives in the menu bar. The other apps are

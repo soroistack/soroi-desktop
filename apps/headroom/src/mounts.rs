@@ -1,0 +1,117 @@
+//! Mounted filesystems with their size and free space, for the start screen.
+
+use std::ffi::CString;
+use std::path::PathBuf;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mount {
+    pub path: PathBuf,
+    pub device: String,
+    pub fstype: String,
+    pub total: u64,
+    pub free: u64,
+}
+
+impl Mount {
+    pub fn used(&self) -> u64 {
+        self.total.saturating_sub(self.free)
+    }
+
+    pub fn frac(&self) -> f32 {
+        if self.total == 0 { 0.0 } else { self.used() as f32 / self.total as f32 }
+    }
+}
+
+/// Filesystems that hold files on a disk or a network share. Memory and kernel filesystems are left out.
+const REAL: [&str; 16] = [
+    "ext2", "ext3", "ext4", "btrfs", "xfs", "f2fs", "zfs", "bcachefs", "vfat", "exfat", "ntfs", "ntfs3", "fuseblk",
+    "nfs", "nfs4", "cifs",
+];
+
+pub fn list() -> Vec<Mount> {
+    let text = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    let mut out: Vec<Mount> = Vec::new();
+    for (path, fstype, device) in parse(&text) {
+        if !REAL.contains(&fstype.as_str()) || hidden(&path) || out.iter().any(|m| m.path == path) {
+            continue;
+        }
+        let Some((total, free)) = statvfs(&path) else { continue };
+        if total == 0 {
+            continue;
+        }
+        out.push(Mount { path, device, fstype, total, free });
+    }
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    out
+}
+
+/// Mounts that only a container runtime or a package format uses.
+fn hidden(path: &std::path::Path) -> bool {
+    let s = path.to_string_lossy();
+    ["/var/lib/docker", "/var/lib/containers", "/snap", "/var/snap"].iter().any(|p| s.starts_with(p))
+}
+
+/// `(mount point, filesystem type, device)` for each line of `/proc/self/mountinfo`.
+fn parse(text: &str) -> Vec<(PathBuf, String, String)> {
+    text.lines()
+        .filter_map(|line| {
+            let (left, right) = line.split_once(" - ")?;
+            let point = left.split(' ').nth(4)?;
+            let mut r = right.split(' ');
+            let fstype = r.next()?.to_string();
+            let device = r.next()?.to_string();
+            Some((PathBuf::from(unescape(point)), fstype, unescape(&device)))
+        })
+        .collect()
+}
+
+/// mountinfo writes a space as `\040`, a tab as `\011` and so on.
+fn unescape(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'\\' && i + 3 < b.len() && b[i + 1..i + 4].iter().all(|c| (b'0'..=b'7').contains(c)) {
+            out.push((b[i + 1] - b'0') * 64 + (b[i + 2] - b'0') * 8 + (b[i + 3] - b'0'));
+            i += 4;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// `(total, free for this user)` in bytes.
+pub fn statvfs(path: &std::path::Path) -> Option<(u64, u64)> {
+    let c = CString::new(path.as_os_str().as_encoded_bytes()).ok()?;
+    let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: `c` is a valid C string and `s` is a writable statvfs.
+    if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 {
+        return None;
+    }
+    let unit = s.f_frsize as u64;
+    Some((s.f_blocks as u64 * unit, s.f_bavail as u64 * unit))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_mountinfo() {
+        let text = "29 1 0:26 / / rw,relatime shared:1 - btrfs /dev/nvme0n1p2 rw,subvol=/@\n\
+                    40 29 0:37 / /run/media/k/My\\040Disk rw - exfat /dev/sda1 rw\n\
+                    22 29 0:21 / /proc rw - proc proc rw";
+        let rows = parse(text);
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0], (PathBuf::from("/"), "btrfs".into(), "/dev/nvme0n1p2".into()));
+        assert_eq!(rows[1].0, PathBuf::from("/run/media/k/My Disk"));
+    }
+
+    #[test]
+    fn root_has_a_size() {
+        let (total, free) = statvfs(std::path::Path::new("/")).unwrap();
+        assert!(total > 0 && free <= total);
+    }
+}

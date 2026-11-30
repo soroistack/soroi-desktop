@@ -1,0 +1,57 @@
+# Headroom
+
+See what fills your disks. Headroom scans a folder or a whole disk and draws it as a sunburst,
+like Filelight: the center is the folder, each ring is one level deeper, and the size of each
+slice is the space it takes. In the style of [Lookout](../lookout).
+
+![Headroom overview](docs/overview.png)
+
+- **Start with your disks**: the first screen lists every mounted disk with its used and free
+  space, plus your home folder and a field for any other folder.
+- **Sunburst**: five rings deep. Folders take the color of their angle, files are a greyed
+  version of it, and items too small to see merge into one grey slice per folder. The larger
+  slices get a label with their size.
+- **Zoom in**: click a folder to make it the center. Click the center, press Backspace or use
+  the breadcrumbs to go back up.
+- **Contents list**: the side panel lists the folder, largest first, with each item's size and
+  share. Hovering a row lights up its slice, and the other way round.
+- **Act on it**: open the selected item in the file manager, copy its path, or move it to the
+  trash (`gio trash`, so you can restore it). The chart updates at once, without a new scan.
+- **Fast and honest sizes**: the scan reads folders on several threads and counts the space on
+  disk, like `du`: hard links count once, and the scan stays on one filesystem, like `du -x`.
+  Other disks mounted below show as grey slices.
+
+![Zoomed into a folder](docs/zoom.png)
+
+## Use
+
+```
+headroom                 # start on the list of disks
+headroom ~/Downloads     # scan a folder at once
+headroom --print ~       # print the largest items as text, no window
+```
+
+| Key                 | Does                                |
+| ------------------- | ----------------------------------- |
+| Click a folder      | Zoom in                             |
+| Backspace, Alt+Left | Up one folder                       |
+| Up, Down            | Select in the list                  |
+| Enter               | Open the selected folder            |
+| Ctrl+O              | Show the selection in the file manager |
+| Ctrl+C              | Copy the path                       |
+| Del                 | Move to the trash, after a question |
+| F5                  | Scan again                          |
+| Ctrl+D              | Back to the list of disks           |
+
+A scan of ten million files needs about 750 MB of memory.
+
+## Develop
+
+```
+cargo run -p headroom -- --demo            # made-up home folder, for screenshots
+scripts/shot.sh docs/overview.png --demo   # screenshot on a hidden Hyprland output
+cargo test -p headroom
+```
+
+`--demo` also takes `--focus <path>`, `--select <path>`, `--confirm`, `--disks` and
+`--theme <name>`, so every screen can be shot without real files.

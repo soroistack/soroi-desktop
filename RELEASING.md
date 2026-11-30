@@ -35,6 +35,7 @@ tap, and the AUR packages are pushed from here.
 | Earshot  | `soroi-earshot`, `soroi-earshot-bin`   | none       |
 | Dayglass | `soroi-dayglass`, `soroi-dayglass-bin` | `dayglass` |
 | Upkeep   | `soroi-upkeep`, `soroi-upkeep-bin`     | none       |
+| Headroom | `soroi-headroom`, `soroi-headroom-bin` | none       |
 | Beacon   | `soroi-beacon`, `soroi-beacon-bin`     | none       |
 
 Every app uses the `soroi-` prefix, like the other Soroi packages. It also avoids clashes:
