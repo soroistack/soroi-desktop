@@ -221,6 +221,8 @@ pub fn run(mut o: Options) -> Result<(), String> {
         if let Some(p) = &hplan {
             println!("\n{}\n{}", term::bold(&tilde(&hypr_dir.join(hypr::FILE))), hypr::render(p));
         }
+        print_notes(&present);
+        println!("\n{}", term::yellow("Dry run: nothing changed. Run the same command without --dry-run to apply it."));
         return Ok(());
     }
     let work = !ins.aur.is_empty() || !ins.source.is_empty() || hplan.is_some() || !themed.is_empty();
@@ -270,14 +272,18 @@ pub fn run(mut o: Options) -> Result<(), String> {
         }
         println!("  {}", term::dim("Open apps pick up the theme when they start again."));
     }
-    let notes: Vec<&str> = present.iter().filter_map(|a| a.note).collect();
+    print_notes(&present);
+    if failed { Err("some steps failed, see above".into()) } else { Ok(()) }
+}
+
+fn print_notes(apps: &[&App]) {
+    let notes: Vec<&str> = apps.iter().filter_map(|a| a.note).collect();
     if !notes.is_empty() {
         println!("\n{}", term::bold("By hand"));
         for n in notes {
             println!("  {n}");
         }
     }
-    if failed { Err("some steps failed, see above".into()) } else { Ok(()) }
 }
 
 #[cfg(test)]
