@@ -2937,6 +2937,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tidings"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "eframe",
+ "libc",
+ "png",
+ "serde_json",
+ "soroi-desktop-theme",
+]
+
+[[package]]
 name = "tiff"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

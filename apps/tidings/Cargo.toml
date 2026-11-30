@@ -1,0 +1,18 @@
+[package]
+name = "tidings"
+version = "0.1.0"
+edition.workspace = true
+description = "A notification center for dunst: history that lasts, do not disturb and per-app rules"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["notifications", "dunst", "history", "gui", "egui"]
+categories = ["gui"]
+
+[dependencies]
+soroi-desktop-theme.workspace = true
+dirs.workspace = true
+eframe.workspace = true
+libc.workspace = true
+serde_json.workspace = true
+png.workspace = true

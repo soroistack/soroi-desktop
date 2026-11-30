@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Tidings
+GenericName=Notification Center
+Comment=See past notifications, pause them and choose which apps may show them
+Exec=tidings
+Icon=tidings
+Terminal=false
+Categories=Utility;Settings;DesktopSettings;
+Keywords=notification;notifications;history;dunst;do not disturb;dnd;mute;silence;
+StartupWMClass=tidings
