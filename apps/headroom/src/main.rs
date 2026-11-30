@@ -1,5 +1,6 @@
 mod actions;
 mod app;
+mod cache;
 mod demo;
 mod format;
 mod mounts;
@@ -10,15 +11,18 @@ mod theme;
 mod tree;
 mod views;
 
+use std::io::Write;
+
 use eframe::egui;
 
-const USAGE: &str = "usage: headroom [folder] [--theme <name>] [--demo] [--print <folder>]
+const USAGE: &str = "usage: headroom [folder] [--disks] [--theme <name>] [--demo] [--print <folder>]
 
-  folder    Scans this folder at once. Without it Headroom opens on the list of disks.
+  folder    Scans this folder. Without it Headroom scans the disk that holds your home folder.
+  --disks   Opens on the list of disks instead of scanning one.
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
   --demo    Shows a made-up home folder instead of this machine's, for screenshots.
-  --print   Scans the folder and prints its largest items as text.
+  --print   Scans the folder, prints its largest items as text and saves the scan.
 
 Keys: click a folder to zoom in, Backspace up, arrows select, Enter open, Ctrl+O show in the
 file manager, Ctrl+C copy path, Del move to trash, F5 scan again, Ctrl+D disks.";
@@ -48,7 +52,7 @@ fn main() -> Result<(), String> {
         .with_title("Headroom")
         .with_app_id("headroom")
         .with_inner_size([1360.0, 860.0])
-        .with_min_inner_size([1040.0, 640.0]);
+        .with_min_inner_size([720.0, 560.0]);
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);
@@ -65,17 +69,24 @@ fn main() -> Result<(), String> {
 /// `--print`: the folder's total, then its twenty largest items.
 fn print(path: std::path::PathBuf) -> Result<(), String> {
     let started = std::time::Instant::now();
+    let path = std::fs::canonicalize(&path).unwrap_or(path);
     let t = scan::run_now(path)?;
+    let took = started.elapsed().as_secs_f64();
+    let bytes = cache::encode(&t, took);
+    cache::write(&t.root_path, &bytes);
     let root = t.root();
-    println!(
+    // `headroom --print | head` closes the pipe early. That is not an error.
+    let mut out = std::io::stdout().lock();
+    let _ = writeln!(
+        out,
         "{}  {}  {}  in {}",
         t.root_path.display(),
         format::size(root.size),
         format::count(root.files.into(), "file", "files"),
-        format::duration(started.elapsed().as_secs_f64())
+        format::duration(took)
     );
     if t.denied > 0 {
-        println!("{}", format::count(t.denied, "folder unreadable", "folders unreadable"));
+        let _ = writeln!(out, "{}", format::count(t.denied, "folder unreadable", "folders unreadable"));
     }
     for &id in t.children(tree::ROOT).iter().take(20) {
         let n = t.get(id);
@@ -84,8 +95,9 @@ fn print(path: std::path::PathBuf) -> Result<(), String> {
             tree::Kind::Mount => "  (other filesystem)",
             tree::Kind::Denied => "  (cannot read)",
             tree::Kind::File => "",
+            tree::Kind::Rest => "  (merged)",
         };
-        println!("{:>10}  {:>5}  {}{mark}", format::size(n.size), format::percent(n.size, root.size), t.name(id));
+        let _ = writeln!(out, "{:>10}  {:>5}  {}{mark}", format::size(n.size), format::percent(n.size, root.size), t.name(id));
     }
     Ok(())
 }

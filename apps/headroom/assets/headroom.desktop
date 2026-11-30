@@ -6,6 +6,6 @@ Comment=See what fills your disks, as a sunburst of folders and files
 Exec=headroom %f
 Icon=headroom
 Terminal=false
-Categories=System;Filesystem;Utility;
+Categories=System;Filesystem;
 Keywords=disk;usage;storage;space;filelight;baobab;du;
 StartupWMClass=headroom

@@ -20,14 +20,22 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     ui.add_space(18.0);
 
     let w = ui.available_width();
-    let row = ui.allocate_exact_size(vec2(w, 84.0), Sense::hover()).0;
     let last = app.view.as_ref().map(|v| (v.tree.root_path.clone(), v.tree.root().size));
     let n = if last.is_some() { 3.0 } else { 2.0 };
-    let cw = (w - GAP * (n - 1.0)) / n;
-    let mut x = row.min.x;
+    // Narrow windows put the cards under each other.
+    let stack = w < 900.0;
+    let card_h = 84.0;
+    let row_h = if stack { n * card_h + (n - 1.0) * GAP } else { card_h };
+    let row = ui.allocate_exact_size(vec2(w, row_h), Sense::hover()).0;
+    let cw = if stack { w } else { (w - GAP * (n - 1.0)) / n };
+    let mut at = row.min;
     let mut next = |width: f32| {
-        let r = Rect::from_min_size(pos2(x, row.min.y), vec2(width, row.height()));
-        x += width + GAP;
+        let r = Rect::from_min_size(at, vec2(width, card_h));
+        if stack {
+            at.y += card_h + GAP;
+        } else {
+            at.x += width + GAP;
+        }
         r
     };
     let home = if app.demo { Some(PathBuf::from(crate::demo::HOME)) } else { dirs::home_dir() };

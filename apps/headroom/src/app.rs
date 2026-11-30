@@ -8,6 +8,7 @@ use eframe::egui::{
 };
 
 use crate::actions;
+use crate::cache;
 use crate::format;
 use crate::mounts::{self, Mount};
 use crate::scan::{self, Scan};
@@ -82,6 +83,8 @@ pub struct View {
     version: u64,
     pub zoomed_at: Instant,
     pub scanned_in: f64,
+    /// Set while the view shows a saved scan: when that scan finished, in seconds since the epoch.
+    pub saved_at: Option<u64>,
     pub scroll_to_selected: bool,
     pub list_offset: f32,
 }
@@ -99,6 +102,7 @@ impl View {
             version: 0,
             zoomed_at: Instant::now(),
             scanned_in,
+            saved_at: None,
             scroll_to_selected: false,
             list_offset: 0.0,
         }
@@ -169,6 +173,8 @@ pub enum Screen {
 pub struct App {
     pub screen: Screen,
     pub view: Option<View>,
+    /// A new scan of the shown folder. The view stays usable and swaps when it ends.
+    pub background: Option<Scan>,
     pub mounts: Vec<Mount>,
     pub path_input: String,
     pub focus_path_input: bool,
@@ -184,6 +190,8 @@ pub struct App {
     shot: Option<Shot>,
     /// `--focus` and `--select`, or the place to come back to after a rescan.
     pending: (Option<String>, Option<String>),
+    /// Paths below the root that went to the trash while a background scan ran.
+    trashed: Vec<String>,
 }
 
 pub const PATH_ID: &str = "headroom-path";
@@ -207,6 +215,7 @@ impl App {
         let mut app = App {
             screen: Screen::Disks,
             view: None,
+            background: None,
             mounts,
             path_input: String::new(),
             focus_path_input: false,
@@ -221,11 +230,15 @@ impl App {
             toast: None,
             shot,
             pending: (opts.focus, opts.select),
+            trashed: Vec::new(),
         };
         if opts.demo && !opts.disks {
-            app.show_tree(crate::demo::tree(), 3.4);
+            app.show_tree(crate::demo::tree(), 3.4, None);
         } else if let Some(p) = opts.path {
             app.scan(&cc.egui_ctx, p);
+        } else if !opts.disks && !opts.demo {
+            let disk = mounts::default_disk(&app.mounts);
+            app.scan(&cc.egui_ctx, disk);
         }
         if opts.confirm
             && let Some(v) = &app.view
@@ -246,21 +259,43 @@ impl App {
         self.system_palette.unwrap_or_else(|| fallback(ctx))
     }
 
+    /// Shows the folder at once when it was scanned before, and scans it again behind the view.
+    /// A folder with no saved scan gets the progress screen.
     pub fn scan(&mut self, ctx: &egui::Context, path: PathBuf) {
         let path = std::fs::canonicalize(&path).unwrap_or(path);
         if self.demo {
-            self.show_tree(crate::demo::tree(), 3.4);
+            self.show_tree(crate::demo::tree(), 3.4, None);
             return;
         }
         self.theme_menu = false;
-        self.screen = Screen::Scanning(scan::start(path, ctx.clone()));
+        let save = self.shot.is_none();
+        if let Screen::Scanning(s) = &self.screen {
+            s.cancel();
+        }
+        let shown = self.view.as_ref().is_some_and(|v| v.tree.root_path == path);
+        if !shown
+            && let Some(saved) = cache::load(&path)
+        {
+            self.show_tree(saved.tree, saved.took, Some(saved.at));
+        }
+        let shown = self.view.as_ref().is_some_and(|v| v.tree.root_path == path);
+        let scan = scan::start(path, ctx.clone(), save);
+        if shown {
+            self.background = Some(scan);
+            self.screen = Screen::Result;
+        } else {
+            self.background = None;
+            self.screen = Screen::Scanning(scan);
+        }
     }
 
     /// Scans the same folder again and comes back to the same place.
     pub fn rescan(&mut self, ctx: &egui::Context) {
         let Some(v) = &self.view else { return };
+        if self.background.is_some() {
+            return;
+        }
         let path = v.tree.root_path.clone();
-        self.pending = (Some(v.tree.rel(v.focus)), v.selected.map(|s| v.tree.rel(s)));
         self.scan(ctx, path);
     }
 
@@ -274,11 +309,21 @@ impl App {
         self.screen = Screen::Disks;
     }
 
-    fn show_tree(&mut self, tree: Tree, secs: f64) {
+    /// Shows a scan. A new scan of the shown folder keeps the place the user looks at.
+    fn show_tree(&mut self, tree: Tree, secs: f64, saved_at: Option<u64>) {
         let mut v = View::new(tree, secs);
+        v.saved_at = saved_at;
+        if let Some(old) = &self.view
+            && old.tree.root_path == v.tree.root_path
+        {
+            self.pending = (Some(old.tree.rel(old.focus)), old.selected.map(|s| old.tree.rel(s)));
+            v.zoomed_at = old.zoomed_at;
+        }
         let (focus, select) = std::mem::take(&mut self.pending);
         if let Some(id) = focus.and_then(|f| v.tree.find(&f)) {
+            let at = v.zoomed_at;
             v.set_focus(id);
+            v.zoomed_at = at;
         }
         if let Some(id) = select.and_then(|s| v.tree.find(&s)) {
             v.selected = Some(id);
@@ -293,12 +338,30 @@ impl App {
     }
 
     fn poll(&mut self, ctx: &egui::Context) {
+        if let Some(bg) = &self.background {
+            ctx.request_repaint_after(Duration::from_millis(250));
+            if let Ok(out) = bg.rx.try_recv() {
+                let secs = bg.started.elapsed().as_secs_f64();
+                self.background = None;
+                match out {
+                    Ok(mut tree) => {
+                        for rel in std::mem::take(&mut self.trashed) {
+                            if let Some(id) = tree.find(&rel) {
+                                tree.detach(id);
+                            }
+                        }
+                        self.show_tree(tree, secs, None);
+                    }
+                    Err(e) => self.toast(false, "Scan failed", &e),
+                }
+            }
+        }
         let Screen::Scanning(s) = &self.screen else { return };
         ctx.request_repaint_after(Duration::from_millis(100));
         let Ok(out) = s.rx.try_recv() else { return };
         let secs = s.started.elapsed().as_secs_f64();
         match out {
-            Ok(tree) => self.show_tree(tree, secs),
+            Ok(tree) => self.show_tree(tree, secs, None),
             Err(e) => {
                 self.toast(false, "Scan failed", &e);
                 self.screen = if self.view.is_some() { Screen::Result } else { Screen::Disks };
@@ -403,10 +466,12 @@ impl App {
         self.toast(true, "Copied", &path);
     }
 
-    /// The scanned folder itself cannot go to the trash: the scan would show nothing.
+    /// The scanned folder cannot go to the trash: the scan would show nothing. Merged entries
+    /// of a saved scan and other filesystems have no one path to trash.
     pub fn ask_trash(&mut self) {
         if let Some(v) = &self.view
             && v.subject() != tree::ROOT
+            && !matches!(v.tree.get(v.subject()).kind, tree::Kind::Rest | tree::Kind::Mount)
         {
             self.confirm = Some(v.subject());
         }
@@ -426,7 +491,17 @@ impl App {
             self.toast(false, "Cannot move it to the trash", &e);
             return;
         }
+        let rel = v.tree.rel(id);
         v.remove(id);
+        if !demo && !shot {
+            // A running scan may have read the item before it left. Its result drops it again.
+            if self.background.is_some() {
+                self.trashed.push(rel);
+            }
+            let bytes = cache::encode(&v.tree, v.scanned_in);
+            let root = v.tree.root_path.clone();
+            std::thread::spawn(move || cache::write(&root, &bytes));
+        }
         self.toast(true, "Moved to the trash", &detail);
     }
 

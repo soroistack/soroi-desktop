@@ -1,6 +1,6 @@
 //! A finished scan: breadcrumbs, the sunburst and the side list.
 
-use eframe::egui::{Align2, CursorIcon, Rect, Sense, Ui, pos2, vec2};
+use eframe::egui::{Align2, CursorIcon, Rect, ScrollArea, Sense, Ui, UiBuilder, pos2, vec2};
 
 use super::{chart, label, list, topbar};
 use crate::app::App;
@@ -15,7 +15,10 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let mut sub = vec![
         format::size(root.size),
         format::count(root.files.into(), "file", "files"),
-        format!("scanned in {}", format::duration(v.scanned_in)),
+        match v.saved_at {
+            Some(at) => format!("saved {}", format::ago(crate::cache::now().saturating_sub(at))),
+            None => format!("scanned in {}", format::duration(v.scanned_in)),
+        },
     ];
     if v.tree.denied > 0 {
         sub.push(format::count(v.tree.denied, "folder unreadable", "folders unreadable"));
@@ -27,12 +30,36 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     ui.add_space(10.0);
 
     let rect = ui.available_rect_before_wrap();
-    ui.allocate_rect(rect, Sense::hover());
     let side_w = (rect.width() * 0.32).clamp(360.0, 460.0);
-    let side_r = Rect::from_min_max(pos2(rect.max.x - side_w, rect.min.y), rect.max);
-    let chart_r = Rect::from_min_max(rect.min, pos2(side_r.min.x - 12.0, rect.max.y));
-    chart::show(ui, t, app, chart_r);
-    list::show(ui, t, app, side_r);
+    let chart_w = rect.width() - side_w - GAP;
+    if chart_w >= chart::MIN_SIZE.x && rect.height() >= chart::MIN_SIZE.y {
+        ui.allocate_rect(rect, Sense::hover());
+        let side_r = Rect::from_min_max(pos2(rect.max.x - side_w, rect.min.y), rect.max);
+        let chart_r = Rect::from_min_max(rect.min, pos2(side_r.min.x - GAP, rect.max.y));
+        chart::show(ui, t, app, chart_r);
+        list::show(ui, t, app, side_r);
+    } else {
+        stacked(ui, t, app, rect);
+    }
+}
+
+const GAP: f32 = 12.0;
+/// Height of the contents panel when it sits below the chart.
+const STACKED_LIST_H: f32 = 480.0;
+
+/// Small windows: the chart keeps its minimum size, the contents go below it and the page scrolls.
+fn stacked(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
+    let chart_h = (rect.height() * 0.62).max(chart::MIN_SIZE.y);
+    let mut child = ui.new_child(UiBuilder::new().max_rect(rect));
+    ScrollArea::vertical().id_salt("stacked").auto_shrink([false, false]).show(&mut child, |ui| {
+        let w = ui.available_width();
+        let (chart_r, _) = ui.allocate_exact_size(vec2(w, chart_h), Sense::hover());
+        chart::show(ui, t, app, chart_r);
+        ui.add_space(GAP);
+        let (list_r, _) = ui.allocate_exact_size(vec2(w, STACKED_LIST_H), Sense::hover());
+        list::show(ui, t, app, list_r);
+    });
+    ui.allocate_rect(rect, Sense::hover());
 }
 
 /// Up button, then the folder chain. Each part opens its folder.

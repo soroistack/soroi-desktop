@@ -45,6 +45,17 @@ pub fn list() -> Vec<Mount> {
     out
 }
 
+/// The disk to scan when the user names none: the one that holds the home folder.
+/// `/boot` and other small mounts come later in the list, so the first mount is often the wrong pick.
+pub fn default_disk(mounts: &[Mount]) -> PathBuf {
+    let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"));
+    mounts
+        .iter()
+        .filter(|m| home.starts_with(&m.path))
+        .max_by_key(|m| m.path.as_os_str().len())
+        .map_or_else(|| PathBuf::from("/"), |m| m.path.clone())
+}
+
 /// Mounts that only a container runtime or a package format uses.
 fn hidden(path: &std::path::Path) -> bool {
     let s = path.to_string_lossy();
@@ -107,6 +118,16 @@ mod tests {
         assert_eq!(rows.len(), 3);
         assert_eq!(rows[0], (PathBuf::from("/"), "btrfs".into(), "/dev/nvme0n1p2".into()));
         assert_eq!(rows[1].0, PathBuf::from("/run/media/k/My Disk"));
+    }
+
+    #[test]
+    fn default_disk_holds_home_not_boot() {
+        let m = |p: &str| Mount { path: PathBuf::from(p), device: String::new(), fstype: String::new(), total: 1, free: 0 };
+        let home = dirs::home_dir().unwrap();
+        let mounts = [m("/"), m("/boot"), m("/nowhere/else")];
+        assert_eq!(default_disk(&mounts), PathBuf::from("/"));
+        let mounts = [m("/"), m("/boot"), m(&home.to_string_lossy())];
+        assert_eq!(default_disk(&mounts), home);
     }
 
     #[test]

@@ -52,6 +52,17 @@ pub fn duration(secs: f64) -> String {
     if secs < 60.0 { format!("{secs:.1} s") } else { format!("{} min {} s", secs as u64 / 60, secs as u64 % 60) }
 }
 
+/// `just now`, `12 min ago`, `3 h ago`, `2 days ago`.
+pub fn ago(secs: u64) -> String {
+    match secs {
+        0..60 => "just now".into(),
+        60..3_600 => format!("{} min ago", secs / 60),
+        3_600..86_400 => format!("{} h ago", secs / 3_600),
+        86_400..172_800 => "yesterday".into(),
+        _ => format!("{} days ago", secs / 86_400),
+    }
+}
+
 /// `3 Nov 2026` in UTC, from seconds since the epoch.
 pub fn day(ts: i64) -> String {
     // Howard Hinnant's days-to-civil algorithm.
@@ -99,6 +110,7 @@ mod tests {
         assert_eq!(percent(1, 4), "25 %");
         assert_eq!(duration(72.0), "1 min 12 s");
         assert_eq!(day(0), "1 Jan 1970");
+        assert_eq!(ago(7_300), "2 h ago");
         assert_eq!(day(1_764_460_800), "30 Nov 2025");
     }
 }

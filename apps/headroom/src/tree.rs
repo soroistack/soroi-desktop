@@ -15,6 +15,8 @@ pub enum Kind {
     Mount,
     /// A folder the scan could not read.
     Denied,
+    /// Small items a saved scan merged into one entry. The next scan brings them back.
+    Rest,
 }
 
 #[derive(Clone, Debug)]
@@ -85,6 +87,11 @@ impl Tree {
         self.push(parent, name, kind, size, mtime)
     }
 
+    /// Sets the file count of a node a saved scan brought back.
+    pub fn set_files(&mut self, id: Id, files: u32) {
+        self.nodes[id as usize].files = files;
+    }
+
     pub fn get(&self, id: Id) -> &Node {
         &self.nodes[id as usize]
     }
@@ -114,6 +121,15 @@ impl Tree {
             };
             self.nodes[parent].size += size;
             self.nodes[parent].files = self.nodes[parent].files.saturating_add(files);
+        }
+        self.link();
+    }
+
+    /// Builds the children lists from the parent links. A loaded scan has its totals already.
+    pub fn link(&mut self) {
+        let len = self.nodes.len();
+        for n in &mut self.nodes {
+            n.count = 0;
         }
         for i in 1..len {
             let p = self.nodes[i].parent as usize;

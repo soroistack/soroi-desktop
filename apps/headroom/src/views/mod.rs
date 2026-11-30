@@ -48,13 +48,23 @@ pub fn topbar(ui: &mut Ui, t: &Theme, app: &mut App, name: &str, sub: &str, resc
                 app.theme_menu = !app.theme_menu;
             }
             if rescan {
-                if parts::icon_button(ui, t, Icon::Refresh, false).on_hover_text("Scan again (F5)").clicked() {
+                let busy = app.background.is_some();
+                if parts::icon_button(ui, t, Icon::Refresh, busy).on_hover_text("Scan again (F5)").clicked() {
                     app.rescan(ui.ctx());
                 }
                 if parts::button(ui, t, "Disks", parts::Btn::Secondary, Some(Icon::Drive), Some(&parts::key_hint("Ctrl D")))
                     .clicked()
                 {
                     app.open_disks();
+                }
+                if let Some(bg) = &app.background {
+                    let files = bg.progress.files.load(std::sync::atomic::Ordering::Relaxed);
+                    let label = format!("Updating · {}", crate::format::count(files, "file", "files"));
+                    let p = ui.painter().clone();
+                    let ts = parts::text_size(&p, &label, W::Medium, 12.0);
+                    let (r, _) = ui.allocate_exact_size(vec2(ts.x + 20.0, 20.0), Sense::hover());
+                    let tr = parts::text(&p, r.right_center(), Align2::RIGHT_CENTER, &label, W::Medium, 12.0, t.muted);
+                    spinner(&p, ui.input(|i| i.time), pos2(tr.min.x - 12.0, tr.center().y), 6.0, t.iris);
                 }
             }
         });
@@ -97,7 +107,7 @@ pub fn hue(t: &Theme, angle: f32) -> Color32 {
 /// Outer rings fade a little toward the card.
 pub fn seg_color(t: &Theme, tree: &Tree, s: &Seg) -> Color32 {
     let base = match s.node.map(|id| tree.get(id).kind) {
-        None => return t.hl_high,
+        None | Some(Kind::Rest) => return t.hl_high,
         Some(Kind::Mount) => return t.hl_med,
         Some(Kind::Denied) => return t.love.lerp_to_gamma(t.surface, 0.6),
         Some(Kind::File) => hue(t, s.mid()).lerp_to_gamma(if t.dark { t.hl_high } else { t.muted }, 0.5),

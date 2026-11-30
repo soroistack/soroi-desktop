@@ -13,6 +13,10 @@ use crate::tree::{Id as NodeId, Kind, ROOT};
 
 /// Room on each side for the leader labels.
 const LABEL_W: f32 = 170.0;
+/// The chart never gets smaller than this outer radius. Labels go first when room runs out.
+pub const MIN_R: f32 = 200.0;
+/// Card size the chart needs for MIN_R without labels.
+pub const MIN_SIZE: eframe::egui::Vec2 = eframe::egui::vec2(2.0 * MIN_R + 40.0, 2.0 * MIN_R + 64.0);
 /// Seconds the chart takes to sweep in after a zoom.
 const SWEEP: f32 = 0.35;
 /// First-ring segments at least this wide get a label.
@@ -23,7 +27,11 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     card(&p, t, rect);
     let Some(v) = &mut app.view else { return };
     let inner = rect.shrink(20.0);
-    let outer = ((inner.width() - 2.0 * LABEL_W) / 2.0).min((inner.height() - 24.0) / 2.0).max(60.0);
+    let fit_h = (inner.height() - 24.0) / 2.0;
+    let labelled = ((inner.width() - 2.0 * LABEL_W) / 2.0).min(fit_h);
+    let bare = (inner.width() / 2.0).min(fit_h);
+    let show_labels = labelled >= MIN_R || labelled >= bare * 0.85;
+    let outer = if show_labels { labelled } else { bare }.max(60.0);
     let c = inner.center();
     let radii = Radii::new(outer);
     let k = easing::cubic_out((v.zoomed_at.elapsed().as_secs_f32() / SWEEP).min(1.0));
@@ -43,7 +51,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     let lit = hover_node.or(v.hover_prev);
 
     paint_rings(&p, t, v, c, radii, k, lit);
-    if k >= 1.0 {
+    if k >= 1.0 && show_labels {
         labels(&p, t, v, c, radii, inner);
     }
     center(&p, t, v, c, radii, hovered, on_center);

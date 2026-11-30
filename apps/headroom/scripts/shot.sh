@@ -27,7 +27,7 @@ fi
 hyprctl dispatch "function() hl.monitor({ output = \"$name\", mode = \"1920x1080@60\", position = \"auto\", scale = 1 }) end" >/dev/null
 sleep 0.3
 
-hyprctl dispatch "hl.dsp.exec_cmd([[exec $bin --screenshot $out $* > $log 2>&1]], { workspace = \"$ws silent\", float = true, size = \"1360 860\", no_initial_focus = true })" >/dev/null
+hyprctl dispatch "hl.dsp.exec_cmd([[exec $bin --screenshot $out $* > $log 2>&1]], { workspace = \"$ws silent\", float = true, size = \"${SHOT_SIZE:-1360 860}\", no_initial_focus = true })" >/dev/null
 for _ in $(seq 1 240); do
   [ -s "$out" ] && break
   # A window of ours on any other monitor is killed at once.

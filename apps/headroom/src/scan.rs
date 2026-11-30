@@ -95,7 +95,8 @@ impl Queue {
     }
 }
 
-pub fn start(path: PathBuf, ctx: egui::Context) -> Scan {
+/// Starts a scan on its own threads. With `save`, a finished scan also goes to the cache.
+pub fn start(path: PathBuf, ctx: egui::Context, save: bool) -> Scan {
     let progress = Arc::new(Progress::default());
     let cancel = Arc::new(AtomicBool::new(false));
     let (tx, rx) = mpsc::channel();
@@ -103,7 +104,11 @@ pub fn start(path: PathBuf, ctx: egui::Context) -> Scan {
     std::thread::Builder::new()
         .name("scan".into())
         .spawn(move || {
-            let out = build(root, &p, &c);
+            let started = Instant::now();
+            let out = build(root.clone(), &p, &c);
+            if save && let Ok(tree) = &out {
+                crate::cache::write(&root, &crate::cache::encode(tree, started.elapsed().as_secs_f64()));
+            }
             if !c.load(Ordering::Relaxed) {
                 let _ = tx.send(out);
                 ctx.request_repaint();

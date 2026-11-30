@@ -106,7 +106,7 @@ fn row(ui: &mut Ui, t: &Theme, v: &mut View, id: NodeId, total: u64) {
     parts::icon(p, pos2(rect.min.x + 30.0, y), ic, 14.0, if is_dir { t.subtle } else { t.muted });
     let size = format::size(node.size);
     let pct = format::percent(node.size, total);
-    let name_c = if node.kind == Kind::Mount || node.kind == Kind::Denied { t.muted } else { t.text };
+    let name_c = if matches!(node.kind, Kind::Mount | Kind::Denied | Kind::Rest) { t.muted } else { t.text };
     let g = elided(p, v.tree.name(id), if is_dir { W::SemiBold } else { W::Medium }, 13.0, name_c, w - 46.0 - 140.0);
     p.galley(pos2(rect.min.x + 44.0, y - g.size().y / 2.0), g, name_c);
     label(p, pos2(rect.max.x - 52.0, y), Align2::RIGHT_CENTER, &size, W::MonoMedium, 12.0, t.text);
@@ -135,6 +135,7 @@ fn details(ui: &mut Ui, t: &Theme, v: &View, r: Rect) -> Option<Action> {
         Kind::File => ("File", t.foam),
         Kind::Mount => ("Other filesystem", t.subtle),
         Kind::Denied => ("Cannot read", t.love),
+        Kind::Rest => ("Saved scan", t.subtle),
     };
     let tag_w = parts::text_size(&p, kind, W::SemiBold, 11.0).x + 16.0;
     let name = if id == ROOT { format::tilde(&v.tree.root_path) } else { v.tree.name(id).to_string() };
@@ -168,10 +169,11 @@ fn details(ui: &mut Ui, t: &Theme, v: &View, r: Rect) -> Option<Action> {
     if parts::button(&mut child, t, "Open", Btn::Secondary, Some(Icon::Folder), Some(&parts::key_hint("Ctrl O"))).on_hover_text("Show in the file manager").clicked() {
         action = Some(Action::Reveal);
     }
-    if parts::button(&mut child, t, "Copy path", Btn::Ghost, Some(Icon::Copy), None).clicked() {
+    let real = n.kind != Kind::Rest;
+    if real && parts::button(&mut child, t, "Copy path", Btn::Ghost, Some(Icon::Copy), None).clicked() {
         action = Some(Action::Copy);
     }
-    if id != ROOT && n.kind != Kind::Mount {
+    if id != ROOT && real && n.kind != Kind::Mount {
         child.with_layout(eframe::egui::Layout::right_to_left(eframe::egui::Align::Center), |ui| {
             if parts::button(ui, t, "Trash", Btn::Ghost, Some(Icon::Trash), Some("Del")).on_hover_text("Move to the trash").clicked() {
                 action = Some(Action::Trash);
