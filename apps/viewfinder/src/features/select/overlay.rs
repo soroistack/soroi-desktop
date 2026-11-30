@@ -100,17 +100,17 @@ pub struct Overlay {
 
 impl Overlay {
     pub fn new(
-        cc: &eframe::CreationContext<'_>,
+        ctx: &egui::Context,
         opts: Options,
         image: Arc<Image>,
         windows: Vec<WindowRect>,
         pending: Arc<Mutex<Option<Pending>>>,
     ) -> Overlay {
-        crate::theme::install(&cc.egui_ctx);
+        crate::theme::install(ctx);
         Overlay {
             look: Look::new(opts.theme),
             shot: Shot::new(opts.screenshot),
-            tex: shell::texture(&cc.egui_ctx, "frozen", &image),
+            tex: shell::texture(ctx, "frozen", &image),
             px_size: vec2(image.w as f32, image.h as f32),
             windows: windows
                 .iter()
@@ -219,7 +219,8 @@ impl Overlay {
             }
         }
         if resp.clicked() {
-            let p = origin.unwrap_or_default();
+            // The press origin is already gone in the frame of the release.
+            let p = resp.interact_pointer_pos().or(hover).unwrap_or_default();
             if !self.sel.is_some_and(|s| s.contains(p)) {
                 self.sel = Some(self.window_at(screen, p));
             }
@@ -466,5 +467,84 @@ impl eframe::App for Overlay {
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         [0.0, 0.0, 0.0, 1.0]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Event, Modifiers, PointerButton, RawInput};
+
+    fn frame(ctx: &egui::Context, o: &mut Overlay, time: f64, events: Vec<Event>) {
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(1920.0, 1080.0));
+        let input = RawInput {
+            screen_rect: Some(screen),
+            time: Some(time),
+            events,
+            ..RawInput::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| o.pointer(ui, screen));
+        out.textures_delta.clear();
+    }
+
+    /// Presses at `from` and releases at `to`, one frame each, as a real pointer does.
+    fn press(from: Pos2, to: Pos2) -> Option<Rect> {
+        let ctx = egui::Context::default();
+        let windows = [
+            WindowRect {
+                x: 10.0,
+                y: 40.0,
+                w: 900.0,
+                h: 1000.0,
+            },
+            WindowRect {
+                x: 930.0,
+                y: 40.0,
+                w: 980.0,
+                h: 1000.0,
+            },
+        ];
+        let opts = Options::parse(&[]).unwrap();
+        let image = Arc::new(Image {
+            w: 1,
+            h: 1,
+            rgba: vec![0; 4],
+        });
+        let mut o = Overlay::new(&ctx, opts, image, windows.to_vec(), Arc::default());
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        frame(&ctx, &mut o, 0.0, vec![Event::PointerMoved(from)]);
+        frame(&ctx, &mut o, 0.02, vec![button(from, true)]);
+        frame(&ctx, &mut o, 0.04, vec![Event::PointerMoved(to)]);
+        frame(&ctx, &mut o, 0.06, vec![Event::PointerMoved(to)]);
+        frame(&ctx, &mut o, 0.08, vec![button(to, false)]);
+        o.sel
+    }
+
+    #[test]
+    fn a_click_selects_the_window_under_it() {
+        let at = pos2(1400.0, 500.0);
+        assert_eq!(
+            press(at, at),
+            Some(Rect::from_min_size(pos2(930.0, 40.0), vec2(980.0, 1000.0)))
+        );
+        let bar = pos2(500.0, 10.0);
+        assert_eq!(
+            press(bar, bar),
+            Some(Rect::from_min_size(Pos2::ZERO, vec2(1920.0, 1080.0)))
+        );
+    }
+
+    #[test]
+    fn a_drag_selects_its_area() {
+        let r = press(pos2(100.0, 100.0), pos2(500.0, 400.0)).unwrap();
+        assert_eq!(
+            r,
+            Rect::from_min_max(pos2(100.0, 100.0), pos2(500.0, 400.0))
+        );
     }
 }

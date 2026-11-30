@@ -4,6 +4,8 @@ mod export;
 mod media;
 mod trimmer;
 
+pub use export::playable_width;
+
 use std::path::PathBuf;
 
 use eframe::egui;

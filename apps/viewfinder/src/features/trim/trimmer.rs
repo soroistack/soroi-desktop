@@ -144,6 +144,17 @@ impl Trimmer {
         self.seek(self.head + by);
     }
 
+    /// The crop as the export cuts it, see `Crop::playable`.
+    fn pixels(&self, r: Rect) -> Crop {
+        Crop {
+            x: r.left().max(0.0) as u32,
+            y: r.top().max(0.0) as u32,
+            w: r.width() as u32,
+            h: r.height() as u32,
+        }
+        .playable(self.info.w, self.info.h)
+    }
+
     fn changed(&self) -> bool {
         self.from > 0.05 || self.to < self.info.duration - 0.05 || self.crop.is_some()
     }
@@ -168,12 +179,7 @@ impl Trimmer {
         } else {
             paths::edited_copy(&self.path, "mp4")
         };
-        let crop = self.crop.map(|r| Crop {
-            x: r.left().max(0.0) as u32,
-            y: r.top().max(0.0) as u32,
-            w: r.width() as u32,
-            h: r.height() as u32,
-        });
+        let crop = self.crop.map(|r| self.pixels(r));
         let job = Job {
             src: self.path.clone(),
             dst,
@@ -378,11 +384,8 @@ impl Trimmer {
                 Stroke::new(1.5, stroke),
                 StrokeKind::Inside,
             );
-            let label = format!(
-                "{} × {}",
-                (c.width() / k) as u32 / 2 * 2,
-                (c.height() / k) as u32 / 2 * 2
-            );
+            let px = self.crop.map(|r| self.pixels(r));
+            let label = px.map_or(String::new(), |c| format!("{} × {}", c.w, c.h));
             let size = parts::text_size(&p, &label, W::MonoMedium, 11.5) + vec2(14.0, 8.0);
             let chip = Rect::from_min_size(c.min + vec2(8.0, 8.0), size);
             p.rect_filled(chip, CornerRadius::same(6), t.surface.gamma_multiply(0.92));
@@ -434,7 +437,8 @@ impl Trimmer {
             }
         };
         if (resp.drag_started() || resp.clicked())
-            && let Some(o) = ui.input(|i| i.pointer.press_origin())
+            // A click has no press origin any more in the frame of the release.
+            && let Some(o) = ui.input(|i| i.pointer.press_origin()).or(resp.interact_pointer_pos())
         {
             let _ = self.player.tx.send(Cmd::Pause);
             self.drag = Some(grab(o, self.from, self.to));

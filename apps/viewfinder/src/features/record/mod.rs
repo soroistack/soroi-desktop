@@ -11,6 +11,7 @@ use crate::platform::{clipboard, notify, paths, pidfile};
 
 const RECORDER: &str = "recorder";
 const VAAPI_DEVICE: &str = "/dev/dri/renderD128";
+const COLOR_LABELS: &str = "h264_metadata=video_full_range_flag=0:colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1";
 
 /// Stops a running recording. Returns false when none runs.
 pub fn stop() -> bool {
@@ -29,8 +30,10 @@ fn start(geometry: &str, file: &Path, hardware: bool) -> Result<Child, String> {
     cmd.args(["-y", "-r", "30", "-g", geometry]);
     if hardware {
         cmd.args(["-c", "h264_vaapi", "-d", VAAPI_DEVICE]);
+        cmd.args(["-F", "scale_vaapi=format=nv12:out_range=limited"]);
     } else {
         cmd.args(["-c", "libx264", "-p", "preset=veryfast", "-p", "crf=20"]);
+        cmd.args(["-F", "scale=out_range=limited,format=yuv420p"]);
     }
     let log = std::fs::File::create(paths::runtime().join("wf-recorder.log")).ok();
     cmd.arg("-f")
@@ -89,6 +92,9 @@ pub fn run(geometry: &str, opts: &Options) -> Result<(), String> {
         );
         return Err(format!("wf-recorder ended with {status}"));
     }
+    if let Err(e) = fix_colors(&file) {
+        eprintln!("viewfinder: cannot fix the colors of the recording: {e}");
+    }
     let _ = clipboard::copy_file(&file);
     notify::send(
         "Video saved",
@@ -103,6 +109,31 @@ pub fn run(geometry: &str, opts: &Options) -> Result<(), String> {
     ];
     args.extend(opts.passed_on());
     launch::open_window(&args, w + 64.0, h + 240.0)
+}
+
+/// wf-recorder labels its limited-range picture as full range, so players show it washed out. This changes only the
+/// label, without a new encode.
+fn fix_colors(file: &Path) -> Result<(), String> {
+    let tmp = file.with_extension("part.mp4");
+    let out = Command::new("ffmpeg")
+        .args(["-y", "-v", "error", "-nostdin", "-i"])
+        .arg(file)
+        .args([
+            "-c",
+            "copy",
+            "-bsf:v",
+            COLOR_LABELS,
+            "-movflags",
+            "+faststart",
+        ])
+        .arg(&tmp)
+        .output()
+        .map_err(|e| format!("ffmpeg: {e}"))?;
+    if !out.status.success() {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+    }
+    std::fs::rename(&tmp, file).map_err(|e| e.to_string())
 }
 
 /// Stops the recorder when the user clicks the notice.

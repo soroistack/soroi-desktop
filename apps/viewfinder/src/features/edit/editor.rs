@@ -581,8 +581,9 @@ impl Editor {
                 _ => {}
             }
         }
+        // A click has no press origin any more in the frame of the release.
         if resp.clicked()
-            && let Some(p) = origin
+            && let Some(p) = origin.or(resp.interact_pointer_pos().map(|p| v.to_image(p)))
         {
             self.click(p, &v, &painter);
         }

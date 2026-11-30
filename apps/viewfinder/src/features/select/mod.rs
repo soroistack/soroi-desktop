@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use eframe::egui;
 
 use crate::cli::Options;
+use crate::features::trim::playable_width;
 use crate::image::{Image, PxRect};
 use crate::launch::{self, OVERLAY};
 use crate::platform::{clipboard, hypr, notify, paths, pidfile};
@@ -64,7 +65,11 @@ fn run_overlay(opts: Options) -> Result<(), String> {
         crate::shell::native_options(viewport, test),
         Box::new(move |cc| {
             Ok(Box::new(overlay::Overlay::new(
-                cc, app_opts, app_image, windows, slot,
+                &cc.egui_ctx,
+                app_opts,
+                app_image,
+                windows,
+                slot,
             )))
         }),
     )
@@ -134,13 +139,17 @@ fn record(
     opts: &Options,
 ) -> Result<(), String> {
     let (ox, oy) = mon.map(|m| (m.x, m.y)).unwrap_or((0, 0));
+    let scale = mon.map(|m| m.scale).unwrap_or(1.0);
     // H.264 needs an even width and height. Some players and chat apps reject odd sizes.
     let even = |v: f32| ((v.round() as i32) / 2 * 2).max(2);
+    let max = mon.map(|m| m.w).unwrap_or(f32::MAX);
+    let (x, w) = playable_width(x * scale, w * scale, max * scale);
+    let (x, w) = (x / scale, w / scale);
     let geometry = format!(
         "{},{} {}x{}",
         ox + x.round() as i32,
         oy + y.round() as i32,
-        even(w),
+        w.round() as i32,
         even(h)
     );
     let mut args = vec!["record".to_string(), geometry];
