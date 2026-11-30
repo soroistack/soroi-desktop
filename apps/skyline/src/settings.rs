@@ -182,7 +182,7 @@ fn default_command(module: Module, button: Button) -> Option<&'static str> {
         (Module::Volume, Button::Right) => Some("earshot"),
         (Module::Notifications, Button::Right) => Some("tidings"),
         (Module::Updates, Button::Left) => Some("upkeep"),
-        (Module::Updates, Button::Right) => Some("kitty sh -lc 'yay -Sua'"),
+        (Module::Updates, Button::Right) => Some("upkeep --page packages"),
         _ => None,
     }
 }
@@ -219,6 +219,7 @@ mod tests {
         assert_eq!(s.command(Module::Volume, Button::Right).as_deref(), Some("pavucontrol"));
         assert_eq!(s.command(Module::Network, Button::Right), None);
         assert_eq!(s.command(Module::Updates, Button::Left).as_deref(), Some("upkeep"));
+        assert_eq!(s.command(Module::Updates, Button::Right).as_deref(), Some("upkeep --page packages"));
         assert_eq!(s.theme, Choice::Fixed(Palette::Nord));
         assert!(!s.shows(Module::Tray));
     }

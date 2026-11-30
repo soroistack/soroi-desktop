@@ -16,7 +16,8 @@ title, the tray, network, battery, brightness, notifications, volume and package
 - **Battery**: charge, charging, and time left (click to switch) with the level drawn in the icon.
 - **Brightness and volume**: scroll to change. Click the volume to mute.
 - **Notifications**: click for do not disturb, with Tidings or dunst; the count of waiting notifications shows while paused.
-- **Updates**: pending pacman and AUR updates, checked every hour.
+- **Updates**: pending pacman and AUR updates, checked every hour. Click opens Upkeep, right click its
+  packages page, middle click checks again.
 - **Calendar**: the next event from [Dayglass](../dayglass), gold when it is soon. Hover for the
   day's agenda, click the clock or the event to open the calendar.
 - **Tooltips**: hover any module for details: addresses, time left, the agenda, update counts.
