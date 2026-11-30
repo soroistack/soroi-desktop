@@ -7,20 +7,25 @@ moon, dawn), Catppuccin Mocha and Latte, Tokyo Night, Gruvbox Dark, Nord and Dra
 No app needs an account. Apps that hold your data, like the calendar, work with local files and
 other services on their own. Sign in with Soroi to sync them with your Soroi workspace.
 
-| App                       | What it does                                                     |
-| ------------------------- | ---------------------------------------------------------------- |
-| [Lookout](apps/lookout)   | System monitor: CPU, memory, disks, network and processes        |
-| [Uplink](apps/uplink)     | Network manager: Wi-Fi, wired and VPN on one screen              |
-| [Earshot](apps/earshot)   | Volume control for PipeWire and PulseAudio                       |
-| [Dayglass](apps/dayglass) | Calendar popover for waybar, with Google Calendar and iCal feeds |
-| [Upkeep](apps/upkeep)     | Shows what a pacman and AUR upgrade changes before you run it    |
-| [Headroom](apps/headroom) | Shows what fills your disks, as a sunburst like Filelight        |
-| [Beacon](apps/beacon)     | Keyboard launcher: apps, calculator, system commands and Claude  |
-| [Latch](apps/latch)       | Lock screen: blurred wallpaper, clock and a quote of the day     |
-| [Viewfinder](apps/viewfinder) | Screenshots and recordings: select an area, mark it up or trim it |
+| App                             | What it does                                                      |
+| ------------------------------- | ----------------------------------------------------------------- |
+| [Lookout](apps/lookout)         | System monitor: CPU, memory, disks, network and processes         |
+| [Uplink](apps/uplink)           | Network manager: Wi-Fi, wired and VPN on one screen               |
+| [Earshot](apps/earshot)         | Volume control for PipeWire and PulseAudio                        |
+| [Dayglass](apps/dayglass)       | Calendar popover for waybar, with Google Calendar and iCal feeds  |
+| [Upkeep](apps/upkeep)           | Shows what a pacman and AUR upgrade changes before you run it     |
+| [Headroom](apps/headroom)       | Shows what fills your disks, as a sunburst like Filelight         |
+| [Beacon](apps/beacon)           | Keyboard launcher: apps, calculator, system commands and Claude   |
+| [Backdrop](apps/backdrop)       | Wallpaper sets that change with the time of day                   |
+| [Burrow](apps/burrow)           | File browser: previews, drives, trash with undo, keyboard first   |
+| [Latch](apps/latch)             | Lock screen: blurred wallpaper, clock and a quote of the day      |
+| [Manifest](apps/manifest)       | Device manager: every device, its driver and its live state       |
+| [Lineup](apps/lineup)           | Display manager for Hyprland: arrange screens, modes and scale    |
+| [Viewfinder](apps/viewfinder)   | Screenshots and recordings: select an area, mark it up or trim it |
+| [Soroi Notes](apps/soroi-notes) | Soroi Notes in a native window: pages, page links and images      |
 
-Lookout and Dayglass also run on macOS, where Dayglass lives in the menu bar. The other apps are
-Linux tools, and Upkeep needs Arch.
+Lookout and Dayglass also run on macOS, where Dayglass lives in the menu bar. Soroi Notes is the
+next app for macOS. The other apps are Linux tools, and Upkeep needs Arch.
 
 ## Install
 

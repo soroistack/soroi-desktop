@@ -142,6 +142,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
+name = "backdrop"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "dirs",
+ "eframe",
+ "image",
+ "libc",
+ "png",
+ "soroi-desktop-theme",
+]
+
+[[package]]
 name = "base64"
 version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -210,6 +223,18 @@ name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
+
+[[package]]
+name = "burrow"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "eframe",
+ "image",
+ "libc",
+ "png",
+ "soroi-desktop-theme",
+]
 
 [[package]]
 name = "bytemuck"
@@ -375,6 +400,12 @@ checksum = "2ec7c5eb7a16992b1904d76c517d170ab353b0e0b3d5a0c81a8a0cd1037893cf"
 dependencies = [
  "bytemuck",
 ]
+
+[[package]]
+name = "color_quant"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b"
 
 [[package]]
 name = "combine"
@@ -942,6 +973,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gif"
+version = "0.14.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ee8cfcc411d9adbbaba82fb72661cc1bcca13e8bba98b364e62b2dba8f960159"
+dependencies = [
+ "color_quant",
+ "weezl",
+]
+
+[[package]]
 name = "gl_generator"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1175,6 +1216,8 @@ checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
 dependencies = [
  "bytemuck",
  "byteorder-lite",
+ "color_quant",
+ "gif",
  "image-webp",
  "moxcms",
  "num-traits",
@@ -1415,6 +1458,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4"
 
 [[package]]
+name = "lineup"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "eframe",
+ "png",
+ "serde_json",
+ "soroi-desktop-theme",
+]
+
+[[package]]
 name = "linux-raw-sys"
 version = "0.4.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1457,6 +1511,18 @@ dependencies = [
  "png",
  "soroi-desktop-theme",
  "sysinfo",
+]
+
+[[package]]
+name = "manifest"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "eframe",
+ "libc",
+ "png",
+ "serde_json",
+ "soroi-desktop-theme",
 ]
 
 [[package]]
@@ -2730,6 +2796,19 @@ version = "0.1.0"
 dependencies = [
  "dirs",
  "eframe",
+]
+
+[[package]]
+name = "soroi-notes"
+version = "0.1.0"
+dependencies = [
+ "arboard",
+ "dirs",
+ "eframe",
+ "image",
+ "png",
+ "serde_json",
+ "ureq",
 ]
 
 [[package]]

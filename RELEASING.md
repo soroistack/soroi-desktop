@@ -28,16 +28,22 @@ tap, and the AUR packages are pushed from here.
 
 ## Package names
 
-| App      | AUR                                    | Homebrew   |
-| -------- | -------------------------------------- | ---------- |
-| Lookout  | `soroi-lookout`, `soroi-lookout-bin`   | `lookout`  |
-| Uplink   | `soroi-uplink`, `soroi-uplink-bin`     | none       |
-| Earshot  | `soroi-earshot`, `soroi-earshot-bin`   | none       |
-| Dayglass | `soroi-dayglass`, `soroi-dayglass-bin` | `dayglass` |
-| Upkeep   | `soroi-upkeep`, `soroi-upkeep-bin`     | none       |
-| Headroom | `soroi-headroom`, `soroi-headroom-bin` | none       |
-| Beacon   | `soroi-beacon`, `soroi-beacon-bin`     | none       |
-| Latch    | `soroi-latch`, `soroi-latch-bin`       | none       |
+| App         | AUR                                        | Homebrew   |
+| ----------- | ------------------------------------------ | ---------- |
+| Lookout     | `soroi-lookout`, `soroi-lookout-bin`       | `lookout`  |
+| Uplink      | `soroi-uplink`, `soroi-uplink-bin`         | none       |
+| Earshot     | `soroi-earshot`, `soroi-earshot-bin`       | none       |
+| Dayglass    | `soroi-dayglass`, `soroi-dayglass-bin`     | `dayglass` |
+| Upkeep      | `soroi-upkeep`, `soroi-upkeep-bin`         | none       |
+| Headroom    | `soroi-headroom`, `soroi-headroom-bin`     | none       |
+| Beacon      | `soroi-beacon`, `soroi-beacon-bin`         | none       |
+| Manifest    | `soroi-manifest`, `soroi-manifest-bin`     | none       |
+| Latch       | `soroi-latch`, `soroi-latch-bin`           | none       |
+| Viewfinder  | `soroi-viewfinder`, `soroi-viewfinder-bin` | none       |
+| Burrow      | `soroi-burrow`, `soroi-burrow-bin`         | none       |
+| Lineup      | `soroi-lineup`, `soroi-lineup-bin`         | none       |
+| Backdrop    | `soroi-backdrop`, `soroi-backdrop-bin`     | none       |
+| Soroi Notes | not packaged yet                           | none       |
 
 Every app uses the `soroi-` prefix, like the other Soroi packages. It also avoids clashes:
 `uplink`, `beacon` and `earshot-bin` are other people's packages on the AUR. The binaries
