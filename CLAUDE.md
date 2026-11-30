@@ -6,7 +6,8 @@ You may commit and push to `origin` without asking first. This rule replaces "as
 
 - Commit only your own files: `git add <paths>` and `git commit -m "<msg>" -- <paths>`. Other sessions work in the same checkout and stage their own files.
 - Before you push, run `git pull --rebase`. Never force-push.
-- A push to `main` runs CI tests only. It publishes nothing.
+- A push to `main` runs nothing on GitHub. `ci.yml` starts by hand only, and only when the owner asks.
+- So before you push, run clippy with `-D warnings`, the tests and a `--locked` build for the apps you changed.
 
 ## No releases
 

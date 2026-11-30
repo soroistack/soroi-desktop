@@ -3,10 +3,7 @@ name: ci
 # Tags and the "chore: release <app>-vX" commits are built and tested by release.yml.
 # Lookout and Dayglass also run on macOS, so only they are checked there.
 on:
-  push:
-    branches: [main]
-    paths-ignore: ["site/**", "apps/lookout/site/**", "**.md"]
-  pull_request:
+  workflow_dispatch:
 
 jobs:
   linux:
