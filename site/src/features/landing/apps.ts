@@ -9,6 +9,7 @@ import lineupIcon from "~/assets/icons/lineup.svg";
 import lookoutIcon from "~/assets/icons/lookout.svg";
 import manifestIcon from "~/assets/icons/manifest.svg";
 import standbyIcon from "~/assets/icons/standby.svg";
+import tidingsIcon from "~/assets/icons/tidings.svg";
 import tailorIcon from "~/assets/icons/tailor.svg";
 import upkeepIcon from "~/assets/icons/upkeep.svg";
 import uplinkIcon from "~/assets/icons/uplink.svg";
@@ -23,6 +24,7 @@ import lineupShot from "~/assets/screenshots/lineup.png";
 import lookoutShot from "~/assets/screenshots/lookout.png";
 import manifestShot from "~/assets/screenshots/manifest.png";
 import standbyShot from "~/assets/screenshots/standby.png";
+import tidingsShot from "~/assets/screenshots/tidings.png";
 import tailorShot from "~/assets/screenshots/tailor.png";
 import upkeepShot from "~/assets/screenshots/upkeep.png";
 import uplinkShot from "~/assets/screenshots/uplink.png";
@@ -41,7 +43,7 @@ export const GROUPS: { id: GroupId; title: string; platforms: string; note: stri
     id: "system",
     title: "System tools",
     platforms: "Linux",
-    note: "Tools for the parts of Linux that usually need a terminal: networks, sound, screens, devices, disks and updates.",
+    note: "Tools for the parts of Linux that usually need a terminal: networks, sound, screens, devices, notifications, disks and updates.",
   },
   {
     id: "desktop",
@@ -231,6 +233,27 @@ export const APPS: DesktopApp[] = [
       height: 1025,
     },
     systems: "Linux",
+  },
+  {
+    id: "tidings",
+    name: "Tidings",
+    job: "Notification center",
+    group: "system",
+    summary:
+      "Every notification you got, do not disturb, and a switch per app for popups. Dunst still shows the popups, and Tidings reads and controls it.",
+    facts: [
+      ["History that lasts", "Dunst keeps about 20 and forgets them on restart. Tidings saves each one, up to 5000."],
+      ["Live", "A new notification shows at once. Filter by app or text, show one again, or delete it."],
+      ["Per app", "Show, Silent or Block. The rules go to a dunst drop-in file, so your dunstrc stays untouched."],
+    ],
+    icon: tidingsIcon,
+    shot: {
+      src: tidingsShot,
+      alt: "Tidings: notifications grouped by day with app filter chips, and the selected calendar notification with its details and the Show, Silent and Block switch for its app",
+      width: 1600,
+      height: 1058,
+    },
+    systems: "Linux with dunst",
   },
   {
     id: "headroom",
