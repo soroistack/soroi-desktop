@@ -1,0 +1,19 @@
+[package]
+name = "backdrop"
+version = "0.1.0"
+edition.workspace = true
+description = "A wallpaper manager for Wayland that changes the wallpaper with the time of day"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["wallpaper", "wayland", "hyprland", "awww", "egui"]
+categories = ["gui"]
+
+[dependencies]
+soroi-desktop-theme.workspace = true
+dirs.workspace = true
+eframe.workspace = true
+libc.workspace = true
+png.workspace = true
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }

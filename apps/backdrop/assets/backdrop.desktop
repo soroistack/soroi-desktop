@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Backdrop
+GenericName=Wallpaper Manager
+Comment=Pick wallpaper sets that change with the time of day
+Exec=backdrop
+Icon=backdrop
+Terminal=false
+Categories=Settings;DesktopSettings;
+Keywords=wallpaper;background;awww;swww;hyprpaper;dynamic;time;
+StartupWMClass=backdrop
