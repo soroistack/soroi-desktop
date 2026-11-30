@@ -17,10 +17,10 @@ one tool.
   GPU has it. A small bar next to the area shows the time, and a line marks what is recorded.
   Neither shows up in the video.
 - **Stop**: click Stop in the bar, press Super + Esc, or press the same key again. The file is
-  copied, and Burrow shows it, or your default file manager when Burrow is not installed. Trim
-  stops and opens the trimmer, and the trash throws the video away.
+  copied, and the trimmer opens. The trash throws the video away.
 - **Trim**: drag the yellow handles to cut the start and the end, and crop the picture if you
-  like. Enter saves and copies the video.
+  like. Enter saves and copies the video, Esc keeps it as it is. Then Burrow shows the file, or
+  your default file manager when Burrow is not installed.
 
 A recording of a whole screen puts the bar on your other screen. With one screen only, the bar
 hides, and comes back when the pointer touches the middle of the bottom edge.
@@ -69,7 +69,7 @@ and the editor and the trimmer float in the middle of the screen. No `window_rul
 viewfinder               select an area; stops the recording when one runs
 viewfinder edit <png>    mark up an image, saved as <name>-edited.png
 viewfinder trim <video>  trim a video, saved as <name>-edited.mp4
-viewfinder stop          stop the recording and show the video
+viewfinder stop          stop the recording and open the trimmer
 ```
 
 | Where    | Keys                                                                                    |

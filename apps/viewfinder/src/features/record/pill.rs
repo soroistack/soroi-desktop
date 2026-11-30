@@ -13,7 +13,6 @@ const PAD: i32 = 6;
 const BUTTON: i32 = H - 2 * PAD;
 const SPACE: i32 = 4;
 const TIME_W: i32 = 92;
-const TRIM_W: i32 = 58;
 /// Between the recorded area and the line of the frame. Scaled screens blur the line by up to one pixel.
 const FRAME_GAP: i32 = 2;
 const FRAME_LINE: i32 = 2;
@@ -32,7 +31,6 @@ pub enum State {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Hit {
     Stop,
-    Trim,
     Discard,
     ReallyDiscard,
     Keep,
@@ -68,12 +66,13 @@ impl Pill {
         match &self.key {
             // A rough width is enough here. The hint starts at a fixed place.
             Some(k) => 82 + (k.chars().count() as f32 * 6.6).ceil() as i32,
-            None => 84,
+            // The question before a discard needs as much room as the hint.
+            None => 144,
         }
     }
 
     pub fn width(&self) -> i32 {
-        TIME_W + self.stop_w() + SPACE + TRIM_W + SPACE + BUTTON + PAD
+        TIME_W + self.stop_w() + SPACE + BUTTON + PAD
     }
 
     fn buttons(&self, state: State) -> Vec<Button> {
@@ -91,11 +90,7 @@ impl Pill {
             out
         };
         match state {
-            State::Recording { .. } => row(&[
-                (Hit::Stop, self.stop_w()),
-                (Hit::Trim, TRIM_W),
-                (Hit::Discard, BUTTON),
-            ]),
+            State::Recording { .. } => row(&[(Hit::Stop, self.stop_w()), (Hit::Discard, BUTTON)]),
             State::Confirm => row(&[(Hit::ReallyDiscard, 80), (Hit::Keep, 60)]),
             State::Intro | State::Saving => Vec::new(),
         }
@@ -192,14 +187,18 @@ impl Pill {
         let mid = b.x + b.w / 2;
         match b.hit {
             Hit::Stop => {
+                let left = match &self.key {
+                    Some(_) => b.x + 14,
+                    None => mid - 25,
+                };
                 s += &format!(
                     r#"<rect x="{}" y="19" width="10" height="10" rx="2" fill="{}"/>"#,
-                    b.x + 14,
+                    left,
                     hex(ink)
                 );
-                s += &text(b.x + 32, 29, 13.0, 600, ink, "Stop");
+                s += &text(left + 18, 29, 13.0, 600, ink, "Stop");
                 if let Some(k) = &self.key {
-                    s += &text(b.x + 70, 28, 11.0, 500, mix(ink, fill, 0.28), k);
+                    s += &text(left + 56, 28, 11.0, 500, mix(ink, fill, 0.28), k);
                 }
             }
             Hit::Discard => {
@@ -210,7 +209,6 @@ impl Pill {
                     hex(c)
                 );
             }
-            Hit::Trim => s += &middle(mid, ink, "Trim"),
             Hit::ReallyDiscard => s += &middle(mid, ink, "Discard"),
             Hit::Keep => s += &middle(mid, ink, "Keep"),
         }

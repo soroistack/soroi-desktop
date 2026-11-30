@@ -45,7 +45,6 @@ const STRIP: i32 = 4;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Action {
     Stop,
-    Trim,
     Discard,
 }
 
@@ -421,7 +420,6 @@ impl App {
         // A hidden pill first shows itself. It must not take the click that found it.
         match self.hover {
             Some(Hit::Stop) => self.finish(Action::Stop),
-            Some(Hit::Trim) => self.finish(Action::Trim),
             Some(Hit::ReallyDiscard) => self.finish(Action::Discard),
             Some(Hit::Discard) => self.set(State::Confirm),
             Some(Hit::Keep) => {

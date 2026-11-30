@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use crate::cli::Options;
 use crate::launch;
 use crate::platform::stopkey::StopKey;
-use crate::platform::{clipboard, files, notify, paths, pidfile};
+use crate::platform::{clipboard, notify, paths, pidfile};
 use crate::theme::{self, Choice, Palette};
 use controls::{Action, Controls};
 use place::Area;
@@ -122,16 +122,14 @@ pub fn run(geometry: &str, opts: &Options) -> Result<(), String> {
     );
     drop(controls);
 
-    if action == Action::Trim {
-        let mut args = vec![
-            "trim".to_string(),
-            file.display().to_string(),
-            "--fresh".into(),
-        ];
-        args.extend(opts.passed_on());
-        return launch::open_window(&args, area.w as f32 + 64.0, area.h as f32 + 240.0);
-    }
-    files::reveal(&file)
+    // The trimmer shows the video in the file manager when it closes.
+    let mut args = vec![
+        "trim".to_string(),
+        file.display().to_string(),
+        "--fresh".into(),
+    ];
+    args.extend(opts.passed_on());
+    launch::open_window(&args, area.w as f32 + 64.0, area.h as f32 + 240.0)
 }
 
 fn open_controls(
