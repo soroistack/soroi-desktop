@@ -1,9 +1,11 @@
+pub mod browse;
 pub mod card;
 pub mod packages;
 pub mod side;
 
 use eframe::egui::{
-    self, Align, Align2, Color32, CornerRadius, CursorIcon, Frame, Label, Margin, RichText, Sense, Stroke, Ui, pos2,
+    self, Align, Align2, Color32, CornerRadius, CursorIcon, Frame, Id, Label, Margin, Rect, RichText, Sense, Stroke,
+    StrokeKind, TextEdit, Ui, pos2,
     text::{LayoutJob, TextFormat},
     vec2,
 };
@@ -161,4 +163,55 @@ pub fn link(ui: &mut Ui, t: &Theme, label: &str) -> egui::Response {
     let tr = parts::text(&p, r.left_center(), Align2::LEFT_CENTER, label, W::SemiBold, 12.0, c);
     parts::icon(&p, pos2(tr.max.x + 9.0, r.center().y), Icon::Link, 11.0, c);
     resp
+}
+
+/// A search box with an icon, a clear button and a `/` hint. Returns true when the text changed.
+/// `focus` asks for the keyboard focus once. `busy` turns the icon into a spinner.
+#[allow(clippy::too_many_arguments)]
+pub fn search_field(ui: &mut Ui, t: &Theme, rect: Rect, id: Id, text: &mut String, hint: &str, focus: &mut bool, busy: bool) -> bool {
+    if rect == Rect::NOTHING {
+        return false;
+    }
+    let focused = ui.ctx().memory(|m| m.has_focus(id));
+    let p = ui.painter().clone();
+    let stroke = if focused { Stroke::new(1.5, t.iris) } else { Stroke::new(1.0, t.hl_med) };
+    p.rect(rect, CornerRadius::same(8), t.surface, stroke, StrokeKind::Inside);
+    let icon_at = pos2(rect.min.x + 18.0, rect.center().y);
+    if busy {
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(30));
+        packages::spinner(&p, ui.input(|i| i.time), icon_at, 6.0, t.iris);
+    } else {
+        parts::icon(&p, icon_at, Icon::Search, 14.0, if focused { t.iris } else { t.muted });
+    }
+    let right_slot = 34.0;
+    let inner = Rect::from_min_max(pos2(rect.min.x + 34.0, rect.min.y + 1.0), pos2(rect.max.x - right_slot, rect.max.y - 1.0));
+    let edit = TextEdit::singleline(text)
+        .id(id)
+        .frame(Frame::NONE)
+        .hint_text(RichText::new(hint).font(font(W::Medium, 13.0)).color(t.muted))
+        .font(font(W::Medium, 13.0))
+        .text_color(t.text)
+        .align(Align2::LEFT_CENTER)
+        .desired_width(inner.width());
+    let resp = ui.put(inner, edit);
+    let mut changed = resp.changed();
+    if std::mem::take(focus) {
+        resp.request_focus();
+    }
+    let slot = Rect::from_center_size(pos2(rect.max.x - right_slot / 2.0 - 2.0, rect.center().y), vec2(22.0, 22.0));
+    if !text.is_empty() {
+        let clear = ui.interact(slot, id.with("clear"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+        if clear.hovered() {
+            p.rect_filled(slot, CornerRadius::same(5), t.overlay);
+        }
+        parts::icon(&p, slot.center(), Icon::X, 11.0, if clear.hovered() { t.text } else { t.subtle });
+        if clear.clicked() {
+            text.clear();
+            changed = true;
+        }
+    } else if !focused {
+        let ks = parts::kbd_size(&p, "/");
+        parts::kbd(&p, t, pos2(slot.center().x - ks.x / 2.0, slot.center().y), "/");
+    }
+    changed
 }

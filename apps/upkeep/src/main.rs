@@ -1,4 +1,5 @@
 mod app;
+mod browse;
 mod check;
 mod date;
 mod demo;
@@ -13,15 +14,18 @@ mod views;
 
 use eframe::egui;
 
-const USAGE: &str = "usage: upkeep [--theme <name>] [--demo]
+const USAGE: &str = "usage: upkeep [--theme <name>] [--page updates|packages] [--query <text>] [--demo]
 
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
+  --page    The page to open: updates (default) or packages.
+  --query   Searches the repos and the AUR on the packages page.
   --demo    Shows a made-up upgrade instead of this machine's, for screenshots.
   --check   Prints the check as text and exits. The exit code is 0 when nothing needs
             attention, 1 when the check fails and 3 when something needs attention.
 
-Keys: F5 check again, Ctrl+U upgrade, / filter, arrows select, Tab next list, Enter package page.";
+Keys: F5 check again, Ctrl+U upgrade, Ctrl+1 updates, Ctrl+2 packages, / search, arrows select,
+      Tab next list, Enter package page, Ctrl+I install, Del remove.";
 
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();

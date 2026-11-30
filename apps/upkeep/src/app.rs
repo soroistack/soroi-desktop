@@ -8,7 +8,8 @@ use eframe::egui::{
     Stroke, StrokeKind, Ui, ViewportCommand, pos2, vec2,
 };
 
-use crate::check::{self, Level, Msg, Pkg, Report};
+use crate::browse::{self, Browse, Found, Scope};
+use crate::check::{self, Helper, Level, Msg, Note, Pkg, Report};
 use crate::list::{self, SortKey, Tab};
 use crate::settings::Settings;
 use crate::theme::parts::{self, Btn, Icon};
@@ -29,6 +30,10 @@ pub struct Options {
     pub confirm: bool,
     pub theme_menu: bool,
     pub demo: bool,
+    pub page: Option<Page>,
+    pub query: Option<String>,
+    pub scope: Option<Scope>,
+    pub ask: Option<Ask>,
 }
 
 impl Options {
@@ -46,11 +51,33 @@ impl Options {
                 "--confirm" => o.confirm = true,
                 "--theme-menu" => o.theme_menu = true,
                 "--demo" => o.demo = true,
+                "--page" => o.page = Some(Page::from_key(&value()?).ok_or("unknown page")?),
+                "--query" => o.query = Some(value()?),
+                "--scope" => o.scope = Some(Scope::from_key(&value()?).ok_or("unknown scope")?),
+                "--ask" => {
+                    o.ask = Some(match value()?.as_str() {
+                        "install" => Ask::Install,
+                        "remove" => Ask::Remove,
+                        _ => return Err("--ask takes install or remove".into()),
+                    })
+                }
                 _ => return Err(format!("unknown argument {a}")),
             }
         }
         Ok(o)
     }
+}
+
+struct Confirm {
+    title: String,
+    body: &'static str,
+    cmd: String,
+    notes: Vec<Note>,
+    attention_head: &'static str,
+    other_head: &'static str,
+    link: Option<(String, String)>,
+    action: &'static str,
+    anyway: &'static str,
 }
 
 struct Toast {
@@ -69,6 +96,7 @@ struct Shot {
 }
 
 /// Package table state that the views read and change.
+#[derive(Default)]
 pub struct Table {
     pub rows: Vec<usize>,
     pub dirty: bool,
@@ -82,7 +110,62 @@ pub struct Table {
 pub enum Run {
     Idle,
     Checking { rx: Receiver<Msg>, step: String, since: Instant },
-    Upgrading { rx: Receiver<Option<i32>>, terminal: String },
+    Terminal { rx: Receiver<Option<i32>>, terminal: String, job: Box<Job> },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    Updates,
+    Packages,
+}
+
+impl Page {
+    pub const ALL: [Page; 2] = [Page::Updates, Page::Packages];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Page::Updates => "Updates",
+            Page::Packages => "Packages",
+        }
+    }
+
+    fn from_key(s: &str) -> Option<Page> {
+        Page::ALL.into_iter().find(|p| p.label().eq_ignore_ascii_case(s))
+    }
+}
+
+/// What a terminal runs. The confirm dialog shows it first.
+#[derive(Clone, Debug)]
+pub enum Job {
+    Upgrade,
+    Install(Found),
+    Remove(Found),
+}
+
+impl Job {
+    /// The job in the terminal's last line and in toasts: "Install finished".
+    pub fn noun(&self) -> &'static str {
+        match self {
+            Job::Upgrade => "Upgrade",
+            Job::Install(_) => "Install",
+            Job::Remove(_) => "Removal",
+        }
+    }
+
+    pub fn doing(&self) -> String {
+        match self {
+            Job::Upgrade => "Upgrading".into(),
+            Job::Install(f) => format!("Installing {}", f.name),
+            Job::Remove(f) => format!("Removing {}", f.name),
+        }
+    }
+}
+
+/// `--ask`: opens the install or remove dialog for the selected package, for screenshots.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ask {
+    Install,
+    Remove,
 }
 
 pub struct App {
@@ -102,14 +185,30 @@ pub struct App {
     pub theme_button: Rect,
     /// Tab arrives through `raw_input_hook`, before egui can use it to move the keyboard focus.
     tab_pressed: bool,
-    pub confirm: bool,
+    pub confirm: Option<Job>,
     pub terminal: Option<upgrade::Terminal>,
+    pub page: Page,
+    pub browse: Browse,
+    ask: Option<Ask>,
     toast: Option<Toast>,
     shot: Option<Shot>,
     select_name: Option<String>,
 }
 
 pub const SEARCH_ID: &str = "upkeep-search";
+pub const FIND_ID: &str = "upkeep-find";
+
+/// Arrow, page and end keys with the rows each one moves.
+fn steps(page: isize) -> [(Key, isize); 6] {
+    [
+        (Key::ArrowDown, 1),
+        (Key::ArrowUp, -1),
+        (Key::PageDown, page),
+        (Key::PageUp, -page),
+        (Key::Home, isize::MIN / 2),
+        (Key::End, isize::MAX / 2),
+    ]
+}
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, opts: Options) -> App {
@@ -151,13 +250,18 @@ impl App {
             theme_menu: opts.theme_menu,
             theme_button: Rect::NOTHING,
             tab_pressed: false,
-            confirm: false,
+            confirm: None,
             terminal: upgrade::find(),
+            page: opts.page.unwrap_or(Page::Updates),
+            browse: Browse::new(opts.query.unwrap_or_default(), opts.scope.unwrap_or(Scope::All)),
+            ask: opts.ask,
             toast: None,
             shot,
             select_name: opts.select,
         };
-        app.confirm = opts.confirm;
+        if opts.confirm {
+            app.confirm = Some(Job::Upgrade);
+        }
         app.check(&cc.egui_ctx);
         app
     }
@@ -219,7 +323,33 @@ impl App {
 
     pub fn ask_upgrade(&mut self) {
         if self.report.as_ref().is_some_and(|r| !r.pkgs.is_empty()) && !self.busy() {
-            self.confirm = true;
+            self.confirm = Some(Job::Upgrade);
+        }
+    }
+
+    /// Opens the confirm dialog for an install or a removal. Pacman takes one transaction at a time.
+    pub fn ask(&mut self, job: Job) {
+        if let Run::Terminal { terminal, .. } = &self.run {
+            let detail = format!("Close the {terminal} window first");
+            self.toast(false, "Pacman is busy", &detail);
+            return;
+        }
+        if self.job_command(&job).is_none() {
+            self.toast(false, "Upkeep cannot run this", "The package name has characters pacman does not use");
+            return;
+        }
+        self.confirm = Some(job);
+    }
+
+    pub fn helper(&self) -> Helper {
+        self.report.as_ref().map_or_else(Helper::detect, |r| r.helper)
+    }
+
+    fn job_command(&self, job: &Job) -> Option<String> {
+        match job {
+            Job::Upgrade => Some(self.command().to_string()),
+            Job::Install(f) => browse::install_command(f, self.helper()),
+            Job::Remove(f) => browse::remove_command(f),
         }
     }
 
@@ -238,6 +368,7 @@ impl App {
                     self.checked_at = Some(Instant::now());
                     match r {
                         Ok(rep) => {
+                            self.browse.use_report(&rep);
                             self.report = Some(rep);
                             self.error = None;
                         }
@@ -246,15 +377,17 @@ impl App {
                     self.table.dirty = true;
                 }
             }
-            Run::Upgrading { rx, terminal } => {
+            Run::Terminal { rx, terminal, job } => {
                 if let Ok(code) = rx.try_recv() {
+                    let what = job.noun();
                     let (ok, title) = match code {
-                        Some(0) => (true, "Upgrade finished".to_string()),
-                        Some(c) => (false, format!("Upgrade stopped with exit code {c}")),
+                        Some(0) => (true, format!("{what} finished")),
+                        Some(c) => (false, format!("{what} stopped with exit code {c}")),
                         None => (false, format!("{terminal} closed")),
                     };
                     self.toast(ok, &title, "Checking again");
                     self.run = Run::Idle;
+                    self.browse.refresh(ctx);
                     self.check(ctx);
                 }
             }
@@ -264,6 +397,8 @@ impl App {
                 }
             }
         }
+        self.browse.poll(ctx, self.page == Page::Packages);
+        self.select_found(ctx);
         if self.table.dirty {
             self.table.rows = match &self.report {
                 Some(r) => list::rows(r, self.tab, &self.filter, self.settings.sort, self.settings.desc),
@@ -277,6 +412,35 @@ impl App {
         }
     }
 
+    /// Keeps the side panel's details loading for the selected package. `--select` and `--ask` act once.
+    fn select_found(&mut self, ctx: &egui::Context) {
+        if self.page != Page::Packages {
+            return;
+        }
+        let b = &mut self.browse;
+        if let Some(name) = &self.select_name
+            && b.table.selected.is_none()
+            && let Some(&i) = b.table.rows.iter().find(|&&i| b.list()[i].name.contains(name.as_str()))
+        {
+            b.table.selected = Some(b.list()[i].key());
+        }
+        let Some(f) = b.selected().cloned() else { return };
+        b.want_details(&f, ctx);
+        if b.details.get(&f.key()).is_some_and(Option::is_some)
+            && let Some(ask) = self.ask.take()
+        {
+            self.ask(if ask == Ask::Install { Job::Install(f) } else { Job::Remove(f) });
+        }
+    }
+
+    pub fn set_page(&mut self, page: Page) {
+        self.page = page;
+        self.theme_menu = false;
+        if page == Page::Packages && self.browse.table.selected.is_none() {
+            self.browse.table.focus_search = true;
+        }
+    }
+
     /// `--select`: picks the first visible package whose name has the text.
     fn select_by_name(&mut self) {
         let Some(name) = &self.select_name else { return };
@@ -287,21 +451,36 @@ impl App {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
-        if std::mem::take(&mut self.tab_pressed) && !self.confirm {
-            let i = Tab::ALL.iter().position(|t| *t == self.tab).unwrap_or(0);
-            self.set_tab(Tab::ALL[(i + 1) % Tab::ALL.len()]);
-        }
-        if self.confirm {
+        let tab = std::mem::take(&mut self.tab_pressed);
+        if self.confirm.is_some() {
             return;
         }
-        let typing = ctx.memory(|m| m.has_focus(Id::unique(SEARCH_ID)));
         let press = |k: Key, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
+        if press(Key::Num1, Modifiers::COMMAND) {
+            self.set_page(Page::Updates);
+        }
+        if press(Key::Num2, Modifiers::COMMAND) {
+            self.set_page(Page::Packages);
+        }
         if press(Key::F5, Modifiers::NONE) || press(Key::R, Modifiers::COMMAND) {
             self.check(ctx);
         }
         if press(Key::U, Modifiers::COMMAND) {
             self.ask_upgrade();
         }
+        match self.page {
+            Page::Updates => self.update_keys(ctx, tab),
+            Page::Packages => self.package_keys(ctx, tab),
+        }
+    }
+
+    fn update_keys(&mut self, ctx: &egui::Context, tab: bool) {
+        if tab {
+            let i = Tab::ALL.iter().position(|t| *t == self.tab).unwrap_or(0);
+            self.set_tab(Tab::ALL[(i + 1) % Tab::ALL.len()]);
+        }
+        let typing = ctx.memory(|m| m.has_focus(Id::unique(SEARCH_ID)));
+        let press = |k: Key, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
         if typing {
             if press(Key::Escape, Modifiers::NONE) {
                 self.filter.clear();
@@ -335,18 +514,88 @@ impl App {
             self.open(&url);
         }
         let page = ((self.table.view_h / views::packages::ROW_H) as isize - 1).max(1);
-        for (k, step) in [
-            (Key::ArrowDown, 1),
-            (Key::ArrowUp, -1),
-            (Key::PageDown, page),
-            (Key::PageUp, -page),
-            (Key::Home, isize::MIN / 2),
-            (Key::End, isize::MAX / 2),
-        ] {
+        for (k, step) in steps(page) {
             if press(k, Modifiers::NONE) {
                 self.move_selection(step);
             }
         }
+    }
+
+    fn package_keys(&mut self, ctx: &egui::Context, tab: bool) {
+        if tab {
+            let i = Scope::ALL.iter().position(|s| *s == self.browse.scope).unwrap_or(0);
+            self.browse.set_scope(Scope::ALL[(i + 1) % Scope::ALL.len()]);
+        }
+        let id = Id::unique(FIND_ID);
+        let typing = ctx.memory(|m| m.has_focus(id));
+        let press = |k: Key, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
+        if typing {
+            if press(Key::Escape, Modifiers::NONE) {
+                if self.browse.query.is_empty() {
+                    ctx.memory_mut(|m| m.surrender_focus(id));
+                } else {
+                    self.browse.query.clear();
+                    self.browse.edited();
+                }
+            }
+            if press(Key::Enter, Modifiers::NONE) || press(Key::ArrowDown, Modifiers::NONE) {
+                if self.browse.scope != Scope::Installed && self.browse.query.trim() != self.browse.searched {
+                    self.browse.search_now(ctx);
+                }
+                ctx.memory_mut(|m| m.surrender_focus(id));
+                if self.browse.table.selected.is_none() {
+                    self.move_found(1);
+                }
+            }
+            return;
+        }
+        if press(Key::Escape, Modifiers::NONE) {
+            if self.theme_menu {
+                self.theme_menu = false;
+            } else if self.browse.table.selected.is_some() {
+                self.browse.table.selected = None;
+            } else {
+                self.browse.table.focus_search = true;
+            }
+        }
+        if press(Key::Slash, Modifiers::NONE) || press(Key::F, Modifiers::COMMAND) {
+            self.browse.table.focus_search = true;
+        }
+        let selected = self.browse.selected().cloned();
+        if let Some(f) = selected {
+            if press(Key::Enter, Modifiers::NONE)
+                && let Some(url) = f.page()
+            {
+                self.open(&url);
+            }
+            if press(Key::I, Modifiers::COMMAND) && f.installed.is_none() {
+                self.ask(Job::Install(f.clone()));
+            }
+            if press(Key::Delete, Modifiers::NONE) && f.installed.is_some() {
+                self.ask(Job::Remove(f));
+            }
+        }
+        let page = ((self.browse.table.view_h / views::packages::ROW_H) as isize - 1).max(1);
+        for (k, step) in steps(page) {
+            if press(k, Modifiers::NONE) {
+                self.move_found(step);
+            }
+        }
+    }
+
+    fn move_found(&mut self, step: isize) {
+        let b = &self.browse;
+        let (rows, list) = (&b.table.rows, b.list());
+        if rows.is_empty() {
+            return;
+        }
+        let cur = b.table.selected.as_ref().and_then(|k| rows.iter().position(|&i| &list[i].key() == k));
+        let next = match cur {
+            None => 0,
+            Some(i) => (i as isize).saturating_add(step).clamp(0, rows.len() as isize - 1) as usize,
+        };
+        self.browse.table.selected = Some(list[rows[next]].key());
+        self.browse.table.scroll_to_selected = true;
     }
 
     fn move_selection(&mut self, step: isize) {
@@ -386,18 +635,18 @@ impl App {
         self.report.as_ref().map_or(check::Helper::detect(), |r| r.helper).command()
     }
 
-    fn start_upgrade(&mut self, ctx: &egui::Context) {
-        self.confirm = false;
-        let cmd = self.command();
+    fn start_job(&mut self, ctx: &egui::Context, job: Job) {
+        self.confirm = None;
+        let Some(cmd) = self.job_command(&job) else { return };
         let Some(term) = &self.terminal else {
-            self.copied(ctx, cmd);
+            self.copied(ctx, &cmd);
             return;
         };
-        match upgrade::run(term, cmd, ctx.clone()) {
+        match upgrade::run(term, &cmd, job.noun(), ctx.clone()) {
             Ok(rx) => {
                 let name = term.name.clone();
-                self.toast(true, &format!("Upgrade runs in {name}"), "Upkeep checks again when the window closes");
-                self.run = Run::Upgrading { rx, terminal: name };
+                self.toast(true, &format!("{} in {name}", job.doing()), "Upkeep checks again when the window closes");
+                self.run = Run::Terminal { rx, terminal: name, job: Box::new(job) };
             }
             Err(e) => self.toast(false, "Cannot open a terminal", &e),
         }
@@ -454,50 +703,53 @@ impl App {
     }
 
     fn show_confirm(&mut self, ctx: &egui::Context, t: &Theme) {
-        if !self.confirm {
-            return;
-        }
-        let Some(r) = &self.report else {
-            self.confirm = false;
+        let Some(job) = self.confirm.clone() else { return };
+        let Some(c) = self.confirm_text(&job) else {
+            self.confirm = None;
             return;
         };
-        let cmd = self.command();
-        let n = r.pkgs.len();
-        let title = format!("Upgrade {}?", crate::format::count(n, "package", "packages"));
-        let attention: Vec<_> = r.notes.iter().filter(|x| x.level == Level::Attention).cloned().collect();
-        let after: Vec<_> = r.notes.iter().filter(|x| x.level == Level::Caution && matches!(x.tag.as_str(), "reboot" | "log out" | "pacnew")).cloned().collect();
-        let body = match &self.terminal {
-            Some(term) => format!("Opens {} and runs the command below. Pacman lists every change and asks before it starts.", term.name),
-            None => "No terminal found. Copy the command and run it in a terminal.".into(),
-        };
+        let attention: Vec<Note> = c.notes.iter().filter(|x| x.level == Level::Attention).cloned().collect();
+        let other: Vec<Note> = c.notes.iter().filter(|x| x.level != Level::Attention).cloned().collect();
         let (action, kind) = match (&self.terminal, attention.is_empty()) {
             (None, _) => ("Copy command", Btn::Primary),
-            (Some(_), true) => ("Open terminal", Btn::Primary),
-            (Some(_), false) => ("Upgrade anyway", Btn::Danger),
+            (Some(_), true) => (c.action, if matches!(job, Job::Remove(_)) { Btn::Danger } else { Btn::Primary }),
+            (Some(_), false) => (c.anyway, Btn::Danger),
         };
         let mut run = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
         let mut cancel = false;
+        let mut open = None;
         let modal = egui::Modal::new(Id::unique("confirm"))
             .backdrop_color(t.shade(110))
             .frame(parts::float_frame(t).fill(t.surface).corner_radius(12).inner_margin(Margin::same(20)).shadow(t.shadow()))
             .show(ctx, |ui| {
                 ui.set_width(460.0);
                 ui.spacing_mut().item_spacing.y = 6.0;
-                ui.label(egui::RichText::new(title).font(theme::font(W::SemiBold, 16.0)).color(t.text));
-                ui.label(egui::RichText::new(body).font(theme::font(W::Regular, 13.0)).color(t.subtle));
+                ui.label(egui::RichText::new(&c.title).font(theme::font(W::SemiBold, 16.0)).color(t.text));
+                let body = match &self.terminal {
+                    Some(term) => format!("Opens {} and runs the command below. {}", term.name, c.body),
+                    None => "No terminal found. Copy the command and run it in a terminal.".into(),
+                };
+                ui.add(egui::Label::new(egui::RichText::new(body).font(theme::font(W::Regular, 13.0)).color(t.subtle)).wrap());
                 ui.add_space(4.0);
-                views::code_line(ui, t, cmd);
+                views::code_line(ui, t, &c.cmd);
                 if !attention.is_empty() {
                     ui.add_space(8.0);
-                    views::note_box(ui, t, Level::Attention, "Read these first", &attention, 4);
+                    views::note_box(ui, t, Level::Attention, c.attention_head, &attention, 4);
                 }
-                if !after.is_empty() {
+                if !other.is_empty() {
                     ui.add_space(4.0);
-                    views::note_box(ui, t, Level::Caution, "After the upgrade", &after, 3);
+                    views::note_box(ui, t, Level::Caution, c.other_head, &other, 3);
+                }
+                if let Some((label, url)) = &c.link {
+                    ui.add_space(2.0);
+                    if views::link(ui, t, label).clicked() {
+                        open = Some(url.clone());
+                    }
                 }
                 ui.add_space(12.0);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if parts::button(ui, t, action, kind, Some(Icon::Terminal), Some("Enter")).clicked() {
+                    let ic = if matches!(job, Job::Remove(_)) { Icon::Trash } else { Icon::Terminal };
+                    if parts::button(ui, t, action, kind, Some(ic), Some("Enter")).clicked() {
                         run = true;
                     }
                     if parts::button(ui, t, "Cancel", Btn::Ghost, None, Some("Esc")).clicked() {
@@ -508,11 +760,67 @@ impl App {
         if modal.should_close() {
             cancel = true;
         }
-        if run {
-            self.start_upgrade(ctx);
-        } else if cancel {
-            self.confirm = false;
+        if let Some(url) = open {
+            self.open(&url);
         }
+        if run {
+            self.start_job(ctx, job);
+        } else if cancel {
+            self.confirm = None;
+        }
+    }
+
+    /// The words of the confirm dialog for each job. `None` when there is nothing to run.
+    fn confirm_text(&self, job: &Job) -> Option<Confirm> {
+        let cmd = self.job_command(job)?;
+        let pending = self.report.as_ref().map_or(0, |r| r.pkgs.len());
+        Some(match job {
+            Job::Upgrade => {
+                let r = self.report.as_ref()?;
+                let after = |x: &&Note| x.level == Level::Caution && matches!(x.tag.as_str(), "reboot" | "log out" | "pacnew");
+                let notes = r.notes.iter().filter(|x| x.level == Level::Attention || after(x)).cloned().collect();
+                Confirm {
+                    title: format!("Upgrade {}?", crate::format::count(r.pkgs.len(), "package", "packages")),
+                    body: "Pacman lists every change and asks before it starts.",
+                    cmd,
+                    notes,
+                    attention_head: "Read these first",
+                    other_head: "After the upgrade",
+                    link: None,
+                    action: "Open terminal",
+                    anyway: "Upgrade anyway",
+                }
+            }
+            Job::Install(f) => Confirm {
+                title: format!("Install {}?", f.name),
+                body: if f.is_aur() {
+                    "The AUR helper downloads the PKGBUILD, builds the package and asks before it installs."
+                } else {
+                    "Pacman lists the package and its new dependencies and asks before it starts."
+                },
+                cmd,
+                notes: browse::install_notes(f, pending),
+                attention_head: "Read these first",
+                other_head: "Good to know",
+                link: f.pkgbuild().map(|u| ("Read the PKGBUILD".to_string(), u)),
+                action: "Install",
+                anyway: "Install anyway",
+            },
+            Job::Remove(f) => {
+                let d = self.browse.details.get(&f.key()).and_then(Option::as_ref);
+                Confirm {
+                    title: format!("Remove {}?", f.name),
+                    body: "Pacman also removes the dependencies that no other package needs. It lists them and asks before it starts.",
+                    cmd,
+                    notes: browse::remove_notes(f, d),
+                    attention_head: "Read these first",
+                    other_head: "Good to know",
+                    link: None,
+                    action: "Remove",
+                    anyway: "Remove anyway",
+                }
+            }
+        })
     }
 
     fn show_toast(&mut self, ctx: &egui::Context, t: &Theme) {
@@ -551,7 +859,7 @@ impl App {
     }
 
     fn screenshot(&mut self, ctx: &egui::Context) {
-        let ready = !self.checking();
+        let ready = !self.checking() && (self.page == Page::Updates || !self.browse.loading()) && self.ask.is_none();
         let Some(shot) = &mut self.shot else { return };
         ctx.request_repaint();
         ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
@@ -608,7 +916,10 @@ impl eframe::App for App {
 
         Frame::NONE.fill(t.base).inner_margin(Margin { left: 24, right: 24, top: 18, bottom: 18 }).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
-            views::packages::show(ui, &t, self);
+            match self.page {
+                Page::Updates => views::packages::show(ui, &t, self),
+                Page::Packages => views::browse::show(ui, &t, self),
+            }
         });
         if self.theme_menu {
             self.theme_popup(&ctx, &t);

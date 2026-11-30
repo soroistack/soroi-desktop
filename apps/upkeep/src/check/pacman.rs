@@ -6,7 +6,7 @@ use std::process::{Command, Output};
 use super::{Pkg, system};
 use crate::format;
 
-fn run(prog: &str, args: &[&str], envs: &[(&str, &str)]) -> Result<Output, String> {
+pub fn run(prog: &str, args: &[&str], envs: &[(&str, &str)]) -> Result<Output, String> {
     let mut c = Command::new(prog);
     c.args(args).env("LC_ALL", "C");
     for (k, v) in envs {
@@ -15,7 +15,7 @@ fn run(prog: &str, args: &[&str], envs: &[(&str, &str)]) -> Result<Output, Strin
     c.output().map_err(|e| format!("cannot run {prog}: {e}"))
 }
 
-fn stdout(o: &Output) -> String {
+pub fn stdout(o: &Output) -> String {
     String::from_utf8_lossy(&o.stdout).into_owned()
 }
 
@@ -168,7 +168,7 @@ fn parse_plan(out: &str, err: &str, local: &HashMap<String, String>) -> Plan {
 }
 
 /// `pacman -Si` / `-Qii` output as blocks of `key: [values]`. Continued lines add values.
-fn blocks(text: &str) -> Vec<HashMap<String, Vec<String>>> {
+pub fn blocks(text: &str) -> Vec<HashMap<String, Vec<String>>> {
     let mut out = Vec::new();
     let mut cur: HashMap<String, Vec<String>> = HashMap::new();
     let mut last = String::new();
@@ -194,12 +194,12 @@ fn blocks(text: &str) -> Vec<HashMap<String, Vec<String>>> {
     out
 }
 
-fn first(b: &HashMap<String, Vec<String>>, k: &str) -> String {
+pub fn first(b: &HashMap<String, Vec<String>>, k: &str) -> String {
     b.get(k).and_then(|v| v.first()).cloned().unwrap_or_default()
 }
 
 /// A list field like `Required By : a  b  c`. `None` is pacman's word for empty.
-fn list(b: &HashMap<String, Vec<String>>, k: &str) -> Vec<String> {
+pub fn list(b: &HashMap<String, Vec<String>>, k: &str) -> Vec<String> {
     b.get(k)
         .map(|v| v.iter().flat_map(|l| l.split_whitespace()).filter(|s| *s != "None").map(str::to_string).collect())
         .unwrap_or_default()

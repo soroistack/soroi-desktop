@@ -1,0 +1,567 @@
+//! The Packages page: finds packages in the repos and the AUR, and builds the commands that install or remove them.
+
+pub mod aur;
+pub mod repo;
+
+use std::cmp::{Ordering, Reverse};
+use std::collections::HashMap;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::time::{Duration, Instant};
+
+use eframe::egui;
+
+use crate::app::Table;
+use crate::check::{AurInfo, Helper, Level, Note, Report, pacman};
+use crate::date;
+use crate::version::vercmp;
+
+/// A search starts this long after the last key, so each letter does not start a request.
+const DEBOUNCE: Duration = Duration::from_millis(350);
+/// The AUR can return thousands of matches. The most popular ones are enough for a list.
+const AUR_MAX: usize = 300;
+
+/// Packages whose removal can stop the system from booting, logging in or running pacman.
+const CORE: [&str; 20] = [
+    "base", "bash", "coreutils", "filesystem", "glibc", "linux", "linux-lts", "linux-zen", "linux-hardened", "linux-firmware",
+    "mkinitcpio", "dracut", "grub", "limine", "efibootmgr", "pacman", "systemd", "shadow", "sudo", "util-linux",
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scope {
+    All,
+    Repos,
+    Aur,
+    Installed,
+}
+
+impl Scope {
+    pub const ALL: [Scope; 4] = [Scope::All, Scope::Repos, Scope::Aur, Scope::Installed];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Scope::All => "All",
+            Scope::Repos => "Repos",
+            Scope::Aur => "AUR",
+            Scope::Installed => "Installed",
+        }
+    }
+
+    pub fn from_key(s: &str) -> Option<Scope> {
+        Scope::ALL.into_iter().find(|x| x.label().eq_ignore_ascii_case(s))
+    }
+
+    fn shows(self, f: &Found) -> bool {
+        match self {
+            Scope::All | Scope::Installed => true,
+            Scope::Repos => !f.is_aur(),
+            Scope::Aur => f.is_aur(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Found {
+    pub name: String,
+    /// The repo, like `extra`, `aur`, or `local` for a build the AUR does not have.
+    pub repo: String,
+    /// The version the repo or the AUR offers. For the installed list, the installed version.
+    pub version: String,
+    pub installed: Option<String>,
+    pub desc: String,
+    /// Installed size. Only the installed list has it.
+    pub size: u64,
+    pub explicit: bool,
+    pub aur: Option<AurInfo>,
+}
+
+impl Found {
+    pub fn new(name: &str, repo: &str, version: &str) -> Found {
+        Found {
+            name: name.into(),
+            repo: repo.into(),
+            version: version.into(),
+            installed: None,
+            desc: String::new(),
+            size: 0,
+            explicit: false,
+            aur: None,
+        }
+    }
+
+    /// Selection and details use it. The same name can be in a repo and in the AUR.
+    pub fn key(&self) -> String {
+        format!("{}/{}", self.repo, self.name)
+    }
+
+    pub fn is_aur(&self) -> bool {
+        matches!(self.repo.as_str(), "aur" | "local")
+    }
+
+    /// Installed, and the repo or the AUR has a newer version.
+    pub fn outdated(&self) -> bool {
+        self.installed.as_deref().is_some_and(|i| vercmp(&self.version, i) == Ordering::Greater)
+    }
+
+    pub fn base(&self) -> &str {
+        self.aur.as_ref().map(|a| a.base.as_str()).filter(|b| !b.is_empty()).unwrap_or(&self.name)
+    }
+
+    pub fn page(&self) -> Option<String> {
+        match self.repo.as_str() {
+            "local" => None,
+            "aur" => Some(format!("https://aur.archlinux.org/packages/{}", self.name)),
+            _ => Some(format!("https://archlinux.org/packages/?q={}", self.name)),
+        }
+    }
+
+    pub fn pkgbuild(&self) -> Option<String> {
+        (self.repo == "aur").then(|| format!("https://aur.archlinux.org/cgit/aur.git/tree/PKGBUILD?h={}", self.base()))
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Details {
+    pub fields: Vec<(&'static str, String)>,
+    pub depends: Vec<String>,
+    pub build_depends: Vec<String>,
+    pub required_by: Vec<String>,
+    pub optional_for: Vec<String>,
+    pub url: Option<String>,
+    /// Why the details are short, like a package the AUR no longer has.
+    pub note: Option<String>,
+}
+
+fn details(f: &Found) -> Details {
+    let mut d = Details::default();
+    match f.repo.as_str() {
+        "aur" | "local" => aur::details(f, &mut d),
+        _ => repo::sync_details(f, &mut d),
+    }
+    if f.installed.is_some() {
+        repo::local_details(&f.name, &mut d);
+    }
+    d
+}
+
+enum Msg {
+    Search { seq: u64, found: Vec<Found>, problems: Vec<String> },
+    Installed(Result<Vec<Found>, String>),
+    Details(String, Details),
+}
+
+pub struct Browse {
+    pub query: String,
+    pub scope: Scope,
+    /// Search results for `searched`, repos and AUR together, best match first.
+    pub results: Vec<Found>,
+    /// `None` until the first load.
+    pub installed: Option<Vec<Found>>,
+    pub installed_error: Option<String>,
+    /// Parts of the search that failed, like the AUR being offline.
+    pub problems: Vec<String>,
+    pub searched: String,
+    pub searching: bool,
+    loading_installed: bool,
+    /// Search again even when the query is the same: an install changed what is installed.
+    stale: bool,
+    seq: u64,
+    edited: Option<Instant>,
+    /// `None` while the details load.
+    pub details: HashMap<String, Option<Details>>,
+    /// From the update check: foreign packages that the AUR does not have.
+    local_builds: Vec<String>,
+    /// From the update check: name to the version that waits for the upgrade.
+    updates: HashMap<String, String>,
+    pub table: Table,
+    tx: Sender<Msg>,
+    rx: Receiver<Msg>,
+}
+
+impl Browse {
+    pub fn new(query: String, scope: Scope) -> Browse {
+        let (tx, rx) = mpsc::channel();
+        Browse {
+            query,
+            scope,
+            results: Vec::new(),
+            installed: None,
+            installed_error: None,
+            problems: Vec::new(),
+            searched: String::new(),
+            searching: false,
+            loading_installed: false,
+            stale: false,
+            seq: 0,
+            edited: None,
+            details: HashMap::new(),
+            local_builds: Vec::new(),
+            updates: HashMap::new(),
+            table: Table { dirty: true, ..Table::default() },
+            tx,
+            rx,
+        }
+    }
+
+    pub fn edited(&mut self) {
+        self.edited = Some(Instant::now());
+        self.table.dirty = true;
+    }
+
+    pub fn set_scope(&mut self, s: Scope) {
+        self.scope = s;
+        self.table.dirty = true;
+        self.table.offset = 0.0;
+    }
+
+    pub fn loading(&self) -> bool {
+        self.searching || self.loading_installed || self.details.values().any(Option::is_none)
+    }
+
+    /// The list the table shows: search results, or the installed packages.
+    pub fn list(&self) -> &[Found] {
+        match self.scope {
+            Scope::Installed => self.installed.as_deref().unwrap_or_default(),
+            _ => &self.results,
+        }
+    }
+
+    pub fn selected(&self) -> Option<&Found> {
+        let key = self.table.selected.as_deref()?;
+        self.list().iter().find(|f| f.key() == key)
+    }
+
+    /// Row count for a scope tab. `None` before the first search.
+    pub fn count(&self, s: Scope) -> Option<usize> {
+        match s {
+            Scope::Installed => {
+                let words = words(&self.query);
+                self.installed.as_ref().map(|v| v.iter().filter(|f| matches_all(f, &words)).count())
+            }
+            _ if self.searched.is_empty() => None,
+            _ => Some(self.results.iter().filter(|f| s.shows(f)).count()),
+        }
+    }
+
+    pub fn search_now(&mut self, ctx: &egui::Context) {
+        let q = self.query.trim().to_string();
+        self.edited = None;
+        self.stale = false;
+        self.searched = q.clone();
+        self.seq += 1;
+        self.table.dirty = true;
+        if q.is_empty() {
+            self.results.clear();
+            self.problems.clear();
+            self.searching = false;
+            return;
+        }
+        self.searching = true;
+        let (seq, tx, ctx) = (self.seq, self.tx.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let (found, problems) = search(&q);
+            let _ = tx.send(Msg::Search { seq, found, problems });
+            ctx.request_repaint();
+        });
+    }
+
+    fn load_installed(&mut self, ctx: &egui::Context) {
+        self.loading_installed = true;
+        let (tx, ctx) = (self.tx.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(Msg::Installed(repo::installed()));
+            ctx.request_repaint();
+        });
+    }
+
+    /// Starts loading the details of `f` once. The side panel shows them when they arrive.
+    pub fn want_details(&mut self, f: &Found, ctx: &egui::Context) {
+        let key = f.key();
+        if self.details.contains_key(&key) {
+            return;
+        }
+        self.details.insert(key.clone(), None);
+        let (f, tx, ctx) = (f.clone(), self.tx.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(Msg::Details(key, details(&f)));
+            ctx.request_repaint();
+        });
+    }
+
+    /// After an install or a removal: what is installed changed, so every list and detail is old.
+    pub fn refresh(&mut self, ctx: &egui::Context) {
+        self.details.clear();
+        self.stale = true;
+        if self.installed.is_some() {
+            self.load_installed(ctx);
+        }
+    }
+
+    pub fn use_report(&mut self, r: &Report) {
+        self.local_builds = r.foreign_missing.clone();
+        self.updates = r.pkgs.iter().filter(|p| p.old.is_some()).map(|p| (p.name.clone(), p.new.clone())).collect();
+        self.mark_installed();
+    }
+
+    /// The installed list shows local builds as `local`, and the new version of packages that wait for the upgrade.
+    fn mark_installed(&mut self) {
+        let Some(list) = &mut self.installed else { return };
+        for f in list.iter_mut() {
+            if f.repo == "aur" && self.local_builds.contains(&f.name) {
+                f.repo = "local".into();
+            }
+            if let Some(v) = self.updates.get(&f.name) {
+                f.version = v.clone();
+            }
+        }
+        self.table.dirty = true;
+    }
+
+    /// `active` is false while the Updates page shows. Then only replies are read, nothing new starts.
+    pub fn poll(&mut self, ctx: &egui::Context, active: bool) {
+        while let Ok(m) = self.rx.try_recv() {
+            match m {
+                Msg::Search { seq, found, problems } if seq == self.seq => {
+                    self.results = found;
+                    self.problems = problems;
+                    self.searching = false;
+                    self.table.dirty = true;
+                }
+                Msg::Search { .. } => {}
+                Msg::Installed(r) => {
+                    self.loading_installed = false;
+                    match r {
+                        Ok(v) => {
+                            self.installed = Some(v);
+                            self.installed_error = None;
+                            self.mark_installed();
+                        }
+                        Err(e) => self.installed_error = Some(e),
+                    }
+                    self.table.dirty = true;
+                }
+                Msg::Details(key, d) => {
+                    self.details.insert(key, Some(d));
+                }
+            }
+        }
+        if !active {
+            return;
+        }
+        if self.installed.is_none() && !self.loading_installed && self.installed_error.is_none() {
+            self.load_installed(ctx);
+        }
+        let q = self.query.trim();
+        if self.scope != Scope::Installed && (q != self.searched || (self.stale && !q.is_empty())) {
+            match self.edited {
+                Some(t) if t.elapsed() < DEBOUNCE => ctx.request_repaint_after(DEBOUNCE - t.elapsed()),
+                _ => self.search_now(ctx),
+            }
+        }
+        if self.table.dirty {
+            let words = words(&self.query);
+            let scope = self.scope;
+            let list = self.list();
+            self.table.rows = (0..list.len())
+                .filter(|&i| scope.shows(&list[i]) && (scope != Scope::Installed || matches_all(&list[i], &words)))
+                .collect();
+            self.table.dirty = false;
+        }
+    }
+}
+
+pub fn words(q: &str) -> Vec<String> {
+    q.split_whitespace().map(str::to_lowercase).collect()
+}
+
+fn matches_all(f: &Found, words: &[String]) -> bool {
+    let (n, d) = (f.name.to_lowercase(), f.desc.to_lowercase());
+    words.iter().all(|w| n.contains(w.as_str()) || d.contains(w.as_str()))
+}
+
+/// Runs on a worker thread. A failed part leaves a problem and the other part's results.
+fn search(q: &str) -> (Vec<Found>, Vec<String>) {
+    let words = words(q);
+    let mut problems = Vec::new();
+    let mut found = repo::search(&words).unwrap_or_else(|e| {
+        problems.push(format!("The repo search failed: {e}"));
+        Vec::new()
+    });
+    let local = pacman::installed().unwrap_or_default();
+    let foreign: HashMap<String, String> = pacman::foreign()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|n| {
+            let v = local.get(&n)?.clone();
+            Some((n, v))
+        })
+        .collect();
+    match aur::search(&words, &foreign) {
+        Ok(mut v) => {
+            v.sort_by(|a, b| popularity(b).total_cmp(&popularity(a)));
+            v.truncate(AUR_MAX);
+            found.extend(v);
+        }
+        Err(e) => problems.push(format!("The AUR search failed: {e}.")),
+    }
+    rank(&mut found, &words);
+    (found, problems)
+}
+
+fn popularity(f: &Found) -> f32 {
+    f.aur.as_ref().map_or(0.0, |a| a.popularity)
+}
+
+/// Exact name first, then names that start with the query, then names that contain it, then the rest.
+/// Repo packages come before AUR packages of the same rank, and popular AUR packages before others.
+fn rank(found: &mut [Found], words: &[String]) {
+    let q = words.join("-");
+    found.sort_by_cached_key(|f| {
+        let n = f.name.to_lowercase();
+        let class = if n == q {
+            0
+        } else if n.starts_with(&q) {
+            1
+        } else if n.contains(&q) {
+            2
+        } else if words.iter().all(|w| n.contains(w.as_str())) {
+            3
+        } else {
+            4
+        };
+        (class, f.is_aur(), Reverse((popularity(f) * 1000.0) as i64), n.len(), n)
+    });
+}
+
+/// Package names go into a shell command, and AUR names come from the network.
+/// Only the characters pacman allows in names pass.
+pub fn safe_name(n: &str) -> bool {
+    !n.is_empty() && !n.starts_with(['-', '.']) && n.chars().all(|c| c.is_ascii_alphanumeric() || "@._+-".contains(c))
+}
+
+pub fn install_command(f: &Found, helper: Helper) -> Option<String> {
+    if !safe_name(&f.name) || !safe_name(&f.repo) || f.repo == "local" {
+        return None;
+    }
+    if !f.is_aur() {
+        return Some(format!("sudo pacman -S {}/{}", f.repo, f.name));
+    }
+    Some(match helper {
+        Helper::Yay => format!("yay -S --aur {}", f.name),
+        Helper::Paru => format!("paru -S --aur {}", f.name),
+        Helper::Pacman => {
+            let base = f.base();
+            if !safe_name(base) {
+                return None;
+            }
+            format!("cd \"$(mktemp -d)\" && git clone https://aur.archlinux.org/{base}.git && cd {base} && makepkg -si")
+        }
+    })
+}
+
+/// `-Rs` also removes the dependencies that no other package needs. Pacman lists them and asks first.
+pub fn remove_command(f: &Found) -> Option<String> {
+    safe_name(&f.name).then(|| format!("sudo pacman -Rs {}", f.name))
+}
+
+fn names(v: &[String], max: usize) -> String {
+    let mut s = v.iter().take(max).cloned().collect::<Vec<_>>().join(", ");
+    if v.len() > max {
+        s.push_str(&format!(" and {} more", v.len() - max));
+    }
+    s
+}
+
+/// What to know before an install. `pending` is the number of packages that wait for an upgrade.
+pub fn install_notes(f: &Found, pending: usize) -> Vec<Note> {
+    let mut v = Vec::new();
+    if let Some(a) = f.aur.as_ref().filter(|_| f.is_aur()) {
+        if a.maintainer.is_none() {
+            v.push(Note::new(Level::Attention, "orphan", "Nobody maintains this AUR package. Its PKGBUILD can be old or broken."));
+        }
+        if let Some(o) = a.out_of_date {
+            v.push(Note::new(Level::Caution, "out of date", format!("Flagged out of date on {}.", date::day(o))));
+        }
+        v.push(Note::new(Level::Caution, "AUR", "AUR packages are made by users, not by Arch. Read the PKGBUILD before it builds."));
+    }
+    if pending > 0 {
+        v.push(Note::new(
+            Level::Caution,
+            "updates wait",
+            format!(
+                "{} wait for an upgrade. Arch supports full upgrades only: if pacman cannot download a file, upgrade first.",
+                crate::format::count(pending, "package", "packages")
+            ),
+        ));
+    }
+    v
+}
+
+/// What to know before a removal. Without details, only the name rule applies.
+pub fn remove_notes(f: &Found, d: Option<&Details>) -> Vec<Note> {
+    let mut v = Vec::new();
+    if CORE.contains(&f.name.as_str()) {
+        v.push(Note::new(Level::Attention, "system", "The system needs this package to boot, log in or run pacman."));
+    }
+    if let Some(d) = d {
+        if !d.required_by.is_empty() {
+            v.push(Note::new(
+                Level::Attention,
+                "required",
+                format!("Required by {}. Pacman stops and removes nothing.", names(&d.required_by, 5)),
+            ));
+        }
+        if !d.optional_for.is_empty() {
+            v.push(Note::new(
+                Level::Caution,
+                "optional",
+                format!("Optional for {}. They lose the features that use it.", names(&d.optional_for, 5)),
+            ));
+        }
+    }
+    v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn aur(name: &str, pop: f32) -> Found {
+        let mut f = Found::new(name, "aur", "1-1");
+        f.aur = Some(AurInfo { base: String::new(), maintainer: Some("x".into()), out_of_date: None, last_modified: 0, votes: 0, popularity: pop });
+        f
+    }
+
+    #[test]
+    fn best_match_first() {
+        let mut v = vec![
+            Found::new("browserpass-firefox", "extra", "1-1"),
+            aur("firefox-nightly", 5.0),
+            Found::new("firefox", "extra", "1-1"),
+            aur("firefox-esr-bin", 9.0),
+            Found::new("firefox-i18n-et", "extra", "1-1"),
+        ];
+        rank(&mut v, &words("Firefox"));
+        let order: Vec<&str> = v.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(order, ["firefox", "firefox-i18n-et", "firefox-esr-bin", "firefox-nightly", "browserpass-firefox"]);
+    }
+
+    #[test]
+    fn commands_refuse_odd_names() {
+        let f = Found::new("yay", "aur", "12-1");
+        assert_eq!(install_command(&f, Helper::Yay).as_deref(), Some("yay -S --aur yay"));
+        assert!(install_command(&f, Helper::Pacman).unwrap().ends_with("cd yay && makepkg -si"));
+        assert_eq!(install_command(&Found::new("vim", "extra", "9-1"), Helper::Yay).as_deref(), Some("sudo pacman -S extra/vim"));
+        assert_eq!(remove_command(&Found::new("libc++", "extra", "1-1")).as_deref(), Some("sudo pacman -Rs libc++"));
+        assert!(install_command(&Found::new("x; rm -rf ~", "aur", "1"), Helper::Yay).is_none());
+        assert!(remove_command(&Found::new("--noconfirm", "extra", "1")).is_none());
+        assert!(install_command(&Found::new("own-build", "local", "1"), Helper::Yay).is_none());
+    }
+
+    #[test]
+    fn removal_warnings() {
+        let d = Details { required_by: vec!["a".into(), "b".into()], ..Details::default() };
+        let notes = remove_notes(&Found::new("glibc", "core", "2-1"), Some(&d));
+        assert_eq!(notes.iter().map(|n| n.tag.as_str()).collect::<Vec<_>>(), ["system", "required"]);
+        assert!(notes[1].text.starts_with("Required by a, b."));
+    }
+}

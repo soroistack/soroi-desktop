@@ -47,14 +47,14 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     }
 }
 
-fn heading(ui: &mut Ui, t: &Theme, name: &str, sub: &str) {
+pub(super) fn heading(ui: &mut Ui, t: &Theme, name: &str, sub: &str) {
     ui.label(RichText::new(name).font(font(W::Bold, 16.0)).color(t.text));
     if !sub.is_empty() {
         ui.add(Label::new(RichText::new(sub).font(font(W::Medium, 12.0)).color(t.muted)).wrap());
     }
 }
 
-fn section(ui: &mut Ui, t: &Theme, name: &str) {
+pub(super) fn section(ui: &mut Ui, t: &Theme, name: &str) {
     ui.add_space(6.0);
     ui.label(RichText::new(name).font(font(W::SemiBold, 13.0)).color(t.subtle));
 }
@@ -114,7 +114,7 @@ fn news_row(ui: &mut Ui, t: &Theme, n: &crate::check::News) -> egui::Response {
     resp
 }
 
-fn fact(ui: &mut Ui, t: &Theme, key: &str, value: &str) {
+pub(super) fn fact(ui: &mut Ui, t: &Theme, key: &str, value: &str) {
     let w = ui.available_width();
     let p = ui.painter().clone();
     let vw = w - 110.0;

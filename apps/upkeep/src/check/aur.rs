@@ -54,7 +54,7 @@ pub fn check(installed: &HashMap<&str, &str>) -> Result<Found, String> {
     Ok(Found { updates, missing })
 }
 
-fn info(v: &Value) -> AurInfo {
+pub fn info(v: &Value) -> AurInfo {
     AurInfo {
         base: v["PackageBase"].as_str().unwrap_or_default().to_string(),
         maintainer: v["Maintainer"].as_str().map(str::to_string),
@@ -65,7 +65,7 @@ fn info(v: &Value) -> AurInfo {
     }
 }
 
-fn query(names: &[&str]) -> Result<Vec<Value>, String> {
+pub fn query(names: &[&str]) -> Result<Vec<Value>, String> {
     let mut c = Command::new("curl");
     c.args(["-sS", "--fail", "--max-time", "30", RPC]);
     for n in names {

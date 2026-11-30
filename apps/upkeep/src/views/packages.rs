@@ -1,12 +1,12 @@
 use eframe::egui::{
-    self, Align, Align2, Color32, CornerRadius, CursorIcon, Id, Layout, Rect, ScrollArea, Sense, Stroke, StrokeKind,
-    TextEdit, Ui, UiBuilder, pos2,
+    self, Align, Align2, Color32, CornerRadius, CursorIcon, Id, Layout, Rect, ScrollArea, Sense, Stroke,
+    Ui, UiBuilder, pos2,
     text::{LayoutJob, TextWrapping},
     vec2,
 };
 
 use super::{card, change_color, level_color, repo_color, side, tag_color, title, version_job};
-use crate::app::{App, Run, SEARCH_ID};
+use crate::app::{App, Page, Run, SEARCH_ID};
 use crate::check::{Level, Pkg};
 use crate::date;
 use crate::format;
@@ -71,7 +71,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     side::show(ui, t, app, side_r);
 }
 
-fn topbar(ui: &mut Ui, t: &Theme, app: &mut App) {
+pub fn topbar(ui: &mut Ui, t: &Theme, app: &mut App) {
     let mut sub = vec!["Arch Linux".to_string()];
     if let Some(when) = app.report.as_ref().and_then(|r| r.last_upgrade) {
         sub.push(format!("last full upgrade {}", date::ago(when, date::now())));
@@ -83,6 +83,19 @@ fn topbar(ui: &mut Ui, t: &Theme, app: &mut App) {
         parts::brand(ui.painter(), t, mark);
         ui.add_space(12.0);
         title(ui, t, &app.host, &sub);
+        ui.add_space(24.0);
+        let labels: Vec<String> = Page::ALL
+            .iter()
+            .map(|p| match (p, &app.report) {
+                (Page::Updates, Some(r)) if !r.pkgs.is_empty() => format!("{}  {}", p.label(), r.pkgs.len()),
+                _ => p.label().to_string(),
+            })
+            .collect();
+        let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
+        let on = Page::ALL.iter().position(|p| *p == app.page).unwrap_or(0);
+        if let Some(i) = parts::segmented(ui, t, "pages", &refs, on) {
+            app.set_page(Page::ALL[i]);
+        }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             let theme = parts::icon_button(ui, t, Icon::Palette, app.theme_menu).on_hover_text("Theme");
@@ -106,7 +119,7 @@ fn status(ui: &mut Ui, t: &Theme, app: &App) {
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
             (None, format!("{step} · {} s", since.elapsed().as_secs()))
         }
-        Run::Upgrading { terminal, .. } => (Some(t.gold), format!("Upgrading in {terminal}")),
+        Run::Terminal { terminal, job, .. } => (Some(t.gold), format!("{} in {terminal}", job.doing())),
         Run::Idle => match (&app.report, &app.error) {
             (_, Some(_)) => (Some(t.love), "Check failed".to_string()),
             (Some(r), None) => (Some(t.foam), format!("Checked at {}", date::clock(r.checked))),
@@ -126,7 +139,7 @@ fn status(ui: &mut Ui, t: &Theme, app: &App) {
 }
 
 /// A turning arc. Drawn by hand so it matches the 1.5 px icon strokes.
-fn spinner(p: &egui::Painter, time: f64, c: egui::Pos2, radius: f32, color: Color32) {
+pub fn spinner(p: &egui::Painter, time: f64, c: egui::Pos2, radius: f32, color: Color32) {
     let start = (time * 5.0) as f32;
     let pts: Vec<_> = (0..=16).map(|i| {
         let a = start + i as f32 / 16.0 * 4.2;
@@ -279,7 +292,7 @@ fn verdict(ui: &mut Ui, t: &Theme, app: &mut App, r: Rect) {
     let area = Rect::from_min_max(pos2(value.max.x + 12.0, r.min.y + 36.0), pos2(r.max.x - card::PAD, r.min.y + 68.0));
     let ready = app.report.as_ref().is_some_and(|r| !r.pkgs.is_empty()) && !app.busy();
     let label = match &app.run {
-        Run::Upgrading { .. } => "Upgrading",
+        Run::Terminal { job, .. } if matches!(**job, crate::app::Job::Upgrade) => "Upgrading",
         _ => "Upgrade",
     };
     // A child UI, so the button does not move the layout cursor of the page.
@@ -320,52 +333,13 @@ fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
 }
 
 fn search(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
-    if rect == Rect::NOTHING {
-        return;
-    }
-    let id = Id::unique(SEARCH_ID);
-    let focused = ui.ctx().memory(|m| m.has_focus(id));
-    let p = ui.painter().clone();
-    let stroke = if focused { Stroke::new(1.5, t.iris) } else { Stroke::new(1.0, t.hl_med) };
-    p.rect(rect, CornerRadius::same(8), t.surface, stroke, StrokeKind::Inside);
-    parts::icon(&p, pos2(rect.min.x + 18.0, rect.center().y), Icon::Search, 14.0, if focused { t.iris } else { t.muted });
-    let right_slot = 34.0;
-    let inner = Rect::from_min_max(pos2(rect.min.x + 34.0, rect.min.y + 1.0), pos2(rect.max.x - right_slot, rect.max.y - 1.0));
-    let hint = egui::RichText::new("Filter name, description, note").font(font(W::Medium, 13.0)).color(t.muted);
-    let edit = TextEdit::singleline(&mut app.filter)
-        .id(id)
-        .frame(egui::Frame::NONE)
-        .hint_text(hint)
-        .font(font(W::Medium, 13.0))
-        .text_color(t.text)
-        .align(Align2::LEFT_CENTER)
-        .desired_width(inner.width());
-    let resp = ui.put(inner, edit);
-    if resp.changed() {
+    let hint = "Filter name, description, note";
+    if super::search_field(ui, t, rect, Id::unique(SEARCH_ID), &mut app.filter, hint, &mut app.table.focus_search, false) {
         app.table.dirty = true;
-    }
-    if app.table.focus_search {
-        resp.request_focus();
-        app.table.focus_search = false;
-    }
-    let slot = Rect::from_center_size(pos2(rect.max.x - right_slot / 2.0 - 2.0, rect.center().y), vec2(22.0, 22.0));
-    if !app.filter.is_empty() {
-        let clear = ui.interact(slot, id.with("clear"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
-        if clear.hovered() {
-            p.rect_filled(slot, CornerRadius::same(5), t.overlay);
-        }
-        parts::icon(&p, slot.center(), Icon::X, 11.0, if clear.hovered() { t.text } else { t.subtle });
-        if clear.clicked() {
-            app.filter.clear();
-            app.table.dirty = true;
-        }
-    } else if !focused {
-        let ks = parts::kbd_size(&p, "/");
-        parts::kbd(&p, t, pos2(slot.center().x - ks.x / 2.0, slot.center().y), "/");
     }
 }
 
-fn empty(ui: &mut Ui, t: &Theme, body: Rect, head: &str, sub: &str) {
+pub fn empty(ui: &mut Ui, t: &Theme, body: Rect, head: &str, sub: &str) {
     let p = ui.painter();
     parts::text(p, body.center() - vec2(0.0, 12.0), Align2::CENTER_CENTER, head, W::SemiBold, 14.0, t.text);
     parts::text(p, body.center() + vec2(0.0, 12.0), Align2::CENTER_CENTER, sub, W::Medium, 12.0, t.muted);

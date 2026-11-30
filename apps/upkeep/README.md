@@ -1,9 +1,9 @@
 # Upkeep
 
-An update manager for Arch Linux, for pacman and the AUR. Before you run `pacman -Syu`, it shows
-what the upgrade changes and which parts need you: a news post to read, a question pacman will
-ask, an AUR package to rebuild, a restart after. One screen, in the style of
-[Lookout](../lookout).
+An update and package manager for Arch Linux, for pacman and the AUR. Before you run
+`pacman -Syu`, it shows what the upgrade changes and which parts need you: a news post to read, a
+question pacman will ask, an AUR package to rebuild, a restart after. A second page searches the
+repos and the AUR, and installs and removes packages. In the style of [Lookout](../lookout).
 
 ![Upkeep overview](docs/overview.png)
 
@@ -33,6 +33,13 @@ ask, an AUR package to rebuild, a restart after. One screen, in the style of
 - **Upgrade in a terminal**: the Upgrade button opens your terminal with `yay -Syu`
   (or `paru -Syu`, or `sudo pacman -Syu`). Pacman asks its questions there, and Upkeep checks
   again when the window closes.
+- **Find, install and remove**: the Packages page searches the repos (`pacman -Ss`) and the AUR
+  as you type, and lists the installed packages. Select a package for its details: dependencies,
+  what requires it, and for the AUR the maintainer, votes and the PKGBUILD. Install runs
+  `sudo pacman -S repo/name`, or `yay -S --aur name` (paru, or `makepkg -si` without a helper).
+  Remove runs `sudo pacman -Rs name`. Both open your terminal like the upgrade, after a dialog
+  that warns about packages the system needs, packages other packages require, orphaned or
+  out-of-date AUR packages, and pending updates.
 - **Themes**: the same palettes as Lookout. *System*, the default, follows your GTK theme.
 
 ## Install
@@ -59,10 +66,13 @@ Its exit code is 3 when something needs attention, so scripts and status bars ca
 | --------------------- | -------------------------------------- |
 | `F5` or `Ctrl R`      | Check again                            |
 | `Ctrl U`              | Upgrade                                |
-| `/` or `Ctrl F`       | Filter                                 |
-| `Tab`                 | Next list: all, attention, caution, AUR, new |
+| `Ctrl 1`, `Ctrl 2`    | Updates page, Packages page            |
+| `/` or `Ctrl F`       | Filter, or search on the Packages page |
+| `Tab`                 | Next list: all, attention, caution, AUR, new. On Packages: all, repos, AUR, installed |
 | `↑` `↓` `PgUp` `PgDn` | Select a package                       |
 | `Enter`               | Open the selected package's page       |
+| `Ctrl I`              | Install the selected package (Packages) |
+| `Del`                 | Remove the selected package (Packages) |
 | `Esc`                 | Clear the filter, then the selection   |
 
 ![A package and its notes, in Rosé Pine Dawn](docs/package.png)
@@ -74,6 +84,7 @@ Its exit code is 3 when something needs attention, so scripts and status bars ca
 ```
 cargo run                 # this machine
 cargo run -- --demo       # a made-up upgrade, for screenshots
+cargo run -- --page packages --query firefox
 cargo run -- --check      # the check as text
 cargo test
 ```
