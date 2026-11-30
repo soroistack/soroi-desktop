@@ -1,5 +1,6 @@
 pub mod apps;
 pub mod cursor;
+pub mod exec;
 pub mod fonts;
 pub mod gtk;
 pub mod hypr;
@@ -7,6 +8,7 @@ pub mod icons;
 pub mod ini;
 pub mod light;
 pub mod qt;
+pub mod shortcuts;
 pub mod xkb;
 
 use std::path::{Path, PathBuf};

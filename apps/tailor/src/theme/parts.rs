@@ -30,6 +30,8 @@ pub enum Icon {
     Font,
     Cursor,
     Keyboard,
+    Bolt,
+    Prompt,
     Mouse,
     Sun,
     Grid,
@@ -98,6 +100,16 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
                 p.circle_filled(pt(x, 6.8), 0.8 * k, c);
             }
             line(&[(5.0, 9.8), (11.0, 9.8)]);
+        }
+        Icon::Bolt => {
+            p.add(Shape::closed_line(
+                [(9.2, 1.8), (3.6, 9.0), (7.6, 9.0), (6.8, 14.2), (12.4, 6.8), (8.4, 6.8)].iter().map(|&(x, y)| pt(x, y)).collect(),
+                st,
+            ));
+        }
+        Icon::Prompt => {
+            line(&[(3.5, 4.5), (7.0, 8.0), (3.5, 11.5)]);
+            line(&[(8.5, 12.0), (13.0, 12.0)]);
         }
         Icon::Mouse => {
             boxed(4.0, 1.5, 12.0, 14.5, 4.0);

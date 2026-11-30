@@ -10,7 +10,7 @@ use crate::state::{self, Snapshot};
 use crate::sys::apps::Cat;
 use crate::sys::hypr::{self, Input, Provider, Sidecar};
 use crate::sys::light::{self, Kind, Night};
-use crate::sys::{Paths, gtk, qt, run};
+use crate::sys::{Paths, gtk, qt, run, shortcuts};
 
 #[derive(Clone, Debug)]
 pub enum Change {
@@ -26,6 +26,8 @@ pub enum Change {
     NightPreview(u32),
     Night(Night),
     Default(Cat, String),
+    /// The shortcuts are in the sidecar.
+    Shortcuts,
     InstallSunset,
 }
 
@@ -70,7 +72,7 @@ pub fn spawn(ctx: egui::Context, paths: Paths, demo: bool) -> (Sender<Job>, Rece
                     }
                     Job::Apply { change, sidecar } => {
                         let quiet = matches!(change, Change::Brightness(..) | Change::NightPreview(_));
-                        let reread = matches!(change, Change::InstallSunset);
+                        let reread = !demo && matches!(change, Change::InstallSunset | Change::Shortcuts);
                         let res = if demo { Ok(demo::done(&change)) } else { apply(&paths, provider, &change, &sidecar) };
                         match res {
                             Ok(_) if quiet => {}
@@ -181,6 +183,18 @@ fn apply(paths: &Paths, provider: Provider, change: &Change, sidecar: &Sidecar) 
             Ok(note)
         }
         Change::Default(cat, id) => crate::sys::apps::set(paths, *cat, id).map(|_| String::new()),
+        Change::Shortcuts => {
+            let file = hypr::hypr_dir(&paths.config).join(hypr::FILE);
+            let old = std::fs::read_to_string(&file).ok();
+            hypr::save(&paths.config, sidecar)?;
+            if live && let Err(e) = shortcuts::apply(&sidecar.shortcuts) {
+                // Put back the file that worked, so Hyprland shows no config error.
+                crate::sys::ini::write(&file, &old.unwrap_or_default())?;
+                run("hyprctl", &["reload", "config-only"])?;
+                return Err(e);
+            }
+            Ok(String::new())
+        }
         Change::InstallSunset => {
             run("pkexec", &["pacman", "-S", "--needed", "--noconfirm", "hyprsunset"])?;
             let night = light::read_night(paths);
@@ -211,6 +225,7 @@ mod tests {
             hyprcursor: String::new(),
             qt_style: "kvantum".into(),
             night_light: false,
+            shortcuts: Vec::new(),
         };
         let run = |c: Change, s: &Sidecar| apply(&paths, Provider::Missing, &c, s).unwrap();
         run(Change::Gtk(gtk::Set::Theme("Nordic".into())), &side);
@@ -223,6 +238,17 @@ mod tests {
         side.night_light = true;
         run(Change::Night(Night { mode: Mode::Always, ..Night::default() }), &side);
         run(Change::Default(Cat::Browser, "firefox.desktop".into()), &side);
+        side.shortcuts = vec![shortcuts::Shortcut {
+            keys: "SUPER + E".into(),
+            command: "nautilus".into(),
+            app: "org.gnome.Nautilus.desktop".into(),
+            replaces: true,
+        }];
+        run(Change::Shortcuts, &side);
+        assert_eq!(shortcuts::read(&dir), side.shortcuts);
+        // Another page's save keeps them.
+        run(Change::Input(side.input.clone()), &side);
+        assert_eq!(shortcuts::read(&dir), side.shortcuts);
         run(Change::Brightness(light::Kind::Panel("none".into()), 50), &side);
 
         let read = |f: &str| std::fs::read_to_string(dir.join(f)).unwrap();

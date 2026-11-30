@@ -7,6 +7,7 @@ use crate::sys::hypr::{Input, Provider};
 use crate::sys::light::{Kind, Mode, Night, Screen};
 use crate::sys::qt::{self, Style};
 use crate::sys::xkb::Catalog;
+use crate::sys::shortcuts::{Bind, Shortcut};
 use crate::sys::{Paths, apps, cursor, fonts, icons};
 use crate::worker::Change;
 
@@ -46,10 +47,27 @@ pub fn snapshot() -> Snapshot {
     let ui_font = pick(&["Cantarell", "Adwaita Sans", "Noto Sans", "DejaVu Sans"], false);
     let mono_font = pick(&["JetBrains Mono", "Adwaita Mono", "DejaVu Sans Mono"], true);
     let empty = Paths { config: std::env::temp_dir().join("tailor-demo-none"), home: paths.home.clone(), live: false };
-    let mut apps = apps::choices(&empty, &apps::desktop_apps());
+    let all = apps::desktop_apps();
+    let installed = apps::launchable(&all);
+    let mut apps = apps::choices(&empty, &all);
     for c in &mut apps {
         c.current = c.apps.first().map(|a| a.id.clone());
     }
+    let shortcut = |keys: &str, i: usize| {
+        let a = apps.get(i).and_then(|c| c.apps.first())?;
+        Some(Shortcut { keys: keys.into(), command: a.command.clone(), app: a.id.clone(), replaces: keys == "SUPER + E" })
+    };
+    let shortcuts: Vec<Shortcut> =
+        [("SUPER + B", 0), ("SUPER + E", 1), ("SUPER + Return", 2), ("SUPER + SHIFT + M", 6)].iter().filter_map(|(k, i)| shortcut(k, *i)).collect();
+    let bind = |keys: &str, action: &str, runs_command: bool| Bind { keys: keys.into(), action: action.into(), runs_command };
+    let binds = vec![
+        bind("SUPER+e", "thunar", true),
+        bind("SUPER+space", "beacon", true),
+        bind("SUPER+v", "beacon --clipboard", true),
+        bind("SUPER+l", "loginctl lock-session", true),
+        bind("print", "viewfinder", true),
+        bind("SUPER+c", "hl.dsp.window.close()", false),
+    ];
     Snapshot {
         gtk: gtk::Current {
             theme: "rose-pine-gtk".into(),
@@ -88,6 +106,10 @@ pub fn snapshot() -> Snapshot {
         sunset_installed: true,
         sunset_running: true,
         apps,
+        can_bind: true,
+        shortcuts,
+        binds,
+        installed: std::sync::Arc::new(installed),
         xkb: std::sync::Arc::new(Catalog::load()),
     }
 }

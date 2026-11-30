@@ -1,4 +1,4 @@
-//! Key combos: the catalog form "SUPER + space", each desktop's own form, and the keys a config binds already.
+//! Key combos: the form "SUPER + space", each desktop's own form, and the binds a Hyprland Lua config has.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -115,8 +115,36 @@ pub fn gnome(keys: &str) -> String {
     out
 }
 
+/// "SUPER + SHIFT + e" for Hyprland.
+pub fn hyprland(keys: &str) -> String {
+    let c = parse(keys);
+    c.mods.iter().map(|m| m.to_string()).chain(std::iter::once(c.key)).collect::<Vec<_>>().join(" + ")
+}
+
+/// The parts of a combo in order, modifiers first: ["SUPER", "SHIFT", "e"].
+pub fn parts(keys: &str) -> Vec<String> {
+    let c = parse(keys);
+    c.mods.iter().map(|m| m.to_string()).chain(std::iter::once(c.key)).collect()
+}
+
+/// One `hl.bind` call.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LuaBind {
+    /// In the `normalize` form.
+    pub keys: String,
+    /// The code of the second argument.
+    pub action: String,
+    /// The shell command, when the action is `hl.dsp.exec_cmd` with one string.
+    pub command: Option<String>,
+}
+
 /// Every `hl.bind` key in Hyprland Lua, normalized. Binds whose keys use code it cannot read are left out.
 pub fn bound_lua(lua: &str) -> Vec<String> {
+    lua_binds(lua).into_iter().map(|b| b.keys).collect()
+}
+
+/// Every `hl.bind` call whose keys it can read.
+pub fn lua_binds(lua: &str) -> Vec<LuaBind> {
     let locals = locals(lua);
     let mut out = Vec::new();
     let mut from = 0;
@@ -127,11 +155,62 @@ pub fn bound_lua(lua: &str) -> Vec<String> {
         if lua[line_start..at].trim_start().starts_with("--") {
             continue;
         }
-        if let Some(keys) = first_arg(&lua[from..], &locals) {
-            out.push(normalize(&keys));
+        if let Some((keys, end)) = first_arg(&lua[from..], &locals) {
+            let action = second_arg(&lua[from + end..]).unwrap_or_default();
+            out.push(LuaBind { keys: normalize(&keys), command: exec_command(&action), action });
         }
     }
     out
+}
+
+/// The text between the comma at the start of `src` and the next comma or bracket of the same call.
+fn second_arg(src: &str) -> Option<String> {
+    let src = src.strip_prefix(',')?;
+    let mut depth = 0;
+    let mut i = 0;
+    while let Some(c) = src[i..].chars().next() {
+        match c {
+            '"' | '\'' | '[' if string(&src[i..]).is_some() => {
+                i += string(&src[i..])?.1;
+                continue;
+            }
+            '(' | '{' | '[' => depth += 1,
+            ',' | ')' if depth == 0 => return Some(src[..i].trim().to_string()),
+            ')' | '}' | ']' => depth -= 1,
+            _ => {}
+        }
+        i += c.len_utf8();
+    }
+    None
+}
+
+fn exec_command(action: &str) -> Option<String> {
+    let arg = action.strip_prefix("hl.dsp.exec_cmd(")?.trim_start();
+    let (cmd, end) = string(arg)?;
+    arg[end..].trim_start().starts_with(')').then_some(cmd)
+}
+
+/// The value of the Lua string at the start of `src`, and where it ends.
+fn string(src: &str) -> Option<(String, usize)> {
+    if let Some(body) = src.strip_prefix("[[") {
+        let end = body.find("]]")?;
+        return Some((body[..end].strip_prefix('\n').unwrap_or(&body[..end]).to_string(), end + 4));
+    }
+    let q = src.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+    let mut out = String::new();
+    let mut it = src.char_indices().skip(1);
+    while let Some((i, c)) = it.next() {
+        match c {
+            c if c == q => return Some((out, i + 1)),
+            '\\' => match it.next()?.1 {
+                'n' => out.push('\n'),
+                't' => out.push('\t'),
+                c => out.push(c),
+            },
+            c => out.push(c),
+        }
+    }
+    None
 }
 
 /// `local name = "value"` lines. Binds often build keys from `mainMod`.
@@ -149,55 +228,34 @@ fn locals(lua: &str) -> HashMap<String, String> {
 }
 
 /// Joins the string parts of the first call argument: literals, numbers and known locals.
-fn first_arg(src: &str, locals: &HashMap<String, String>) -> Option<String> {
+/// Returns where the argument ends too.
+fn first_arg(src: &str, locals: &HashMap<String, String>) -> Option<(String, usize)> {
     let mut out = String::new();
-    let mut chars = src.char_indices().peekable();
-    while let Some((i, c)) = chars.next() {
-        match c {
-            ',' | ')' => return Some(out),
-            c if c.is_whitespace() => {}
-            '.' if src[i..].starts_with("..") => {
-                chars.next();
-            }
+    let mut i = 0;
+    while let Some(c) = src[i..].chars().next() {
+        let rest = &src[i..];
+        let word = |f: fn(char) -> bool| rest.find(|c| !f(c)).unwrap_or(rest.len());
+        i += match c {
+            ',' | ')' => return Some((out, i)),
+            c if c.is_whitespace() => c.len_utf8(),
+            '.' if rest.starts_with("..") => 2,
             '"' | '\'' => {
-                let mut closed = false;
-                while let Some((_, d)) = chars.next() {
-                    if d == '\\' {
-                        chars.next();
-                    } else if d == c {
-                        closed = true;
-                        break;
-                    } else {
-                        out.push(d);
-                    }
-                }
-                if !closed {
-                    return None;
-                }
+                let (s, end) = string(rest)?;
+                out.push_str(&s);
+                end
             }
             c if c.is_ascii_digit() => {
-                out.push(c);
-                while let Some(&(_, d)) = chars.peek() {
-                    if !d.is_ascii_digit() {
-                        break;
-                    }
-                    out.push(d);
-                    chars.next();
-                }
+                let end = word(|c| c.is_ascii_digit());
+                out.push_str(&rest[..end]);
+                end
             }
             c if c.is_ascii_alphabetic() || c == '_' => {
-                let mut name = String::from(c);
-                while let Some(&(_, d)) = chars.peek() {
-                    if !(d.is_ascii_alphanumeric() || d == '_') {
-                        break;
-                    }
-                    name.push(d);
-                    chars.next();
-                }
-                out.push_str(locals.get(&name)?);
+                let end = word(|c| c.is_ascii_alphanumeric() || c == '_');
+                out.push_str(locals.get(&rest[..end])?);
+                end
             }
             _ => return None,
-        }
+        };
     }
     None
 }
@@ -247,5 +305,31 @@ hl.bind(
 hl.bind(unknown .. "K", hl.dsp.exec_cmd("k"))
 "#;
         assert_eq!(bound_lua(lua), vec!["SUPER+space", "SUPER+SHIFT+1", "xf86audioplay"]);
+    }
+
+    #[test]
+    fn reads_the_command_of_a_bind() {
+        let lua = r#"local mod = "SUPER"
+hl.bind(mod .. " + E", hl.dsp.exec_cmd("nautilus"))
+hl.bind(mod .. " + " .. "T", hl.dsp.exec_cmd('kitty --directory "$(cat ~/.last_dir)"'))
+hl.bind(
+  mod .. " + A",
+  hl.dsp.exec_cmd("bash -c \"a, (b\""), { locked = true }
+)
+hl.bind("Print", hl.dsp.exec_cmd([[grim -g "x"]]))
+hl.bind(mod .. " + left", hl.dsp.focus({ direction = "left" }))
+hl.bind(mod .. " + X", hl.dsp.exec_cmd("a" .. b))
+"#;
+        let got = lua_binds(lua);
+        let cmd = |k: &str| got.iter().find(|b| b.keys == k).unwrap().command.clone();
+        assert_eq!(got.len(), 6);
+        assert_eq!(cmd("SUPER+e").as_deref(), Some("nautilus"));
+        assert_eq!(cmd("SUPER+t").as_deref(), Some("kitty --directory \"$(cat ~/.last_dir)\""));
+        assert_eq!(cmd("SUPER+a").as_deref(), Some("bash -c \"a, (b\""));
+        assert_eq!(cmd("print").as_deref(), Some("grim -g \"x\""));
+        assert_eq!(cmd("SUPER+left"), None);
+        assert_eq!(got[4].action, "hl.dsp.focus({ direction = \"left\" })");
+        assert_eq!(cmd("SUPER+x"), None);
+        assert_eq!(hyprland("shift+Mod4+Return"), "SUPER + SHIFT + Return");
     }
 }

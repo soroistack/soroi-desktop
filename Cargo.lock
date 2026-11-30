@@ -3133,6 +3133,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "soroi-desktop-keys"
+version = "0.1.0"
+
+[[package]]
 name = "soroi-desktop-theme"
 version = "0.1.0"
 dependencies = [
@@ -3160,6 +3164,7 @@ dependencies = [
  "dirs",
  "libc",
  "serde_json",
+ "soroi-desktop-keys",
  "soroi-desktop-theme",
  "ureq",
 ]
@@ -3269,6 +3274,7 @@ dependencies = [
  "png",
  "resvg",
  "serde_json",
+ "soroi-desktop-keys",
  "soroi-desktop-theme",
 ]
 

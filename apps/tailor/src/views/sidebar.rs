@@ -17,6 +17,11 @@ fn summary(page: Page, s: &Snapshot) -> String {
             let codes: Vec<String> = xkb::split(&s.input.kb_layout, &s.input.kb_variant).iter().map(|l| l.layout.to_uppercase()).collect();
             codes.join(", ")
         }
+        Page::Shortcuts => match s.shortcuts.len() {
+            0 => "Open apps with a key".into(),
+            1 => "1 app key".into(),
+            n => format!("{n} app keys"),
+        },
         Page::Pointer => {
             let mut v = vec![if s.touchpad { "Touchpad and mouse" } else { "Mouse" }.to_string()];
             if s.touchpad && s.input.tap_to_click {
@@ -43,7 +48,7 @@ fn summary(page: Page, s: &Snapshot) -> String {
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     ui.spacing_mut().item_spacing.y = 2.0;
-    for (n, page) in Page::ALL.into_iter().enumerate() {
+    for (n, page) in app.pages().into_iter().enumerate() {
         let on = app.page == page;
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 54.0), Sense::click());
         let resp = resp.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(format!("Ctrl+{}", n + 1));

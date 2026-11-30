@@ -6,6 +6,7 @@ mod fonts;
 mod keyboard;
 mod pointer;
 pub mod popup;
+pub mod shortcuts;
 mod sidebar;
 pub mod theme_menu;
 mod topbar;
@@ -46,6 +47,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                 Page::Fonts => fonts::show(ui, t, app),
                 Page::Cursor => cursor::show(ui, t, app),
                 Page::Keyboard => keyboard::show(ui, t, app),
+                Page::Shortcuts => shortcuts::show(ui, t, app),
                 Page::Pointer => pointer::show(ui, t, app),
                 Page::Display => display::show(ui, t, app),
                 Page::Apps => apps::show(ui, t, app),

@@ -5,11 +5,12 @@
 mod autostart;
 mod gnome;
 mod hyprland;
-mod keys;
 mod niri;
 mod sway;
 
 use std::path::{Path, PathBuf};
+
+use soroi_desktop_keys as keys;
 
 use crate::catalog::{App, Rule, Runs, Wire};
 use crate::packages;

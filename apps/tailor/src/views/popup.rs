@@ -4,6 +4,7 @@ use eframe::egui::{
 
 use super::apps::app_icon;
 use crate::app::{App, Popup};
+use crate::draft::Draft;
 use crate::sys::xkb::{self, Layout};
 use crate::theme::parts::{self, Icon};
 use crate::theme::{Theme, W, font};
@@ -24,11 +25,15 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
     let mut pick = None;
     let screen = ctx.content_rect();
     let below = screen.max.y - anchor.max.y;
-    let list_h = (below - 110.0).clamp(160.0, 380.0);
+    // Near the bottom of the window the list opens upward.
+    let up = below < 300.0 && anchor.min.y > below;
+    let room = if up { anchor.min.y } else { below };
+    let list_h = (room - 110.0).clamp(160.0, 380.0);
     let x = anchor.min.x.min(screen.max.x - WIDTH - 24.0);
     let area = egui::Area::new(Id::unique("popup"))
         .order(Order::Foreground)
-        .fixed_pos(pos2(x, anchor.max.y + 6.0))
+        .pivot(if up { Align2::LEFT_BOTTOM } else { Align2::LEFT_TOP })
+        .fixed_pos(pos2(x, if up { anchor.min.y - 6.0 } else { anchor.max.y + 6.0 }))
         .show(ctx, |ui| {
             parts::float_frame(t).inner_margin(Margin::same(8)).show(ui, |ui| {
                 ui.set_width(WIDTH);
@@ -73,22 +78,22 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
                         }
                         Popup::App(cat) => {
                             let Some(c) = s.apps.iter().find(|c| c.cat == *cat) else { return };
-                            for a in c.apps.iter().filter(|a| a.name.to_lowercase().contains(&q) || a.id.contains(&q)) {
-                                let on = c.current.as_deref() == Some(&a.id);
-                                let (r, resp) = row_rect(ui, 44.0);
-                                paint_row(ui, t, r, resp.hovered(), on);
-                                let ir = Rect::from_center_size(pos2(r.min.x + 22.0, r.center().y), vec2(26.0, 26.0));
-                                app_icon(ui, t, app, ir, Some((&a.icon, &a.name)));
-                                let p = ui.painter();
-                                let n = parts::text(p, pos2(r.min.x + 44.0, r.center().y), Align2::LEFT_CENTER, &a.name, W::SemiBold, 13.0, t.text);
-                                let id = a.id.trim_end_matches(".desktop");
-                                parts::text(p, pos2(n.max.x + 8.0, r.center().y + 0.5), Align2::LEFT_CENTER, id, W::Mono, 10.5, t.muted);
-                                if on {
-                                    parts::icon(p, pos2(r.max.x - 16.0, r.center().y), Icon::Check, 14.0, t.iris);
-                                }
-                                if resp.clicked() {
+                            for a in c.apps.iter().filter(|a| a.matches(&q)) {
+                                if app_item(ui, t, app, a, c.current.as_deref() == Some(&a.id)) {
                                     pick = Some(Pick::App(a.id.clone()));
                                 }
+                            }
+                        }
+                        Popup::Launch(_) => {
+                            let mut shown = 0;
+                            for a in s.installed.iter().filter(|a| a.matches(&q)) {
+                                shown += 1;
+                                if app_item(ui, t, app, a, false) {
+                                    pick = Some(Pick::App(a.id.clone()));
+                                }
+                            }
+                            if shown == 0 {
+                                empty(ui, t);
                             }
                         }
                     }
@@ -111,6 +116,11 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
             let mut list = xkb::split(&s.input.kb_layout, &s.input.kb_variant);
             list.push(l);
             super::keyboard::set_layouts(app, &list);
+        }
+        (Popup::Launch(keys), Pick::App(id)) => {
+            if let Some(a) = s.installed.iter().find(|a| a.id == id) {
+                app.draft = Some(Draft::new(id, a.command.clone(), keys.as_deref()));
+            }
         }
         (Popup::App(cat), Pick::App(id)) => {
             let c = Change::Default(cat, id.clone());
@@ -159,6 +169,29 @@ fn paint_row(ui: &Ui, t: &Theme, r: Rect, hover: bool, on: bool) {
     } else if hover {
         p.rect_filled(r, CornerRadius::same(6), t.hl_med.gamma_multiply(0.7));
     }
+}
+
+/// An app row. Returns true when it is clicked.
+fn app_item(ui: &mut Ui, t: &Theme, app: &mut App, a: &crate::sys::apps::App, on: bool) -> bool {
+    let (r, resp) = row_rect(ui, 44.0);
+    // Off-screen rows load no icons.
+    if !ui.is_rect_visible(r) {
+        return false;
+    }
+    paint_row(ui, t, r, resp.hovered(), on);
+    let ir = Rect::from_center_size(pos2(r.min.x + 22.0, r.center().y), vec2(26.0, 26.0));
+    app_icon(ui, t, app, ir, Some((&a.icon, &a.name)));
+    let p = ui.painter();
+    let n = parts::text(p, pos2(r.min.x + 44.0, r.center().y), Align2::LEFT_CENTER, &a.name, W::SemiBold, 13.0, t.text);
+    let id = a.id.trim_end_matches(".desktop");
+    let w = parts::text_size(p, id, W::Mono, 10.5).x;
+    if n.max.x + w + 40.0 < r.max.x {
+        parts::text(p, pos2(n.max.x + 8.0, r.center().y + 0.5), Align2::LEFT_CENTER, id, W::Mono, 10.5, t.muted);
+    }
+    if on {
+        parts::icon(p, pos2(r.max.x - 16.0, r.center().y), Icon::Check, 14.0, t.iris);
+    }
+    resp.clicked()
 }
 
 fn item(ui: &mut Ui, t: &Theme, label: &str, note: &str, on: bool, indent: f32) -> egui::Response {

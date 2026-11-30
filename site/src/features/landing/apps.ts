@@ -189,11 +189,12 @@ export const APPS: DesktopApp[] = [
     job: "Settings and appearance",
     group: "system",
     summary:
-      "One place for what you otherwise set up by hand on a fresh install: GTK and Qt themes, icons, fonts, cursor, keyboard layouts, touchpad, brightness, night light and default apps. Every change applies at once.",
+      "One place for what you otherwise set up by hand on a fresh install: GTK and Qt themes, icons, fonts, cursor, keyboard layouts, app shortcuts, touchpad, brightness, night light and default apps. Every change applies at once.",
     facts: [
       ["Real previews", "Each theme shows as a small window in its own colors, with its real icons and cursors."],
       ["GTK and Qt", "Writes gsettings, settings.ini, qt6ct, qt5ct and Kvantum, so both kinds of apps match."],
       ["Hyprland", "Keyboard, touchpad and cursor apply live and are saved to one tailor.lua."],
+      ["Shortcuts", "Pick an app and press a key. A taken key is never replaced without asking."],
     ],
     icon: tailorIcon,
     shot: {

@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use super::shortcuts::{self, Shortcut};
 use super::{ini, run};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -163,10 +164,11 @@ pub struct Sidecar {
     pub hyprcursor: String,
     pub qt_style: String,
     pub night_light: bool,
+    pub shortcuts: Vec<Shortcut>,
 }
 
 pub const FILE: &str = "tailor.lua";
-const COMMENT: &str = "-- tailor: settings from Tailor (fonts, cursor, keyboard, touchpad, night light)";
+const COMMENT: &str = "-- tailor: settings from Tailor (fonts, cursor, keyboard, shortcuts, touchpad, night light)";
 const REQUIRE: &str = "require(\"tailor\")";
 /// Startup lines that would put the old cursor back after each login.
 const TAKEN_OVER: [&str; 2] =
@@ -191,6 +193,10 @@ pub fn render(s: &Sidecar) -> String {
     out.push_str("})\n");
     if s.night_light {
         out.push_str("\nhl.on(\"hyprland.start\", function()\n  hl.exec_cmd(\"hyprsunset\")\nend)\n");
+    }
+    if !s.shortcuts.is_empty() {
+        out.push_str("\n-- Shortcuts\n");
+        out.push_str(&shortcuts::render(&s.shortcuts));
     }
     out
 }
@@ -301,6 +307,7 @@ mod tests {
             hyprcursor: String::new(),
             qt_style: "kvantum".into(),
             night_light: true,
+            shortcuts: Vec::new(),
         }
     }
 
@@ -322,7 +329,7 @@ mod tests {
         let lua = "hl.on(\"hyprland.start\", function()\n  hl.exec_cmd(\"gsettings set org.gnome.desktop.interface cursor-theme X\")\nend)\n";
         let out = wire(lua).unwrap();
         assert!(out.contains("  -- tailor: Tailor sets this now: hl.exec_cmd(\"gsettings set"));
-        assert!(out.ends_with("\n-- tailor: settings from Tailor (fonts, cursor, keyboard, touchpad, night light)\nrequire(\"tailor\")\n"));
+        assert!(out.ends_with("\n-- tailor: settings from Tailor (fonts, cursor, keyboard, shortcuts, touchpad, night light)\nrequire(\"tailor\")\n"));
         assert_eq!(wire(&out), None);
     }
 

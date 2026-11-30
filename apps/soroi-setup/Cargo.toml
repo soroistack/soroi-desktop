@@ -12,6 +12,7 @@ categories = ["command-line-utilities"]
 [dependencies]
 dirs.workspace = true
 libc.workspace = true
+soroi-desktop-keys.workspace = true
 serde_json.workspace = true
 ureq = { version = "3.5.2", default-features = false, features = ["rustls"] }
 

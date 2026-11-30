@@ -12,6 +12,9 @@ Every change applies at once. There is no Apply button.
   for Hyprland itself.
 - **Keyboard**: layouts and variants in order, the keys that switch layouts, what Caps Lock does,
   the Compose key, repeat delay and rate.
+- **Shortcuts**: keys that open your apps. Pick an app, press a key. Tailor shows what a taken key
+  runs now and asks before it replaces it. Only on Hyprland with a `hyprland.lua`: other desktops
+  do not show the page.
 - **Mouse and touchpad**: pointer speed and acceleration, natural scrolling, tap to click,
   ignore while typing and touchpad scroll speed.
 - **Brightness and night light**: the laptop panel through `brightnessctl`, external screens
@@ -27,6 +30,7 @@ Every change applies at once. There is no Apply button.
 | Qt style, icons, fonts          | `~/.config/qt6ct/qt6ct.conf`, `~/.config/qt5ct/qt5ct.conf`                                                  |
 | Kvantum theme                   | `~/.config/Kvantum/kvantum.kvconfig`                                                                        |
 | Keyboard, touchpad, cursor env  | `~/.config/hypr/tailor.lua`, applied live with `hyprctl`                                                    |
+| Shortcuts                       | `~/.config/hypr/tailor.lua`. The binds they replace stay in your config and come back when you remove one |
 | Night light                     | `~/.config/hypr/hyprsunset.conf`, and a `hyprsunset` autostart in `tailor.lua`                              |
 | Default apps                    | `~/.config/mimeapps.list`, and `~/.config/xdg-terminals.list` for the terminal                              |
 
@@ -58,11 +62,11 @@ scripts/install.sh tailor
 
 ```
 tailor                     # opens on Appearance
-tailor --page keyboard     # appearance, fonts, cursor, keyboard, pointer, display or apps
+tailor --page keyboard     # appearance, fonts, cursor, keyboard, shortcuts, pointer, display or apps
 tailor --print             # prints the tailor.lua it would write from the current settings
 ```
 
-Keys: `Ctrl 1` to `Ctrl 7` or `Ctrl ↑` `Ctrl ↓` switch pages, `F5` reads everything again.
+Keys: `Ctrl 1` to `Ctrl 8` or `Ctrl ↑` `Ctrl ↓` switch pages, `F5` reads everything again.
 
 ## Development
 

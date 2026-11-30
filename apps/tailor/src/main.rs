@@ -1,5 +1,6 @@
 mod app;
 mod demo;
+mod draft;
 mod settings;
 mod state;
 mod sys;
@@ -11,7 +12,8 @@ use eframe::egui;
 
 const USAGE: &str = "usage: tailor [--page <name>] [--theme <name>] [--demo]
 
-  --page    appearance (default), fonts, cursor, keyboard, pointer, display or apps
+  --page    appearance (default), fonts, cursor, keyboard, shortcuts, pointer, display or apps
+            (shortcuts needs Hyprland with a hyprland.lua)
   --theme   Tailor's own colors: system (default), rose-pine, rose-pine-moon, rose-pine-dawn,
             catppuccin-mocha, catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
   --demo    Shows made-up settings and changes nothing, for screenshots.
@@ -19,7 +21,7 @@ const USAGE: &str = "usage: tailor [--page <name>] [--theme <name>] [--demo]
 
 Every change applies at once. GTK settings go to gsettings and settings.ini, Qt settings to
 qt6ct, qt5ct and Kvantum, Hyprland settings to ~/.config/hypr/tailor.lua.
-Keys: Ctrl+1..7 or Ctrl+Up/Down switch pages, F5 reads everything again.";
+Keys: Ctrl+1..8 or Ctrl+Up/Down switch pages, F5 reads everything again.";
 
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -47,7 +49,7 @@ fn main() -> Result<(), String> {
         .with_title("Tailor")
         .with_app_id("tailor")
         .with_inner_size([1240.0, 820.0])
-        .with_min_inner_size([860.0, 560.0]);
+        .with_min_inner_size([860.0, 600.0]);
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);

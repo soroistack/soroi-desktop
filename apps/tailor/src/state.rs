@@ -1,6 +1,6 @@
 //! Everything the pages show, read in one go on the worker thread.
 
-use crate::sys::apps::{self, Choice};
+use crate::sys::apps::{self, App, Choice};
 use crate::sys::cursor::{self, CursorTheme};
 use crate::sys::fonts::{self, Family};
 use crate::sys::gtk::{self, Theme};
@@ -8,6 +8,7 @@ use crate::sys::hypr::{self, Input, Provider, Sidecar};
 use crate::sys::icons::{self, IconTheme};
 use crate::sys::light::{self, Night, Screen};
 use crate::sys::qt::{self, KvTheme};
+use crate::sys::shortcuts::{self, Bind, Shortcut};
 use crate::sys::xkb::Catalog;
 use crate::sys::Paths;
 
@@ -33,6 +34,12 @@ pub struct Snapshot {
     pub sunset_installed: bool,
     pub sunset_running: bool,
     pub apps: Vec<Choice>,
+    /// True when Hyprland runs with a hyprland.lua, so shortcuts can be saved.
+    pub can_bind: bool,
+    pub shortcuts: Vec<Shortcut>,
+    /// Keys the rest of the Hyprland config binds.
+    pub binds: Vec<Bind>,
+    pub installed: std::sync::Arc<Vec<App>>,
     pub xkb: std::sync::Arc<Catalog>,
 }
 
@@ -45,6 +52,7 @@ impl Snapshot {
             hyprcursor: self.hyprcursor.clone(),
             qt_style: self.qt.style.key().into(),
             night_light: self.night.mode != light::Mode::Off,
+            shortcuts: self.shortcuts.clone(),
         }
     }
 
@@ -66,6 +74,9 @@ pub fn read(paths: &Paths) -> Snapshot {
     let hc_env = sidecar_env(paths, "HYPRCURSOR_THEME").or_else(|| std::env::var("HYPRCURSOR_THEME").ok()).unwrap_or_default();
     let hyprcursor = if hc_env == gtk.cursor { String::new() } else { hc_env };
     let main = std::fs::read_to_string(hypr::hypr_dir(&paths.config).join("hyprland.lua")).unwrap_or_default();
+    let can_bind = !main.is_empty() && (provider == Provider::Lua || !paths.live);
+    let shortcuts = shortcuts::read(&paths.config);
+    let live_keys = if can_bind && paths.live { shortcuts::live_keys() } else { None };
     let all_apps = apps::desktop_apps();
     Snapshot {
         qt: qt::current(paths),
@@ -85,6 +96,10 @@ pub fn read(paths: &Paths) -> Snapshot {
         sunset_installed: light::sunset_installed(),
         sunset_running: light::sunset_running(),
         apps: apps::choices(paths, &all_apps),
+        can_bind,
+        binds: if can_bind { shortcuts::others(&paths.config, live_keys.as_deref(), &shortcuts) } else { Vec::new() },
+        shortcuts,
+        installed: std::sync::Arc::new(apps::launchable(&all_apps)),
         xkb: std::sync::Arc::new(Catalog::load()),
         gtk,
     }

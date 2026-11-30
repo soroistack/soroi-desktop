@@ -9,6 +9,7 @@ use eframe::egui::{
     TextureOptions, Ui, ViewportCommand, vec2,
 };
 
+use crate::draft::Draft;
 use crate::settings::Settings;
 use crate::state::Snapshot;
 use crate::sys::{Paths, cursor, fonts, icons::Icons};
@@ -23,13 +24,15 @@ pub enum Page {
     Fonts,
     Cursor,
     Keyboard,
+    Shortcuts,
     Pointer,
     Display,
     Apps,
 }
 
 impl Page {
-    pub const ALL: [Page; 7] = [Page::Appearance, Page::Fonts, Page::Cursor, Page::Keyboard, Page::Pointer, Page::Display, Page::Apps];
+    pub const ALL: [Page; 8] =
+        [Page::Appearance, Page::Fonts, Page::Cursor, Page::Keyboard, Page::Shortcuts, Page::Pointer, Page::Display, Page::Apps];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -37,6 +40,7 @@ impl Page {
             Page::Fonts => "Fonts",
             Page::Cursor => "Cursor",
             Page::Keyboard => "Keyboard",
+            Page::Shortcuts => "Shortcuts",
             Page::Pointer => "Mouse and touchpad",
             Page::Display => "Brightness and night light",
             Page::Apps => "Default apps",
@@ -49,6 +53,7 @@ impl Page {
             Page::Fonts => "fonts",
             Page::Cursor => "cursor",
             Page::Keyboard => "keyboard",
+            Page::Shortcuts => "shortcuts",
             Page::Pointer => "pointer",
             Page::Display => "display",
             Page::Apps => "apps",
@@ -61,6 +66,7 @@ impl Page {
             Page::Fonts => Icon::Font,
             Page::Cursor => Icon::Cursor,
             Page::Keyboard => Icon::Keyboard,
+            Page::Shortcuts => Icon::Bolt,
             Page::Pointer => Icon::Mouse,
             Page::Display => Icon::Sun,
             Page::Apps => Icon::Grid,
@@ -68,12 +74,14 @@ impl Page {
     }
 }
 
-/// A list that opens over the page: font families, keyboard layouts or the apps for one file type.
+/// A list that opens over the page: font families, keyboard layouts, the apps for one file type or all apps.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Popup {
     Font { mono: bool },
     Layout,
     App(crate::sys::apps::Cat),
+    /// An app for a new shortcut, with its keys when they are known.
+    Launch(Option<String>),
 }
 
 #[derive(Default)]
@@ -142,6 +150,8 @@ pub struct App {
     preview_fonts: HashMap<String, bool>,
     pub popup: Option<(Popup, Rect)>,
     pub query: String,
+    /// The shortcut being recorded.
+    pub draft: Option<Draft>,
     open_popup: Option<String>,
     last_brightness: Instant,
     pub demo: bool,
@@ -186,12 +196,19 @@ impl App {
             preview_fonts: HashMap::new(),
             popup: None,
             query: String::new(),
+            draft: None,
             open_popup: opts.popup,
             last_brightness: Instant::now() - Duration::from_secs(1),
             demo: opts.demo,
             home,
             saved_at: None,
         }
+    }
+
+    /// The pages this desktop supports, in order.
+    pub fn pages(&self) -> Vec<Page> {
+        let can_bind = self.snap.as_ref().is_some_and(|s| s.can_bind);
+        Page::ALL.into_iter().filter(|p| *p != Page::Shortcuts || can_bind).collect()
     }
 
     pub fn palette(&self, ctx: &egui::Context) -> Palette {
@@ -319,6 +336,13 @@ impl App {
                     if !s.screens.iter().any(|x| matches!(x.kind, crate::sys::light::Kind::Ddc(_))) {
                         s.screens.extend(ddc);
                     }
+                    if self.page == Page::Shortcuts && !s.can_bind {
+                        self.page = Page::Appearance;
+                    }
+                    // The list can have changed under an edit.
+                    if self.snap.as_ref().is_some_and(|o| o.shortcuts != s.shortcuts) {
+                        self.draft = None;
+                    }
                     self.snap = Some(s);
                     self.busy = false;
                 }
@@ -333,7 +357,7 @@ impl App {
                     if reread {
                         self.refresh();
                     }
-                    self.saved_at = Some(Instant::now());
+                    self.saved_at = ok.then(Instant::now);
                     if !ok || !detail.is_empty() {
                         self.toast = Some(Toast { ok, title, detail, at: Instant::now() });
                     }
@@ -347,18 +371,41 @@ impl App {
             let popup = match p.as_str() {
                 "font" => Some(Popup::Font { mono: false }),
                 "layout" => Some(Popup::Layout),
+                "launch" => Some(Popup::Launch(None)),
                 "app" => Some(Popup::App(crate::sys::apps::Cat::Browser)),
                 _ => None,
             };
             self.popup = popup.map(|p| (p, anchor));
+            // "key" or "key:SUPER+E" opens the key recorder.
+            if let (Some(keys), Some(s)) = (p.strip_prefix("key"), &self.snap) {
+                let keys = keys.strip_prefix(':');
+                let app = s.installed.iter().find(|a| a.command == "burrow").or(s.installed.first());
+                self.draft = app.map(|a| Draft::new(a.id.clone(), a.command.clone(), keys));
+            }
         }
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
+        if self.page != Page::Shortcuts {
+            self.draft = None;
+        }
+        if let Some(d) = self.draft.as_mut().filter(|d| d.listening && self.popup.is_none()) {
+            let keep = ctx.input_mut(|i| d.record(&mut i.events));
+            if !keep {
+                if d.key.is_some() {
+                    d.listening = false;
+                } else {
+                    self.draft = None;
+                }
+            }
+            return;
+        }
         let press = |k: K, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
         if press(K::Escape, Modifiers::NONE) {
             if self.popup.is_some() {
                 self.popup = None;
+            } else if self.draft.is_some() {
+                self.draft = None;
             } else {
                 self.theme_menu = false;
             }
@@ -366,17 +413,20 @@ impl App {
         if self.popup.is_some() || ctx.memory(|m| m.focused().is_some()) {
             return;
         }
+        if self.draft.as_ref().is_some_and(|d| d.problem().is_none()) && press(K::Enter, Modifiers::NONE) {
+            views::shortcuts::save(self);
+        }
         if press(K::F5, Modifiers::NONE) || press(K::R, Modifiers::COMMAND) {
             self.refresh();
         }
+        let pages = self.pages();
         for (k, step) in [(K::ArrowUp, -1i32), (K::ArrowDown, 1)] {
             if press(k, Modifiers::COMMAND) {
-                let i = Page::ALL.iter().position(|p| *p == self.page).unwrap_or(0) as i32;
-                self.page = Page::ALL[(i + step).clamp(0, Page::ALL.len() as i32 - 1) as usize];
+                let i = pages.iter().position(|p| *p == self.page).unwrap_or(0) as i32;
+                self.page = pages[(i + step).clamp(0, pages.len() as i32 - 1) as usize];
             }
         }
-        for (n, page) in Page::ALL.into_iter().enumerate() {
-            let key = [K::Num1, K::Num2, K::Num3, K::Num4, K::Num5, K::Num6, K::Num7][n];
+        for (page, key) in pages.into_iter().zip([K::Num1, K::Num2, K::Num3, K::Num4, K::Num5, K::Num6, K::Num7, K::Num8]) {
             if press(key, Modifiers::COMMAND) {
                 self.page = page;
             }

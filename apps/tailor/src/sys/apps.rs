@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use super::{Paths, ini, run};
+use super::{Paths, exec, ini, run};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Cat {
@@ -71,9 +71,18 @@ pub struct App {
     pub id: String,
     pub name: String,
     pub icon: String,
+    /// The shell command that starts it.
+    pub command: String,
     mimes: Vec<String>,
     terminal: bool,
     hidden: bool,
+}
+
+impl App {
+    /// `query` is lower case.
+    pub fn matches(&self, query: &str) -> bool {
+        self.name.to_lowercase().contains(query) || self.id.to_lowercase().contains(query)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -121,10 +130,14 @@ fn parse(id: &str, text: &str) -> Option<App> {
     let list = |k: &str| get(k).map(|v| v.split(';').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()).unwrap_or_default();
     let yes = |k: &str| get(k).as_deref() == Some("true");
     let cats: Vec<String> = list("Categories");
+    let name = get("Name")?;
+    let icon = get("Icon").unwrap_or_default();
+    let command = exec::command(&get("Exec").unwrap_or_default(), &name, &icon, yes("Terminal"));
     Some(App {
         id: id.into(),
-        name: get("Name")?,
-        icon: get("Icon").unwrap_or_default(),
+        name,
+        icon,
+        command,
         mimes: list("MimeType"),
         terminal: cats.iter().any(|c| c == "TerminalEmulator"),
         hidden: yes("NoDisplay") || yes("Hidden"),
@@ -136,6 +149,13 @@ fn fits(app: &App, cat: Cat) -> bool {
         Cat::Terminal => app.terminal,
         _ => cat.mimes().iter().any(|m| app.mimes.iter().any(|x| x == m)),
     }
+}
+
+/// Apps a person can start, by name.
+pub fn launchable(all: &[App]) -> Vec<App> {
+    let mut v: Vec<App> = all.iter().filter(|a| !a.hidden && !a.command.is_empty()).cloned().collect();
+    v.sort_by_key(|a| a.name.to_lowercase());
+    v
 }
 
 pub fn choices(paths: &Paths, all: &[App]) -> Vec<Choice> {

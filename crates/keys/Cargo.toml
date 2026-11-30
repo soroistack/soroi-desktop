@@ -1,0 +1,8 @@
+[package]
+name = "soroi-desktop-keys"
+version = "0.1.0"
+description = "Key combos and the binds in a Hyprland Lua config, shared by the Soroi Desktop apps"
+publish = false
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
