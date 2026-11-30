@@ -46,6 +46,7 @@ tap, and the AUR packages are pushed from here.
 | Tailor      | `soroi-tailor`, `soroi-tailor-bin`         | none       |
 | Standby     | `soroi-standby`, `soroi-standby-bin`       | none       |
 | Backdrop    | `soroi-backdrop`, `soroi-backdrop-bin`     | none       |
+| Skyline     | `soroi-skyline`, `soroi-skyline-bin`       | none       |
 | Soroi Setup | `soroi-setup`, `soroi-setup-bin`           | none       |
 | Soroi Notes | not packaged yet                           | none       |
 

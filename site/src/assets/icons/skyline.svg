@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="123" fill="#f6c177"/>
+  <g fill="#191724">
+    <rect x="80" y="96" width="352" height="64" rx="32"/>
+    <path d="M96 416V300a18 18 0 0 1 18-18h52a18 18 0 0 1 18 18v116zM204 416V232a18 18 0 0 1 18-18h68a18 18 0 0 1 18 18v184zM328 416V270a18 18 0 0 1 18-18h52a18 18 0 0 1 18 18v146z"/>
+  </g>
+  <g fill="#f6c177">
+    <circle cx="116" cy="128" r="13"/>
+    <rect x="208" y="115" width="96" height="26" rx="13"/>
+    <circle cx="396" cy="128" r="13"/>
+  </g>
+</svg>

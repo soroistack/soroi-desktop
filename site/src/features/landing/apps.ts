@@ -8,6 +8,9 @@ import latchIcon from "~/assets/icons/latch.svg";
 import lineupIcon from "~/assets/icons/lineup.svg";
 import lookoutIcon from "~/assets/icons/lookout.svg";
 import manifestIcon from "~/assets/icons/manifest.svg";
+import notesIcon from "~/assets/icons/notes.svg";
+import pinholeIcon from "~/assets/icons/pinhole.svg";
+import skylineIcon from "~/assets/icons/skyline.svg";
 import standbyIcon from "~/assets/icons/standby.svg";
 import tailorIcon from "~/assets/icons/tailor.svg";
 import tidingsIcon from "~/assets/icons/tidings.svg";
@@ -23,12 +26,17 @@ import latchShot from "~/assets/screenshots/latch.png";
 import lineupShot from "~/assets/screenshots/lineup.png";
 import lookoutShot from "~/assets/screenshots/lookout.png";
 import manifestShot from "~/assets/screenshots/manifest.png";
+import notesShot from "~/assets/screenshots/notes.png";
+import pinholeShot from "~/assets/screenshots/pinhole.png";
+import skylineShot from "~/assets/screenshots/skyline.png";
 import standbyShot from "~/assets/screenshots/standby.png";
 import tailorShot from "~/assets/screenshots/tailor.png";
 import tidingsShot from "~/assets/screenshots/tidings.png";
 import upkeepShot from "~/assets/screenshots/upkeep.png";
 import uplinkShot from "~/assets/screenshots/uplink.png";
 import viewfinderShot from "~/assets/screenshots/viewfinder.png";
+
+import { REPO } from "./links";
 
 export type GroupId = "both" | "system" | "desktop";
 
@@ -49,7 +57,7 @@ export const GROUPS: { id: GroupId; title: string; platforms: string; note: stri
     id: "desktop",
     title: "Desktop",
     platforms: "Linux",
-    note: "The pieces around your windows: a launcher, files, screenshots, the lock screen and the wallpaper.",
+    note: "The pieces around your windows: a status bar, a launcher, notes, files, images, screenshots, the lock screen and the wallpaper.",
   },
 ];
 
@@ -63,6 +71,8 @@ export type DesktopApp = {
   icon: string;
   shot?: { src: string; alt: string; width: number; height: number };
   systems: string;
+  /** Replaces the AUR command, for an app with no package. */
+  install?: string;
 };
 
 export const APPS: DesktopApp[] = [
@@ -318,6 +328,49 @@ export const APPS: DesktopApp[] = [
     systems: "Linux on Wayland or X11",
   },
   {
+    id: "skyline",
+    name: "Skyline",
+    job: "Status bar",
+    group: "desktop",
+    summary:
+      "The clock, your next event, workspaces, the window title, the tray, network, battery, brightness, notifications, volume and updates. It does what a typical waybar setup does, with no CSS and no scripts to write.",
+    facts: [
+      ["Click", "Each module opens the right app: Uplink, Earshot, Dayglass, Tidings or Upkeep. Any click can run your own command."],
+      ["Tray", "Icons and menus from apps like Slack, Discord and Nextcloud. Tooltips show the day's agenda and details."],
+      ["Narrow", "On a small screen, less important modules give up their place first, so nothing overlaps."],
+    ],
+    icon: skylineIcon,
+    shot: {
+      src: skylineShot,
+      alt: "Skyline: the left half of the bar with the clock, the next event with its open agenda and the workspaces, and the right half with an open tray menu, network, battery, brightness, volume and updates",
+      width: 1600,
+      height: 940,
+    },
+    systems: "Linux on Wayland, with workspaces and window titles on Hyprland",
+  },
+  {
+    id: "notes",
+    name: "Notes",
+    job: "Note taking",
+    group: "desktop",
+    summary:
+      "Opens on a page, ready to type. Every page is saved on your computer, with no account. Connect Soroi in Settings if you want the same pages on the web and on your other computers.",
+    facts: [
+      ["Markdown", "Headings, lists, quotes and code look right while you type. Paste or drop an image to show it inline."],
+      ["Links", "Type [[ to link a page or start a new one. Each page lists the pages that link to it."],
+      ["Sync", "Off until you connect. A page changed in two places keeps both versions, so nothing is lost."],
+    ],
+    icon: notesIcon,
+    shot: {
+      src: notesShot,
+      alt: "Notes: the list of pages on the left, and a page with headings, lists, a link to another page, a quote and an image",
+      width: 1600,
+      height: 1058,
+    },
+    systems: "Linux",
+    install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-notes`,
+  },
+  {
     id: "burrow",
     name: "Burrow",
     job: "File browser",
@@ -335,6 +388,27 @@ export const APPS: DesktopApp[] = [
       alt: "Burrow: places and drives on the left, a folder of pictures in the middle, and a preview of the selected image on the right",
       width: 1360,
       height: 860,
+    },
+    systems: "Linux",
+  },
+  {
+    id: "pinhole",
+    name: "Pinhole",
+    job: "Image viewer",
+    group: "desktop",
+    summary:
+      "Open one image and flip through the rest of its folder. Zoom at the pointer, drag to pan, and copy the image to the clipboard with one click.",
+    facts: [
+      ["Copy", "Ctrl+C, the button or a right click. It copies what you see, turned upright, as a PNG."],
+      ["Formats", "PNG, JPEG, GIF, WebP, BMP, TIFF and ICO, with moving GIF and WebP images."],
+      ["Details", "Camera, lens, exposure and size in a side panel. Move to the trash, full screen and a slideshow."],
+    ],
+    icon: pinholeIcon,
+    shot: {
+      src: pinholeShot,
+      alt: "Pinhole: an image of a sunrise over hills fitted to the window, and a strip of thumbnails of the other images in the folder",
+      width: 1600,
+      height: 1031,
     },
     systems: "Linux",
   },

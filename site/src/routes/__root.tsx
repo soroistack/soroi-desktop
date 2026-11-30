@@ -8,7 +8,7 @@ import css from "~/styles.css?url";
 const SITE = "https://desktop.soroi.dev";
 const TITLE = "Soroi Desktop: small, fast apps for Linux and macOS";
 const DESCRIPTION =
-  "Thirteen desktop apps: a calendar and a system monitor for Linux and macOS, and network, sound, display, device, disk, file, screenshot and lock screen tools for Linux. Free, open source, no account.";
+  "Desktop apps that do one job each: a calendar and a system monitor for Linux and macOS, and a status bar, notes, network, sound, display, device, disk, file, image, screenshot and lock screen apps for Linux. Free, open source, no account.";
 
 export const Route = createRootRoute({
   head: () => ({

@@ -28,7 +28,7 @@ export function AppSection({ app, flip }: { app: DesktopApp; flip: boolean }) {
           </dl>
           <p className="mt-6 text-sm font-medium text-muted">{app.systems}</p>
           <div className="mt-3 flex flex-col gap-2">
-            <Command text={`yay -S soroi-${app.id}-bin`} compact />
+            <Command text={app.install ?? `yay -S soroi-${app.id}-bin`} compact />
             {app.group === "both" && <Command text={`brew install ${app.id}`} compact />}
           </div>
         </div>

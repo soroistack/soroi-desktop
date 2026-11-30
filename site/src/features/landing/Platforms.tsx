@@ -1,6 +1,6 @@
 const POINTS: [string, string][] = [
   ["macOS", "Dayglass and Lookout come from Homebrew. Dayglass lives in the menu bar, with no Dock icon."],
-  ["Your data", "Apps that hold your data, like the calendar, run on both systems."],
+  ["Your data", "The calendar keeps its events on your computer, on both systems. Notes does the same on Linux."],
   ["Linux", "Every app runs on Linux. The system tools drive Linux parts: NetworkManager, PipeWire, sysfs and pacman."],
   ["Wayland", "Latch and Backdrop need a Wayland compositor. Lineup and Viewfinder need Hyprland."],
 ];
