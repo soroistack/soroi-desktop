@@ -166,6 +166,7 @@ impl Demo {
             swap_used: 340 * MIB,
             load: [load1, load1 * 0.85, load1 * 0.7],
             uptime: 3 * 86_400 + 4 * 3600 + 12 * 60 + self.tick,
+            battery: None,
             procs,
             system_theme: None,
         }

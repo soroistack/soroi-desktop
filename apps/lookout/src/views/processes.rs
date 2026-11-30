@@ -7,6 +7,7 @@ use eframe::egui::{
 
 use super::{card, title};
 use crate::app::{App, SEARCH_ID, frac};
+use crate::battery::Battery;
 use crate::format;
 use crate::procs::{Row, SortKey, Usage};
 use crate::sampler::Proc;
@@ -102,6 +103,10 @@ fn topbar(ui: &mut Ui, t: &Theme, app: &mut App) {
                 app.paused = !app.paused;
             }
             live_status(ui, t, app.paused);
+            if let Some(b) = app.snap.as_ref().and_then(|s| s.battery) {
+                ui.add_space(8.0);
+                battery_status(ui, t, b);
+            }
         });
     });
 }
@@ -119,6 +124,34 @@ pub fn live_status(ui: &mut Ui, t: &Theme, paused: bool) {
     let (rect, _) = ui.allocate_exact_size(vec2(ts.x + 16.0, 20.0), Sense::hover());
     let r = parts::text(&p, rect.right_center(), Align2::RIGHT_CENTER, label, W::Medium, 12.0, t.muted);
     p.circle_filled(pos2(r.min.x - 11.5, r.center().y), 3.5, dot);
+}
+
+/// A battery glyph that fills to the charge, and the percent.
+fn battery_status(ui: &mut Ui, t: &Theme, b: Battery) {
+    let label = format!("{:.0}%", b.percent);
+    let color = if b.percent <= 15.0 {
+        t.love
+    } else if b.percent <= 30.0 {
+        t.gold
+    } else {
+        t.foam
+    };
+    let p = ui.painter().clone();
+    let ts = parts::text_size(&p, &label, W::Medium, 12.0);
+    let (rect, resp) = ui.allocate_exact_size(vec2(ts.x + 30.0, 20.0), Sense::hover());
+    let r = parts::text(&p, rect.right_center(), Align2::RIGHT_CENTER, &label, W::Medium, 12.0, t.muted);
+    let body = Rect::from_min_size(pos2(rect.min.x, r.center().y - 5.0), vec2(19.0, 10.0));
+    p.rect_stroke(body, CornerRadius::same(3), Stroke::new(1.2, t.muted), StrokeKind::Inside);
+    let nub = Rect::from_min_size(pos2(body.max.x + 1.0, body.center().y - 2.0), vec2(1.5, 4.0));
+    p.rect_filled(nub, CornerRadius::same(1), t.muted);
+    let inner = body.shrink(2.5);
+    let w = (inner.width() * b.percent / 100.0).clamp(1.0, inner.width());
+    p.rect_filled(Rect::from_min_size(inner.min, vec2(w, inner.height())), CornerRadius::same(1), color);
+    resp.on_hover_text(match b.minutes_left {
+        Some(m) if m >= 60 => format!("On battery, {} h {} min left", m / 60, m % 60),
+        Some(m) => format!("On battery, {m} min left"),
+        None => "On battery".into(),
+    });
 }
 
 /// CPU takes two parts of the row, memory, swap and load one part each.

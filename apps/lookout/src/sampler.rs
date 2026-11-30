@@ -10,12 +10,14 @@ use sysinfo::{
     UpdateKind, Users,
 };
 
+use crate::battery::{self, Battery};
 use crate::theme::{self, Palette};
 
 pub const INTERVAL: Duration = Duration::from_millis(1500);
 /// Theme checks spawn `gsettings`, so they run less often than the samples.
 const THEME_EVERY: u32 = 2;
 const USERS_EVERY: u32 = 40;
+const BATTERY_EVERY: u32 = 2;
 
 #[derive(Clone, Debug)]
 pub struct Proc {
@@ -47,6 +49,8 @@ pub struct Snapshot {
     pub swap_used: u64,
     pub load: [f64; 3],
     pub uptime: u64,
+    /// `Some` only while the machine runs on battery.
+    pub battery: Option<Battery>,
     pub procs: Vec<Proc>,
     /// `Some` only on samples that checked the desktop theme.
     pub system_theme: Option<Option<Palette>>,
@@ -91,12 +95,13 @@ struct Sampler {
     sys: System,
     users: Users,
     user_names: HashMap<u32, Arc<str>>,
+    battery: Option<Battery>,
     tick: u32,
 }
 
 impl Sampler {
     fn new() -> Result<Self, sysinfo::Error> {
-        Ok(Sampler { sys: System::new()?, users: Users::new_with_refreshed_list()?, user_names: HashMap::new(), tick: 0 })
+        Ok(Sampler { sys: System::new()?, users: Users::new_with_refreshed_list()?, user_names: HashMap::new(), battery: None, tick: 0 })
     }
 
     fn refresh(&mut self) {
@@ -180,6 +185,9 @@ impl Sampler {
 
         let load = System::load_average().map(|l| [l.one, l.five, l.fifteen]).unwrap_or_default();
         let system_theme = self.tick.is_multiple_of(THEME_EVERY).then(theme::detect_system);
+        if self.tick.is_multiple_of(BATTERY_EVERY) {
+            self.battery = battery::read();
+        }
         self.tick = self.tick.wrapping_add(1);
         Snapshot {
             cpu_total: self.sys.global_cpu_usage(),
@@ -191,6 +199,7 @@ impl Sampler {
             swap_used: self.sys.used_swap(),
             load,
             uptime: System::uptime().unwrap_or(0),
+            battery: self.battery,
             procs,
             system_theme,
         }

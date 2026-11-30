@@ -1,4 +1,5 @@
 mod app;
+mod battery;
 mod demo;
 mod format;
 mod procs;
