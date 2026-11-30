@@ -8,6 +8,7 @@ import latchIcon from "~/assets/icons/latch.svg";
 import lineupIcon from "~/assets/icons/lineup.svg";
 import lookoutIcon from "~/assets/icons/lookout.svg";
 import manifestIcon from "~/assets/icons/manifest.svg";
+import mooringsIcon from "~/assets/icons/moorings.svg";
 import notesIcon from "~/assets/icons/notes.svg";
 import pinholeIcon from "~/assets/icons/pinhole.svg";
 import skylineIcon from "~/assets/icons/skyline.svg";
@@ -26,6 +27,7 @@ import latchShot from "~/assets/screenshots/latch.png";
 import lineupShot from "~/assets/screenshots/lineup.png";
 import lookoutShot from "~/assets/screenshots/lookout.png";
 import manifestShot from "~/assets/screenshots/manifest.png";
+import mooringsShot from "~/assets/screenshots/moorings.png";
 import notesShot from "~/assets/screenshots/notes.png";
 import pinholeShot from "~/assets/screenshots/pinhole.png";
 import skylineShot from "~/assets/screenshots/skyline.png";
@@ -51,7 +53,7 @@ export const GROUPS: { id: GroupId; title: string; platforms: string; note: stri
     id: "system",
     title: "System tools",
     platforms: "Linux",
-    note: "Tools for the parts of Linux that usually need a terminal: networks, sound, screens, devices, notifications, disks and updates.",
+    note: "Tools for the parts of Linux that usually need a terminal: networks, sound, screens, devices, dev servers, notifications, disks and updates.",
   },
   {
     id: "desktop",
@@ -245,25 +247,46 @@ export const APPS: DesktopApp[] = [
     systems: "Linux",
   },
   {
-    id: "tidings",
-    name: "Tidings",
-    job: "Notification center",
+    id: "moorings",
+    name: "Moorings",
+    job: "Dev servers",
     group: "system",
     summary:
-      "Every notification you got, do not disturb, and a switch per app for popups. Dunst still shows the popups, and Tidings reads and controls it.",
+      "Which dev servers run on this computer, and what each port shows. For the moments when five projects are up and you no longer know which one is on 3001.",
     facts: [
-      ["History that lasts", "Dunst keeps about 20 and forgets them on restart. Tidings saves each one, up to 5000."],
-      ["Live", "A new notification shows at once. Filter by app or text, show one again, or delete it."],
-      ["Per app", "Show, Silent or Block. The rules go to a dunst drop-in file, so your dunstrc stays untouched."],
+      ["What it is", "The repository, Git worktree, branch and tool behind each port, from Vite and Next.js to Laravel and Docker."],
+      ["What it shows", "The page title, favicon and HTTP status, so a server that is up but broken stands out."],
+      ["Act", "Open the page, copy its URL, open its folder, or stop its whole process tree."],
+    ],
+    icon: mooringsIcon,
+    shot: {
+      src: mooringsShot,
+      alt: "Moorings: dev servers grouped by repository with their ports and page titles, and the selected server with its URL, status, branch, folder and processes",
+      width: 1600,
+      height: 1058,
+    },
+    systems: "Linux",
+  },
+  {
+    id: "tidings",
+    name: "Tidings",
+    job: "Notifications",
+    group: "system",
+    summary:
+      "The popups in the corner and a window with everything you got. Action buttons, progress bars, do not disturb and a switch per app. It replaces dunst or mako.",
+    facts: [
+      ["History that lasts", "The newest 5000 stay, also after a restart. Filter by app or text, show one again, or delete it."],
+      ["Popups", "Timers stop while you point at one. A click opens it, a middle click closes them all."],
+      ["Per app", "Show, Silent or Block. Critical ones still show during do not disturb."],
     ],
     icon: tidingsIcon,
     shot: {
       src: tidingsShot,
-      alt: "Tidings: notifications grouped by day with app filter chips, and the selected calendar notification with its details and the Show, Silent and Block switch for its app",
+      alt: "Tidings: four popups in the corner with action buttons and a volume bar, over the window with the notifications grouped by day and the details of the selected one",
       width: 1600,
       height: 1058,
     },
-    systems: "Linux with dunst",
+    systems: "Linux on Wayland with layer shell",
   },
   {
     id: "headroom",

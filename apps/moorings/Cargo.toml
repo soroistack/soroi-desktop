@@ -1,0 +1,19 @@
+[package]
+name = "moorings"
+version = "0.1.0"
+edition.workspace = true
+description = "Every dev server that runs on this computer: project, port, page title and state"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["localhost", "ports", "dev-server", "gui", "egui"]
+categories = ["gui", "development-tools"]
+
+[dependencies]
+soroi-desktop-theme.workspace = true
+dirs.workspace = true
+eframe.workspace = true
+libc.workspace = true
+png.workspace = true
+resvg = { version = "0.50.0", default-features = false }
+serde_json.workspace = true

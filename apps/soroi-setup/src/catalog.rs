@@ -8,8 +8,6 @@ pub enum Runs {
     Arch,
     /// Wayland compositors with the wlroots protocols: layer shell, session lock, screencopy, data control.
     Wlroots,
-    /// Desktops that let dunst show the notifications. GNOME and KDE have their own.
-    Dunst,
     Hyprland,
 }
 
@@ -185,6 +183,15 @@ pub const APPS: &[App] = &[
         note: None,
     },
     App {
+        name: "moorings",
+        label: "Moorings",
+        about: "Dev servers that run on this computer",
+        aur: false,
+        runs: Runs::Anywhere,
+        wire: &[],
+        note: None,
+    },
+    App {
         name: "lineup",
         label: "Lineup",
         about: "Display manager for Hyprland",
@@ -223,10 +230,14 @@ pub const APPS: &[App] = &[
     App {
         name: "tidings",
         label: "Tidings",
-        about: "Notification center for dunst",
+        about: "Notification popups and history",
         aur: true,
-        runs: Runs::Dunst,
-        wire: &[start("tidings --record")],
+        runs: Runs::Wlroots,
+        wire: &[Wire::Start {
+            cmd: "tidings daemon",
+            on: Runs::Wlroots,
+            replaces: &["dunst", "mako", "swaync", "fnott", "wired"],
+        }],
         note: None,
     },
     App {

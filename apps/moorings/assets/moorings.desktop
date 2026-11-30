@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Moorings
+GenericName=Dev Servers
+Comment=See which dev servers run, what each port shows, and stop them
+Exec=moorings
+Icon=moorings
+Terminal=false
+Categories=Development;
+Keywords=localhost;port;ports;server;dev;web;vite;node;php;docker;process;kill;
+StartupWMClass=moorings

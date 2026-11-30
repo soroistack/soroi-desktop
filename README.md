@@ -21,9 +21,10 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Pinhole](apps/pinhole)         | Image viewer: zoom, filmstrip, photo details and slideshows       |
 | [Latch](apps/latch)             | Lock screen: blurred wallpaper, clock and a quote of the day      |
 | [Manifest](apps/manifest)       | Device manager: every device, its driver and its live state       |
-| [Tidings](apps/tidings)         | Notification center for dunst: history, do not disturb, app rules |
+| [Tidings](apps/tidings)         | Notifications: popups, history, do not disturb, app rules         |
 | [Lineup](apps/lineup)           | Display manager for Hyprland: arrange screens, modes and scale    |
 | [Tailor](apps/tailor)           | Settings: themes, fonts, cursor, keyboard, touchpad, night light  |
+| [Moorings](apps/moorings)       | Dev servers: what runs on which port, from which worktree         |
 | [Skyline](apps/skyline)         | Status bar for Hyprland: workspaces, tray, network, sound, power  |
 | [Standby](apps/standby)         | Power and idle: profiles, charge limit, idle timers and lid       |
 | [Viewfinder](apps/viewfinder)   | Screenshots and recordings: select an area, mark it up or trim it |

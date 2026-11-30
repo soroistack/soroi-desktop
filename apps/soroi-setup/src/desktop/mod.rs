@@ -97,7 +97,6 @@ pub fn supports(runs: Runs, d: Desktop, env: &Env) -> bool {
             Desktop::Other => env.wayland,
             _ => false,
         },
-        Runs::Dunst => !matches!(d, Desktop::Gnome | Desktop::Kde),
         Runs::Hyprland => d == Desktop::Hyprland,
     }
 }
@@ -107,7 +106,6 @@ pub fn needs(runs: Runs) -> &'static str {
         Runs::Anywhere => "",
         Runs::Arch => "needs Arch (pacman)",
         Runs::Wlroots => "needs a wlroots compositor like Hyprland, Sway or niri",
-        Runs::Dunst => "needs dunst, and this desktop shows its own notifications",
         Runs::Hyprland => "needs Hyprland",
     }
 }
@@ -542,8 +540,6 @@ mod tests {
         assert!(!supports(Runs::Wlroots, Desktop::I3, &x11));
         assert!(!supports(Runs::Wlroots, Desktop::Other, &x11));
         assert!(supports(Runs::Wlroots, Desktop::Other, &wayland()));
-        assert!(!supports(Runs::Dunst, Desktop::Gnome, &x11));
-        assert!(supports(Runs::Dunst, Desktop::I3, &x11));
         assert!(!supports(Runs::Arch, Desktop::Hyprland, &x11));
         assert_eq!(Desktop::from_key("Plasma"), Some(Desktop::Kde));
         assert_eq!(Desktop::from_key("GNOME"), Some(Desktop::Gnome));
