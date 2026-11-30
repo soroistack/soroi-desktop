@@ -45,10 +45,11 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                 )
             };
             let title = field(ui, &mut f.title, "Title", f32::INFINITY);
-            if !editing && ui.memory(|m| m.focused().is_none()) {
+            // Read before the form asks for focus again, or Enter in the title goes unseen.
+            let mut enter = title.lost_focus();
+            if !editing && !enter && ui.memory(|m| m.focused().is_none()) {
                 title.request_focus();
             }
-            let mut enter = title.lost_focus();
             ui.add_space(4.0);
             label(ui, "Date");
             enter |= field(ui, &mut f.date, "YYYY-MM-DD", 140.0).lost_focus();
