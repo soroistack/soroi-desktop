@@ -41,6 +41,7 @@ tap, and the AUR packages are pushed from here.
 | Latch       | `soroi-latch`, `soroi-latch-bin`           | none       |
 | Viewfinder  | `soroi-viewfinder`, `soroi-viewfinder-bin` | none       |
 | Burrow      | `soroi-burrow`, `soroi-burrow-bin`         | none       |
+| Pinhole     | `soroi-pinhole`, `soroi-pinhole-bin`       | none       |
 | Lineup      | `soroi-lineup`, `soroi-lineup-bin`         | none       |
 | Standby     | `soroi-standby`, `soroi-standby-bin`       | none       |
 | Backdrop    | `soroi-backdrop`, `soroi-backdrop-bin`     | none       |

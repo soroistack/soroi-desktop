@@ -18,6 +18,7 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Beacon](apps/beacon)           | Keyboard launcher: apps, calculator, system commands and Claude   |
 | [Backdrop](apps/backdrop)       | Wallpaper sets that change with the time of day                   |
 | [Burrow](apps/burrow)           | File browser: previews, drives, trash with undo, keyboard first   |
+| [Pinhole](apps/pinhole)         | Image viewer: zoom, filmstrip, photo details and slideshows       |
 | [Latch](apps/latch)             | Lock screen: blurred wallpaper, clock and a quote of the day      |
 | [Manifest](apps/manifest)       | Device manager: every device, its driver and its live state       |
 | [Tidings](apps/tidings)         | Notification center for dunst: history, do not disturb, app rules |

@@ -93,6 +93,16 @@ pub const APPS: &[App] = &[
         note: None,
     },
     App {
+        name: "pinhole",
+        label: "Pinhole",
+        about: "Image viewer",
+        aur: false,
+        hypr: &[],
+        note: Some(
+            "Pinhole: run `xdg-mime default pinhole.desktop image/jpeg image/png image/gif image/webp` to open images with it.",
+        ),
+    },
+    App {
         name: "latch",
         label: "Latch",
         about: "Lock screen",

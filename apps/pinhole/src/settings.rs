@@ -1,0 +1,107 @@
+use std::path::PathBuf;
+
+use crate::theme::Choice;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Settings {
+    pub theme: Choice,
+    pub strip: bool,
+    pub details: bool,
+    /// Seconds per image in the slideshow.
+    pub slide: u32,
+}
+
+pub const SLIDE_CHOICES: [u32; 5] = [2, 4, 8, 15, 30];
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            theme: Choice::System,
+            strip: true,
+            details: false,
+            slide: 4,
+        }
+    }
+}
+
+fn path() -> Option<PathBuf> {
+    Some(dirs::config_dir()?.join("pinhole").join("settings"))
+}
+
+impl Settings {
+    pub fn load() -> Settings {
+        path()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .map(|t| Settings::parse(&t))
+            .unwrap_or_default()
+    }
+
+    /// Unknown keys are skipped, so settings files from other versions still load.
+    fn parse(text: &str) -> Settings {
+        let mut s = Settings::default();
+        for line in text.lines() {
+            let Some((k, v)) = line.split_once('=') else {
+                continue;
+            };
+            let v = v.trim();
+            match k.trim() {
+                "theme" => s.theme = Choice::from_key(v).unwrap_or(s.theme),
+                "strip" => s.strip = v != "false",
+                "details" => s.details = v == "true",
+                "slide" => s.slide = v.parse().ok().filter(|n| *n > 0).unwrap_or(s.slide),
+                _ => {}
+            }
+        }
+        s
+    }
+
+    fn serialize(&self) -> String {
+        format!(
+            "theme={}\nstrip={}\ndetails={}\nslide={}\n",
+            self.theme.key(),
+            self.strip,
+            self.details,
+            self.slide,
+        )
+    }
+
+    pub fn save(&self) {
+        let Some(p) = path() else { return };
+        let write = || -> std::io::Result<()> {
+            if let Some(dir) = p.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
+            let tmp = p.with_extension("tmp");
+            std::fs::write(&tmp, self.serialize())?;
+            std::fs::rename(tmp, &p)
+        };
+        if let Err(e) = write() {
+            eprintln!("pinhole: cannot save settings to {}: {e}", p.display());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::Palette;
+
+    #[test]
+    fn settings_round_trip() {
+        let s = Settings {
+            theme: Choice::Fixed(Palette::Nord),
+            strip: false,
+            details: true,
+            slide: 8,
+        };
+        assert_eq!(Settings::parse(&s.serialize()), s);
+    }
+
+    #[test]
+    fn bad_lines_are_skipped() {
+        let s = Settings::parse("theme=neon\nnonsense\nslide=0\nslide=abc\ndetails=true");
+        assert_eq!(s.theme, Choice::System);
+        assert_eq!(s.slide, 4);
+        assert!(s.details);
+    }
+}

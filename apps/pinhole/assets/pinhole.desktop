@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Pinhole
+GenericName=Image Viewer
+Comment=View photos and images: zoom, filmstrip, photo details and slideshows
+Exec=pinhole %f
+Icon=pinhole
+Terminal=false
+Categories=Graphics;Viewer;Photography;
+Keywords=image;photo;picture;viewer;gallery;slideshow;exif;
+MimeType=image/jpeg;image/png;image/gif;image/webp;image/bmp;image/tiff;image/x-icon;image/vnd.microsoft.icon;
+StartupWMClass=pinhole

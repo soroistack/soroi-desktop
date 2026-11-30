@@ -1,0 +1,19 @@
+[package]
+name = "pinhole"
+version = "0.1.0"
+edition.workspace = true
+description = "A fast image viewer: zoom, filmstrip, photo details and slideshows"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["image", "viewer", "photos", "egui", "wayland"]
+categories = ["gui", "multimedia::images"]
+
+[dependencies]
+soroi-desktop-theme.workspace = true
+dirs.workspace = true
+eframe.workspace = true
+png.workspace = true
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "tiff", "ico"] }
+kamadak-exif = "0.6.1"
