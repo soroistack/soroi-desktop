@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Manifest
+GenericName=Device Manager
+Comment=See every device in this computer, its driver and its state
+Exec=manifest
+Icon=manifest
+Terminal=false
+Categories=System;HardwareSettings;
+Keywords=device;devices;hardware;driver;drivers;usb;pci;disk;eject;battery;monitor;lspci;lsusb;
+StartupWMClass=manifest
