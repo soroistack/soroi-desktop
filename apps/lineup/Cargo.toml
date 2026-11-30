@@ -1,0 +1,17 @@
+[package]
+name = "lineup"
+version = "0.1.0"
+edition.workspace = true
+description = "A clean display manager for Hyprland: arrange screens, set modes and see what is plugged in"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["hyprland", "display", "monitor", "gui", "egui"]
+categories = ["gui"]
+
+[dependencies]
+soroi-desktop-theme.workspace = true
+dirs.workspace = true
+eframe.workspace = true
+png.workspace = true
+serde_json.workspace = true

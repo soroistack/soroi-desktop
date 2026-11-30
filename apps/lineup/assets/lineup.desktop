@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Lineup
+GenericName=Display Manager
+Comment=Arrange screens, set resolution and scale, see what is plugged in
+Exec=lineup
+Icon=lineup
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=display;displays;monitor;monitors;screen;resolution;scale;rotate;arrange;hyprland;
+StartupWMClass=lineup
