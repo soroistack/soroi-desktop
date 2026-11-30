@@ -2,6 +2,7 @@
 //! the overlay is fullscreen without the open animation, the editor and trimmer float.
 
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use crate::cli::Options;
 use crate::features::record;
@@ -23,12 +24,17 @@ pub fn launch(opts: &Options) -> Result<(), String> {
     if pidfile::alive(OVERLAY).is_some() {
         return Ok(());
     }
+    settle();
     let mut argv = vec![exe(), "select".into()];
     argv.extend(opts.passed_on());
     if hypr::running()
         && let Some(mon) = hypr::focused_monitor()
     {
         argv.extend(["--monitor".into(), mon.name]);
+        if crate::platform::dry() {
+            eprintln!("dry: open overlay: {}", argv.join(" "));
+            return Ok(());
+        }
         // Without the animation, the frozen picture lines up with the real screen at once.
         return hypr::exec_with_rules(&argv, "fullscreen = true, no_anim = true");
     }
@@ -36,6 +42,71 @@ pub fn launch(opts: &Options) -> Result<(), String> {
         cmd: crate::cli::Cmd::Select,
         ..opts.clone()
     })
+}
+
+/// Launchers that start apps. Their window or layer must be gone before the screen freezes.
+const LAUNCHERS: [&str; 12] = [
+    "vicinae",
+    "beacon",
+    "rofi",
+    "wofi",
+    "fuzzel",
+    "walker",
+    "anyrun",
+    "tofi",
+    "ulauncher",
+    "albert",
+    "sherlock",
+    "krunner",
+];
+
+const SHELLS: [&str; 5] = ["sh", "bash", "dash", "zsh", "fish"];
+
+/// Waits until the launcher that started Viewfinder has closed and faded out.
+/// Launchers start the app first and close after it, so an early grim would catch them.
+/// A hotkey starts Viewfinder straight from Hyprland, and then nothing waits.
+fn settle() {
+    if !hypr::running() || from_hyprland(&ancestors()) {
+        return;
+    }
+    let deadline = Instant::now() + Duration::from_millis(1500);
+    while hypr::any_visible(&LAUNCHERS) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // Hyprland still draws a closed window or layer while it fades out. Here that takes about 150 ms.
+    std::thread::sleep(Duration::from_millis(220));
+}
+
+/// True when the first parent that is not a shell is Hyprland, as with a key binding.
+fn from_hyprland(ancestors: &[String]) -> bool {
+    ancestors
+        .iter()
+        .find(|name| !SHELLS.contains(&name.as_str()))
+        .is_some_and(|name| name.eq_ignore_ascii_case("hyprland"))
+}
+
+/// Process names from the parent upward, at most four.
+fn ancestors() -> Vec<String> {
+    let mut out = Vec::new();
+    let mut pid = std::os::unix::process::parent_id();
+    for _ in 0..4 {
+        if pid <= 1 {
+            break;
+        }
+        let Ok(comm) = std::fs::read_to_string(format!("/proc/{pid}/comm")) else {
+            break;
+        };
+        out.push(comm.trim().to_string());
+        // The parent pid is the second field after the name, which ends at the last ')'.
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+        let after = stat.rsplit_once(')').map(|(_, rest)| rest).unwrap_or("");
+        pid = after
+            .split_whitespace()
+            .nth(1)
+            .and_then(|p| p.parse().ok())
+            .unwrap_or(0);
+    }
+    out
 }
 
 /// Opens a floating window of about `w` x `h` logical pixels, centered on the focused monitor.
@@ -78,4 +149,26 @@ pub fn self_argv(args: &[String]) -> Vec<String> {
     let mut v = vec![exe()];
     v.extend(args.iter().cloned());
     v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn hotkey_comes_from_hyprland_maybe_through_a_shell() {
+        assert!(from_hyprland(&names(&["Hyprland"])));
+        assert!(from_hyprland(&names(&["sh", "Hyprland"])));
+        assert!(!from_hyprland(&names(&["beacon"])));
+        assert!(!from_hyprland(&names(&["vicinae-server", "systemd"])));
+        assert!(
+            !from_hyprland(&names(&["bash", "kitty", "Hyprland"])),
+            "a terminal is not a hotkey"
+        );
+        assert!(!from_hyprland(&[]));
+    }
 }

@@ -111,6 +111,38 @@ pub fn windows(mon: &Monitor) -> Vec<WindowRect> {
     list.into_iter().map(|(_, _, r)| r).collect()
 }
 
+/// True when a window class or a layer namespace on screen starts with one of `names`.
+pub fn any_visible(names: &[&str]) -> bool {
+    let mut found = Vec::new();
+    if let Some(clients) = json(&["clients"]) {
+        found.extend(
+            clients
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|c| c["class"].as_str().map(str::to_lowercase)),
+        );
+    }
+    if let Some(layers) = json(&["layers"]) {
+        namespaces(&layers, &mut found);
+    }
+    found.iter().any(|f| names.iter().any(|n| f.starts_with(n)))
+}
+
+/// Layer namespaces sit a few levels deep: monitor, then level, then a list of layers.
+fn namespaces(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::Object(map) => {
+            if let Some(ns) = map.get("namespace").and_then(Value::as_str) {
+                out.push(ns.to_lowercase());
+            }
+            map.values().for_each(|x| namespaces(x, out));
+        }
+        Value::Array(list) => list.iter().for_each(|x| namespaces(x, out)),
+        _ => {}
+    }
+}
+
 /// Quotes one word for `sh`.
 pub fn sh_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
