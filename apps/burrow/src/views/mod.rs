@@ -1,5 +1,6 @@
 pub mod details;
 pub mod files;
+pub mod search;
 pub mod sidebar;
 pub mod topbar;
 
@@ -20,17 +21,20 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let main = Rect::from_min_max(pos2(side_r.max.x + 14.0, rect.min.y), rect.max);
     sidebar::show(ui, t, app, side_r);
     let tool_r = Rect::from_min_size(main.min, vec2(main.width(), 36.0));
-    files::toolbar(ui, t, app, tool_r);
+    let searching = app.search.is_some();
+    let toolbar = if searching { search::toolbar } else { files::toolbar };
+    let table = if searching { search::table } else { files::table };
+    toolbar(ui, t, app, tool_r);
     let body = Rect::from_min_max(pos2(main.min.x, tool_r.max.y + 10.0), main.max);
     // Narrow windows drop the details panel, so the file table keeps room for names.
     if body.width() < DETAILS_MIN_BODY {
-        files::table(ui, t, app, body);
+        table(ui, t, app, body);
         return;
     }
     let det_w = (body.width() * 0.3).clamp(290.0, 380.0);
     let det_r = Rect::from_min_max(pos2(body.max.x - det_w, body.min.y), body.max);
     let table_r = Rect::from_min_max(body.min, pos2(det_r.min.x - 12.0, body.max.y));
-    files::table(ui, t, app, table_r);
+    table(ui, t, app, table_r);
     details::show(ui, t, app, det_r);
 }
 
@@ -39,7 +43,9 @@ const DETAILS_MIN_BODY: f32 = 980.0;
 
 /// The open folder's name, as the window title and the details panel show it.
 pub fn dir_label(app: &App) -> String {
-    if app.dir == app.home {
+    if app.search.is_some() {
+        "Search".into()
+    } else if app.dir == app.home {
         "Home".into()
     } else if app.in_trash() {
         "Trash".into()
@@ -103,7 +109,7 @@ pub fn big_glyph(p: &Painter, t: &Theme, rect: Rect, e: Option<&Entry>) {
     p.rect_filled(r, CornerRadius::same(8), Theme::tint(c, 0.14));
     p.rect_stroke(r, CornerRadius::same(8), Stroke::new(1.5, Theme::tint(c, 0.7)), eframe::egui::StrokeKind::Inside);
     let ext = e
-        .and_then(|e| e.name.rsplit_once('.').filter(|(s, _)| !s.is_empty()).map(|(_, x)| x.to_ascii_uppercase()))
+        .and_then(|e| e.base().rsplit_once('.').filter(|(s, _)| !s.is_empty()).map(|(_, x)| x.to_ascii_uppercase()))
         .filter(|x| x.len() <= 5);
     match ext {
         Some(x) => {

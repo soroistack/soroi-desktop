@@ -14,6 +14,7 @@ use crate::fs::trash::{Trash, Trashed};
 use crate::fs::{self, Entry, SortKey, Tab};
 use crate::format;
 use crate::places::{self, Places};
+use crate::search::{Ask, Engine, Place, Scope, Status};
 use crate::preview::Previewer;
 use crate::settings::Settings;
 use crate::theme::parts::{self, Btn, Icon};
@@ -21,6 +22,7 @@ use crate::theme::{self, Choice, Palette, Theme, W};
 use crate::views;
 
 pub const SEARCH_ID: &str = "burrow-search";
+pub const FIND_ID: &str = "burrow-find";
 pub const PATH_ID: &str = "burrow-path";
 pub const RENAME_ID: &str = "burrow-rename";
 
@@ -35,6 +37,8 @@ pub struct Options {
     pub hidden: bool,
     pub theme_menu: bool,
     pub demo: bool,
+    pub search: Option<String>,
+    pub scope: Option<Scope>,
 }
 
 impl Options {
@@ -49,6 +53,8 @@ impl Options {
                 "--select" => o.select = Some(value()?),
                 "--filter" => o.filter = Some(value()?),
                 "--tab" => o.tab = Some(Tab::from_key(&value()?).ok_or("unknown tab")?),
+                "--search" => o.search = Some(value()?),
+                "--scope" => o.scope = Some(Scope::from_key(&value()?).ok_or("unknown scope")?),
                 "--hidden" => o.hidden = true,
                 "--theme-menu" => o.theme_menu = true,
                 "--demo" => o.demo = true,
@@ -118,6 +124,25 @@ pub struct Table {
     pub focus_search: bool,
 }
 
+#[derive(Clone, Copy)]
+pub struct Counted {
+    pub shown: usize,
+    pub total: usize,
+    pub took: Duration,
+}
+
+/// The open search. Its results take the place of the folder's entries.
+pub struct Search {
+    pub text: String,
+    pub scope: Scope,
+    /// Puts the keyboard focus in the field on the next frame.
+    pub focus: bool,
+    pub answer: Option<Counted>,
+    seq: u64,
+    /// The text that the shown results are for.
+    shown_for: u64,
+}
+
 pub struct Rename {
     pub old: String,
     pub text: String,
@@ -170,6 +195,10 @@ pub struct App {
     rename_after: Option<String>,
     typeahead: (String, Instant),
     pub preview: Previewer,
+    pub search: Option<Search>,
+    /// Keeps the index while Burrow runs. It starts with the first search.
+    engine: Option<Engine>,
+    last_scope: Scope,
     demo: bool,
     system_palette: Option<Palette>,
     applied: Option<Theme>,
@@ -249,6 +278,9 @@ impl App {
             rename_after: None,
             typeahead: (String::new(), Instant::now()),
             preview: Previewer::default(),
+            search: None,
+            engine: None,
+            last_scope: opts.scope.unwrap_or(Scope::Everywhere),
             demo: opts.demo,
             system_palette: theme::detect_system(),
             applied: None,
@@ -261,6 +293,13 @@ impl App {
             title: String::new(),
         };
         app.load(&cc.egui_ctx);
+        if let Some(q) = opts.search {
+            app.open_search(&cc.egui_ctx);
+            if let Some(s) = &mut app.search {
+                s.text = q;
+            }
+            app.ask_search();
+        }
         app
     }
 
@@ -298,10 +337,11 @@ impl App {
         self.tab = tab;
         self.table.dirty = true;
         self.table.offset = 0.0;
+        self.ask_search();
     }
 
     pub fn in_trash(&self) -> bool {
-        self.trash.contains(&self.dir)
+        self.search.is_none() && self.trash.contains(&self.dir)
     }
 
     // ---- Navigation ----
@@ -310,6 +350,7 @@ impl App {
     pub fn go(&mut self, ctx: &egui::Context, dir: PathBuf, history: bool) {
         let dir = fs::normalize(&dir);
         if dir == self.dir {
+            self.close_search(ctx);
             return;
         }
         if history {
@@ -317,6 +358,7 @@ impl App {
             self.fwd.clear();
         }
         let from = std::mem::replace(&mut self.dir, dir);
+        self.search = None;
         self.sel.clear();
         self.select_after = from.strip_prefix(&self.dir).ok().and_then(|r| r.components().next()).map(|c| c.as_os_str().to_string_lossy().into_owned()).into_iter().collect();
         self.filter.clear();
@@ -337,6 +379,10 @@ impl App {
     }
 
     pub fn go_back(&mut self, ctx: &egui::Context) {
+        if self.search.is_some() {
+            self.close_search(ctx);
+            return;
+        }
         if let Some(p) = self.back.pop() {
             self.fwd.push(self.dir.clone());
             self.go(ctx, p, false);
@@ -359,7 +405,112 @@ impl App {
     }
 
     pub fn reload(&mut self, ctx: &egui::Context) {
+        if self.search.is_none() {
+            self.load(ctx);
+            return;
+        }
+        if let Some(e) = &mut self.engine {
+            e.update();
+        }
+        self.ask_search();
+    }
+
+    // ---- Search ----
+
+    pub fn open_search(&mut self, ctx: &egui::Context) {
+        if let Some(s) = &mut self.search {
+            s.focus = true;
+            return;
+        }
+        let place = if self.demo { Place::only(&self.home) } else { Place::system(&self.home) };
+        self.engine.get_or_insert_with(|| Engine::start(ctx, place)).update();
+        self.search = Some(Search { text: String::new(), scope: self.last_scope, focus: true, answer: None, seq: 0, shown_for: 0 });
+        // A folder listing that comes late must not replace the results.
+        self.listing.seq += 1;
+        self.listing.rx = None;
+        self.listing.loading = false;
+        self.listing.error = None;
+        self.clear_rows();
+        self.rename = None;
+        self.path_edit = None;
+        self.tab = Tab::All;
+    }
+
+    fn clear_rows(&mut self) {
+        self.sel.clear();
+        self.listing.entries.clear();
+        self.table.rows.clear();
+        self.table.offset = 0.0;
+    }
+
+    pub fn close_search(&mut self, ctx: &egui::Context) {
+        if self.search.take().is_none() {
+            return;
+        }
+        ctx.memory_mut(|m| m.surrender_focus(Id::unique(FIND_ID)));
+        self.clear_rows();
         self.load(ctx);
+    }
+
+    pub fn ask_search(&mut self) {
+        let (Some(s), Some(e)) = (&mut self.search, &self.engine) else { return };
+        s.seq = e.ask(Ask { text: s.text.clone(), scope: s.scope, here: self.dir.clone(), kind: self.tab });
+    }
+
+    pub fn set_scope(&mut self, scope: Scope) {
+        self.last_scope = scope;
+        if let Some(s) = &mut self.search {
+            s.scope = scope;
+        }
+        self.ask_search();
+    }
+
+    pub fn search_status(&self) -> Status {
+        self.engine.as_ref().map(Engine::status).unwrap_or_default()
+    }
+
+    /// Opens the folder of the result under the cursor and selects the result in it.
+    pub fn show_in_folder(&mut self, ctx: &egui::Context) {
+        let Some(e) = self.cursor_entry().cloned() else { return };
+        let Some(dir) = e.path.parent().map(Path::to_path_buf) else { return };
+        if e.hidden() && !self.settings.hidden {
+            self.change(|s| s.hidden = true);
+        }
+        self.tab = Tab::All;
+        self.go(ctx, dir, true);
+        self.select_after = vec![e.base().to_string()];
+    }
+
+    fn poll_search(&mut self, ctx: &egui::Context) {
+        let (Some(s), Some(e)) = (&mut self.search, &self.engine) else { return };
+        let st = e.status();
+        if st.building || st.refreshing {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
+        let Some(a) = e.poll() else { return };
+        if a.seq != s.seq {
+            return;
+        }
+        let new_text = s.shown_for != a.seq;
+        s.shown_for = a.seq;
+        s.answer = (!s.text.trim().is_empty()).then_some(Counted { shown: a.entries.len(), total: a.total, took: a.took });
+        self.listing.entries = a.entries;
+        self.table.rows = (0..self.listing.entries.len()).collect();
+        self.table.dirty = false;
+        let keep = !self.select_after.is_empty();
+        if keep {
+            self.apply_select_after();
+        }
+        let here: BTreeSet<&String> = self.listing.entries.iter().map(|e| &e.name).collect();
+        self.sel.names.retain(|n| here.contains(n));
+        let lost = self.sel.cursor.as_ref().is_none_or(|c| !here.contains(c));
+        if (new_text && !keep) || lost {
+            self.sel.clear();
+            if let Some(first) = self.listing.entries.first().map(|e| e.name.clone()) {
+                self.sel.only(&first);
+            }
+            self.table.scroll_to_cursor = true;
+        }
     }
 
     // ---- Selection ----
@@ -485,6 +636,10 @@ impl App {
         if self.in_trash() {
             return;
         }
+        if self.search.is_some() {
+            self.toast(false, "Cannot rename in the search", "Ctrl+Enter shows it in its folder");
+            return;
+        }
         let Some(e) = self.cursor_entry() else { return };
         let old = e.name.clone();
         self.sel.only(&old);
@@ -509,7 +664,7 @@ impl App {
     }
 
     pub fn new_folder(&mut self, ctx: &egui::Context) {
-        if self.in_trash() {
+        if self.in_trash() || self.search.is_some() {
             return;
         }
         match ops::new_folder(&self.dir) {
@@ -622,7 +777,7 @@ impl App {
 
     /// Pastes the copied items. Clipboard text that lists existing paths, from another app, works too.
     pub fn paste(&mut self, ctx: &egui::Context, clipboard: Option<&str>) {
-        if self.in_trash() || self.job.is_some() {
+        if self.in_trash() || self.job.is_some() || self.search.is_some() {
             return;
         }
         // Paths copied as text after our own copy win. Other text, or a clipboard we could not write, leaves our copy.
@@ -642,7 +797,7 @@ impl App {
     /// Files dropped on the window are copied here.
     fn dropped(&mut self, ctx: &egui::Context) {
         let paths: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
-        if !paths.is_empty() && !self.in_trash() && self.job.is_none() {
+        if !paths.is_empty() && !self.in_trash() && self.job.is_none() && self.search.is_none() {
             self.start_job(ctx, JobKind::Copy, paths, false);
         }
     }
@@ -658,6 +813,9 @@ impl App {
 
     pub fn copy_path(&mut self, ctx: &egui::Context) {
         let paths: Vec<String> = self.selected().iter().map(|e| e.path.display().to_string()).collect();
+        if paths.is_empty() && self.search.is_some() {
+            return;
+        }
         let text = if paths.is_empty() { self.dir.display().to_string() } else { paths.join("\n") };
         ctx.copy_text(text.clone());
         self.toast(true, "Copied the path", text.lines().next().unwrap_or_default());
@@ -667,7 +825,9 @@ impl App {
         if self.shot.is_some() {
             return;
         }
-        if let Err(e) = ops::open_terminal(&self.dir) {
+        // In the search it opens where the result is.
+        let found = self.search.as_ref().and(self.cursor_entry()).and_then(|e| if e.dir { Some(e.path.clone()) } else { e.path.parent().map(Path::to_path_buf) });
+        if let Err(e) = ops::open_terminal(&found.unwrap_or_else(|| self.dir.clone())) {
             self.toast(false, "Cannot open a terminal", &e);
         }
     }
@@ -786,7 +946,7 @@ impl App {
         }
 
         // Changes made by other programs show up within a second.
-        if !self.listing.loading && self.listing.checked.elapsed() > Duration::from_secs(1) {
+        if self.search.is_none() && !self.listing.loading && self.listing.checked.elapsed() > Duration::from_secs(1) {
             self.listing.checked = Instant::now();
             if fs::stamp(&self.dir) != self.listing.stamp {
                 self.reload(ctx);
@@ -797,7 +957,8 @@ impl App {
             self.places.drives = places::drives();
         }
 
-        if self.table.dirty && !self.listing.loading {
+        self.poll_search(ctx);
+        if self.search.is_none() && self.table.dirty && !self.listing.loading {
             self.table.rows = fs::rows(&self.listing.entries, self.tab, &self.filter, self.settings.hidden, self.settings.sort, self.settings.desc);
             self.table.dirty = false;
             self.apply_select_after();
@@ -855,7 +1016,14 @@ impl App {
         if self.confirm.is_some() {
             return;
         }
-        if std::mem::take(&mut self.tab_pressed) && !Self::typing(ctx) {
+        let find = Id::unique(FIND_ID);
+        let in_find = self.search.is_some() && ctx.memory(|m| m.has_focus(find));
+        let tab = std::mem::take(&mut self.tab_pressed);
+        if tab && in_find {
+            let at = self.search.as_ref().map_or(0, |s| Scope::ALL.iter().position(|x| *x == s.scope).unwrap_or(0));
+            self.set_scope(Scope::ALL[(at + 1) % Scope::ALL.len()]);
+        }
+        if tab && !Self::typing(ctx) {
             let i = Tab::ALL.iter().position(|t| *t == self.tab).unwrap_or(0);
             self.set_tab(Tab::ALL[(i + 1) % Tab::ALL.len()]);
         }
@@ -871,7 +1039,11 @@ impl App {
             self.reload(ctx);
         }
         if press(Key::L, Modifiers::COMMAND) {
+            self.close_search(ctx);
             self.path_edit = Some(fs::tilde(&self.dir, &self.home) + "/");
+        }
+        if press(Key::F, Modifiers::COMMAND) {
+            self.open_search(ctx);
         }
         if press(Key::H, Modifiers::COMMAND) {
             self.toggle_hidden();
@@ -890,6 +1062,31 @@ impl App {
                 }
             }
         }
+        // The field keeps the focus while these keys work on the results.
+        if in_find {
+            if press(Key::Escape, Modifiers::NONE) {
+                self.close_search(ctx);
+                return;
+            }
+            if press(Key::Enter, Modifiers::COMMAND) {
+                self.show_in_folder(ctx);
+            }
+            if press(Key::Enter, Modifiers::NONE) {
+                self.open_selected(ctx);
+            }
+            if press(Key::C, Modifiers::COMMAND | Modifiers::SHIFT) {
+                self.copy_path(ctx);
+            }
+            let page = ((self.table.view_h / views::files::ROW_H) as isize - 1).max(1);
+            for (k, step) in [(Key::ArrowDown, 1), (Key::ArrowUp, -1), (Key::PageDown, page), (Key::PageUp, -page)] {
+                if press(k, Modifiers::NONE) {
+                    self.move_cursor(step, false);
+                }
+                if press(k, Modifiers::SHIFT) {
+                    self.move_cursor(step, true);
+                }
+            }
+        }
         if Self::typing(ctx) {
             return;
         }
@@ -899,6 +1096,15 @@ impl App {
                 Event::Copy => self.copy(ctx, false),
                 Event::Cut => self.copy(ctx, true),
                 Event::Paste(text) => self.paste(ctx, Some(text)),
+                Event::Text(s) if self.search.is_some() => {
+                    if let Some(q) = &mut self.search {
+                        q.focus = true;
+                        if s != "/" {
+                            q.text.push_str(s);
+                        }
+                    }
+                    self.ask_search();
+                }
                 Event::Text(s) if s != "/" && !s.trim().is_empty() => self.type_ahead(s),
                 _ => {}
             }
@@ -908,6 +1114,8 @@ impl App {
         if press(Key::Escape, Modifiers::NONE) {
             if self.theme_menu {
                 self.theme_menu = false;
+            } else if self.search.is_some() {
+                self.close_search(ctx);
             } else if !self.filter.is_empty() {
                 self.filter.clear();
                 self.table.dirty = true;
@@ -915,8 +1123,11 @@ impl App {
                 self.sel.clear();
             }
         }
-        if press(Key::Slash, Modifiers::NONE) || press(Key::F, Modifiers::COMMAND) {
+        if press(Key::Slash, Modifiers::NONE) && self.search.is_none() {
             self.table.focus_search = true;
+        }
+        if self.search.is_some() && press(Key::Enter, Modifiers::COMMAND) {
+            self.show_in_folder(ctx);
         }
         if press(Key::Enter, Modifiers::NONE) {
             self.open_selected(ctx);
@@ -1117,7 +1328,11 @@ impl App {
     }
 
     fn screenshot(&mut self, ctx: &egui::Context) {
-        let ready = !self.listing.loading && !matches!(self.preview.current, Some(crate::preview::Preview::Loading));
+        let found = match (&self.search, &self.engine) {
+            (Some(s), Some(e)) => e.ready() && s.shown_for == s.seq,
+            _ => true,
+        };
+        let ready = found && !self.listing.loading && !matches!(self.preview.current, Some(crate::preview::Preview::Loading));
         let Some(shot) = &mut self.shot else { return };
         ctx.request_repaint();
         ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);

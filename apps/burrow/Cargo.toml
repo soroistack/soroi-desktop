@@ -15,4 +15,7 @@ dirs.workspace = true
 eframe.workspace = true
 libc.workspace = true
 png.workspace = true
+memchr = "2.8.3"
+memmap2 = "0.9.12"
+rustc-hash = "2.1.3"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }

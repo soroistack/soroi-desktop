@@ -48,11 +48,22 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             if parts::icon_button(ui, t, Icon::Terminal, false).on_hover_text("Open a terminal here (F4)").clicked() {
                 app.terminal_here();
             }
+            if parts::icon_button(ui, t, Icon::Search, app.search.is_some()).on_hover_text("Search the whole system (Ctrl F)").clicked() {
+                if app.search.is_some() {
+                    app.close_search(&ctx);
+                } else {
+                    app.open_search(&ctx);
+                }
+            }
             status(ui, t, app);
             let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), H), Sense::hover());
             crumbs = r;
         });
-        breadcrumb(ui, t, app, crumbs);
+        if app.search.is_some() && crumbs != Rect::NOTHING {
+            super::search::field(ui, t, app, crumbs);
+        } else {
+            breadcrumb(ui, t, app, crumbs);
+        }
     });
 }
 
@@ -241,10 +252,13 @@ fn tab_complete(text: &str, home: &Path, cwd: &Path) -> String {
 
 fn status(ui: &mut Ui, t: &Theme, app: &App) {
     let p = ui.painter().clone();
-    let busy = app.job.is_some() || app.listing.loading;
+    let (found, indexing) = if app.search.is_some() { super::search::status(app) } else { Default::default() };
+    let busy = app.job.is_some() || app.listing.loading || indexing;
     let label = if let Some(j) = &app.job {
         let pct = (j.done.saturating_mul(100)).checked_div(j.total).map(|p| format!(" {}%", p.min(100))).unwrap_or_default();
         format!("{} {}{pct}", j.kind.verb(), format::count(j.count, "item", "items"))
+    } else if app.search.is_some() {
+        found
     } else {
         let n = app.table.rows.len();
         let free = places::drive_for(&app.places.drives, &app.dir).map(|d| format!(" · {} free", format::size(d.free))).unwrap_or_default();

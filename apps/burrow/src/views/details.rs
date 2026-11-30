@@ -22,6 +22,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     let inner = rect.shrink(PAD);
     let picked: Vec<Entry> = app.selected().into_iter().cloned().collect();
     match picked.as_slice() {
+        [] if app.search.is_some() => search_tips(ui, t, inner),
         [] => folder(ui, t, app, inner),
         [e] => single(ui, t, app, inner, e),
         many => multi(ui, t, app, inner, many),
@@ -110,15 +111,18 @@ fn single(ui: &mut Ui, t: &Theme, app: &mut App, inner: Rect, e: &Entry) {
 
     let mut y = pbox.max.y + 16.0;
     let name_c = if e.broken { t.love } else { t.text };
-    let nr = para(&p, pos2(inner.min.x, y), &e.name, W::Bold, 16.0, name_c, inner.width(), 3);
+    let nr = para(&p, pos2(inner.min.x, y), e.base(), W::Bold, 16.0, name_c, inner.width(), 3);
     y = nr.max.y + 4.0;
-    let kind = if e.broken { "Broken link".to_string() } else { e.kind.describe(&e.name) };
+    let kind = if e.broken { "Broken link".to_string() } else { e.kind.describe(e.base()) };
     let kr = parts::text(&p, pos2(inner.min.x, y), Align2::LEFT_TOP, &kind, W::Medium, 12.0, t.muted);
     y = rule(&p, t, inner, kr.max.y + 2.0);
 
     if e.dir {
         let items = e.items.map_or("Unknown".into(), |n| format::count(n, "item", "items"));
-        y = fact(ui, t, inner, y, "Contains", &items, false);
+        // Search does not count what each found folder holds.
+        if app.search.is_none() {
+            y = fact(ui, t, inner, y, "Contains", &items, false);
+        }
     } else {
         y = fact(ui, t, inner, y, "Size", &format!("{} ({} bytes)", format::size(e.size), group(e.size)), false);
     }
@@ -155,6 +159,12 @@ fn single(ui: &mut Ui, t: &Theme, app: &mut App, inner: Rect, e: &Entry) {
         if parts::button(ui, t, "Open", Btn::Primary, Some(if entry.dir { Icon::Folder } else { Icon::Link }), Some("Enter")).clicked() {
             app.open_path(&ctx, &entry);
         }
+        if app.search.is_some() {
+            if parts::button(ui, t, "Show in folder", Btn::Secondary, Some(Icon::Folder), None).on_hover_text(parts::key_hint("Ctrl Enter")).clicked() {
+                app.show_in_folder(&ctx);
+            }
+            return;
+        }
         if parts::button(ui, t, "Copy path", Btn::Secondary, Some(Icon::Copy), None).clicked() {
             app.copy_path(&ctx);
         }
@@ -182,7 +192,7 @@ fn multi(ui: &mut Ui, t: &Theme, app: &mut App, inner: Rect, many: &[Entry]) {
         let mid = y + 13.0;
         glyph(&p, t, pos2(inner.min.x + 8.0, mid), e, 15.0, t.surface);
         let clip = Rect::from_min_max(pos2(inner.min.x + 24.0, y), pos2(inner.max.x, y + 26.0));
-        parts::text(&p.with_clip_rect(clip), pos2(clip.min.x, mid), Align2::LEFT_CENTER, &e.name, W::Medium, 13.0, t.text);
+        parts::text(&p.with_clip_rect(clip), pos2(clip.min.x, mid), Align2::LEFT_CENTER, e.base(), W::Medium, 13.0, t.text);
         y += 26.0;
     }
     if shown < many.len() {
@@ -241,13 +251,14 @@ fn folder(ui: &mut Ui, t: &Theme, app: &mut App, inner: Rect) {
         y += 40.0;
     }
     y = rule(&p, t, inner, y);
-    let keys: [(&str, &str); 8] = [
+    let keys: [(&str, &str); 9] = [
         ("Enter", "Open"),
         ("Backspace", "Up one folder"),
         ("F2", "Rename"),
         ("Del", "Move to trash"),
         ("Ctrl C", "Copy, Ctrl V pastes"),
         ("Ctrl Shift N", "New folder"),
+        ("Ctrl F", "Search everything"),
         ("/", "Filter"),
         ("Ctrl L", "Type a path"),
     ];
@@ -255,6 +266,36 @@ fn folder(ui: &mut Ui, t: &Theme, app: &mut App, inner: Rect) {
         if y + 24.0 > inner.max.y {
             break;
         }
+        let mid = y + 12.0;
+        let k = parts::key_hint(k);
+        parts::kbd(&p, t, pos2(inner.min.x, mid), &k);
+        parts::text(&p, pos2(inner.min.x + 104.0, mid), Align2::LEFT_CENTER, what, W::Medium, 12.0, t.subtle);
+        y += 24.0;
+    }
+}
+
+/// The keys of the search, when no result is selected.
+fn search_tips(ui: &Ui, t: &Theme, inner: Rect) {
+    let p = ui.painter().clone();
+    let r = parts::text(&p, inner.min, Align2::LEFT_TOP, "Search", W::Bold, 16.0, t.text);
+    let at = pos2(inner.min.x, r.max.y + 6.0);
+    let about = p.layout(
+        "Names that start with your words come first. Hidden folders and folders that tools fill, like node_modules, come last."
+            .into(),
+        font(W::Medium, 12.0),
+        t.subtle,
+        inner.width(),
+    );
+    let bottom = at.y + about.size().y;
+    p.galley(at, about, t.subtle);
+    let mut y = rule(&p, t, inner, bottom + 2.0);
+    for (k, what) in [
+        ("Enter", "Open"),
+        ("Ctrl Enter", "Show in its folder"),
+        ("Tab", "Everywhere, Home, This folder"),
+        ("Ctrl Shift C", "Copy the path"),
+        ("Esc", "Close the search"),
+    ] {
         let mid = y + 12.0;
         let k = parts::key_hint(k);
         parts::kbd(&p, t, pos2(inner.min.x, mid), &k);

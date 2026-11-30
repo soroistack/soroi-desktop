@@ -376,7 +376,10 @@ dependencies = [
  "eframe",
  "image",
  "libc",
+ "memchr",
+ "memmap2",
  "png",
+ "rustc-hash 2.1.3",
  "soroi-desktop-theme",
 ]
 

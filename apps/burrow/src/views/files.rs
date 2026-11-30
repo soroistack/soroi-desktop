@@ -14,7 +14,7 @@ use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Theme, W, font};
 
 pub const ROW_H: f32 = 30.0;
-const HEAD_H: f32 = 36.0;
+pub const HEAD_H: f32 = 36.0;
 const GAP: f32 = 16.0;
 const PAD: f32 = 14.0;
 
@@ -490,7 +490,7 @@ fn paint_row(ui: &Ui, t: &Theme, r: Rect, e: &Entry, on: bool, cursor: bool, hov
     } else {
         parts::text(p, pos2(xs[1] + ws[1], mid), Align2::RIGHT_CENTER, &format::size(e.size), W::Mono, 12.0, sub);
     }
-    let kind = if e.broken { "Broken link".to_string() } else { e.kind.describe(&e.name) };
+    let kind = if e.broken { "Broken link".to_string() } else { e.kind.describe(e.base()) };
     let clip = Rect::from_min_max(pos2(xs[2], r.min.y), pos2(xs[2] + ws[2], r.max.y));
     parts::text(&p.with_clip_rect(clip), pos2(xs[2], mid), Align2::LEFT_CENTER, &kind, W::Medium, 12.0, sub);
     parts::text(p, pos2(xs[3], mid), Align2::LEFT_CENTER, &date::short(e.modified, now), W::Medium, 12.0, sub);

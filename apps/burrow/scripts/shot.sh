@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Takes a screenshot on a hidden Hyprland output, so no window shows on a real screen.
-# Usage: scripts/shot.sh <out.png> [burrow args]. Build first: cargo build --release -p burrow
+# Usage: scripts/shot.sh <out.png> [burrow args]. Build first: cargo build --release -p burrow (or set BIN).
 # SIZE="1100 760" scripts/shot.sh ... sets the window size.
 set -euo pipefail
-bin="$(cd "$(dirname "$0")/../../.." && pwd)/target/release/burrow"
+root="$(cd "$(dirname "$0")/../../.." && pwd)"
+bin=$(realpath -m "${BIN:-$root/target/release/burrow}")
 out=$(realpath -m "$1")
 shift
 mkdir -p "$(dirname "$out")"

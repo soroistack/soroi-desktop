@@ -5,6 +5,7 @@ mod format;
 mod fs;
 mod places;
 mod preview;
+mod search;
 mod settings;
 mod theme;
 mod views;
@@ -12,15 +13,20 @@ mod views;
 use eframe::egui;
 
 const USAGE: &str = "usage: burrow [PATH] [--theme <name>] [--hidden] [--demo]
+       burrow --search <text> [--scope everywhere|home|here]
+       burrow --find <text>
 
   PATH      The folder to open, or a file to show in its folder. A file:// URI works too.
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
   --hidden  Shows hidden files.
+  --search  Opens with a search of the whole system.
+  --find    Prints the best matches in the whole system, without a window.
   --demo    Opens a made-up home folder instead of yours, for screenshots.
 
 Keys: Enter open, Backspace up, Alt+Left back, F2 rename, Del trash, Ctrl+Z undo trash,
-Ctrl+C/X/V copy, cut and paste, Ctrl+Shift+N new folder, / filter, Ctrl+L type a path,
+Ctrl+C/X/V copy, cut and paste, Ctrl+Shift+N new folder, Ctrl+F search everything,
+/ filter this folder, Ctrl+L type a path,
 Ctrl+H hidden files, Tab next list, F4 terminal, F5 reload.";
 
 fn main() -> Result<(), String> {
@@ -33,6 +39,11 @@ fn main() -> Result<(), String> {
         Some("-V" | "--version") => {
             println!("burrow {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
+        }
+        Some("--find") => {
+            let home = dirs::home_dir().ok_or("no home folder")?;
+            let text = args.get(1..).unwrap_or_default().join(" ");
+            return search::find(&search::Place::system(&home), &text);
         }
         _ => {}
     }

@@ -107,7 +107,12 @@ pub struct Entry {
 
 impl Entry {
     pub fn hidden(&self) -> bool {
-        self.name.starts_with('.')
+        self.base().starts_with('.')
+    }
+
+    /// The last part of the name. Search results have their whole path as the name.
+    pub fn base(&self) -> &str {
+        self.name.rsplit('/').next().unwrap_or(&self.name)
     }
 
     pub fn from_path(path: &Path) -> Option<Entry> {
@@ -259,12 +264,19 @@ impl Tab {
 
     pub fn shows(self, e: &Entry) -> bool {
         match self {
-            Tab::All => true,
             Tab::Folders => e.dir,
-            Tab::Images => e.kind == Kind::Image,
-            Tab::Documents => matches!(e.kind, Kind::Document | Kind::Text),
-            Tab::Media => matches!(e.kind, Kind::Video | Kind::Audio),
-            Tab::Code => e.kind == Kind::Code,
+            _ => self.shows_kind(e.kind),
+        }
+    }
+
+    pub fn shows_kind(self, k: Kind) -> bool {
+        match self {
+            Tab::All => true,
+            Tab::Folders => k == Kind::Folder,
+            Tab::Images => k == Kind::Image,
+            Tab::Documents => matches!(k, Kind::Document | Kind::Text),
+            Tab::Media => matches!(k, Kind::Video | Kind::Audio),
+            Tab::Code => k == Kind::Code,
         }
     }
 }
