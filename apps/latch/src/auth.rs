@@ -1,7 +1,9 @@
 //! Password checks through PAM, like hyprlock and swaylock do.
+//! libpam loads at run time with dlopen, so a build needs no PAM headers or link library.
 
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::ptr;
+use std::sync::OnceLock;
 
 use crate::password::Password;
 
@@ -41,20 +43,47 @@ const PAM_ERROR_MSG: c_int = 3;
 const PAM_TEXT_INFO: c_int = 4;
 const PAM_REFRESH_CRED: c_int = 0x0010;
 
-#[link(name = "pam")]
-unsafe extern "C" {
-    fn pam_start(service: *const c_char, user: *const c_char, conv: *const PamConv, pamh: *mut *mut c_void) -> c_int;
-    #[cfg(test)]
-    fn pam_start_confdir(
-        service: *const c_char,
-        user: *const c_char,
-        conv: *const PamConv,
-        confdir: *const c_char,
-        pamh: *mut *mut c_void,
-    ) -> c_int;
-    fn pam_authenticate(pamh: *mut c_void, flags: c_int) -> c_int;
-    fn pam_setcred(pamh: *mut c_void, flags: c_int) -> c_int;
-    fn pam_end(pamh: *mut c_void, status: c_int) -> c_int;
+type StartFn = unsafe extern "C" fn(*const c_char, *const c_char, *const PamConv, *mut *mut c_void) -> c_int;
+type StartConfdirFn =
+    unsafe extern "C" fn(*const c_char, *const c_char, *const PamConv, *const c_char, *mut *mut c_void) -> c_int;
+type HandleFn = unsafe extern "C" fn(*mut c_void, c_int) -> c_int;
+
+/// The libpam functions that Latch calls.
+struct Pam {
+    start: StartFn,
+    /// Linux-PAM 1.4 and newer. Only the tests use it, to read a private config folder.
+    start_confdir: Option<StartConfdirFn>,
+    authenticate: HandleFn,
+    setcred: HandleFn,
+    end: HandleFn,
+}
+
+fn pam() -> Option<&'static Pam> {
+    static PAM: OnceLock<Option<Pam>> = OnceLock::new();
+    PAM.get_or_init(|| unsafe { load() }).as_ref()
+}
+
+unsafe fn load() -> Option<Pam> {
+    let lib = ["libpam.so.0", "libpam.so"]
+        .into_iter()
+        .map(|n| CString::new(n).expect("no nul"))
+        .map(|n| unsafe { libc::dlopen(n.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL) })
+        .find(|h| !h.is_null())?;
+    let sym = |name: &str| {
+        let name = CString::new(name).expect("no nul");
+        let p = unsafe { libc::dlsym(lib, name.as_ptr()) };
+        (!p.is_null()).then_some(p)
+    };
+    // The library stays loaded for the life of the process, so the pointers stay valid.
+    unsafe {
+        Some(Pam {
+            start: std::mem::transmute::<*mut c_void, StartFn>(sym("pam_start")?),
+            start_confdir: sym("pam_start_confdir").map(|p| std::mem::transmute::<*mut c_void, StartConfdirFn>(p)),
+            authenticate: std::mem::transmute::<*mut c_void, HandleFn>(sym("pam_authenticate")?),
+            setcred: std::mem::transmute::<*mut c_void, HandleFn>(sym("pam_setcred")?),
+            end: std::mem::transmute::<*mut c_void, HandleFn>(sym("pam_end")?),
+        })
+    }
 }
 
 struct Conversation<'a> {
@@ -80,6 +109,9 @@ pub fn check(service: &str, user: &str, password: Password) -> Outcome {
 
 fn run(service: &str, user: &str, password: &Password, confdir: Option<&CStr>) -> Outcome {
     let fail = |m: &str| Outcome { ok: false, message: Some(m.into()) };
+    let Some(pam) = pam() else {
+        return fail("PAM is not installed, so no password can unlock");
+    };
     let (Ok(service), Ok(user)) = (CString::new(service), CString::new(user)) else {
         return fail("Bad PAM service or user name");
     };
@@ -87,23 +119,21 @@ fn run(service: &str, user: &str, password: &Password, confdir: Option<&CStr>) -
     let conv = PamConv { conv: converse, appdata_ptr: (&raw mut conversation).cast() };
     let mut handle: *mut c_void = ptr::null_mut();
     let started = unsafe {
-        match confdir {
-            #[cfg(test)]
-            Some(dir) => pam_start_confdir(service.as_ptr(), user.as_ptr(), &conv, dir.as_ptr(), &mut handle),
-            #[cfg(not(test))]
-            Some(_) => unreachable!(),
-            None => pam_start(service.as_ptr(), user.as_ptr(), &conv, &mut handle),
+        match (confdir, pam.start_confdir) {
+            (Some(dir), Some(start)) => start(service.as_ptr(), user.as_ptr(), &conv, dir.as_ptr(), &mut handle),
+            (Some(_), None) => return fail("This PAM has no pam_start_confdir"),
+            (None, _) => (pam.start)(service.as_ptr(), user.as_ptr(), &conv, &mut handle),
         }
     };
     if started != PAM_SUCCESS {
         return fail("Cannot start PAM");
     }
-    let status = unsafe { pam_authenticate(handle, 0) };
+    let status = unsafe { (pam.authenticate)(handle, 0) };
     if status == PAM_SUCCESS {
         // Renews Kerberos tickets and similar. A failure here must not keep the screen locked.
-        unsafe { pam_setcred(handle, PAM_REFRESH_CRED) };
+        unsafe { (pam.setcred)(handle, PAM_REFRESH_CRED) };
     }
-    unsafe { pam_end(handle, status) };
+    unsafe { (pam.end)(handle, status) };
     Outcome { ok: status == PAM_SUCCESS, message: conversation.message }
 }
 
