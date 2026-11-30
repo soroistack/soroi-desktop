@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::format;
-use crate::model::{Note, Rule, Server, Snapshot, Urgency};
+use crate::model::{Daemon, Note, Rule, Snapshot, Urgency};
 
 pub struct Demo {
     start: i64,
@@ -44,7 +44,7 @@ impl Demo {
             .enumerate()
             .map(|(i, &(app, summary, body, min_ago, urgency))| Note {
                 key: format!("demo-{i}"),
-                dunst_id: (NOTES.len() - i) as i64,
+                id: (NOTES.len() - i) as u32,
                 app: app.into(),
                 summary: summary.into(),
                 body: body.into(),
@@ -54,18 +54,11 @@ impl Demo {
                 stack_tag: String::new(),
                 urls: String::new(),
                 at: now - min_ago * 60,
-                live: i < 9,
             })
             .collect();
         let mut rules = BTreeMap::new();
         rules.insert("Music".into(), Rule::Silent);
         rules.insert("Slack".into(), Rule::Block);
-        Snapshot {
-            notes,
-            rules,
-            server: Server { name: "dunst".into(), version: "1.13.2".into(), paused: false, displayed: 1, waiting: 0 },
-            error: None,
-            system_theme: None,
-        }
+        Snapshot { notes, rules, daemon: Daemon { running: true, shown: 1, ..Daemon::default() }, system_theme: None }
     }
 }

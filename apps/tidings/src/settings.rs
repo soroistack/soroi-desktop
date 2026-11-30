@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::theme::Choice;
+use crate::theme::{self, Choice, Palette};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
@@ -37,6 +37,14 @@ impl Settings {
         s
     }
 
+    /// The palette outside a window, where egui cannot tell dark from light.
+    pub fn palette(&self) -> Palette {
+        match self.theme {
+            Choice::Fixed(p) => p,
+            Choice::System => theme::detect_system().unwrap_or(Palette::RosePine),
+        }
+    }
+
     fn serialize(&self) -> String {
         format!("theme={}\n", self.theme.key())
     }
@@ -58,7 +66,6 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme::Palette;
 
     #[test]
     fn settings_round_trip() {

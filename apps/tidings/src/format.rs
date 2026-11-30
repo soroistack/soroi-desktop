@@ -4,14 +4,6 @@ pub fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
-/// CLOCK_MONOTONIC in microseconds. Dunst stamps notifications with this clock (g_get_monotonic_time).
-pub fn monotonic_us() -> i64 {
-    let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
-    // SAFETY: clock_gettime only writes the timespec we pass.
-    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
-    ts.tv_sec * 1_000_000 + ts.tv_nsec / 1000
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Local {
     pub year: i32,
@@ -99,18 +91,28 @@ pub fn full_time(at: i64) -> String {
     )
 }
 
-/// Removes Pango markup tags and decodes the five XML entities and numeric ones.
+/// Removes markup tags and decodes the five XML entities and numeric ones. A lone `<` stays.
 pub fn plain(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
-    let mut in_tag = false;
-    for c in s.chars() {
-        match c {
-            '<' => in_tag = true,
-            '>' if in_tag => in_tag = false,
-            _ if !in_tag => out.push(c),
-            _ => {}
+    let mut rest = s;
+    while let Some(i) = rest.find('<') {
+        out.push_str(&rest[..i]);
+        let tail = &rest[i..];
+        let is_tag = tail[1..].starts_with(|c: char| c.is_ascii_alphabetic() || c == '/');
+        match tail.find('>').filter(|_| is_tag) {
+            Some(end) => {
+                if tail[1..end].trim_end_matches('/').trim().eq_ignore_ascii_case("br") {
+                    out.push('\n');
+                }
+                rest = &tail[end + 1..];
+            }
+            None => {
+                out.push('<');
+                rest = &tail[1..];
+            }
         }
     }
+    out.push_str(rest);
     decode_entities(&out).trim().to_string()
 }
 
@@ -168,7 +170,8 @@ mod tests {
     #[test]
     fn strips_markup() {
         assert_eq!(plain("<b>Hi</b> &amp; <i>bye</i> &#x41;&#66; &unknown; a&b"), "Hi & bye AB &unknown; a&b");
-        assert_eq!(plain("  x < y  "), "x");
+        assert_eq!(plain("  x < y > z  "), "x < y > z");
+        assert_eq!(plain("a<br/>b <a href='x'>c</a>"), "a\nb c");
     }
 
     #[test]

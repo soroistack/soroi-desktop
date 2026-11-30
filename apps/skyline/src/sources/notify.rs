@@ -1,4 +1,4 @@
-//! dunst's pause state and waiting count, read over D-Bus. dunst signals each change.
+//! The pause state and waiting count of Tidings or dunst, read over D-Bus. Both signal each change.
 
 use std::time::Duration;
 
@@ -52,5 +52,11 @@ pub fn run(tx: Tx) {
 }
 
 pub fn toggle_pause() {
-    super::spawn_quiet("dunstctl", &["set-paused", "toggle"]);
+    std::thread::spawn(|| {
+        let Ok(conn) = Connection::session() else { return };
+        let Ok(p) = Proxy::new(&conn, DEST, PATH, IFACE) else { return };
+        if let Ok(paused) = p.get_property::<bool>("paused") {
+            let _ = p.set_property("paused", !paused);
+        }
+    });
 }

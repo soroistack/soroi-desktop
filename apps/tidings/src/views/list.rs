@@ -89,19 +89,16 @@ fn empty_text(app: &App, snap: &crate::model::Snapshot) -> (String, String) {
     if let Some(a) = &app.app_filter {
         return (format!("No notifications from {a}"), "Press Esc to see every app".into());
     }
-    if snap.server.name.is_empty() {
-        return ("No notification daemon runs".into(), "Start dunst, then Tidings reads its history".into());
+    if snap.daemon.running {
+        return ("No notifications".into(), "New ones show here".into());
     }
-    if !snap.server.is_dunst() {
-        return (
-            format!("{} shows the notifications", snap.server.name),
-            "Tidings reads the history of dunst only".into(),
-        );
+    if snap.daemon.other.is_empty() {
+        return ("Tidings does not show notifications yet".into(), "Start the daemon with: tidings daemon".into());
     }
-    if let Some(e) = &snap.error {
-        return ("Cannot read the dunst history".into(), e.clone());
-    }
-    ("No notifications".into(), "New ones show here, and stay after dunst forgets them".into())
+    (
+        format!("{} shows the notifications", snap.daemon.other),
+        "Stop it and run tidings daemon, then they show here".into(),
+    )
 }
 
 fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
@@ -191,7 +188,7 @@ fn chips(ui: &mut Ui, t: &Theme, app: &mut App) {
         let on = &app.app_filter == key;
         let resp = match rule {
             Rule::Silent => resp.on_hover_text(format!("{label} is silent: no popups")),
-            Rule::Block => resp.on_hover_text(format!("{label} is blocked: dunst drops its notifications")),
+            Rule::Block => resp.on_hover_text(format!("{label} is blocked: no popups and no history")),
             Rule::Show => resp,
         };
         paint_chip(&p, t, r, label, *n, *rule, on, resp.hovered());

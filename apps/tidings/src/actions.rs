@@ -1,20 +1,19 @@
-use std::collections::HashSet;
 use std::sync::mpsc::Sender;
 use std::thread;
 
 use eframe::egui;
 
 use crate::model::{Note, Rule};
-use crate::{archive, dunst, rules};
+use crate::{archive, client, rules};
 
 #[derive(Clone, Debug)]
 pub enum Action {
-    /// Pops the note out of dunst's history, so it shows as a popup again.
+    /// Shows the note as a popup again.
     ShowAgain {
-        id: i64,
+        key: String,
         summary: String,
     },
-    /// Removes notes from the archive and from dunst's history.
+    /// Removes notes from the history.
     Delete {
         notes: Vec<Note>,
         what: String,
@@ -59,31 +58,22 @@ fn removed_keys(a: &Action) -> Vec<String> {
 
 fn run(a: &Action) -> Outcome {
     match a {
-        Action::ShowAgain { id, summary } => {
-            outcome(dunst::ctl(&["history-pop", &id.to_string()]).map(|_| ()), "Shown again", summary, Vec::new())
-        }
+        Action::ShowAgain { key, summary } => outcome(client::show_again(key), "Shown again", summary, Vec::new()),
         Action::Delete { notes, what } => {
-            let keys: HashSet<String> = notes.iter().map(|n| n.key.clone()).collect();
-            // Only live notes have a dunst ID that still points at them.
-            let dunst_err = notes
-                .iter()
-                .filter(|n| n.live)
-                .find_map(|n| dunst::ctl(&["history-rm", &n.dunst_id.to_string()]).err());
-            let r = archive::remove(&keys).and(dunst_err.map_or(Ok(()), Err));
-            outcome(r, "Deleted", what, removed_keys(a))
+            let keys: Vec<String> = notes.iter().map(|n| n.key.clone()).collect();
+            let r = client::delete(&keys).unwrap_or_else(|| archive::remove(&keys.iter().cloned().collect()));
+            outcome(r, "Deleted", what, keys)
         }
         Action::ClearAll => {
-            let r = archive::clear().and(dunst::ctl(&["history-clear"]).map(|_| ()));
-            outcome(r, "Cleared the history", "", Vec::new())
+            outcome(client::clear().unwrap_or_else(archive::clear), "Cleared the history", "", Vec::new())
         }
         Action::SetPaused(on) => {
-            let r = dunst::ctl(&["set-paused", if *on { "true" } else { "false" }]).map(|_| ());
             let (title, detail) = if *on {
-                ("Do not disturb is on", "Popups wait until you turn it off")
+                ("Do not disturb is on", "Only critical notifications pop up")
             } else {
                 ("Do not disturb is off", "")
             };
-            outcome(r, title, detail, Vec::new())
+            outcome(client::set_paused(*on), title, detail, Vec::new())
         }
         Action::SetRule { app, rule } => {
             let title = match rule {

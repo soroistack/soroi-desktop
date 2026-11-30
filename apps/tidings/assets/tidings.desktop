@@ -7,5 +7,5 @@ Exec=tidings
 Icon=tidings
 Terminal=false
 Categories=Utility;Settings;DesktopSettings;
-Keywords=notification;notifications;history;dunst;do not disturb;dnd;mute;silence;
+Keywords=notification;notifications;history;popup;do not disturb;dnd;mute;silence;
 StartupWMClass=tidings

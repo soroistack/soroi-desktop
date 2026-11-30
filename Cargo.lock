@@ -3316,12 +3316,18 @@ dependencies = [
 name = "tidings"
 version = "0.1.0"
 dependencies = [
+ "ab_glyph",
  "dirs",
  "eframe",
  "libc",
  "png",
+ "resvg",
  "serde_json",
+ "smithay-client-toolkit 0.20.0",
  "soroi-desktop-theme",
+ "tiny-skia",
+ "wayland-client",
+ "zbus",
 ]
 
 [[package]]

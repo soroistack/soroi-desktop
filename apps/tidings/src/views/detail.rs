@@ -41,7 +41,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let mut acts = Vec::new();
     let inner = rect.shrink2(vec2(22.0, 18.0));
     ui.scope_builder(UiBuilder::new().max_rect(inner), |ui| {
-        header(ui, t, &n, app.busy > 0, &mut acts);
+        header(ui, t, &n, app.daemon_runs(), app.busy > 0, &mut acts);
         ui.add_space(14.0);
         ScrollArea::vertical().id_salt(("detail", &n.key)).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -71,7 +71,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     }
 }
 
-fn header(ui: &mut Ui, t: &Theme, n: &Note, busy: bool, acts: &mut Vec<Act>) {
+fn header(ui: &mut Ui, t: &Theme, n: &Note, daemon: bool, busy: bool, acts: &mut Vec<Act>) {
     let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::hover());
     let p = ui.painter().clone();
     let tile = Rect::from_min_size(pos2(row.min.x, row.center().y - 24.0), vec2(48.0, 48.0));
@@ -90,16 +90,15 @@ fn header(ui: &mut Ui, t: &Theme, n: &Note, busy: bool, acts: &mut Vec<Act>) {
             parts::button(ui, t, "Delete", Btn::Secondary, Some(Icon::Trash), Some("Del"))
         }
     });
-    if del.inner.on_hover_text("Delete it from Tidings and dunst").clicked() {
+    if del.inner.on_hover_text("Delete it from the history").clicked() {
         acts.push(Act::Delete);
     }
     let copy = parts::icon_button(&mut child, t, Icon::Copy, false);
     if copy.on_hover_text("Copy the title and text (Ctrl C)").clicked() {
         acts.push(Act::CopyNote);
     }
-    let tip =
-        if n.live { "Show the popup again (Enter)" } else { "Dunst no longer has it, so it cannot show it again" };
-    let again = child.add_enabled_ui(n.live && !busy, |ui| {
+    let tip = if daemon { "Show the popup again (Enter)" } else { "Popups need the Tidings daemon: tidings daemon" };
+    let again = child.add_enabled_ui(daemon && !busy, |ui| {
         parts::button(ui, t, "Show again", Btn::Primary, Some(Icon::Replay), Some("Enter"))
     });
     if again.inner.on_hover_text(tip).on_disabled_hover_text(tip).clicked() {
@@ -170,17 +169,12 @@ fn details(ui: &mut Ui, t: &Theme, n: &Note, acts: &mut Vec<Act>) {
     section_title(ui, t, "Details");
     let mut rows: Vec<(&str, String, bool)> =
         vec![("Received", format::full_time(n.at), false), ("Urgency", n.urgency.label().into(), false)];
-    let kept = if n.live { "Dunst and Tidings" } else { "Tidings only. Dunst no longer has it" };
-    rows.push(("Kept by", kept.into(), false));
     for (label, value) in
         [("Category", &n.category), ("Icon", &n.icon), ("Stack tag", &n.stack_tag), ("Links", &n.urls)]
     {
         if !value.is_empty() {
             rows.push((label, value.clone(), true));
         }
-    }
-    if n.live {
-        rows.push(("Dunst ID", n.dunst_id.to_string(), true));
     }
     for (label, value, copy) in rows {
         info_row(ui, t, label, &value, copy, acts);

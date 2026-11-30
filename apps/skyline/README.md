@@ -15,7 +15,7 @@ title, the tray, network, battery, brightness, notifications, volume and package
 - **Network**: Wi-Fi name and signal, or wired. Click to see the download and upload speed.
 - **Battery**: charge, charging, and time left (click to switch) with the level drawn in the icon.
 - **Brightness and volume**: scroll to change. Click the volume to mute.
-- **Notifications**: click to pause dunst; the count of waiting notifications shows while paused.
+- **Notifications**: click for do not disturb, with Tidings or dunst; the count of waiting notifications shows while paused.
 - **Updates**: pending pacman and AUR updates, checked every hour.
 - **Calendar**: the next event from [Dayglass](../dayglass), gold when it is soon. Hover for the
   day's agenda, click the clock or the event to open the calendar.
@@ -29,7 +29,7 @@ notifications. Every click can run your own command instead.
 ## Install
 
 Needs a Wayland compositor with wlr-layer-shell. Workspaces and the window title need Hyprland.
-The other modules use `wpctl` (WirePlumber), `nmcli` (NetworkManager), dunst, `brightnessctl`,
+The other modules use `wpctl` (WirePlumber), `nmcli` (NetworkManager), Tidings or dunst, `brightnessctl`,
 `checkupdates` (pacman-contrib) and `yay`. A module whose tool is missing stays hidden, and
 without `nmcli` the network shows the interface name.
 

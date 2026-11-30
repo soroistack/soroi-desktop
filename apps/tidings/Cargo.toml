@@ -2,17 +2,23 @@
 name = "tidings"
 version = "0.1.0"
 edition.workspace = true
-description = "A notification center for dunst: history that lasts, do not disturb and per-app rules"
+description = "Notifications for Wayland: popups, a history that lasts, do not disturb and per-app rules"
 license.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["notifications", "dunst", "history", "gui", "egui"]
+keywords = ["notifications", "notification-daemon", "wayland", "history", "egui"]
 categories = ["gui"]
 
 [dependencies]
 soroi-desktop-theme.workspace = true
+ab_glyph = "0.2.32"
 dirs.workspace = true
 eframe.workspace = true
 libc.workspace = true
-serde_json.workspace = true
 png.workspace = true
+resvg = { version = "0.50.0", default-features = false }
+serde_json.workspace = true
+smithay-client-toolkit = "0.20.0"
+tiny-skia = "0.12.0"
+wayland-client = "0.31.15"
+zbus = { version = "5.19.0", default-features = false, features = ["blocking-api", "async-io"] }

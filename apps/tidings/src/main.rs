@@ -1,8 +1,9 @@
 mod actions;
 mod app;
 mod archive;
+mod client;
+mod daemon;
 mod demo;
-mod dunst;
 mod format;
 mod model;
 mod poller;
@@ -14,6 +15,14 @@ mod views;
 use eframe::egui;
 
 const USAGE: &str = "usage: tidings [--theme <name>] [--demo] [--filter <text>] [--app <name>]
+       tidings daemon
+       tidings dnd [on|off|toggle]
+       tidings close
+
+  (no command)  Opens the window.
+  daemon        Receives notifications and shows the popups. Start it with your session.
+  dnd           Prints or changes do not disturb.
+  close         Closes every popup.
 
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
@@ -21,25 +30,47 @@ const USAGE: &str = "usage: tidings [--theme <name>] [--demo] [--filter <text>] 
   --filter  Starts with this filter.
   --app     Shows only this app's notifications.
   --list    Prints the history as text and exits.
-  --record  Runs without a window and saves each notification to the history.
-            Start it with your session, so the history also fills while Tidings is closed.
 
 Keys: / filter, arrows select, Enter show again, Delete delete, D do not disturb, Ctrl C copy.
-Reads dunst through dunstctl. History: ~/.local/share/tidings/history.jsonl.";
+History: ~/.local/share/tidings/history.jsonl. App rules: ~/.config/tidings/rules.";
 
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match args.first().map(String::as_str) {
+    let word = |i: usize| args.get(i).map(String::as_str);
+    let fail = |e: String| -> ! {
+        eprintln!("tidings: {e}");
+        std::process::exit(1)
+    };
+    match word(0) {
         Some("-h" | "--help") => {
             println!("{USAGE}");
             return Ok(());
         }
-        Some("--list") => {
-            list();
+        Some("daemon") => {
+            let output = (word(1) == Some("--output")).then(|| word(2).map(String::from)).flatten();
+            daemon::run(output).unwrap_or_else(|e| fail(e));
             return Ok(());
         }
-        Some("--record") => {
-            poller::record();
+        Some("dnd") => {
+            dnd(word(1)).unwrap_or_else(|e| fail(e));
+            return Ok(());
+        }
+        Some("close") => {
+            client::close_all().unwrap_or_else(|e| fail(e));
+            return Ok(());
+        }
+        // Draws the sample popups to a PNG file, for the README: popups <out.png> [theme] [scale].
+        Some("popups") => {
+            let choice = word(2).and_then(theme::Choice::from_key).unwrap_or(theme::Choice::System);
+            let palette = settings::Settings { theme: choice }.palette();
+            let scale = word(3).and_then(|s| s.parse().ok()).unwrap_or(2.0);
+            let out = word(1).unwrap_or("popups.png");
+            let pix = daemon::preview::draw(palette.theme(), scale).unwrap_or_else(|| fail("cannot draw".into()));
+            pix.save_png(out).unwrap_or_else(|e| fail(format!("cannot write {out}: {e}")));
+            return Ok(());
+        }
+        Some("--list") => {
+            list();
             return Ok(());
         }
         Some("-V" | "--version") => {
@@ -82,14 +113,30 @@ fn icon() -> Option<egui::IconData> {
     Some(egui::IconData { rgba: buf, width: info.width, height: info.height })
 }
 
+fn dnd(to: Option<&str>) -> Result<(), String> {
+    let now = client::status();
+    if !now.running {
+        return Err("the daemon does not run. Start it with: tidings daemon".into());
+    }
+    let on = match to {
+        None => now.paused,
+        Some("on") => true,
+        Some("off") => false,
+        Some("toggle") => !now.paused,
+        Some(other) => return Err(format!("unknown argument {other}. Use on, off or toggle.")),
+    };
+    if on != now.paused {
+        client::set_paused(on)?;
+    }
+    println!("{}", if on { "on" } else { "off" });
+    Ok(())
+}
+
 /// `--list`: the history as text, newest first, grouped by day.
 fn list() {
-    let s = poller::Collector::new().collect();
-    if let Some(e) = &s.error {
-        eprintln!("tidings: {e}");
-    } else if !s.server.is_dunst() {
-        let who = if s.server.name.is_empty() { "No notification daemon" } else { s.server.name.as_str() };
-        eprintln!("tidings: {who} runs, not dunst. Showing the saved history only.");
+    let s = poller::collect();
+    if !s.daemon.running {
+        eprintln!("tidings: the daemon does not run, so this is the saved history only.");
     }
     let now = format::now();
     let mut day = String::new();

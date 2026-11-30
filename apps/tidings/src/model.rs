@@ -37,9 +37,10 @@ impl Urgency {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Note {
-    /// Boot, dunst time stamp and dunst ID. It stays the same across polls and dunst restarts.
+    /// Arrival time in milliseconds and the ID. Unique across daemon restarts.
     pub key: String,
-    pub dunst_id: i64,
+    /// The D-Bus notification ID it had when it arrived.
+    pub id: u32,
     pub app: String,
     pub summary: String,
     /// Plain text: markup and entities are gone.
@@ -49,10 +50,8 @@ pub struct Note {
     pub icon: String,
     pub stack_tag: String,
     pub urls: String,
-    /// Unix seconds, from the first time Tidings saw it.
+    /// Unix seconds when it arrived.
     pub at: i64,
-    /// Dunst still has it, so it can show it again.
-    pub live: bool,
 }
 
 impl Note {
@@ -70,11 +69,11 @@ impl Note {
     }
 }
 
-/// What dunst does with one app's notifications.
+/// What Tidings does with one app's notifications.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rule {
     Show,
-    /// No popup, but dunst keeps it in history.
+    /// No popup, but the history keeps it.
     Silent,
     /// No popup and no history.
     Block,
@@ -95,34 +94,40 @@ impl Rule {
         match self {
             Rule::Show => "Popups show and the history keeps them.",
             Rule::Silent => "No popups. They still go to the history, so you can read them here.",
-            Rule::Block => "Dunst drops them. No popup and no history.",
+            Rule::Block => "Tidings drops them. No popup and no history.",
         }
     }
-}
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Server {
-    /// The program that owns org.freedesktop.Notifications, if any.
-    pub name: String,
-    pub version: String,
-    pub paused: bool,
-    pub displayed: u32,
-    pub waiting: u32,
-}
-
-impl Server {
-    pub fn is_dunst(&self) -> bool {
-        self.name == "dunst"
+    pub fn key(self) -> &'static str {
+        match self {
+            Rule::Show => "show",
+            Rule::Silent => "silent",
+            Rule::Block => "block",
+        }
     }
+
+    pub fn from_key(s: &str) -> Option<Rule> {
+        Rule::ALL.into_iter().find(|r| r.key() == s)
+    }
+}
+
+/// Who shows the notifications, as the window sees it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Daemon {
+    /// `tidings daemon` owns org.freedesktop.Notifications.
+    pub running: bool,
+    /// The name of another notification daemon that owns it instead, like "dunst".
+    pub other: String,
+    pub paused: bool,
+    pub shown: u32,
+    pub waiting: u32,
 }
 
 pub struct Snapshot {
     /// Newest first.
     pub notes: Vec<Note>,
     pub rules: BTreeMap<String, Rule>,
-    pub server: Server,
-    /// Why the last dunst read failed.
-    pub error: Option<String>,
+    pub daemon: Daemon,
     pub system_theme: Option<Option<Palette>>,
 }
 

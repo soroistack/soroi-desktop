@@ -163,8 +163,13 @@ impl App {
         self.settings.save();
     }
 
+    /// Popups and do not disturb need the daemon.
+    pub fn daemon_runs(&self) -> bool {
+        self.snap.as_ref().is_some_and(|s| s.daemon.running)
+    }
+
     pub fn paused(&self) -> bool {
-        self.paused_wish.unwrap_or_else(|| self.snap.as_ref().is_some_and(|s| s.server.paused))
+        self.paused_wish.unwrap_or_else(|| self.snap.as_ref().is_some_and(|s| s.daemon.paused))
     }
 
     /// Notes that match the app filter and every word of the text filter, newest first.
@@ -244,8 +249,8 @@ impl App {
     }
 
     pub fn show_again(&mut self, ctx: &egui::Context) {
-        if let Some(n) = self.selected_note().filter(|n| n.live).cloned() {
-            self.act(ctx, Action::ShowAgain { id: n.dunst_id, summary: n.summary });
+        if let Some(n) = self.selected_note().filter(|_| self.daemon_runs()).cloned() {
+            self.act(ctx, Action::ShowAgain { key: n.key, summary: n.summary });
         }
     }
 
@@ -369,7 +374,7 @@ impl App {
         if press(K::R, Modifiers::NONE) || press(K::F5, Modifiers::NONE) {
             self.refresh();
         }
-        if press(K::D, Modifiers::NONE) {
+        if press(K::D, Modifiers::NONE) && self.daemon_runs() {
             let on = !self.paused();
             self.act(ctx, Action::SetPaused(on));
         }

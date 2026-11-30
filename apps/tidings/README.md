@@ -1,37 +1,53 @@
 # Tidings
 
-A notification center for Linux, in a window. Every notification you got, do not disturb, and a
-switch per app for popups. It works with [dunst](https://dunst-project.org): dunst still shows the
-popups, and Tidings reads and controls it through `dunstctl`.
+Notifications for Linux: the popups in the corner, and a window with everything you got. It is the
+notification daemon itself, so it replaces [dunst](https://dunst-project.org) or mako on Hyprland,
+Sway, niri and other Wayland compositors with layer shell.
 
-- **History that lasts**: dunst keeps about 20 notifications and forgets them when it restarts.
-  Tidings saves each one to `~/.local/share/tidings/history.jsonl`, so the history stays. It
-  keeps the newest 5000.
-- **Live**: a new notification shows at once. Tidings listens to dunst's D-Bus signals.
+![Tidings popups](docs/popups.png)
+
+- **Popups**: app icon or image, action buttons, progress bars and critical ones in red. Timers
+  stop while the pointer is on a popup. At most five show, the rest wait behind "+N more".
+- **Click**: left opens the notification (its default action) or closes it, right closes it,
+  middle closes all of them.
+- **History that lasts**: each notification goes to `~/.local/share/tidings/history.jsonl`, which
+  keeps the newest 5000. Transient ones and volume or brightness displays are not kept.
 - **Find**: filter by app, title or text. One click on an app shows only its notifications.
-- **Show again**: opens a notification as a popup again, while dunst still has it.
-- **Do not disturb**: popups wait until you turn it off. The top bar shows how many wait.
-- **Per-app rules**: *Show*, *Silent* (no popup, but the history keeps it) or *Block* (dunst
-  drops it). Tidings writes the rules to `~/.config/dunst/dunstrc.d/90-tidings.conf` and reloads
-  dunst. Your own `dunstrc` stays untouched.
+- **Show again**: opens any notification from the history as a popup again.
+- **Do not disturb**: popups wait until you turn it off, except critical ones. Then the newest five
+  show and the rest stay in the history.
+- **Per-app rules**: *Show*, *Silent* (no popup, but the history keeps it) or *Block* (neither).
+  They are lines in `~/.config/tidings/rules`, like `Slack = silent`.
 - **Clean up**: delete one notification, all from one app, or everything.
 - **Themes**: the same as Lookout. *System* follows your GTK theme.
 
-`tidings --list` prints the history in a terminal.
+## Start it
 
-## Keep the history while Tidings is closed
-
-Tidings saves notifications while its window is open. To save them all the time, start
-`tidings --record` with your session. It has no window and waits for dunst's signals. In
-Hyprland:
+Start the daemon with your session and stop the old one. In Hyprland:
 
 ```
-exec-once = tidings --record
+exec-once = tidings daemon
 ```
+
+The window opens with `tidings`. From a key bind or a script:
+
+```
+tidings dnd toggle    # or on, off; without an argument it prints the state
+tidings close         # closes every popup
+tidings --list        # prints the history
+```
+
+To move from dunst, remove it from your session start, then run:
+
+```
+pkill dunst; tidings daemon
+```
+
+Programs that read dunst keep working: Skyline and `dunstctl set-paused`, `count` and `close-all`
+talk to Tidings too. With dunst still installed, D-Bus can start it when no daemon runs, so start
+Tidings with your session or remove dunst.
 
 ## Install
-
-Needs dunst 1.11 or newer and `busctl` (systemd).
 
 ```
 yay -S soroi-tidings-bin    # prebuilt
@@ -47,13 +63,16 @@ scripts/install.sh tidings
 ## Develop
 
 ```
-cargo run -p tidings                 # your dunst
+cargo run -p tidings                 # the window
 cargo run -p tidings -- --demo       # made-up notifications, for screenshots
 cargo run -p tidings -- --list       # the history as text
 cargo test -p tidings
 ```
 
-`scripts/shot.sh <out.png> [args]` takes a screenshot on a hidden Hyprland headless output.
+`scripts/shot.sh <out.png> [args]` takes a screenshot of the window on a hidden Hyprland headless
+output. `scripts/popups.sh <out.png> [theme]` does it for the popups, with the daemon on a private
+D-Bus, so your own daemon keeps running. `tidings popups <out.png> [theme] [scale]` draws sample
+popups to a file.
 
 ## Keys
 
@@ -65,5 +84,5 @@ cargo test -p tidings
 | `Delete`              | Delete it                                |
 | `Ctrl C`              | Copy its title and text                  |
 | `D`                   | Turn do not disturb on or off            |
-| `R`                   | Read dunst again                         |
+| `R`                   | Read the history again                   |
 | `Esc`                 | Clear the filter, then the app filter    |
