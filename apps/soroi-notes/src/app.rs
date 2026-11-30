@@ -1,0 +1,767 @@
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use eframe::egui::{self, ColorImage, Frame, Key, Modifiers, TextEdit, Ui, ViewportCommand};
+
+use crate::account::{Account, DEFAULT_SERVER};
+use crate::api::{Api, ApiError, Hit, Page, Summary};
+use crate::backend::{Backend, Cmd, Msg, Worker};
+use crate::demo::Demo;
+use crate::doc::{self, Links};
+use crate::editor::{self, Body};
+use crate::images::Images;
+use crate::settings::Settings;
+use crate::signin;
+use crate::theme::{self, Choice, Palette, Theme};
+use crate::views;
+
+/// Saves wait this long after the last key press.
+const SAVE_AFTER: Duration = Duration::from_millis(700);
+/// The page list reloads this often, to show changes made on the web.
+const POLL_EVERY: Duration = Duration::from_secs(30);
+
+#[derive(Default)]
+pub struct Options {
+    pub screenshot: Option<PathBuf>,
+    pub theme: Option<Choice>,
+    pub demo: bool,
+    pub server: Option<String>,
+    /// Screenshots only: "signin", "palette", "links" or "empty". The default opens the first page.
+    pub screen: Option<String>,
+}
+
+impl Options {
+    pub fn parse(args: &[String]) -> Result<Options, String> {
+        let mut o = Options::default();
+        let mut it = args.iter();
+        while let Some(a) = it.next() {
+            let mut value = || it.next().cloned().ok_or(format!("{a} needs a value"));
+            match a.as_str() {
+                "--screenshot" => o.screenshot = Some(PathBuf::from(value()?)),
+                "--theme" => o.theme = Some(Choice::from_key(&value()?).ok_or("unknown theme")?),
+                "--demo" => o.demo = true,
+                "--server" => o.server = Some(value()?),
+                "--screen" => o.screen = Some(value()?),
+                _ => return Err(format!("unknown argument {a}")),
+            }
+        }
+        Ok(o)
+    }
+}
+
+pub struct SignIn {
+    pub server: String,
+    pub pending: Option<signin::Pending>,
+    pub error: Option<String>,
+}
+
+pub struct OpenPage {
+    pub id: String,
+    pub title: String,
+    pub body: Body,
+    pub share_id: Option<String>,
+    pub updated_at: String,
+    pub backlinks: Vec<Summary>,
+    pub links: Links,
+    /// The doc has formatting the editor would lose. The title still saves.
+    pub read_only: bool,
+    /// Local edits count up. A save sends the count and confirms it back.
+    pub rev: u64,
+    pub saved_rev: u64,
+    pub in_flight: Option<u64>,
+    pub edited_at: Instant,
+    pub retry_at: Option<Instant>,
+    pub save_error: Option<String>,
+    pub focus_title: bool,
+    pub uploads: Vec<u64>,
+    pub confirm_delete: Option<Instant>,
+}
+
+impl OpenPage {
+    pub fn dirty(&self) -> bool {
+        self.rev > self.saved_rev
+    }
+}
+
+#[derive(Default)]
+pub struct Search {
+    pub query: String,
+    pub index: usize,
+    pub hits: Vec<Hit>,
+    pub seq: u64,
+    pub sent: String,
+    pub typed_at: Option<Instant>,
+}
+
+pub struct Notes {
+    pub account: Option<Account>,
+    pub worker: Worker,
+    pub pages: Vec<Summary>,
+    pub loaded: bool,
+    pub open: Option<OpenPage>,
+    /// A page asked for, not loaded yet.
+    pub opening: Option<String>,
+    pub images: Images,
+    pub search: Option<Search>,
+    pub last_list: Instant,
+    pub ticket: u64,
+    pub error: Option<String>,
+    /// The title of a page asked for from search. It opens when the server confirms it.
+    pub open_created: Option<String>,
+}
+
+pub enum Mode {
+    SignIn(SignIn),
+    Notes(Box<Notes>),
+}
+
+struct Shot {
+    path: PathBuf,
+    frames: u32,
+    requested: bool,
+    image: Arc<Mutex<Option<Arc<ColorImage>>>>,
+    started: Instant,
+    screen: Option<String>,
+}
+
+pub struct App {
+    pub mode: Mode,
+    pub settings: Settings,
+    system_palette: Option<Palette>,
+    applied: Option<Theme>,
+    pub theme_menu: bool,
+    pub toast: Option<(String, Instant)>,
+    signin_tx: Sender<signin::Event>,
+    signin_rx: Receiver<signin::Event>,
+    server: String,
+    shot: Option<Shot>,
+}
+
+fn notes(account: Option<Account>, backend: Backend, ctx: &egui::Context) -> Box<Notes> {
+    let worker = Worker::spawn(backend, ctx.clone());
+    worker.send(Cmd::List);
+    Box::new(Notes {
+        account,
+        worker,
+        pages: Vec::new(),
+        loaded: false,
+        open: None,
+        opening: None,
+        images: Images::default(),
+        search: None,
+        last_list: Instant::now(),
+        ticket: 0,
+        error: None,
+        open_created: None,
+    })
+}
+
+impl App {
+    pub fn new(cc: &eframe::CreationContext<'_>, opts: Options) -> App {
+        theme::install(&cc.egui_ctx);
+        // Screenshots start from the defaults, so they never show this machine's saved choices.
+        let mut settings = if opts.screenshot.is_some() {
+            Settings::default()
+        } else {
+            Settings::load()
+        };
+        if let Some(c) = opts.theme {
+            settings.theme = c;
+        }
+        let server = opts
+            .server
+            .clone()
+            .or_else(|| std::env::var("SOROI_NOTES_URL").ok())
+            .unwrap_or_else(|| DEFAULT_SERVER.to_string());
+        let ctx = &cc.egui_ctx;
+        let signin_screen = opts.screen.as_deref() == Some("signin");
+        let mode = if opts.demo && !signin_screen {
+            Mode::Notes(notes(None, Backend::Demo(Arc::new(Mutex::new(Demo::new()))), ctx))
+        } else {
+            match Account::load().filter(|_| !opts.demo && !signin_screen) {
+                Some(a) => {
+                    let backend = Backend::Http(Api::new(&a.server, &a.token));
+                    Mode::Notes(notes(Some(a), backend, ctx))
+                }
+                None => Mode::SignIn(SignIn {
+                    server: server.clone(),
+                    pending: None,
+                    error: None,
+                }),
+            }
+        };
+        let (signin_tx, signin_rx) = channel();
+        let shot = opts.screenshot.map(|path| Shot {
+            path,
+            frames: 0,
+            requested: false,
+            image: Arc::new(Mutex::new(None)),
+            started: Instant::now(),
+            screen: opts.screen.clone(),
+        });
+        App {
+            mode,
+            settings,
+            system_palette: theme::detect_system(),
+            applied: None,
+            theme_menu: false,
+            toast: None,
+            signin_tx,
+            signin_rx,
+            server,
+            shot,
+        }
+    }
+
+    pub fn palette(&self, ctx: &egui::Context) -> Palette {
+        match self.settings.theme {
+            Choice::Fixed(p) => p,
+            Choice::System => self.system_palette.unwrap_or_else(|| match ctx.system_theme() {
+                Some(egui::Theme::Light) => Palette::RosePineDawn,
+                _ => Palette::RosePine,
+            }),
+        }
+    }
+
+    pub fn toast(&mut self, text: impl Into<String>) {
+        self.toast = Some((text.into(), Instant::now()));
+    }
+
+    pub fn start_sign_in(&mut self, ctx: &egui::Context) {
+        let Mode::SignIn(s) = &mut self.mode else { return };
+        let server = s.server.trim().trim_end_matches('/').to_string();
+        if !(server.starts_with("https://") || server.starts_with("http://")) {
+            s.error = Some("The address starts with https://".into());
+            return;
+        }
+        s.error = None;
+        match signin::start(&server, ctx.clone(), self.signin_tx.clone()) {
+            Ok(p) => s.pending = Some(p),
+            Err(e) => s.error = Some(e),
+        }
+    }
+
+    pub fn sign_out(&mut self, message: Option<String>) {
+        if let Mode::Notes(n) = &mut self.mode {
+            flush(n);
+            if n.account.is_some() {
+                Account::forget();
+            }
+        }
+        self.mode = Mode::SignIn(SignIn {
+            server: self.server.clone(),
+            pending: None,
+            error: message,
+        });
+    }
+
+    fn take_sign_in(&mut self, ctx: &egui::Context) {
+        while let Ok(ev) = self.signin_rx.try_recv() {
+            let Mode::SignIn(s) = &mut self.mode else { continue };
+            match ev {
+                signin::Event::Done(a) => {
+                    if let Err(e) = a.save() {
+                        eprintln!("soroi-notes: cannot save the sign-in: {e}");
+                    }
+                    self.server = a.server.clone();
+                    let backend = Backend::Http(Api::new(&a.server, &a.token));
+                    self.mode = Mode::Notes(notes(Some(a), backend, ctx));
+                    ctx.send_viewport_cmd(ViewportCommand::Focus);
+                }
+                signin::Event::Failed(e) => {
+                    s.pending = None;
+                    s.error = Some(e);
+                }
+            }
+        }
+    }
+
+    /// Applies worker answers. Returns an error that ends the session.
+    fn take_messages(&mut self, ctx: &egui::Context) -> Option<ApiError> {
+        let Mode::Notes(n) = &mut self.mode else { return None };
+        let mut toast = None;
+        let mut fatal = None;
+        while let Ok(msg) = n.worker.rx.try_recv() {
+            match msg {
+                Msg::Pages(pages) => {
+                    n.loaded = true;
+                    n.error = None;
+                    n.pages = pages;
+                    if let Some(o) = &mut n.open {
+                        o.links.pages = links_of(&n.pages);
+                        let newer = n.pages.iter().find(|p| p.id == o.id).is_some_and(|p| p.updated_at > o.updated_at);
+                        if newer && !o.dirty() && o.in_flight.is_none() && n.opening.is_none() {
+                            n.opening = Some(o.id.clone());
+                            n.worker.send(Cmd::Get(o.id.clone()));
+                        }
+                        if !n.pages.iter().any(|p| p.id == o.id) && !o.dirty() {
+                            n.open = None;
+                            toast = Some("The page was deleted on another device.".to_string());
+                        }
+                    }
+                }
+                Msg::Page(p) => {
+                    if n.opening.as_deref() == Some(&p.id) {
+                        n.opening = None;
+                        let focus = n.open.as_ref().is_some_and(|o| o.id == p.id && o.focus_title);
+                        n.open = Some(open_page(p, &n.pages, focus));
+                    }
+                }
+                Msg::PageFailed(id, e) => {
+                    if n.opening.as_deref() == Some(&id) {
+                        n.opening = None;
+                    }
+                    if e == ApiError::Unauthorized {
+                        fatal = Some(e);
+                    } else {
+                        toast = Some(e.to_string());
+                    }
+                }
+                Msg::Created(s) => {
+                    let asked = n.open_created.as_deref() == Some(s.title.as_str());
+                    let open_it = s.title.is_empty() || asked;
+                    if asked {
+                        n.open_created = None;
+                    }
+                    n.pages.insert(0, s.clone());
+                    if let Some(o) = &mut n.open {
+                        o.links.pages = links_of(&n.pages);
+                    }
+                    if open_it {
+                        flush(n);
+                        let blank = s.title.is_empty();
+                        let page = Page {
+                            id: s.id,
+                            title: s.title,
+                            doc: doc::from_markdown("", &Links::default()),
+                            share_id: None,
+                            updated_at: s.updated_at,
+                            backlinks: Vec::new(),
+                        };
+                        n.open = Some(open_page(page, &n.pages, blank));
+                        n.opening = None;
+                    }
+                }
+                Msg::Saved { id, rev, summary } => {
+                    if let Some(o) = n.open.as_mut().filter(|o| o.id == id) {
+                        o.saved_rev = o.saved_rev.max(rev);
+                        o.in_flight = None;
+                        o.save_error = None;
+                        o.retry_at = None;
+                        o.updated_at = summary.updated_at.clone();
+                    }
+                    n.pages.retain(|p| p.id != id);
+                    n.pages.insert(0, summary);
+                    if let Some(o) = &mut n.open {
+                        o.links.pages = links_of(&n.pages);
+                    }
+                }
+                Msg::SaveFailed { id, error, .. } => {
+                    if error == ApiError::Unauthorized {
+                        fatal = Some(error.clone());
+                    }
+                    if let Some(o) = n.open.as_mut().filter(|o| o.id == id) {
+                        o.in_flight = None;
+                        o.save_error = Some(error.to_string());
+                        o.retry_at = Some(Instant::now() + Duration::from_secs(5));
+                    }
+                }
+                Msg::Removed(id) => {
+                    n.pages.retain(|p| p.id != id);
+                    if n.open.as_ref().is_some_and(|o| o.id == id) {
+                        n.open = None;
+                    }
+                    toast = Some("Page deleted.".into());
+                }
+                Msg::Hits(seq, hits) => {
+                    if let Some(s) = n.search.as_mut().filter(|s| s.seq == seq) {
+                        s.hits = hits;
+                    }
+                }
+                Msg::Shared(id, share) => {
+                    if let Some(p) = n.pages.iter_mut().find(|p| p.id == id) {
+                        p.shared = share.is_some();
+                    }
+                    if let Some(o) = n.open.as_mut().filter(|o| o.id == id) {
+                        o.share_id = share.clone();
+                    }
+                    toast = Some(match share {
+                        Some(s) => {
+                            ctx.copy_text(format!("{}/s/{s}", n.worker.backend.base()));
+                            "Share link copied. Anyone with it can read the page.".into()
+                        }
+                        None => "Sharing is off. The old link no longer works.".into(),
+                    });
+                }
+                Msg::Image(src, result) => n.images.put(ctx, src, result),
+                Msg::Uploaded { url, ticket } => {
+                    if let Some(o) = n.open.as_mut().filter(|o| o.uploads.contains(&ticket)) {
+                        o.uploads.retain(|t| *t != ticket);
+                        o.body.text = o
+                            .body
+                            .text
+                            .replace(&format!("(upload:{ticket})"), &format!("({})", doc::inline::escape_href(&url)));
+                        o.rev += 1;
+                        o.edited_at = Instant::now();
+                    }
+                }
+                Msg::UploadFailed { ticket, error } => {
+                    if let Some(o) = n.open.as_mut().filter(|o| o.uploads.contains(&ticket)) {
+                        o.uploads.retain(|t| *t != ticket);
+                        remove_placeholder(&mut o.body.text, ticket);
+                    }
+                    if !error.is_empty() {
+                        toast = Some(error);
+                    }
+                }
+                Msg::Failed(e) => {
+                    if e == ApiError::Unauthorized {
+                        fatal = Some(e);
+                    } else {
+                        n.error = Some(e.to_string());
+                    }
+                }
+            }
+        }
+        if let Some(t) = toast {
+            self.toast(t);
+        }
+        fatal
+    }
+
+    pub fn open(&mut self, id: &str) {
+        let Mode::Notes(n) = &mut self.mode else { return };
+        open_id(n, id);
+    }
+
+    pub fn new_page(&mut self) {
+        if let Mode::Notes(n) = &mut self.mode {
+            n.worker.send(Cmd::Create(String::new()));
+        }
+    }
+
+    /// Starts an upload and puts a placeholder line after the cursor's line.
+    pub fn add_image(&mut self, ctx: &egui::Context, bytes: Vec<u8>, name: String) {
+        let Mode::Notes(n) = &mut self.mode else { return };
+        let Some(o) = n.open.as_mut().filter(|o| !o.read_only) else {
+            return;
+        };
+        let Some(mime) = crate::backend::image_mime(&name) else {
+            self.toast("Only PNG, JPEG, GIF, WebP and AVIF images work.");
+            return;
+        };
+        n.ticket += 1;
+        let ticket = n.ticket;
+        insert_placeholder(ctx, o, ticket);
+        n.worker.upload(bytes, mime.to_string(), name, ticket);
+    }
+
+    /// Opens the system file picker, then uploads the picked image.
+    pub fn pick_image(&mut self, ctx: &egui::Context) {
+        let Mode::Notes(n) = &mut self.mode else { return };
+        let Some(o) = n.open.as_mut().filter(|o| !o.read_only) else {
+            return;
+        };
+        n.ticket += 1;
+        let ticket = n.ticket;
+        insert_placeholder(ctx, o, ticket);
+        n.worker.pick_and_upload(ticket);
+    }
+
+    fn keys(&mut self, ctx: &egui::Context) {
+        let (k, n_key, s) = ctx.input_mut(|i| {
+            (
+                i.consume_key(Modifiers::COMMAND, Key::K),
+                i.consume_key(Modifiers::COMMAND, Key::N),
+                i.consume_key(Modifiers::COMMAND, Key::S),
+            )
+        });
+        let Mode::Notes(n) = &mut self.mode else { return };
+        if k {
+            n.search = if n.search.is_some() { None } else { Some(Search::default()) };
+        }
+        if n_key {
+            n.worker.send(Cmd::Create(String::new()));
+        }
+        if s {
+            flush(n);
+        }
+        if n.search.is_some() && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+            n.search = None;
+        }
+    }
+
+    fn tick(&mut self, ctx: &egui::Context) {
+        let Mode::Notes(n) = &mut self.mode else { return };
+        if n.last_list.elapsed() > POLL_EVERY && ctx.input(|i| i.focused) {
+            n.last_list = Instant::now();
+            n.worker.send(Cmd::List);
+        }
+        if let Some(o) = &mut n.open {
+            let waited = o.edited_at.elapsed() >= SAVE_AFTER && o.retry_at.is_none_or(|r| Instant::now() >= r);
+            if o.dirty() && waited {
+                save(&n.worker, o);
+            }
+            if o.dirty() {
+                ctx.request_repaint_after(Duration::from_millis(250));
+            }
+        }
+        if let Some(s) = &mut n.search {
+            let q = s.query.trim().to_string();
+            if q.chars().count() >= 2 && q != s.sent && s.typed_at.is_some_and(|t| t.elapsed() > Duration::from_millis(180)) {
+                s.seq += 1;
+                s.sent = q.clone();
+                n.worker.send(Cmd::Search(q, s.seq));
+            } else if s.typed_at.is_some() && q != s.sent {
+                ctx.request_repaint_after(Duration::from_millis(200));
+            }
+        }
+        ctx.request_repaint_after(POLL_EVERY);
+    }
+
+    fn screenshot(&mut self, ctx: &egui::Context) {
+        let Some(shot) = &mut self.shot else { return };
+        ctx.request_repaint();
+        ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
+        shot.frames += 1;
+        let screen = shot.screen.clone();
+        let frames = shot.frames;
+        if frames == 3
+            && let Mode::Notes(n) = &mut self.mode
+        {
+            match screen.as_deref() {
+                Some("empty") => {}
+                Some("links") => {
+                    if let Some(p) = n.pages.get(2).cloned() {
+                        open_id(n, &p.id);
+                    }
+                }
+                _ => {
+                    if let Some(p) = n.pages.first().cloned() {
+                        open_id(n, &p.id);
+                    }
+                }
+            }
+        }
+        if frames == 8
+            && let Mode::Notes(n) = &mut self.mode
+        {
+            match screen.as_deref() {
+                Some("palette") => {
+                    n.search = Some(Search {
+                        query: "road".into(),
+                        typed_at: Some(Instant::now()),
+                        ..Search::default()
+                    })
+                }
+                Some("links") => {
+                    if let Some(o) = &mut n.open {
+                        o.body.text.push_str("\n\nSee [[La");
+                        let ci = o.body.text.chars().count();
+                        let id = editor::editor_id(&o.id);
+                        ctx.memory_mut(|m| m.request_focus(id));
+                        let mut state = TextEdit::load_state(ctx, id).unwrap_or_default();
+                        state
+                            .cursor
+                            .set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(ci))));
+                        TextEdit::store_state(ctx, id, state);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if frames == 8 && screen.as_deref() == Some("links") {
+            editor::ASSUME_FOCUS.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        let Some(shot) = &mut self.shot else { return };
+        if !shot.requested && shot.frames >= 40 {
+            let slot = shot.image.clone();
+            ctx.request_screenshot(move |img| {
+                if let Ok(mut s) = slot.lock() {
+                    *s = Some(img);
+                }
+            });
+            shot.requested = true;
+        }
+        let image = shot.image.lock().ok().and_then(|mut s| s.take());
+        if let Some(img) = image {
+            match save_png(&shot.path, &img) {
+                Ok(()) => eprintln!("saved {}", shot.path.display()),
+                Err(e) => eprintln!("screenshot failed: {e}"),
+            }
+            ctx.send_viewport_cmd(ViewportCommand::Close);
+        } else if shot.started.elapsed() > Duration::from_secs(30) {
+            eprintln!("screenshot timed out");
+            ctx.send_viewport_cmd(ViewportCommand::Close);
+        }
+    }
+}
+
+pub fn links_of(pages: &[Summary]) -> Vec<(String, String)> {
+    pages.iter().map(|p| (p.id.clone(), p.title.clone())).collect()
+}
+
+fn open_page(p: Page, pages: &[Summary], focus_title: bool) -> OpenPage {
+    let mut links = Links::new(links_of(pages));
+    links.preferred = doc::link_ids(&p.doc).into_iter().collect();
+    let (text, read_only) = match doc::editable(&p.doc, &links) {
+        Some(md) => (md, false),
+        None => (doc::to_markdown(&p.doc, &links), true),
+    };
+    OpenPage {
+        id: p.id,
+        title: p.title,
+        body: Body { text, menu: None },
+        share_id: p.share_id,
+        updated_at: p.updated_at,
+        backlinks: p.backlinks,
+        links,
+        read_only,
+        rev: 0,
+        saved_rev: 0,
+        in_flight: None,
+        edited_at: Instant::now(),
+        retry_at: None,
+        save_error: None,
+        focus_title,
+        uploads: Vec::new(),
+        confirm_delete: None,
+    }
+}
+
+fn open_id(n: &mut Notes, id: &str) {
+    if n.open.as_ref().is_some_and(|o| o.id == id) {
+        return;
+    }
+    flush(n);
+    n.search = None;
+    n.opening = Some(id.to_string());
+    n.worker.send(Cmd::Get(id.to_string()));
+}
+
+/// Sends the open page's edits now. Uploads in progress wait for their address.
+pub fn flush(n: &mut Notes) {
+    if let Some(o) = &mut n.open
+        && o.dirty()
+    {
+        save(&n.worker, o);
+    }
+}
+
+fn save(worker: &Worker, o: &mut OpenPage) {
+    if o.in_flight.is_some() || !o.uploads.is_empty() {
+        return;
+    }
+    let doc = (!o.read_only).then(|| doc::from_markdown(&o.body.text, &o.links));
+    worker.send(Cmd::Update {
+        id: o.id.clone(),
+        title: Some(o.title.clone()),
+        doc,
+        rev: o.rev,
+    });
+    o.in_flight = Some(o.rev);
+    o.retry_at = None;
+}
+
+fn insert_placeholder(ctx: &egui::Context, o: &mut OpenPage, ticket: u64) {
+    let id = editor::editor_id(&o.id);
+    let cursor = TextEdit::load_state(ctx, id)
+        .and_then(|s| s.cursor.char_range())
+        .map(|r| r.primary.index.0);
+    let text = &mut o.body.text;
+    let at = cursor.map_or(text.len(), |ci| text.char_indices().nth(ci).map_or(text.len(), |(b, _)| b));
+    let line_end = text[at..].find('\n').map_or(text.len(), |i| at + i);
+    let line = format!("![](upload:{ticket})");
+    let insert = if text.is_empty() { line } else { format!("\n{line}") };
+    text.insert_str(line_end, &insert);
+    o.uploads.push(ticket);
+}
+
+fn remove_placeholder(text: &mut String, ticket: u64) {
+    let line = format!("![](upload:{ticket})");
+    for pattern in [format!("\n{line}"), line] {
+        if let Some(at) = text.find(&pattern) {
+            text.replace_range(at..at + pattern.len(), "");
+            return;
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        let t = self.palette(&ctx).theme();
+        if self.applied != Some(t) {
+            let v = t.visuals();
+            ctx.set_visuals_of(egui::Theme::Dark, v.clone());
+            ctx.set_visuals_of(egui::Theme::Light, v);
+            self.applied = Some(t);
+        }
+        self.take_sign_in(&ctx);
+        if let Some(e) = self.take_messages(&ctx) {
+            let _ = e;
+            self.sign_out(Some("Your sign-in ended. Sign in again.".into()));
+        }
+        self.keys(&ctx);
+        self.tick(&ctx);
+
+        Frame::NONE.fill(t.base).show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            match &self.mode {
+                Mode::SignIn(_) => views::signin::show(ui, &t, self),
+                Mode::Notes(_) => views::shell::show(ui, &t, self),
+            }
+        });
+        views::shell::overlays(&ctx, &t, self);
+        self.screenshot(&ctx);
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        // Unsaved edits go out before the window closes. The call waits for the answer.
+        if let Mode::Notes(n) = &mut self.mode
+            && let Some(o) = &n.open
+            && o.dirty()
+            && o.uploads.is_empty()
+        {
+            let doc = (!o.read_only).then(|| doc::from_markdown(&o.body.text, &o.links));
+            if let Err(e) = n.worker.backend.update(&o.id, Some(&o.title), doc.as_ref()) {
+                eprintln!("soroi-notes: last edits not saved: {e}");
+            }
+        }
+    }
+
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        self.applied.unwrap_or(Theme::MAIN).base.to_normalized_gamma_f32()
+    }
+}
+
+fn save_png(path: &std::path::Path, img: &ColorImage) -> Result<(), String> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let [w, h] = img.size;
+    let bytes: Vec<u8> = img.pixels.iter().flat_map(|c| c.to_srgba_unmultiplied()).collect();
+    let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
+    let mut enc = png::Encoder::new(std::io::BufWriter::new(file), w as u32, h as u32);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    let mut writer = enc.write_header().map_err(|e| e.to_string())?;
+    writer.write_image_data(&bytes).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn placeholders_come_out_cleanly() {
+        let mut text = "a\n![](upload:3)\nb".to_string();
+        remove_placeholder(&mut text, 3);
+        assert_eq!(text, "a\nb");
+        let mut only = "![](upload:1)".to_string();
+        remove_placeholder(&mut only, 1);
+        assert_eq!(only, "");
+    }
+}

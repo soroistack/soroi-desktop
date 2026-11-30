@@ -1,0 +1,62 @@
+use std::path::PathBuf;
+
+use crate::theme::Choice;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Settings {
+    pub theme: Choice,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { theme: Choice::System }
+    }
+}
+
+fn path() -> Option<PathBuf> {
+    Some(dirs::config_dir()?.join("soroi-notes").join("settings"))
+}
+
+impl Settings {
+    pub fn load() -> Settings {
+        let text = path().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+        Settings::parse(&text)
+    }
+
+    /// Unknown keys are skipped, so settings files from other versions still load.
+    fn parse(text: &str) -> Settings {
+        let mut s = Settings::default();
+        for line in text.lines() {
+            let Some((k, v)) = line.split_once('=') else { continue };
+            if k.trim() == "theme" {
+                s.theme = Choice::from_key(v).unwrap_or(s.theme);
+            }
+        }
+        s
+    }
+
+    pub fn save(&self) {
+        let Some(p) = path() else { return };
+        let write = || -> std::io::Result<()> {
+            if let Some(dir) = p.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
+            std::fs::write(&p, format!("theme={}\n", self.theme.key()))
+        };
+        if let Err(e) = write() {
+            eprintln!("soroi-notes: cannot save settings to {}: {e}", p.display());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::Palette;
+
+    #[test]
+    fn reads_the_theme_and_skips_the_rest() {
+        assert_eq!(Settings::parse("theme=nord\nfoo=bar").theme, Choice::Fixed(Palette::Nord));
+        assert_eq!(Settings::parse("theme=neon"), Settings::default());
+    }
+}

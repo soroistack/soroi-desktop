@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Soroi Notes
+GenericName=Notes
+Comment=Your Soroi workspace's pages, links and images
+Exec=soroi-notes
+Icon=soroi-notes
+Terminal=false
+Categories=Office;
+Keywords=notes;wiki;pages;markdown;soroi;
+StartupWMClass=soroi-notes

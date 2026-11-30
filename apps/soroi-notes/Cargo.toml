@@ -1,0 +1,20 @@
+[package]
+name = "soroi-notes"
+version = "0.1.0"
+edition.workspace = true
+description = "Soroi Notes on the desktop: your workspace's pages, links and images in a fast native window"
+license.workspace = true
+repository.workspace = true
+homepage = "https://notes.soroi.dev"
+readme = "README.md"
+keywords = ["notes", "soroi", "markdown", "gui", "egui"]
+categories = ["gui", "text-editors"]
+
+[dependencies]
+arboard = { version = "3.7.0", default-features = false, features = ["image-data", "wayland-data-control"] }
+dirs = "7.0.0"
+eframe = { version = "0.37.0", default-features = false, features = ["clipboard", "default_fonts", "glow", "wayland", "x11"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+png = "0.18"
+serde_json = "1.0.154"
+ureq = "3.5.2"
