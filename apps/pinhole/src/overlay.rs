@@ -37,10 +37,13 @@ pub fn toast(app: &mut App, ctx: &egui::Context, t: &Theme) {
                     } else {
                         t.text
                     };
-                    ui.label(
-                        egui::RichText::new(&toast.text)
-                            .font(theme::font(W::Medium, 13.0))
-                            .color(c),
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(&toast.text)
+                                .font(theme::font(W::Medium, 13.0))
+                                .color(c),
+                        )
+                        .extend(),
                     );
                 });
         });
@@ -231,7 +234,11 @@ pub fn screenshot(app: &mut App, ctx: &egui::Context) {
     ctx.request_repaint();
     ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
     shot.frames += 1;
-    let menu = shot.frames == 4 && shot.menu;
+    let menu = if shot.frames == 4 {
+        shot.menu.clone()
+    } else {
+        None
+    };
     if loaded && let (Some(z), Some(f)) = (shot.zoom.take(), frame) {
         app.view.set_zoom(&f, z, f.area.center());
     }
@@ -257,8 +264,10 @@ pub fn screenshot(app: &mut App, ctx: &egui::Context) {
         eprintln!("screenshot timed out");
         ctx.send_viewport_cmd(ViewportCommand::Close);
     }
-    if menu {
-        app.theme_menu = true;
+    match menu.as_deref() {
+        Some("theme") => app.theme_menu = true,
+        Some("image") => app.image_menu = 1,
+        _ => {}
     }
 }
 

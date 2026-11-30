@@ -82,6 +82,15 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     {
         app.view.turn(true);
     }
+    if has {
+        let r = slot(&mut x, cy, 30.0);
+        if parts::icon_button(ui, t, Id::unique("copy"), r, Icon::Copy, false)
+            .on_hover_text("Copy image (Ctrl+C)")
+            .clicked()
+        {
+            app.copy(&ctx);
+        }
+    }
     x -= 10.0;
 
     if has && let Some(f) = app.frame {

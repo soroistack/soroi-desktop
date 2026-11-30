@@ -14,8 +14,12 @@ below it. The next and previous images load in the background, so arrow keys fee
   exposure and the location, with a link to OpenStreetMap.
 - **Photos stand up**: the EXIF orientation of phone photos is applied. R turns the view.
 - **Animations**: GIF and animated WebP play.
-- **Slideshow**, **fullscreen**, **move to trash** (`gio trash`) and **copy the image**
-  (`wl-copy`).
+- **Copy the image**: Ctrl+C, the copy button in the top bar, or a right click on the image. It
+  copies a PNG, upright and turned like the view, so it pastes into any app. On Wayland `wl-copy`
+  holds it, so it stays on the clipboard after Pinhole closes.
+- **Right-click menu**: copy the image or its path, turn it, show it in its folder, move it to
+  the trash.
+- **Slideshow**, **fullscreen** and **move to trash** (`gio trash`).
 - **Follows the folder**: new, renamed and removed files show up within two seconds.
 - **Themes**: Rosé Pine (main, moon, dawn), Catppuccin Mocha and Latte, Tokyo Night,
   Gruvbox Dark, Nord and Dracula. *System*, the default, follows your GTK theme.
@@ -70,7 +74,7 @@ You can also drop an image or a folder on the window.
 | T                              | Filmstrip                               |
 | S, F5                          | Slideshow. Click its tag to change time |
 | Delete                         | Move to the trash                       |
-| Ctrl+C                         | Copy the image                          |
+| Ctrl+C                         | Copy the image as PNG                   |
 | Esc                            | Close the menu, leave fullscreen        |
 | Ctrl+Q, Ctrl+W                 | Quit                                    |
 
@@ -86,3 +90,5 @@ cargo build --release -p pinhole
 apps/pinhole/scripts/shot.sh apps/pinhole/docs/viewer.png --demo
 apps/pinhole/scripts/shot.sh apps/pinhole/docs/details.png /tmp/pinhole-demo/03-dusk.png --details --theme rose-pine-dawn
 ```
+
+`--menu image` opens the right-click menu in a screenshot, `--menu theme` the theme menu.

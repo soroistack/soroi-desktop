@@ -1,4 +1,5 @@
 mod app;
+mod clip;
 mod demo;
 mod folder;
 mod info;

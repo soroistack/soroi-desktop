@@ -1,6 +1,8 @@
 use std::time::Duration;
 
-use eframe::egui::{Align2, CursorIcon, Id, Rect, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
+use eframe::egui::{
+    Align2, CursorIcon, Id, Rect, Response, Sense, Ui, UiBuilder, Vec2, pos2, vec2,
+};
 
 use crate::app::App;
 use crate::theme::parts::{self, Icon};
@@ -82,6 +84,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     }
 
     arrows(ui, t, app, rect, resp.hovered() || resp.contains_pointer());
+    menu(t, app, &resp);
 }
 
 fn input(ui: &Ui, app: &mut App, resp: &eframe::egui::Response, f: &Frame) {
@@ -187,4 +190,49 @@ fn empty(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
             app.open(&pictures);
         }
     });
+}
+
+enum Act {
+    Copy,
+    CopyPath,
+    Turn(bool),
+    Folder,
+    Trash,
+}
+
+/// Right-click menu on the image.
+fn menu(t: &Theme, app: &mut App, resp: &Response) {
+    let mut act = None;
+    resp.context_menu(|ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        let mut item = |ui: &mut Ui, ic, label: &str, hint: &str, danger, a| {
+            if parts::menu_item(ui, t, ic, label, hint, danger).clicked() {
+                act = Some(a);
+                ui.close();
+            }
+        };
+        item(ui, Icon::Copy, "Copy image", "Ctrl C", false, Act::Copy);
+        item(ui, Icon::Image, "Copy path", "", false, Act::CopyPath);
+        parts::menu_separator(ui, t);
+        item(ui, Icon::Rotate, "Turn right", "R", false, Act::Turn(true));
+        item(
+            ui,
+            Icon::RotateLeft,
+            "Turn left",
+            "Shift R",
+            false,
+            Act::Turn(false),
+        );
+        item(ui, Icon::Folder, "Show in folder", "", false, Act::Folder);
+        parts::menu_separator(ui, t);
+        item(ui, Icon::Trash, "Move to trash", "Del", true, Act::Trash);
+    });
+    match act {
+        Some(Act::Copy) => app.copy(&resp.ctx),
+        Some(Act::CopyPath) => app.copy_path(&resp.ctx),
+        Some(Act::Turn(right)) => app.view.turn(right),
+        Some(Act::Folder) => app.show_in_folder(),
+        Some(Act::Trash) => app.trash(),
+        None => {}
+    }
 }

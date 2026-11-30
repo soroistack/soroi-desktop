@@ -211,12 +211,7 @@ fn decode(path: &Path, max_side: u32) -> Result<Decoded, String> {
             scaled: false,
         });
     }
-    let mut dec = reader.into_decoder().map_err(|e| e.to_string())?;
-    let orientation = dec.orientation().ok();
-    let mut img = DynamicImage::from_decoder(dec).map_err(|e| e.to_string())?;
-    if let Some(o) = orientation {
-        img.apply_orientation(o);
-    }
+    let mut img = upright(path)?;
     info.width = img.width();
     info.height = img.height();
     info.frames = 1;
@@ -229,6 +224,22 @@ fn decode(path: &Path, max_side: u32) -> Result<Decoded, String> {
         info,
         scaled,
     })
+}
+
+/// The first frame with the EXIF orientation applied, so phone photos stand up.
+pub fn upright(path: &Path) -> Result<DynamicImage, String> {
+    let mut dec = image::ImageReader::open(path)
+        .map_err(|e| e.to_string())?
+        .with_guessed_format()
+        .map_err(|e| e.to_string())?
+        .into_decoder()
+        .map_err(|e| e.to_string())?;
+    let orientation = dec.orientation().ok();
+    let mut img = DynamicImage::from_decoder(dec).map_err(|e| e.to_string())?;
+    if let Some(o) = orientation {
+        img.apply_orientation(o);
+    }
+    Ok(img)
 }
 
 /// All frames of an animated GIF or WebP. None for still images and for very long animations.

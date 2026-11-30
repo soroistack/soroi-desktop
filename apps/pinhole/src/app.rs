@@ -1,10 +1,12 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, ColorImage, Margin, Rect, Ui, ViewportCommand};
 
+use crate::clip::{self, Copied};
 use crate::folder::{self, Folder};
 use crate::picture::Loader;
 use crate::settings::Settings;
@@ -18,8 +20,8 @@ pub struct Options {
     pub path: Option<PathBuf>,
     pub screenshot: Option<PathBuf>,
     pub theme: Option<Choice>,
-    /// Screenshots only: opens the theme menu.
-    pub menu: bool,
+    /// Screenshots only: opens the "theme" menu or the "image" menu.
+    pub menu: Option<String>,
     /// Screenshots only: shows the details panel.
     pub details: bool,
     /// Screenshots only: starts at this zoom, like 1 for 100 %.
@@ -35,7 +37,7 @@ impl Options {
             match a.as_str() {
                 "--screenshot" => o.screenshot = Some(PathBuf::from(value()?)),
                 "--theme" => o.theme = Some(Choice::from_key(&value()?).ok_or("unknown theme")?),
-                "--menu" => o.menu = value()? == "theme",
+                "--menu" => o.menu = Some(value()?),
                 "--details" => o.details = true,
                 "--zoom" => {
                     o.zoom = Some(
@@ -58,7 +60,7 @@ pub struct Shot {
     pub requested: bool,
     pub image: Arc<Mutex<Option<Arc<ColorImage>>>>,
     pub started: Instant,
-    pub menu: bool,
+    pub menu: Option<String>,
     pub zoom: Option<f32>,
 }
 
@@ -90,8 +92,11 @@ pub struct App {
     pub strip_follow: bool,
     pub toast: Option<Toast>,
     pub theme_menu: bool,
+    /// Screenshots only: 1 asks for a right click in the image, 2 has pressed the button.
+    pub image_menu: u8,
     pub theme_button: Rect,
     pub shot: Option<Shot>,
+    copying: Option<Receiver<Result<Copied, String>>>,
     system_palette: Option<Palette>,
     applied: Option<Theme>,
     checked: Instant,
@@ -139,8 +144,10 @@ impl App {
             strip_follow: true,
             toast: None,
             theme_menu: false,
+            image_menu: 0,
             theme_button: Rect::NOTHING,
             shot,
+            copying: None,
             system_palette: theme::detect_system(),
             applied: None,
             checked: Instant::now(),
@@ -271,25 +278,40 @@ impl App {
     }
 
     /// Puts the image on the clipboard with wl-copy. Without it, copies the path.
+    /// Copies the shown image, turned like the view. The work runs on a thread.
     pub fn copy(&mut self, ctx: &egui::Context) {
         let Some(path) = self.current().cloned() else {
             return;
         };
-        let file = std::fs::File::open(&path);
-        let child = file.and_then(|f| {
-            std::process::Command::new("wl-copy")
-                .arg("--type")
-                .arg(mime(&path))
-                .stdin(f)
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .spawn()
+        if self.copying.is_some() {
+            return;
+        }
+        let turns = self.view.turns;
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx2 = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(clip::prepare(&path, turns));
+            ctx2.request_repaint();
         });
-        if child.is_ok() {
-            self.say("Copied the image", false);
-        } else {
-            ctx.copy_text(path.display().to_string());
-            self.say("Copied the path", false);
+        self.copying = Some(rx);
+        self.say("Copying the image…", false);
+    }
+
+    fn copy_done(&mut self, ctx: &egui::Context) {
+        let Some(rx) = &self.copying else { return };
+        let r = match rx.try_recv() {
+            Ok(r) => r,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(_) => Err("The copy stopped".to_string()),
+        };
+        self.copying = None;
+        match r {
+            Ok(Copied::Done) => self.say("Copied the image", false),
+            Ok(Copied::Pixels(img)) => {
+                ctx.copy_image(img);
+                self.say("Copied the image", false);
+            }
+            Err(e) => self.say(&format!("Cannot copy the image: {e}"), true),
         }
     }
 
@@ -427,23 +449,6 @@ impl App {
     }
 }
 
-fn mime(path: &Path) -> &'static str {
-    let ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    match ext.as_str() {
-        "jpg" | "jpeg" | "jfif" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "bmp" => "image/bmp",
-        "tif" | "tiff" => "image/tiff",
-        "ico" => "image/x-icon",
-        _ => "image/png",
-    }
-}
-
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
@@ -457,6 +462,7 @@ impl eframe::App for App {
         self.loader.poll(&ctx);
         self.thumbs.poll(&ctx);
         self.drops(&ctx);
+        self.copy_done(&ctx);
         self.refresh(&ctx);
         crate::keys::handle(self, &ctx);
         self.advance_slideshow(&ctx);
@@ -484,6 +490,23 @@ impl eframe::App for App {
         overlay::drop_hint(&ctx, &t);
         overlay::toast(self, &ctx, &t);
         overlay::screenshot(self, &ctx);
+    }
+
+    /// Screenshots only: a right click in the image opens its menu like a real one.
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+        // Waits for the image, then presses and releases on separate frames.
+        let Some(f) = self.frame.filter(|_| self.image_menu > 0) else {
+            return;
+        };
+        let pos = f.area.center() - egui::vec2(120.0, 80.0);
+        raw.events.push(egui::Event::PointerMoved(pos));
+        raw.events.push(egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Secondary,
+            pressed: self.image_menu == 1,
+            modifiers: egui::Modifiers::NONE,
+        });
+        self.image_menu = (self.image_menu + 1) % 3;
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {

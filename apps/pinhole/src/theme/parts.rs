@@ -47,6 +47,7 @@ pub enum Icon {
     ZoomIn,
     ZoomOut,
     Rotate,
+    RotateLeft,
     Info,
     Expand,
     Play,
@@ -55,6 +56,7 @@ pub enum Icon {
     Folder,
     Strip,
     Image,
+    Copy,
 }
 
 fn arc(center: Pos2, r: f32, from: f32, to: f32) -> Vec<Pos2> {
@@ -159,6 +161,17 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
             closed(&[(1.5, 4.0), (14.5, 4.0), (14.5, 12.0), (1.5, 12.0)]);
             line(&[(6.0, 4.0), (6.0, 12.0)]);
             line(&[(10.0, 4.0), (10.0, 12.0)]);
+        }
+        Icon::RotateLeft => {
+            p.add(Shape::line(
+                arc(pt(8.0, 8.5), 5.0 * k, PI * 1.5, -PI * 0.25),
+                st,
+            ));
+            line(&[(10.5, 1.5), (8.0, 3.5), (10.5, 5.5)]);
+        }
+        Icon::Copy => {
+            closed(&[(5.5, 5.5), (13.0, 5.5), (13.0, 13.0), (5.5, 13.0)]);
+            line(&[(3.0, 10.5), (3.0, 3.0), (10.5, 3.0)]);
         }
         Icon::Image => {
             closed(&[(2.0, 3.0), (14.0, 3.0), (14.0, 13.0), (2.0, 13.0)]);
@@ -283,4 +296,59 @@ pub fn float_frame(t: &Theme) -> eframe::egui::Frame {
         .stroke(Stroke::new(1.0, t.hl_med))
         .corner_radius(10)
         .shadow(t.shadow_sm())
+}
+
+/// Menu row with an icon, a label and a key hint at the right edge.
+pub fn menu_item(
+    ui: &mut Ui,
+    t: &Theme,
+    ic: Icon,
+    label: &str,
+    hint: &str,
+    danger: bool,
+) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(MENU_W, 32.0), Sense::click());
+    let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+    let p = ui.painter();
+    if resp.hovered() {
+        p.rect_filled(rect, CornerRadius::same(6), t.hl_med.gamma_multiply(0.7));
+    }
+    let tc = if danger {
+        t.readable(t.love, t.overlay)
+    } else {
+        t.text
+    };
+    let ic_c = if danger { tc } else { t.subtle };
+    let mid = rect.center().y;
+    icon(p, pos2(rect.min.x + 18.0, mid), ic, 14.0, ic_c);
+    text(
+        p,
+        pos2(rect.min.x + 34.0, mid),
+        Align2::LEFT_CENTER,
+        label,
+        W::Medium,
+        13.0,
+        tc,
+    );
+    text(
+        p,
+        pos2(rect.max.x - 10.0, mid),
+        Align2::RIGHT_CENTER,
+        hint,
+        W::MonoMedium,
+        10.0,
+        t.muted,
+    );
+    resp
+}
+
+pub const MENU_W: f32 = 230.0;
+
+pub fn menu_separator(ui: &mut Ui, t: &Theme) {
+    let (r, _) = ui.allocate_exact_size(vec2(MENU_W, 7.0), Sense::hover());
+    ui.painter().hline(
+        r.x_range().shrink(6.0),
+        r.center().y,
+        Stroke::new(1.0, t.hl_med),
+    );
 }

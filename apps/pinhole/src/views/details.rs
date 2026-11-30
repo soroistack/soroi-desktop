@@ -9,6 +9,7 @@ use crate::theme::parts::{self, Icon};
 use crate::theme::{Theme, W, font};
 
 enum Act {
+    Copy,
     Folder,
     CopyPath,
     Trash,
@@ -94,6 +95,9 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: egui::Rect) {
                 }
 
                 ui.add_space(18.0);
+                if parts::button(ui, t, "Copy image", Icon::Copy, false).clicked() {
+                    act = Some(Act::Copy);
+                }
                 if parts::button(ui, t, "Show in folder", Icon::Folder, false).clicked() {
                     act = Some(Act::Folder);
                 }
@@ -106,6 +110,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: egui::Rect) {
             });
     });
     match act {
+        Some(Act::Copy) => app.copy(ui.ctx()),
         Some(Act::Folder) => app.show_in_folder(),
         Some(Act::CopyPath) => app.copy_path(ui.ctx()),
         Some(Act::Trash) => app.trash(),
