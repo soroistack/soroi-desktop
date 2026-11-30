@@ -1,0 +1,1239 @@
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use eframe::egui::{
+    self, Align2, ColorImage, CornerRadius, CursorIcon, Event, Frame, Id, Key, Margin, Modifiers, Order,
+    PointerButton, Rect, Sense, Stroke, StrokeKind, Ui, ViewportCommand, pos2, vec2,
+};
+
+use crate::fs::ops::{self, JobKind, JobMsg};
+use crate::fs::trash::{Trash, Trashed};
+use crate::fs::{self, Entry, SortKey, Tab};
+use crate::format;
+use crate::places::{self, Places};
+use crate::preview::Previewer;
+use crate::settings::Settings;
+use crate::theme::parts::{self, Btn, Icon};
+use crate::theme::{self, Choice, Palette, Theme, W};
+use crate::views;
+
+pub const SEARCH_ID: &str = "burrow-search";
+pub const PATH_ID: &str = "burrow-path";
+pub const RENAME_ID: &str = "burrow-rename";
+
+#[derive(Default)]
+pub struct Options {
+    pub screenshot: Option<PathBuf>,
+    pub theme: Option<Choice>,
+    pub path: Option<PathBuf>,
+    pub select: Option<String>,
+    pub filter: Option<String>,
+    pub tab: Option<Tab>,
+    pub hidden: bool,
+    pub theme_menu: bool,
+    pub demo: bool,
+}
+
+impl Options {
+    pub fn parse(args: &[String]) -> Result<Options, String> {
+        let mut o = Options::default();
+        let mut it = args.iter();
+        while let Some(a) = it.next() {
+            let mut value = || it.next().cloned().ok_or(format!("{a} needs a value"));
+            match a.as_str() {
+                "--screenshot" => o.screenshot = Some(PathBuf::from(value()?)),
+                "--theme" => o.theme = Some(Choice::from_key(&value()?).ok_or("unknown theme")?),
+                "--select" => o.select = Some(value()?),
+                "--filter" => o.filter = Some(value()?),
+                "--tab" => o.tab = Some(Tab::from_key(&value()?).ok_or("unknown tab")?),
+                "--hidden" => o.hidden = true,
+                "--theme-menu" => o.theme_menu = true,
+                "--demo" => o.demo = true,
+                s if s.starts_with("--") => return Err(format!("unknown argument {a}")),
+                s => o.path = Some(PathBuf::from(s)),
+            }
+        }
+        Ok(o)
+    }
+}
+
+struct Toast {
+    ok: bool,
+    title: String,
+    detail: String,
+    at: Instant,
+}
+
+struct Shot {
+    path: PathBuf,
+    frames: usize,
+    requested: bool,
+    image: Arc<Mutex<Option<Arc<ColorImage>>>>,
+    started: Instant,
+}
+
+/// The open folder and its entries.
+pub struct Listing {
+    pub entries: Vec<Entry>,
+    pub error: Option<String>,
+    pub loading: bool,
+    seq: u64,
+    rx: Option<Receiver<fs::Msg>>,
+    stamp: Option<(i64, i64)>,
+    checked: Instant,
+}
+
+/// Selected names in the open folder. The cursor is the row the arrow keys move. The anchor starts Shift ranges.
+#[derive(Default)]
+pub struct Sel {
+    pub names: BTreeSet<String>,
+    pub cursor: Option<String>,
+    pub anchor: Option<String>,
+}
+
+impl Sel {
+    pub fn only(&mut self, name: &str) {
+        self.names.clear();
+        self.names.insert(name.to_string());
+        self.cursor = Some(name.to_string());
+        self.anchor = Some(name.to_string());
+    }
+
+    pub fn clear(&mut self) {
+        self.names.clear();
+        self.cursor = None;
+        self.anchor = None;
+    }
+}
+
+pub struct Table {
+    pub rows: Vec<usize>,
+    pub dirty: bool,
+    pub scroll_to_cursor: bool,
+    pub offset: f32,
+    pub view_h: f32,
+    pub focus_search: bool,
+}
+
+pub struct Rename {
+    pub old: String,
+    pub text: String,
+    /// True on the first frame, to focus the field and select the name without its extension.
+    pub fresh: bool,
+}
+
+pub struct Clip {
+    pub paths: Vec<PathBuf>,
+    pub cut: bool,
+    text: String,
+}
+
+pub struct Job {
+    pub kind: JobKind,
+    pub count: usize,
+    rx: Receiver<JobMsg>,
+    pub done: u64,
+    pub total: u64,
+    pub name: String,
+    clears_clip: bool,
+}
+
+pub enum Confirm {
+    DeleteForever(Vec<PathBuf>),
+    EmptyTrash,
+}
+
+pub struct App {
+    pub dir: PathBuf,
+    pub home: PathBuf,
+    pub trash: Trash,
+    pub listing: Listing,
+    pub sel: Sel,
+    pub table: Table,
+    pub filter: String,
+    pub tab: Tab,
+    pub settings: Settings,
+    pub places: Places,
+    places_at: Instant,
+    pub back: Vec<PathBuf>,
+    pub fwd: Vec<PathBuf>,
+    pub path_edit: Option<String>,
+    pub rename: Option<Rename>,
+    pub clip: Option<Clip>,
+    pub job: Option<Job>,
+    pub confirm: Option<Confirm>,
+    last_trash: Vec<Trashed>,
+    select_after: Vec<String>,
+    rename_after: Option<String>,
+    typeahead: (String, Instant),
+    pub preview: Previewer,
+    demo: bool,
+    system_palette: Option<Palette>,
+    applied: Option<Theme>,
+    pub theme_menu: bool,
+    pub theme_button: Rect,
+    /// Tab arrives through `raw_input_hook`, before egui can use it to move the keyboard focus.
+    tab_pressed: bool,
+    /// Tab while the path field has focus completes the path instead.
+    pub path_tab: bool,
+    toast: Option<Toast>,
+    shot: Option<Shot>,
+    title: String,
+}
+
+impl App {
+    pub fn new(cc: &eframe::CreationContext<'_>, opts: Options) -> App {
+        theme::install(&cc.egui_ctx);
+        // Screenshots start from the defaults, so they never show this machine's saved choices.
+        let mut settings = if opts.screenshot.is_some() { Settings::default() } else { Settings::load() };
+        if let Some(c) = opts.theme {
+            settings.theme = c;
+        }
+        if opts.hidden {
+            settings.hidden = true;
+        }
+        let (home, trash, places) = if opts.demo {
+            match crate::demo::build() {
+                Ok((home, trash_root)) => {
+                    let trash = Trash { root: trash_root };
+                    let places = places::demo(&home, &trash.files());
+                    (home, trash, places)
+                }
+                Err(e) => {
+                    eprintln!("burrow: cannot build the demo folder: {e}");
+                    std::process::exit(1);
+                }
+            }
+        } else {
+            let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"));
+            let trash = Trash::home().unwrap_or(Trash { root: home.join(".local/share/Trash") });
+            let places = places::load(&home, &trash.files());
+            (home, trash, places)
+        };
+        let cwd = std::env::current_dir().unwrap_or_else(|_| home.clone());
+        let start = match &opts.path {
+            Some(p) => fs::expand(&p.to_string_lossy(), &home, if opts.demo { &home } else { &cwd }),
+            None => home.clone(),
+        };
+        // A file argument opens its folder with the file selected.
+        let (dir, select) = if start.is_file() {
+            (start.parent().map_or(home.clone(), Path::to_path_buf), start.file_name().map(|n| n.to_string_lossy().into_owned()))
+        } else {
+            (start, None)
+        };
+        let shot = opts.screenshot.map(|path| Shot { path, frames: 0, requested: false, image: Arc::new(Mutex::new(None)), started: Instant::now() });
+        let mut app = App {
+            dir: dir.clone(),
+            home,
+            trash,
+            listing: Listing { entries: Vec::new(), error: None, loading: false, seq: 0, rx: None, stamp: None, checked: Instant::now() },
+            sel: Sel::default(),
+            table: Table { rows: Vec::new(), dirty: true, scroll_to_cursor: false, offset: 0.0, view_h: 0.0, focus_search: false },
+            filter: opts.filter.unwrap_or_default(),
+            tab: opts.tab.unwrap_or(Tab::All),
+            settings,
+            places,
+            places_at: Instant::now(),
+            back: Vec::new(),
+            fwd: Vec::new(),
+            path_edit: None,
+            rename: None,
+            clip: None,
+            job: None,
+            confirm: None,
+            last_trash: Vec::new(),
+            select_after: opts.select.or(select).into_iter().collect(),
+            rename_after: None,
+            typeahead: (String::new(), Instant::now()),
+            preview: Previewer::default(),
+            demo: opts.demo,
+            system_palette: theme::detect_system(),
+            applied: None,
+            theme_menu: opts.theme_menu,
+            theme_button: Rect::NOTHING,
+            tab_pressed: false,
+            path_tab: false,
+            toast: None,
+            shot,
+            title: String::new(),
+        };
+        app.load(&cc.egui_ctx);
+        app
+    }
+
+    pub fn palette(&self, ctx: &egui::Context) -> Palette {
+        match self.settings.theme {
+            Choice::Fixed(p) => p,
+            Choice::System => self.system_palette.unwrap_or_else(|| fallback(ctx)),
+        }
+    }
+
+    fn system_palette(&self, ctx: &egui::Context) -> Palette {
+        self.system_palette.unwrap_or_else(|| fallback(ctx))
+    }
+
+    pub fn change(&mut self, f: impl FnOnce(&mut Settings)) {
+        f(&mut self.settings);
+        if self.shot.is_none() {
+            self.settings.save();
+        }
+        self.table.dirty = true;
+    }
+
+    pub fn sort_by(&mut self, key: SortKey) {
+        self.change(|s| {
+            if s.sort == key {
+                s.desc = !s.desc;
+            } else {
+                s.sort = key;
+                s.desc = key.default_desc();
+            }
+        });
+    }
+
+    pub fn set_tab(&mut self, tab: Tab) {
+        self.tab = tab;
+        self.table.dirty = true;
+        self.table.offset = 0.0;
+    }
+
+    pub fn in_trash(&self) -> bool {
+        self.trash.contains(&self.dir)
+    }
+
+    // ---- Navigation ----
+
+    /// Opens `dir`. Going up selects the folder you came from.
+    pub fn go(&mut self, ctx: &egui::Context, dir: PathBuf, history: bool) {
+        let dir = fs::normalize(&dir);
+        if dir == self.dir {
+            return;
+        }
+        if history {
+            self.back.push(self.dir.clone());
+            self.fwd.clear();
+        }
+        let from = std::mem::replace(&mut self.dir, dir);
+        self.sel.clear();
+        self.select_after = from.strip_prefix(&self.dir).ok().and_then(|r| r.components().next()).map(|c| c.as_os_str().to_string_lossy().into_owned()).into_iter().collect();
+        self.filter.clear();
+        self.rename = None;
+        self.path_edit = None;
+        self.table.offset = 0.0;
+        // Rows index into the entries, so both go together.
+        self.listing.entries.clear();
+        self.table.rows.clear();
+        self.table.dirty = true;
+        self.load(ctx);
+    }
+
+    pub fn up(&mut self, ctx: &egui::Context) {
+        if let Some(p) = self.dir.parent().map(Path::to_path_buf) {
+            self.go(ctx, p, true);
+        }
+    }
+
+    pub fn go_back(&mut self, ctx: &egui::Context) {
+        if let Some(p) = self.back.pop() {
+            self.fwd.push(self.dir.clone());
+            self.go(ctx, p, false);
+        }
+    }
+
+    pub fn go_forward(&mut self, ctx: &egui::Context) {
+        if let Some(p) = self.fwd.pop() {
+            self.back.push(self.dir.clone());
+            self.go(ctx, p, false);
+        }
+    }
+
+    fn load(&mut self, ctx: &egui::Context) {
+        self.listing.seq += 1;
+        self.listing.loading = true;
+        self.listing.rx = Some(fs::spawn_list(ctx.clone(), self.dir.clone(), self.listing.seq));
+        self.listing.stamp = fs::stamp(&self.dir);
+        self.listing.checked = Instant::now();
+    }
+
+    pub fn reload(&mut self, ctx: &egui::Context) {
+        self.load(ctx);
+    }
+
+    // ---- Selection ----
+
+    pub fn entry(&self, name: &str) -> Option<&Entry> {
+        self.listing.entries.iter().find(|e| e.name == name)
+    }
+
+    pub fn cursor_entry(&self) -> Option<&Entry> {
+        self.entry(self.sel.cursor.as_deref()?)
+    }
+
+    /// Selected entries in row order.
+    pub fn selected(&self) -> Vec<&Entry> {
+        self.table.rows.iter().filter_map(|&i| self.listing.entries.get(i)).filter(|e| self.sel.names.contains(&e.name)).collect()
+    }
+
+    fn row_names(&self) -> Vec<String> {
+        self.table.rows.iter().filter_map(|&i| self.listing.entries.get(i)).map(|e| e.name.clone()).collect()
+    }
+
+    /// A click on a row. Ctrl adds or removes it, Shift selects the range from the anchor.
+    pub fn click(&mut self, name: &str, mods: Modifiers) {
+        if mods.shift {
+            self.select_range(name);
+        } else if mods.command {
+            if !self.sel.names.remove(name) {
+                self.sel.names.insert(name.to_string());
+            }
+            self.sel.cursor = Some(name.to_string());
+            self.sel.anchor = Some(name.to_string());
+        } else {
+            self.sel.only(name);
+        }
+    }
+
+    fn select_range(&mut self, to: &str) {
+        let names = self.row_names();
+        let a = self.sel.anchor.as_deref().and_then(|n| names.iter().position(|x| x == n));
+        let b = names.iter().position(|x| x == to);
+        if let (Some(a), Some(b)) = (a, b) {
+            self.sel.names = names[a.min(b)..=a.max(b)].iter().cloned().collect();
+        } else {
+            self.sel.only(to);
+        }
+        self.sel.cursor = Some(to.to_string());
+    }
+
+    fn move_cursor(&mut self, step: isize, extend: bool) {
+        let names = self.row_names();
+        if names.is_empty() {
+            return;
+        }
+        let cur = self.sel.cursor.as_deref().and_then(|n| names.iter().position(|x| x == n));
+        let next = match cur {
+            None if step < 0 => names.len() - 1,
+            None => 0,
+            Some(i) => (i as isize).saturating_add(step).clamp(0, names.len() as isize - 1) as usize,
+        };
+        let name = names[next].clone();
+        if extend {
+            if self.sel.anchor.is_none() {
+                self.sel.anchor = self.sel.cursor.clone().or(Some(name.clone()));
+            }
+            self.select_range(&name);
+        } else {
+            self.sel.only(&name);
+        }
+        self.table.scroll_to_cursor = true;
+    }
+
+    pub fn select_all(&mut self) {
+        self.sel.names = self.row_names().into_iter().collect();
+    }
+
+    /// Typing a name jumps to the first row that starts with it. A pause of a second starts a new word.
+    fn type_ahead(&mut self, s: &str) {
+        if self.typeahead.1.elapsed() > Duration::from_secs(1) {
+            self.typeahead.0.clear();
+        }
+        self.typeahead.0.push_str(&s.to_lowercase());
+        self.typeahead.1 = Instant::now();
+        let want = self.typeahead.0.clone();
+        if let Some(n) = self.row_names().into_iter().find(|n| n.to_lowercase().starts_with(&want)) {
+            self.sel.only(&n);
+            self.table.scroll_to_cursor = true;
+        }
+    }
+
+    // ---- Actions ----
+
+    /// Opens folders here and files in their default app.
+    pub fn open_selected(&mut self, ctx: &egui::Context) {
+        let picked: Vec<Entry> = self.selected().into_iter().cloned().collect();
+        let picked = if picked.is_empty() { self.cursor_entry().cloned().into_iter().collect() } else { picked };
+        if let [e] = picked.as_slice()
+            && e.dir
+        {
+            self.go(ctx, e.path.clone(), true);
+            return;
+        }
+        if self.shot.is_some() {
+            return;
+        }
+        for e in picked.iter().filter(|e| !e.dir).take(12) {
+            if let Err(err) = ops::open(&e.path) {
+                self.toast(false, "Cannot open the file", &err);
+            }
+        }
+    }
+
+    pub fn open_path(&mut self, ctx: &egui::Context, e: &Entry) {
+        if e.dir {
+            self.go(ctx, e.path.clone(), true);
+        } else if self.shot.is_none()
+            && let Err(err) = ops::open(&e.path)
+        {
+            self.toast(false, "Cannot open the file", &err);
+        }
+    }
+
+    pub fn start_rename(&mut self) {
+        if self.in_trash() {
+            return;
+        }
+        let Some(e) = self.cursor_entry() else { return };
+        let old = e.name.clone();
+        self.sel.only(&old);
+        self.rename = Some(Rename { text: old.clone(), old, fresh: true });
+    }
+
+    pub fn commit_rename(&mut self, ctx: &egui::Context) {
+        let Some(r) = self.rename.take() else { return };
+        if r.text.trim() == r.old {
+            return;
+        }
+        match ops::rename(&self.dir, &r.old, &r.text) {
+            Ok(to) => {
+                self.select_after = vec![ops::name_of(&to)];
+                self.reload(ctx);
+            }
+            Err(e) => {
+                self.toast(false, "Cannot rename", &e);
+                self.rename = Some(Rename { fresh: false, ..r });
+            }
+        }
+    }
+
+    pub fn new_folder(&mut self, ctx: &egui::Context) {
+        if self.in_trash() {
+            return;
+        }
+        match ops::new_folder(&self.dir) {
+            Ok(p) => {
+                let name = ops::name_of(&p);
+                self.select_after = vec![name.clone()];
+                self.rename_after = Some(name);
+                // A filter or a tab could hide the new folder.
+                self.filter.clear();
+                self.tab = Tab::All;
+                self.reload(ctx);
+            }
+            Err(e) => self.toast(false, "Cannot make a folder", &e),
+        }
+    }
+
+    pub fn trash_selected(&mut self, ctx: &egui::Context) {
+        let paths: Vec<PathBuf> = self.selected().iter().map(|e| e.path.clone()).collect();
+        if paths.is_empty() {
+            return;
+        }
+        if self.in_trash() {
+            self.confirm = Some(Confirm::DeleteForever(paths));
+            return;
+        }
+        self.select_after = self.next_after_selection().into_iter().collect();
+        let mut done = Vec::new();
+        let mut failed = None;
+        for p in &paths {
+            match self.trash.put(p) {
+                Ok(t) => done.push(t),
+                Err(e) => {
+                    failed = Some(format!("{}: {e}", ops::name_of(p)));
+                    break;
+                }
+            }
+        }
+        if let Some(e) = failed {
+            self.toast(false, "Cannot move to the trash", &e);
+        } else {
+            let what = if done.len() == 1 { ops::name_of(&done[0].from) } else { format::count(done.len(), "item", "items") };
+            let undo = if done.iter().all(|t| t.stored.is_some()) { "Ctrl+Z puts it back" } else { "" };
+            self.toast(true, &format!("Moved {what} to the trash"), undo);
+        }
+        self.last_trash = done;
+        self.reload(ctx);
+    }
+
+    /// The row after the last selected one, or before the first. It takes the selection when the selected rows go away.
+    fn next_after_selection(&self) -> Option<String> {
+        let names = self.row_names();
+        let last = names.iter().rposition(|n| self.sel.names.contains(n))?;
+        let first = names.iter().position(|n| self.sel.names.contains(n))?;
+        names[last + 1..].first().or_else(|| first.checked_sub(1).map(|i| &names[i])).cloned()
+    }
+
+    pub fn undo_trash(&mut self, ctx: &egui::Context) {
+        let items = std::mem::take(&mut self.last_trash);
+        if items.is_empty() {
+            return;
+        }
+        let mut back = Vec::new();
+        for t in &items {
+            let Some(stored) = &t.stored else { continue };
+            match self.trash.restore(stored) {
+                Ok(to) => back.push(to),
+                Err(e) => self.toast(false, "Cannot put it back", &e),
+            }
+        }
+        if !back.is_empty() {
+            self.select_after = back.iter().filter(|p| p.parent() == Some(self.dir.as_path())).map(|p| ops::name_of(p)).collect();
+            self.toast(true, "Put back", &format::count(back.len(), "item", "items"));
+            self.reload(ctx);
+        }
+    }
+
+    pub fn restore_selected(&mut self, ctx: &egui::Context) {
+        let names: Vec<String> = self.selected().iter().map(|e| e.name.clone()).collect();
+        let mut last = None;
+        for n in &names {
+            match self.trash.restore(n) {
+                Ok(to) => last = Some(to),
+                Err(e) => {
+                    self.toast(false, &format!("Cannot restore {n}"), &e);
+                    self.reload(ctx);
+                    return;
+                }
+            }
+        }
+        if let Some(to) = last {
+            let where_ = to.parent().map(|p| fs::tilde(p, &self.home)).unwrap_or_default();
+            let what = if names.len() == 1 { names[0].clone() } else { format::count(names.len(), "item", "items") };
+            self.toast(true, &format!("Restored {what}"), &format!("to {where_}"));
+        }
+        self.reload(ctx);
+    }
+
+    pub fn copy(&mut self, ctx: &egui::Context, cut: bool) {
+        let paths: Vec<PathBuf> = self.selected().iter().map(|e| e.path.clone()).collect();
+        if paths.is_empty() || (cut && self.in_trash()) {
+            return;
+        }
+        let text = paths.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("\n");
+        ctx.copy_text(text.clone());
+        let what = if paths.len() == 1 { ops::name_of(&paths[0]) } else { format::count(paths.len(), "item", "items") };
+        let title = if cut { format!("Cut {what}") } else { format!("Copied {what}") };
+        self.toast(true, &title, "Paste with Ctrl+V in another folder");
+        self.clip = Some(Clip { paths, cut, text });
+    }
+
+    /// Pastes the copied items. Clipboard text that lists existing paths, from another app, works too.
+    pub fn paste(&mut self, ctx: &egui::Context, clipboard: Option<&str>) {
+        if self.in_trash() || self.job.is_some() {
+            return;
+        }
+        // Paths copied as text after our own copy win. Other text, or a clipboard we could not write, leaves our copy.
+        let text_paths = clipboard.and_then(|t| fs::clipboard_paths(t, &self.home));
+        let (paths, cut) = match (&self.clip, text_paths) {
+            (Some(c), Some(p)) if clipboard.map(str::trim) != Some(c.text.trim()) => (p, false),
+            (Some(c), _) => (c.paths.clone(), c.cut),
+            (None, Some(p)) => (p, false),
+            (None, None) => {
+                self.toast(false, "Nothing to paste", "Copy files with Ctrl+C first");
+                return;
+            }
+        };
+        self.start_job(ctx, if cut { JobKind::Move } else { JobKind::Copy }, paths, cut);
+    }
+
+    /// Files dropped on the window are copied here.
+    fn dropped(&mut self, ctx: &egui::Context) {
+        let paths: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
+        if !paths.is_empty() && !self.in_trash() && self.job.is_none() {
+            self.start_job(ctx, JobKind::Copy, paths, false);
+        }
+    }
+
+    fn start_job(&mut self, ctx: &egui::Context, kind: JobKind, paths: Vec<PathBuf>, clears_clip: bool) {
+        let count = paths.len();
+        let rx = match kind {
+            JobKind::Delete => ops::spawn_delete(ctx.clone(), paths),
+            _ => ops::spawn_paste(ctx.clone(), paths, self.dir.clone(), kind == JobKind::Move),
+        };
+        self.job = Some(Job { kind, count, rx, done: 0, total: 0, name: String::new(), clears_clip });
+    }
+
+    pub fn copy_path(&mut self, ctx: &egui::Context) {
+        let paths: Vec<String> = self.selected().iter().map(|e| e.path.display().to_string()).collect();
+        let text = if paths.is_empty() { self.dir.display().to_string() } else { paths.join("\n") };
+        ctx.copy_text(text.clone());
+        self.toast(true, "Copied the path", text.lines().next().unwrap_or_default());
+    }
+
+    pub fn terminal_here(&mut self) {
+        if self.shot.is_some() {
+            return;
+        }
+        if let Err(e) = ops::open_terminal(&self.dir) {
+            self.toast(false, "Cannot open a terminal", &e);
+        }
+    }
+
+    pub fn ask_empty_trash(&mut self) {
+        self.confirm = Some(Confirm::EmptyTrash);
+    }
+
+    pub fn ask_delete(&mut self) {
+        let paths: Vec<PathBuf> = self.selected().iter().map(|e| e.path.clone()).collect();
+        if !paths.is_empty() {
+            self.confirm = Some(Confirm::DeleteForever(paths));
+        }
+    }
+
+    pub fn toggle_hidden(&mut self) {
+        self.change(|s| s.hidden = !s.hidden);
+    }
+
+    pub fn toast(&mut self, ok: bool, title: &str, detail: &str) {
+        self.toast = Some(Toast { ok, title: title.into(), detail: detail.into(), at: Instant::now() });
+    }
+
+    // ---- Frame loop ----
+
+    fn poll(&mut self, ctx: &egui::Context) {
+        let mut msgs = Vec::new();
+        let mut hung_up = false;
+        if let Some(rx) = &self.listing.rx {
+            loop {
+                match rx.try_recv() {
+                    Ok(m) => msgs.push(m),
+                    Err(TryRecvError::Empty) => break,
+                    Err(TryRecvError::Disconnected) => {
+                        hung_up = true;
+                        break;
+                    }
+                }
+            }
+        }
+        for m in msgs {
+            match m {
+                fs::Msg::Listed { seq, result } if seq == self.listing.seq => {
+                    // Counts from the last listing stay until the new ones come, so the Size column does not blink.
+                    let old: Vec<(String, Option<usize>)> = self.listing.entries.iter().map(|e| (e.name.clone(), e.items)).collect();
+                    match result {
+                        Ok(mut v) => {
+                            for e in v.iter_mut().filter(|e| e.dir) {
+                                e.items = old.iter().find(|(n, _)| *n == e.name).and_then(|(_, c)| *c);
+                            }
+                            self.listing.entries = v;
+                            self.listing.error = None;
+                        }
+                        Err(e) => {
+                            self.listing.entries.clear();
+                            self.listing.error = Some(e);
+                        }
+                    }
+                    self.listing.loading = false;
+                    self.table.dirty = true;
+                }
+                fs::Msg::Counts { seq, counts } if seq == self.listing.seq => {
+                    for (i, c) in counts {
+                        if let Some(e) = self.listing.entries.get_mut(i) {
+                            e.items = c;
+                        }
+                    }
+                    if self.settings.sort == SortKey::Size {
+                        self.table.dirty = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+        // The thread sends the entries, then the folder counts. It hangs up when both are sent.
+        if hung_up {
+            self.listing.rx = None;
+            self.listing.loading = false;
+        }
+
+        let mut finished = None;
+        if let Some(job) = &mut self.job {
+            while let Ok(m) = job.rx.try_recv() {
+                match m {
+                    JobMsg::Progress { done, total, name } => {
+                        job.done = done;
+                        job.total = total;
+                        job.name = name;
+                    }
+                    JobMsg::Done(r) => finished = Some(r),
+                }
+            }
+        }
+        if let Some(r) = finished {
+            let job = self.job.take().expect("job is running");
+            match r {
+                Ok(made) => {
+                    let what = format::count(job.count, "item", "items");
+                    let title = match job.kind {
+                        JobKind::Copy => format!("Copied {what}"),
+                        JobKind::Move => format!("Moved {what}"),
+                        JobKind::Delete => format!("Deleted {what} for good"),
+                    };
+                    self.toast(true, &title, &fs::tilde(&self.dir, &self.home));
+                    let here: Vec<String> = made.iter().filter(|p| p.parent() == Some(self.dir.as_path())).map(|p| ops::name_of(p)).collect();
+                    if !here.is_empty() {
+                        self.select_after = here;
+                    }
+                    if job.clears_clip {
+                        self.clip = None;
+                    }
+                }
+                Err(e) => self.toast(false, &format!("{} stopped", job.kind.verb()), &e),
+            }
+            self.reload(ctx);
+        }
+
+        // Changes made by other programs show up within a second.
+        if !self.listing.loading && self.listing.checked.elapsed() > Duration::from_secs(1) {
+            self.listing.checked = Instant::now();
+            if fs::stamp(&self.dir) != self.listing.stamp {
+                self.reload(ctx);
+            }
+        }
+        if !self.demo && self.places_at.elapsed() > Duration::from_secs(10) {
+            self.places_at = Instant::now();
+            self.places.drives = places::drives();
+        }
+
+        if self.table.dirty && !self.listing.loading {
+            self.table.rows = fs::rows(&self.listing.entries, self.tab, &self.filter, self.settings.hidden, self.settings.sort, self.settings.desc);
+            self.table.dirty = false;
+            self.apply_select_after();
+            let visible: BTreeSet<String> = self.row_names().into_iter().collect();
+            self.sel.names.retain(|n| visible.contains(n));
+            if self.sel.cursor.as_ref().is_some_and(|c| !visible.contains(c)) {
+                self.sel.cursor = self.sel.names.iter().next().cloned();
+            }
+        }
+
+        let cursor = if self.sel.names.len() == 1 { self.cursor_entry().cloned() } else { None };
+        self.preview.want(ctx, cursor.as_ref());
+        self.preview.poll(ctx);
+
+        let title = format!("{} · Burrow", views::dir_label(self));
+        if title != self.title {
+            ctx.send_viewport_cmd(ViewportCommand::Title(title.clone()));
+            self.title = title;
+        }
+        if self.job.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        } else {
+            ctx.request_repaint_after(Duration::from_secs(1));
+        }
+    }
+
+    fn apply_select_after(&mut self) {
+        if self.select_after.is_empty() {
+            return;
+        }
+        let want = std::mem::take(&mut self.select_after);
+        let names = self.row_names();
+        // `--select` and type-to-find take a part of a name. Picked names match whole.
+        let found: Vec<String> = want
+            .iter()
+            .filter_map(|w| names.iter().find(|n| *n == w).or_else(|| names.iter().find(|n| n.contains(w.as_str()))).cloned())
+            .collect();
+        if let Some(first) = found.first() {
+            self.sel.only(first);
+            self.sel.names.extend(found.iter().cloned());
+            self.table.scroll_to_cursor = true;
+        }
+        if let Some(r) = self.rename_after.take()
+            && found.contains(&r)
+        {
+            self.start_rename();
+        }
+    }
+
+    fn typing(ctx: &egui::Context) -> bool {
+        ctx.memory(|m| m.focused().is_some())
+    }
+
+    fn keys(&mut self, ctx: &egui::Context) {
+        if self.confirm.is_some() {
+            return;
+        }
+        if std::mem::take(&mut self.tab_pressed) && !Self::typing(ctx) {
+            let i = Tab::ALL.iter().position(|t| *t == self.tab).unwrap_or(0);
+            self.set_tab(Tab::ALL[(i + 1) % Tab::ALL.len()]);
+        }
+        let press = |k: Key, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
+        let (back, fwd) = ctx.input(|i| (i.pointer.button_pressed(PointerButton::Extra1), i.pointer.button_pressed(PointerButton::Extra2)));
+        if back {
+            self.go_back(ctx);
+        }
+        if fwd {
+            self.go_forward(ctx);
+        }
+        if press(Key::F5, Modifiers::NONE) || press(Key::R, Modifiers::COMMAND) {
+            self.reload(ctx);
+        }
+        if press(Key::L, Modifiers::COMMAND) {
+            self.path_edit = Some(fs::tilde(&self.dir, &self.home) + "/");
+        }
+        if press(Key::H, Modifiers::COMMAND) {
+            self.toggle_hidden();
+        }
+        let search = Id::unique(SEARCH_ID);
+        if ctx.memory(|m| m.has_focus(search)) {
+            if press(Key::Escape, Modifiers::NONE) {
+                self.filter.clear();
+                self.table.dirty = true;
+                ctx.memory_mut(|m| m.surrender_focus(search));
+            }
+            if press(Key::Enter, Modifiers::NONE) || press(Key::ArrowDown, Modifiers::NONE) {
+                ctx.memory_mut(|m| m.surrender_focus(search));
+                if self.sel.cursor.is_none() {
+                    self.move_cursor(1, false);
+                }
+            }
+        }
+        if Self::typing(ctx) {
+            return;
+        }
+        let events: Vec<Event> = ctx.input(|i| i.events.clone());
+        for e in &events {
+            match e {
+                Event::Copy => self.copy(ctx, false),
+                Event::Cut => self.copy(ctx, true),
+                Event::Paste(text) => self.paste(ctx, Some(text)),
+                Event::Text(s) if s != "/" && !s.trim().is_empty() => self.type_ahead(s),
+                _ => {}
+            }
+        }
+        self.dropped(ctx);
+
+        if press(Key::Escape, Modifiers::NONE) {
+            if self.theme_menu {
+                self.theme_menu = false;
+            } else if !self.filter.is_empty() {
+                self.filter.clear();
+                self.table.dirty = true;
+            } else {
+                self.sel.clear();
+            }
+        }
+        if press(Key::Slash, Modifiers::NONE) || press(Key::F, Modifiers::COMMAND) {
+            self.table.focus_search = true;
+        }
+        if press(Key::Enter, Modifiers::NONE) {
+            self.open_selected(ctx);
+        }
+        if press(Key::Backspace, Modifiers::NONE) || press(Key::ArrowUp, Modifiers::ALT) {
+            self.up(ctx);
+        }
+        if press(Key::ArrowLeft, Modifiers::ALT) {
+            self.go_back(ctx);
+        }
+        if press(Key::ArrowRight, Modifiers::ALT) {
+            self.go_forward(ctx);
+        }
+        if press(Key::Home, Modifiers::ALT) {
+            self.go(ctx, self.home.clone(), true);
+        }
+        if press(Key::F2, Modifiers::NONE) {
+            self.start_rename();
+        }
+        if press(Key::Delete, Modifiers::SHIFT) {
+            self.ask_delete();
+        }
+        if press(Key::Delete, Modifiers::NONE) {
+            self.trash_selected(ctx);
+        }
+        if press(Key::Z, Modifiers::COMMAND) {
+            self.undo_trash(ctx);
+        }
+        if press(Key::A, Modifiers::COMMAND) {
+            self.select_all();
+        }
+        if press(Key::N, Modifiers::COMMAND | Modifiers::SHIFT) {
+            self.new_folder(ctx);
+        }
+        if press(Key::C, Modifiers::COMMAND | Modifiers::SHIFT) {
+            self.copy_path(ctx);
+        }
+        if press(Key::F4, Modifiers::NONE) {
+            self.terminal_here();
+        }
+        let page = ((self.table.view_h / views::files::ROW_H) as isize - 1).max(1);
+        for (k, step) in [
+            (Key::ArrowDown, 1),
+            (Key::ArrowUp, -1),
+            (Key::PageDown, page),
+            (Key::PageUp, -page),
+            (Key::Home, isize::MIN / 2),
+            (Key::End, isize::MAX / 2),
+        ] {
+            if press(k, Modifiers::NONE) {
+                self.move_cursor(step, false);
+            }
+            if press(k, Modifiers::SHIFT) {
+                self.move_cursor(step, true);
+            }
+        }
+    }
+
+    // ---- Overlays ----
+
+    fn theme_popup(&mut self, ctx: &egui::Context, t: &Theme) {
+        let anchor = self.theme_button;
+        if anchor == Rect::NOTHING {
+            return;
+        }
+        let system = self.system_palette(ctx);
+        let detected = self.system_palette.is_some();
+        let current = self.settings.theme;
+        let mut pick = None;
+        let area = egui::Area::new(Id::unique("theme-menu"))
+            .order(Order::Foreground)
+            .pivot(Align2::RIGHT_TOP)
+            .fixed_pos(pos2(anchor.right(), anchor.bottom() + 8.0))
+            .show(ctx, |ui| {
+                parts::float_frame(t).inner_margin(Margin::same(6)).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    let p = ui.painter().clone();
+                    let (head, _) = ui.allocate_exact_size(vec2(300.0, 30.0), Sense::hover());
+                    parts::text(&p, head.left_center() + vec2(10.0, 0.0), Align2::LEFT_CENTER, "Theme", W::SemiBold, 13.0, t.text);
+                    let note = if detected {
+                        format!("{}, from GTK", system.label())
+                    } else {
+                        format!("{} for {} mode", system.label(), if system.theme().dark { "dark" } else { "light" })
+                    };
+                    if theme_row(ui, t, &system.theme(), "System", &note, current == Choice::System).clicked() {
+                        pick = Some(Choice::System);
+                    }
+                    let (sep, _) = ui.allocate_exact_size(vec2(300.0, 9.0), Sense::hover());
+                    p.hline(sep.x_range().shrink(8.0), sep.center().y, Stroke::new(1.0, t.hl_med));
+                    for palette in Palette::ALL {
+                        let note = if palette.theme().dark { "Dark" } else { "Light" };
+                        if theme_row(ui, t, &palette.theme(), palette.label(), note, current == Choice::Fixed(palette)).clicked() {
+                            pick = Some(Choice::Fixed(palette));
+                        }
+                    }
+                });
+            });
+        if let Some(c) = pick {
+            self.change(|s| s.theme = c);
+        }
+        let clicked_outside = ctx.input(|i| i.pointer.any_click())
+            && ctx.input(|i| i.pointer.interact_pos()).is_some_and(|pos| !area.response.rect.contains(pos) && !anchor.contains(pos));
+        if clicked_outside {
+            self.theme_menu = false;
+        }
+    }
+
+    fn show_confirm(&mut self, ctx: &egui::Context, t: &Theme) {
+        let Some(c) = &self.confirm else { return };
+        let (title, body, action) = match c {
+            Confirm::DeleteForever(paths) => {
+                let what = if paths.len() == 1 { format!("\u{201c}{}\u{201d}", ops::name_of(&paths[0])) } else { format::count(paths.len(), "item", "items") };
+                (format!("Delete {what} for good?"), "This skips the trash. You cannot undo it.".to_string(), "Delete for good")
+            }
+            Confirm::EmptyTrash => {
+                let n = std::fs::read_dir(self.trash.files()).map_or(0, Iterator::count);
+                ("Empty the trash?".to_string(), format!("This deletes {} for good. You cannot undo it.", format::count(n, "item", "items")), "Empty trash")
+            }
+        };
+        let mut run = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
+        let mut cancel = false;
+        let modal = egui::Modal::new(Id::unique("confirm"))
+            .backdrop_color(t.shade(110))
+            .frame(parts::float_frame(t).fill(t.surface).corner_radius(12).inner_margin(Margin::same(20)).shadow(t.shadow()))
+            .show(ctx, |ui| {
+                ui.set_width(420.0);
+                ui.spacing_mut().item_spacing.y = 6.0;
+                ui.label(egui::RichText::new(title).font(theme::font(W::SemiBold, 16.0)).color(t.text));
+                ui.label(egui::RichText::new(body).font(theme::font(W::Regular, 13.0)).color(t.subtle));
+                ui.add_space(12.0);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if parts::button(ui, t, action, Btn::Danger, Some(Icon::Trash), Some("Enter")).clicked() {
+                        run = true;
+                    }
+                    if parts::button(ui, t, "Cancel", Btn::Ghost, None, Some("Esc")).clicked() {
+                        cancel = true;
+                    }
+                });
+            });
+        if modal.should_close() {
+            cancel = true;
+        }
+        if run {
+            match self.confirm.take() {
+                Some(Confirm::DeleteForever(paths)) => {
+                    self.select_after = self.next_after_selection().into_iter().collect();
+                    self.start_job(ctx, JobKind::Delete, paths, false);
+                }
+                Some(Confirm::EmptyTrash) => {
+                    match self.trash.empty() {
+                        Ok(n) => self.toast(true, "Emptied the trash", &format!("Deleted {}", format::count(n, "item", "items"))),
+                        Err(e) => self.toast(false, "Cannot empty the trash", &e),
+                    }
+                    self.reload(ctx);
+                }
+                None => {}
+            }
+        } else if cancel {
+            self.confirm = None;
+        }
+    }
+
+    fn show_toast(&mut self, ctx: &egui::Context, t: &Theme) {
+        let Some(toast) = &self.toast else { return };
+        let age = toast.at.elapsed().as_secs_f32();
+        let life = if toast.ok { 3.0 } else { 6.0 };
+        if age > life {
+            self.toast = None;
+            return;
+        }
+        if age < 0.12 || age > life - 0.3 {
+            ctx.request_repaint();
+        } else {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
+        let enter = 1.0 - (1.0 - (age / 0.12).clamp(0.0, 1.0)).powi(3);
+        let alpha = ((life - age) / 0.3).clamp(0.0, 1.0) * enter;
+        let lift = 8.0 * (1.0 - enter);
+        egui::Area::new(Id::unique("toast"))
+            .order(Order::Foreground)
+            .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -24.0 + lift))
+            .interactable(false)
+            .show(ctx, |ui| {
+                ui.set_opacity(alpha);
+                parts::float_frame(t).inner_margin(Margin { left: 14, right: 16, top: 10, bottom: 10 }).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        let p = ui.painter().clone();
+                        let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+                        let (ic, c) = if toast.ok { (Icon::Check, t.foam) } else { (Icon::X, t.love) };
+                        parts::icon(&p, r.center(), ic, 15.0, c);
+                        ui.label(egui::RichText::new(&toast.title).font(theme::font(W::SemiBold, 13.0)).color(t.text));
+                        if !toast.detail.is_empty() {
+                            ui.label(egui::RichText::new(&toast.detail).font(theme::font(W::Medium, 12.0)).color(t.subtle));
+                        }
+                    });
+                });
+            });
+    }
+
+    fn screenshot(&mut self, ctx: &egui::Context) {
+        let ready = !self.listing.loading && !matches!(self.preview.current, Some(crate::preview::Preview::Loading));
+        let Some(shot) = &mut self.shot else { return };
+        ctx.request_repaint();
+        ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
+        if ready {
+            shot.frames += 1;
+        }
+        if !shot.requested && shot.frames >= 8 {
+            let slot = shot.image.clone();
+            ctx.request_screenshot(move |img| {
+                if let Ok(mut s) = slot.lock() {
+                    *s = Some(img);
+                }
+            });
+            shot.requested = true;
+        }
+        let image = shot.image.lock().ok().and_then(|mut s| s.take());
+        if let Some(img) = image {
+            match save_png(&shot.path, &img) {
+                Ok(()) => eprintln!("saved {}", shot.path.display()),
+                Err(e) => eprintln!("screenshot failed: {e}"),
+            }
+            ctx.send_viewport_cmd(ViewportCommand::Close);
+        } else if shot.started.elapsed() > Duration::from_secs(60) {
+            eprintln!("screenshot timed out");
+            ctx.send_viewport_cmd(ViewportCommand::Close);
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        let in_path = ctx.memory(|m| m.has_focus(Id::unique(PATH_ID)));
+        raw_input.events.retain(|e| match e {
+            Event::Key { key: Key::Tab, pressed, modifiers, .. } if modifiers.is_none() => {
+                if *pressed && in_path {
+                    self.path_tab = true;
+                } else if *pressed {
+                    self.tab_pressed = true;
+                }
+                false
+            }
+            _ => true,
+        });
+    }
+
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        let t = self.palette(&ctx).theme();
+        if self.applied != Some(t) {
+            let v = t.visuals();
+            ctx.set_visuals_of(egui::Theme::Dark, v.clone());
+            ctx.set_visuals_of(egui::Theme::Light, v);
+            self.applied = Some(t);
+        }
+        self.poll(&ctx);
+        self.keys(&ctx);
+
+        Frame::NONE.fill(t.base).inner_margin(Margin { left: 20, right: 20, top: 16, bottom: 18 }).show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            views::show(ui, &t, self);
+        });
+        if self.theme_menu {
+            self.theme_popup(&ctx, &t);
+        }
+        self.show_confirm(&ctx, &t);
+        self.show_toast(&ctx, &t);
+        self.screenshot(&ctx);
+    }
+
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        self.applied.unwrap_or(Theme::MAIN).base.to_normalized_gamma_f32()
+    }
+}
+
+/// The palette when the desktop names no known theme: Rosé Pine in dark mode, Dawn in light mode.
+fn fallback(ctx: &egui::Context) -> Palette {
+    match ctx.system_theme() {
+        Some(egui::Theme::Light) => Palette::RosePineDawn,
+        _ => Palette::RosePine,
+    }
+}
+
+fn theme_row(ui: &mut Ui, t: &Theme, swatch: &Theme, label: &str, note: &str, on: bool) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(300.0, 40.0), Sense::click());
+    let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+    let p = ui.painter();
+    if on {
+        p.rect_filled(rect, CornerRadius::same(6), Theme::tint(t.iris, 0.12));
+    } else if resp.hovered() {
+        p.rect_filled(rect, CornerRadius::same(6), t.hl_med.gamma_multiply(0.7));
+    }
+    let chip = Rect::from_min_size(pos2(rect.min.x + 10.0, rect.center().y - 11.0), vec2(40.0, 22.0));
+    p.rect(chip, CornerRadius::same(6), swatch.base, Stroke::new(1.0, t.hl_med), StrokeKind::Inside);
+    for (i, c) in [swatch.iris, swatch.foam, swatch.love].into_iter().enumerate() {
+        p.circle_filled(pos2(chip.min.x + 10.0 + i as f32 * 10.0, chip.center().y), 3.5, c);
+    }
+    let x = chip.max.x + 12.0;
+    let name_c = if on { t.iris } else { t.text };
+    let r = parts::text(p, pos2(x, rect.center().y), Align2::LEFT_CENTER, label, W::SemiBold, 13.0, name_c);
+    parts::text(p, pos2(r.max.x + 8.0, rect.center().y + 0.5), Align2::LEFT_CENTER, note, W::Medium, 11.0, t.muted);
+    if on {
+        parts::icon(p, pos2(rect.max.x - 16.0, rect.center().y), Icon::Check, 14.0, t.iris);
+    }
+    resp
+}
+
+fn save_png(path: &Path, img: &ColorImage) -> Result<(), String> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let [w, h] = img.size;
+    let bytes: Vec<u8> = img.pixels.iter().flat_map(|c| c.to_srgba_unmultiplied()).collect();
+    let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
+    let mut enc = png::Encoder::new(std::io::BufWriter::new(file), w as u32, h as u32);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    let mut writer = enc.write_header().map_err(|e| e.to_string())?;
+    writer.write_image_data(&bytes).map_err(|e| e.to_string())
+}

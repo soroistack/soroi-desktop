@@ -1,0 +1,180 @@
+//! The freedesktop.org trash in the home folder: `files/` holds the items, `info/` where each came from.
+//! Other file managers and `gio trash` read and write the same folders.
+
+use std::fs::OpenOptions;
+use std::io::Write;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use crate::date;
+
+#[derive(Clone, Debug)]
+pub struct Trash {
+    pub root: PathBuf,
+}
+
+/// One item moved to the trash. `stored` is `None` when `gio` moved it to another drive's trash.
+#[derive(Clone, Debug)]
+pub struct Trashed {
+    pub from: PathBuf,
+    pub stored: Option<String>,
+}
+
+impl Trash {
+    pub fn home() -> Option<Trash> {
+        Some(Trash { root: dirs::data_dir()?.join("Trash") })
+    }
+
+    pub fn files(&self) -> PathBuf {
+        self.root.join("files")
+    }
+
+    fn info(&self, name: &str) -> PathBuf {
+        self.root.join("info").join(format!("{name}.trashinfo"))
+    }
+
+    pub fn contains(&self, dir: &Path) -> bool {
+        dir == self.files()
+    }
+
+    /// Moves `path` to the trash. Items on other drives go through `gio trash`, which knows their trash folders.
+    pub fn put(&self, path: &Path) -> Result<Trashed, String> {
+        std::fs::create_dir_all(self.files()).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(self.root.join("info")).map_err(|e| e.to_string())?;
+        let same_drive = match (std::fs::symlink_metadata(path), std::fs::metadata(&self.root)) {
+            (Ok(a), Ok(b)) => a.dev() == b.dev(),
+            (Err(e), _) => return Err(e.to_string()),
+            _ => false,
+        };
+        if !same_drive {
+            return gio_trash(path).map(|()| Trashed { from: path.to_path_buf(), stored: None });
+        }
+        let base = path.file_name().ok_or("Cannot move this to the trash")?.to_string_lossy().into_owned();
+        // The spec reserves a name by creating its info file first, with O_EXCL.
+        for n in 1..10_000 {
+            let name = if n == 1 { base.clone() } else { numbered(&base, n) };
+            let mut f = match OpenOptions::new().write(true).create_new(true).open(self.info(&name)) {
+                Ok(f) => f,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e.to_string()),
+            };
+            let record = format!(
+                "[Trash Info]\nPath={}\nDeletionDate={}\n",
+                percent_encode(&path.to_string_lossy()),
+                date::iso_local(date::now())
+            );
+            let moved = f.write_all(record.as_bytes()).and_then(|()| std::fs::rename(path, self.files().join(&name)));
+            if let Err(e) = moved {
+                let _ = std::fs::remove_file(self.info(&name));
+                return Err(e.to_string());
+            }
+            return Ok(Trashed { from: path.to_path_buf(), stored: Some(name) });
+        }
+        Err("The trash has too many items with this name".into())
+    }
+
+    /// Where a trashed item came from, read from its info file.
+    pub fn origin(&self, name: &str) -> Option<PathBuf> {
+        let text = std::fs::read_to_string(self.info(name)).ok()?;
+        let raw = text.lines().find_map(|l| l.strip_prefix("Path="))?;
+        let p = PathBuf::from(super::percent_decode(raw));
+        // Relative paths are relative to the trash's drive. The home trash uses absolute paths.
+        Some(if p.is_absolute() { p } else { self.root.join("..").join(p) })
+    }
+
+    /// Moves a trashed item back. Fails when something new already has its old name.
+    pub fn restore(&self, name: &str) -> Result<PathBuf, String> {
+        let to = self.origin(name).ok_or("This item has no record of where it came from")?;
+        if to.symlink_metadata().is_ok() {
+            return Err(format!("{} already exists", to.display()));
+        }
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        std::fs::rename(self.files().join(name), &to).map_err(|e| e.to_string())?;
+        let _ = std::fs::remove_file(self.info(name));
+        Ok(to)
+    }
+
+    /// Deletes everything in the home trash. Returns the number of items.
+    pub fn empty(&self) -> Result<usize, String> {
+        let rd = match std::fs::read_dir(self.files()) {
+            Ok(rd) => rd,
+            Err(_) => return Ok(0),
+        };
+        let mut n = 0;
+        for e in rd.flatten() {
+            let p = e.path();
+            let r = if e.file_type().is_ok_and(|t| t.is_dir()) { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+            r.map_err(|err| format!("{}: {err}", p.display()))?;
+            let _ = std::fs::remove_file(self.info(&e.file_name().to_string_lossy()));
+            n += 1;
+        }
+        Ok(n)
+    }
+}
+
+/// `report.pdf` becomes `report.2.pdf`, like GLib names duplicates.
+fn numbered(name: &str, n: usize) -> String {
+    match name.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() => format!("{stem}.{n}.{ext}"),
+        _ => format!("{name}.{n}"),
+    }
+}
+
+fn gio_trash(path: &Path) -> Result<(), String> {
+    let out = Command::new("gio")
+        .arg("trash")
+        .arg(path)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|_| "This drive has no trash Burrow can use, and gio is not installed".to_string())?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
+}
+
+fn percent_encode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"/-_.~".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn put_and_restore() {
+        let dir = std::env::temp_dir().join(format!("burrow-trash-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("home")).unwrap();
+        let trash = Trash { root: dir.join("Trash") };
+        let file = dir.join("home/a b.txt");
+        std::fs::write(&file, "x").unwrap();
+        let t = trash.put(&file).unwrap();
+        assert!(!file.exists());
+        let name = t.stored.unwrap();
+        assert_eq!(trash.origin(&name).unwrap(), file);
+        std::fs::write(&file, "y").unwrap();
+        let again = trash.put(&file).unwrap().stored.unwrap();
+        assert_eq!(again, "a b.2.txt");
+        // A new file with the old name blocks the restore.
+        std::fs::write(&file, "z").unwrap();
+        assert!(trash.restore(&name).is_err());
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(trash.restore(&name).unwrap(), file);
+        assert_eq!(trash.empty().unwrap(), 1);
+        assert!(trash.origin(&again).is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
