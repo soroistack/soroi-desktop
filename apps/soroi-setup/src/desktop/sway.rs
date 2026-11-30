@@ -56,6 +56,8 @@ fn parse(text: &str) -> Existing {
                 }
             }
             Some("exec" | "exec_always") => ex.starts.push(line.to_string()),
+            // A bar block makes Sway start its own swaybar.
+            Some("bar") => ex.starts.push("swaybar".to_string()),
             Some(w) if w.starts_with("for_window") => {
                 for key in ["app_id=\"", "class=\""] {
                     if let Some(v) = line.split(key).nth(1).and_then(|r| r.split('"').next()) {
@@ -152,6 +154,12 @@ mod tests {
     use super::*;
     use crate::catalog;
     use crate::desktop::{Desktop, Env, plan};
+
+    #[test]
+    fn a_bar_block_counts_as_swaybar() {
+        assert_eq!(parse("bar {\n  position top\n}").starts, ["swaybar"]);
+        assert!(parse("# bar {\nbindsym Mod4+b bar mode toggle").starts.is_empty());
+    }
 
     #[test]
     fn reads_binds_with_variables_and_flags() {

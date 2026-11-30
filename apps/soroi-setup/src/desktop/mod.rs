@@ -176,9 +176,31 @@ impl Existing {
     fn has_start(&self, cmd: &str) -> bool {
         self.starts.iter().any(|s| s.contains(cmd))
     }
+
+    /// The first of `names` that the config starts as a program of its own. A name inside a
+    /// longer word or a path to something else, like "ags" in "flags", does not count.
+    fn rival(&self, names: &[&'static str]) -> Option<&'static str> {
+        let words = |s: &str| -> Vec<String> {
+            s.split(|c: char| !(c.is_ascii_alphanumeric() || "-_.".contains(c))).map(str::to_string).collect()
+        };
+        names.iter().copied().find(|n| self.starts.iter().any(|s| words(s).iter().any(|w| w == n)))
+    }
 }
 
 pub fn existing(d: Desktop) -> Existing {
+    let mut ex = configured(d);
+    // A systemd user unit or a script can start a program that the desktop config does not name.
+    for app in crate::catalog::APPS {
+        for item in app.wire {
+            if let Wire::Start { replaces, .. } = item {
+                ex.starts.extend(replaces.iter().filter(|r| runs_now(r)).map(|r| r.to_string()));
+            }
+        }
+    }
+    ex
+}
+
+fn configured(d: Desktop) -> Existing {
     match d {
         Desktop::Hyprland => hyprland::existing(),
         Desktop::Sway | Desktop::I3 => sway::existing(d == Desktop::I3),
@@ -198,7 +220,7 @@ fn rule_id(d: Desktop, app: &str, rule: Rule) -> String {
 pub struct Plan {
     pub desktop: Desktop,
     pub keep: Vec<(&'static App, Wire)>,
-    pub skip: Vec<(&'static App, Wire, &'static str)>,
+    pub skip: Vec<(&'static App, Wire, String)>,
 }
 
 pub fn plan(apps: &[&'static App], d: Desktop, env: &Env, ex: &Existing) -> Plan {
@@ -210,6 +232,10 @@ pub fn plan(apps: &[&'static App], d: Desktop, env: &Env, ex: &Existing) -> Plan
     };
     for &app in apps {
         for &item in app.wire {
+            let rival = match item {
+                Wire::Start { replaces, .. } => ex.rival(replaces),
+                _ => None,
+            };
             let why = match item {
                 _ if !supports(app.runs, d, env) => Some(needs(app.runs)),
                 Wire::Start { on, .. } | Wire::Bind { on, .. } if !supports(on, d, env) => Some(needs(on)),
@@ -225,8 +251,11 @@ pub fn plan(apps: &[&'static App], d: Desktop, env: &Env, ex: &Existing) -> Plan
                 _ => None,
             };
             match why {
-                Some(w) => p.skip.push((app, item, w)),
-                None => p.keep.push((app, item)),
+                Some(w) => p.skip.push((app, item, w.to_string())),
+                None => match rival {
+                    Some(r) => p.skip.push((app, item, format!("{r} does this now. Start {} instead of it", app.name))),
+                    None => p.keep.push((app, item)),
+                },
             }
         }
     }
@@ -285,6 +314,14 @@ pub fn remove(d: Desktop) -> Result<Vec<String>, String> {
     };
     done.extend(autostart::remove()?);
     Ok(done)
+}
+
+fn runs_now(program: &str) -> bool {
+    std::process::Command::new("pgrep")
+        .args(["-x", "--", program])
+        .stdout(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success())
 }
 
 fn running(cmd: &str) -> bool {
@@ -470,11 +507,25 @@ mod tests {
     }
 
     #[test]
+    fn a_bar_is_not_started_next_to_another_bar() {
+        let bar = apps(&["skyline"]);
+        let with = |start: &str| Existing { starts: vec![start.into()], ..Default::default() };
+        let p = plan(&bar, Desktop::Niri, &wayland(), &with("spawn-at-startup \"waybar\""));
+        assert!(p.keep.is_empty());
+        assert_eq!(p.skip[0].2, "waybar does this now. Start skyline instead of it");
+        let p = plan(&bar, Desktop::Hyprland, &wayland(), &with("hl.exec_cmd(\"app --flags\")"));
+        assert_eq!(describe(p.keep[0].1), "start skyline");
+        let p = plan(&bar, Desktop::Sway, &wayland(), &with("exec skyline"));
+        assert_eq!(p.skip[0].2, "your config starts it already");
+        assert_eq!(plan(&bar, Desktop::Gnome, &wayland(), &Existing::default()).skip[0].2, needs(Runs::Wlroots));
+    }
+
+    #[test]
     fn gnome_gets_no_wlroots_lines_or_rules() {
         let p = plan(&apps(&["beacon", "dayglass"]), Desktop::Gnome, &wayland(), &Existing::default());
         let kept: Vec<String> = p.keep.iter().map(|(_, i)| describe(*i)).collect();
         assert_eq!(kept, ["SUPER + space runs beacon"]);
-        assert!(p.skip.iter().any(|(_, _, w)| *w == needs(Runs::Wlroots)));
+        assert!(p.skip.iter().any(|(_, _, w)| w == needs(Runs::Wlroots)));
     }
 
     #[test]

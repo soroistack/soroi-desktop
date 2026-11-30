@@ -43,7 +43,7 @@ The first change to a main config saves the old file as `<file>.before-soroi-set
 running session of the same desktop, setup also starts the new programs at once, and Sway and i3
 reload.
 
-Where the apps run: Backdrop, Latch, Viewfinder and the Beacon clipboard watcher need a
+Where the apps run: Backdrop, Latch, Viewfinder, Skyline and the Beacon clipboard watcher need a
 wlroots compositor (Hyprland, Sway, niri or another Wayland one). Tidings needs dunst, so not
 GNOME or KDE. Lineup, Standby and Tailor need Hyprland. Upkeep needs pacman. The rest run anywhere.
 
@@ -58,6 +58,7 @@ GNOME or KDE. Lineup, Standby and Tailor need Hyprland. Upkeep needs pacman. The
 | Viewfinder | Print opens Viewfinder                                     |
 | Backdrop   | Starts `awww-daemon` and `backdrop --daemon`               |
 | Tidings    | Starts `tidings --record`, which keeps the history         |
+| Skyline    | Starts `skyline`, unless another bar like waybar runs      |
 | Dayglass   | A window rule: the popover floats under the bar            |
 
 Setup prints the steps it cannot do, like the waybar module for Dayglass and the idle daemon's

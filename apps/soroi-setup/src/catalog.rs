@@ -25,8 +25,9 @@ pub enum Rule {
 /// One thing setup adds to the desktop config.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wire {
-    /// Runs when the session starts.
-    Start { cmd: &'static str, on: Runs },
+    /// Runs when the session starts. `replaces` names programs that do the same job: setup never
+    /// starts `cmd` next to one of them.
+    Start { cmd: &'static str, on: Runs, replaces: &'static [&'static str] },
     /// `keys` is "MODS + key" with SUPER, CTRL, ALT and SHIFT, and an xkb key name.
     Bind { keys: &'static str, cmd: &'static str, on: Runs },
     /// `app` is the Wayland app id and the X11 class.
@@ -34,7 +35,7 @@ pub enum Wire {
 }
 
 const fn start(cmd: &'static str) -> Wire {
-    Wire::Start { cmd, on: Runs::Anywhere }
+    Wire::Start { cmd, on: Runs::Anywhere, replaces: &[] }
 }
 
 const fn bind(keys: &'static str, cmd: &'static str) -> Wire {
@@ -127,7 +128,7 @@ pub const APPS: &[App] = &[
             bind("SUPER + space", "beacon"),
             Wire::Rule { app: "beacon", rule: Rule::Launcher },
             // The clipboard watcher uses wl-paste, which needs the data control protocol.
-            Wire::Start { cmd: "beacon --clipboard-watch", on: Runs::Wlroots },
+            Wire::Start { cmd: "beacon --clipboard-watch", on: Runs::Wlroots, replaces: &[] },
             Wire::Bind { keys: "SUPER + V", cmd: "beacon --clipboard", on: Runs::Wlroots },
         ],
         note: None,
@@ -229,9 +230,22 @@ pub const APPS: &[App] = &[
         note: None,
     },
     App {
+        name: "skyline",
+        label: "Skyline",
+        about: "Status bar",
+        aur: false,
+        runs: Runs::Wlroots,
+        wire: &[Wire::Start {
+            cmd: "skyline",
+            on: Runs::Wlroots,
+            replaces: &["waybar", "ironbar", "eww", "ags", "swaybar"],
+        }],
+        note: None,
+    },
+    App {
         name: "soroi-notes",
-        label: "Soroi Notes",
-        about: "Soroi Notes in a native window",
+        label: "Notes",
+        about: "Notes on this computer, with optional Soroi sync",
         aur: false,
         runs: Runs::Anywhere,
         wire: &[],
