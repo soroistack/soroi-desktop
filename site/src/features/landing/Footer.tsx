@@ -1,4 +1,4 @@
-import { REPO, SOROI } from "./links";
+import { AUTH, REPO, SOROI } from "./links";
 
 export function Footer() {
   return (
@@ -10,6 +10,9 @@ export function Footer() {
         </a>
         <a href={`${REPO}/releases`} className="rounded hover:text-text focus-visible:outline-2 focus-visible:outline-iris">
           Releases
+        </a>
+        <a href={AUTH} className="rounded hover:text-text focus-visible:outline-2 focus-visible:outline-iris">
+          Soroi Auth
         </a>
         <a href={SOROI} className="rounded hover:text-text focus-visible:outline-2 focus-visible:outline-iris">
           Soroi

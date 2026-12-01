@@ -1,5 +1,6 @@
 export const REPO = "https://github.com/soroistack/soroi-desktop";
 export const SOROI = "https://soroi.dev";
+export const AUTH = "https://auth.kaarel.dev";
 
 export const THEMES = [
   { name: "Rosé Pine", colors: ["#191724", "#c4a7e7", "#9ccfd8", "#eb6f92", "#f6c177"] },
