@@ -1,11 +1,13 @@
 import { useState } from "react";
 
+import { useAurHelper } from "./aur-helper";
+import { AurSwitch } from "./AurSwitch";
 import { Command } from "./Command";
 import { installMethods } from "./install";
 
 export function InstallBox({ picked }: { picked: ReadonlySet<string> }) {
   const [active, setActive] = useState("arch");
-  const methods = installMethods(picked);
+  const methods = installMethods(picked, useAurHelper());
   const current = methods.find((method) => method.id === active);
   return (
     <div id="install" className="min-w-0 scroll-mt-8 rounded-2xl bg-surface p-2 shadow-window ring-1 ring-hl-med">
@@ -33,7 +35,10 @@ export function InstallBox({ picked }: { picked: ReadonlySet<string> }) {
           </p>
         )}
       </div>
-      <p className="px-3 pt-2 pb-2 text-xs leading-relaxed font-medium text-muted">{current?.note}</p>
+      <div className="flex items-start justify-between gap-4 px-3 pt-2 pb-2">
+        <p className="text-xs leading-relaxed font-medium text-muted">{current?.note}</p>
+        {(active === "arch" || active === "setup") && <AurSwitch />}
+      </div>
     </div>
   );
 }

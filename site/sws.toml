@@ -6,6 +6,8 @@ root = "/public"
 compression = true
 # Off: the defaults cache images for a year under names that never change.
 cache-control-headers = false
+# The canonical page URL has no slash: /dayglass serves dayglass/index.html itself.
+redirect-trailing-slash = false
 
 [advanced]
 
@@ -22,6 +24,28 @@ source = "/"
 Cache-Control = "no-cache"
 
 [[advanced.headers]]
+source = "/{backdrop,beacon,burrow,dayglass,earshot,headroom,latch,lineup,lookout,manifest,moorings,notes,pinhole,skyline,standby,tailor,tidings,upkeep,uplink,viewfinder}"
+[advanced.headers.headers]
+Cache-Control = "no-cache"
+
+[[advanced.headers]]
+source = "/{backdrop,beacon,burrow,dayglass,earshot,headroom,latch,lineup,lookout,manifest,moorings,notes,pinhole,skyline,standby,tailor,tidings,upkeep,uplink,viewfinder}/"
+[advanced.headers.headers]
+Cache-Control = "no-cache"
+
+[[advanced.headers]]
 source = "**/*.html"
+[advanced.headers.headers]
+Cache-Control = "no-cache"
+
+# Browsers show the script instead of downloading it, and it is always the newest one.
+[[advanced.headers]]
+source = "/install.sh"
+[advanced.headers.headers]
+Content-Type = "text/plain; charset=utf-8"
+Cache-Control = "no-cache"
+
+[[advanced.headers]]
+source = "/{versions.json,sitemap.xml,robots.txt}"
 [advanced.headers.headers]
 Cache-Control = "no-cache"

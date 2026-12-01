@@ -58,7 +58,7 @@ export function AppIndex({ picked, onChange }: Props) {
                   <span className="font-mono text-xs text-muted">{appVersion(app) ?? "source"}</span>
                 </label>
                 <a
-                  href={`#${app.id}`}
+                  href={`/${app.id}`}
                   aria-label={`About ${app.name}`}
                   className="group rounded-lg px-3 py-2 focus-visible:outline-2 focus-visible:outline-iris"
                 >

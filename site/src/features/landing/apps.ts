@@ -64,6 +64,8 @@ export const GROUPS: { id: GroupId; title: string; platforms: string; note: stri
   },
 ];
 
+export type Screenshot = { src: string; alt: string; width: number; height: number };
+
 export type DesktopApp = {
   id: string;
   name: string;
@@ -72,7 +74,7 @@ export type DesktopApp = {
   summary: string;
   facts: [string, string][];
   icon: string;
-  shot?: { src: string; alt: string; width: number; height: number };
+  shot?: Screenshot;
   systems: string;
   /** The folder in apps/, when it is not the id. */
   dir?: string;

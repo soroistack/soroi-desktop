@@ -1,4 +1,6 @@
 import { SETUP_VERSION } from "./apps";
+import { useAurHelper } from "./aur-helper";
+import { AurSwitch } from "./AurSwitch";
 import { Command } from "./Command";
 
 const STEPS: [string, string][] = [
@@ -9,6 +11,7 @@ const STEPS: [string, string][] = [
 ];
 
 export function Setup() {
+  const helper = useAurHelper();
   return (
     <section id="setup" className="scroll-mt-8 border-t border-hl-low">
       <div className="mx-auto grid max-w-6xl grid-cols-1 gap-12 px-4 py-20 sm:px-6 lg:grid-cols-12 lg:gap-16">
@@ -18,9 +21,12 @@ export function Setup() {
             soroi-setup asks what you want, shows the plan, and changes nothing before you say yes.
           </p>
           <div className="mt-8">
-            <Command text={"yay -S soroi-setup-bin\nsoroi-setup"} />
+            <Command text={`${helper} -S soroi-setup-bin\nsoroi-setup`} />
           </div>
-          <p className="mt-3 font-mono text-xs text-muted">soroi-setup {SETUP_VERSION} · soroi-setup --dry-run only shows the plan</p>
+          <div className="mt-3 flex items-start justify-between gap-4">
+            <p className="font-mono text-xs text-muted">soroi-setup {SETUP_VERSION} · soroi-setup --dry-run only shows the plan</p>
+            <AurSwitch />
+          </div>
         </div>
         <dl className="divide-y divide-hl-low border-y border-hl-low lg:col-span-7">
           {STEPS.map(([label, text]) => (

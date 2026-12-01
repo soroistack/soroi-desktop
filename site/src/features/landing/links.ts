@@ -1,3 +1,4 @@
+export const SITE = "https://desktop.soroi.dev";
 export const REPO = "https://github.com/soroistack/soroi-desktop";
 export const SOROI = "https://soroi.dev";
 export const AUTH = "https://auth.kaarel.dev";

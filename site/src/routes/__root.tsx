@@ -3,9 +3,9 @@ import type { ReactNode } from "react";
 import { HeadContent, Scripts, createRootRoute } from "@tanstack/react-router";
 
 import lookoutShot from "~/assets/screenshots/lookout.png";
+import { SITE } from "~/features/landing/links";
 import css from "~/styles.css?url";
 
-const SITE = "https://desktop.soroi.dev";
 const TITLE = "Soroi Desktop: small, fast apps for Linux and macOS";
 const DESCRIPTION =
   "Desktop apps that do one job each: a calendar and a system monitor for Linux and macOS, and a status bar, notes, network, sound, display, device, disk, file, image, screenshot and lock screen apps for Linux. Free, open source, no account.";
@@ -30,7 +30,6 @@ export const Route = createRootRoute({
       { rel: "stylesheet", href: css },
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
       { rel: "apple-touch-icon", href: "/icon.png" },
-      { rel: "canonical", href: SITE },
     ],
   }),
   shellComponent: RootDocument,

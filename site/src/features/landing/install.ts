@@ -1,9 +1,13 @@
+import type { AurHelper } from "./aur-helper";
 import { type DesktopApp, APPS, appDir, appVersion } from "./apps";
-import { REPO } from "./links";
+import { REPO, SITE } from "./links";
 
 export type InstallMethod = { id: string; label: string; note: string; command: string | null };
 
 const PER_LINE = 2;
+
+// install.sh cannot install these: they need files that only root can write, or pacman.
+const ROOT_OR_ARCH = ["latch", "standby", "upkeep"];
 
 // Long package lists span lines with a trailing backslash.
 function wrap(start: string, words: string[]) {
@@ -18,13 +22,15 @@ function names(apps: DesktopApp[]) {
 }
 
 /** The commands that install the picked apps, one per way to install. */
-export function installMethods(picked: ReadonlySet<string>): InstallMethod[] {
+export function installMethods(picked: ReadonlySet<string>, helper: AurHelper): InstallMethod[] {
   const apps = APPS.filter((app) => picked.has(app.id));
   const packaged = apps.filter((app) => appVersion(app));
   const unpackaged = apps.filter((app) => !appVersion(app));
   const mac = apps.filter((app) => app.group === "both");
   const linuxOnly = apps.filter((app) => app.group !== "both");
   const fromSource = unpackaged.length > 0 ? ` ${names(unpackaged)} has no package yet, so it installs from source.` : "";
+  const portable = packaged.filter((app) => !ROOT_OR_ARCH.includes(app.id));
+  const left = apps.filter((app) => !portable.includes(app));
   const everyPackage = packaged.length === APPS.filter((app) => appVersion(app)).length;
 
   return [
@@ -32,7 +38,7 @@ export function installMethods(picked: ReadonlySet<string>): InstallMethod[] {
       id: "arch",
       label: "Arch Linux",
       note: `Prebuilt, from the AUR. Leave out -bin to build from source.${fromSource}`,
-      command: packaged.length > 0 ? wrap("yay -S", packaged.map((app) => `soroi-${app.id}-bin`)) : null,
+      command: packaged.length > 0 ? wrap(`${helper} -S`, packaged.map((app) => `soroi-${app.id}-bin`)) : null,
     },
     {
       id: "setup",
@@ -40,8 +46,17 @@ export function installMethods(picked: ReadonlySet<string>): InstallMethod[] {
       note: `Installs your picks, adds their autostart and shortcuts to your desktop, and sets one theme. It shows the plan and asks first.${fromSource}`,
       command:
         packaged.length > 0
-          ? `yay -S soroi-setup-bin\nsoroi-setup ${everyPackage ? "--all" : `--apps ${packaged.map((app) => app.id).join(",")}`}`
+          ? `${helper} -S soroi-setup-bin\nsoroi-setup ${everyPackage ? "--all" : `--apps ${packaged.map((app) => app.id).join(",")}`}`
           : null,
+    },
+    {
+      id: "linux",
+      label: "Any Linux",
+      note: `For x86_64 with glibc 2.43 or newer, for example Ubuntu 26.04 and Fedora 44. Debian 13 and Ubuntu 24.04 are older, so build from source there. It checks the checksums, needs no root and installs to ~/.local.${
+        left.length > 0 ? ` It leaves out ${names(left)}.` : ""
+      }`,
+      command:
+        portable.length > 0 ? wrap(`curl -fsSL ${SITE}/install.sh | sh -s --${portable.length > PER_LINE ? " \\\n " : ""}`, portable.map((app) => app.id)) : null,
     },
     {
       id: "brew",

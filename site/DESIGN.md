@@ -24,7 +24,12 @@ the page. It is the Lookout site's design, widened to six apps.
   platforms, one sentence). One section per app, zig-zag on `lg` (text 5 columns, screenshot 7).
   Portrait screenshots (Dayglass) are capped at `max-w-xs`. An app without a screenshot gets one text
   column. Apps that run on macOS show a `brew install` line under the AUR line.
-- "No account" and "Themes" close the page. Facts are labelled `dl` lists with `divide-y`, never cards.
+- "No account", "Themes" and "All your dev tools, in one place" (what Soroi is, with a link to soroi.dev)
+  close the page. Facts are labelled `dl` lists with `divide-y`, never cards.
+
+- App pages (`/dayglass`, route `$app`): the same catalog entry, then the extra screenshots from
+  `more-shots.ts`, the install commands, the previous and next app, and the Soroi section. The home page
+  links to them from the app headings and the arrows of the picker.
 
 ## Rules
 
@@ -34,6 +39,11 @@ the page. It is the Lookout site's design, widened to six apps.
 - Screenshots come from each app's `--demo` mode and live in `src/assets`, so their URLs change with
   their content. Never put them in `public/`: the server caches those for a long time.
 - Install commands use the AUR names `soroi-<app>-bin`. A command can span lines with a trailing `\`.
-- Pages are pre-rendered. `sws.toml` sends `no-cache` for HTML and `immutable` for `/assets`.
+  The yay/paru switch changes every Arch command and is remembered per viewer.
+- "Any Linux" runs `public/install.sh`. The distributions in its note come from the glibc that the released
+  binaries need (`objdump -T`). Check it again when the release runner changes.
+- Pages are pre-rendered, and so is `sitemap.xml`. `sws.toml` sends `no-cache` for HTML and `immutable` for
+  `/assets`. A new app goes in the page lists of `sws.toml` and in `install.sh`.
+- Page URLs have no trailing slash. `/dayglass` and `/dayglass/` both answer with the page.
 
-Last updated: 2026-11-30, thirteen apps and the platforms section.
+Last updated: 2026-12-01, app pages, the AUR helper switch and install.sh.

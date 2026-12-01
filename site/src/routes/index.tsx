@@ -9,9 +9,14 @@ import { Hero } from "~/features/landing/Hero";
 import { Nav } from "~/features/landing/Nav";
 import { Platforms } from "~/features/landing/Platforms";
 import { Setup } from "~/features/landing/Setup";
+import { Soroi } from "~/features/landing/Soroi";
+import { SITE } from "~/features/landing/links";
 import { Themes } from "~/features/landing/Themes";
 
-export const Route = createFileRoute("/")({ component: Home });
+export const Route = createFileRoute("/")({
+  head: () => ({ links: [{ rel: "canonical", href: `${SITE}/` }] }),
+  component: Home,
+});
 
 function Home() {
   return (
@@ -36,6 +41,7 @@ function Home() {
         </div>
         <Account />
         <Themes />
+        <Soroi />
       </main>
       <Footer />
     </div>
