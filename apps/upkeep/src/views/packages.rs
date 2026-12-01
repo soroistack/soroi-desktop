@@ -11,6 +11,7 @@ use crate::check::{Level, Pkg};
 use crate::date;
 use crate::format;
 use crate::list::{SortKey, Tab};
+use crate::pm;
 use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Theme, W, font};
 
@@ -40,10 +41,11 @@ const COLS: [Col; 7] = [
 
 /// Left x and width of each column. Version gets up to 250 px, notes the rest.
 fn layout(rect: Rect) -> ([f32; 7], [f32; 7]) {
-    let fixed: f32 = COLS.iter().map(|c| c.width).sum::<f32>() + GAP * 6.0 + PAD * 2.0;
+    let mut ws = COLS.map(|c| c.width);
+    ws[2] = super::repo_width();
+    let fixed: f32 = ws.iter().sum::<f32>() + GAP * 6.0 + PAD * 2.0;
     let rest = (rect.width() - fixed).max(0.0);
     let version = (rest - 140.0).clamp(150.0, 250.0);
-    let mut ws = COLS.map(|c| c.width);
     ws[3] = version;
     ws[6] = (rest - version).max(40.0);
     let mut xs = [0.0; 7];
@@ -72,7 +74,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
 }
 
 pub fn topbar(ui: &mut Ui, t: &Theme, app: &mut App) {
-    let mut sub = vec!["Arch Linux".to_string()];
+    let mut sub = vec![pm::os().name.clone()];
     if let Some(when) = app.report.as_ref().and_then(|r| r.last_upgrade) {
         sub.push(format!("last full upgrade {}", date::ago(when, date::now())));
     }
@@ -181,7 +183,7 @@ fn cards(ui: &mut Ui, t: &Theme, app: &mut App) {
             corner: if attention > 0 { format!("{attention} flagged") } else { String::new() },
             value: r.pkgs.len().to_string(),
             value_color: t.text,
-            sub: format!("{repo} repo · {aur} AUR · {new} new"),
+            sub: if pm::apt() { format!("{} updates · {new} new", r.pkgs.len() - new) } else { format!("{repo} repo · {aur} AUR · {new} new") },
             level: 0.0,
             level_color: t.foam,
         },
@@ -219,6 +221,7 @@ fn cards(ui: &mut Ui, t: &Theme, app: &mut App) {
             };
             (v, date::day(when), days)
         }
+        None if pm::apt() => ("unknown".into(), "No full upgrade in apt's history".into(), 0),
         None => ("unknown".into(), "No full upgrade in pacman.log".into(), 0),
     };
     let age_c = match days {
@@ -240,10 +243,14 @@ fn cards(ui: &mut Ui, t: &Theme, app: &mut App) {
             level_color: age_c,
         },
     );
-    ui.interact(rects[3], Id::unique("last-card"), Sense::hover()).on_hover_text(
+    let hover = if pm::apt() {
+        "The last full system upgrade that changed packages, from /var/log/apt/history.log.\n\
+         The longer the gap, the more changes come at once."
+    } else {
         "The last full system upgrade that changed packages, from /var/log/pacman.log.\n\
-         The longer the gap, the more changes come at once, and the more news posts can apply.",
-    );
+         The longer the gap, the more changes come at once, and the more news posts can apply."
+    };
+    ui.interact(rects[3], Id::unique("last-card"), Sense::hover()).on_hover_text(hover);
 }
 
 struct Verdict {
@@ -276,7 +283,7 @@ fn verdict_text(t: &Theme, app: &App) -> Verdict {
             let title = if tags.contains(&"reboot") { "Restart after" } else { "Check after" };
             v(title, format!("Safe to start. Then: {}", tags.join(" · ")), t.gold)
         }
-        Level::Routine => v("Routine upgrade", "Pacman handles everything. No manual steps.".into(), t.foam),
+        Level::Routine => v("Routine upgrade", format!("{} handles everything. No manual steps.", pm::title()), t.foam),
     }
 }
 
@@ -308,7 +315,8 @@ fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
     let mut search_rect = Rect::NOTHING;
     ui.allocate_ui_with_layout(vec2(ui.available_width(), 48.0), Layout::left_to_right(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
-        let labels: Vec<String> = Tab::ALL
+        let tabs = Tab::tabs();
+        let labels: Vec<String> = tabs
             .iter()
             .map(|tab| match &app.report {
                 Some(r) => format!("{}  {}", tab.label(), r.count(|p| tab.shows(p))),
@@ -316,9 +324,9 @@ fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
             })
             .collect();
         let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
-        let on = Tab::ALL.iter().position(|x| *x == app.tab).unwrap_or(0);
+        let on = tabs.iter().position(|x| *x == app.tab).unwrap_or(0);
         if let Some(i) = parts::segmented(ui, t, "tabs", &refs, on) {
-            app.set_tab(Tab::ALL[i]);
+            app.set_tab(tabs[i]);
         }
         let p = ui.painter().clone();
         let ks = parts::kbd_size(&p, "Tab");
@@ -401,7 +409,12 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
             }
             (Run::Checking { step, .. }, _) => {
                 let s = format!("{step}…");
-                empty(ui, t, body, &s, "Pacman lists are fetched into a temporary folder. The system stays as it is.");
+                let sub = if pm::apt() {
+                    "Package lists are fetched into a private folder. The system stays as it is."
+                } else {
+                    "Pacman lists are fetched into a temporary folder. The system stays as it is."
+                };
+                empty(ui, t, body, &s, sub);
             }
             _ => empty(ui, t, body, "Not checked yet", "Press F5 to check."),
         }
@@ -409,7 +422,8 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     };
     if report.pkgs.is_empty() {
         let when = date::clock(report.checked);
-        empty(ui, t, body, "Everything is up to date", &format!("Checked the repos and the AUR at {when}."));
+        let what = if pm::apt() { "the repos" } else { "the repos and the AUR" };
+        empty(ui, t, body, "Everything is up to date", &format!("Checked {what} at {when}."));
         return;
     }
     if app.table.rows.is_empty() {
@@ -506,7 +520,7 @@ fn paint_row(ui: &Ui, t: &Theme, r: Rect, pkg: &Pkg, on: bool, hover: bool) {
     let g = p.layout_job(job);
     p.galley(pos2(xs[1], mid - g.size().y / 2.0), g, name_c);
 
-    parts::tag(p, t, pos2(xs[2], mid), &pkg.repo, repo_color(t, &pkg.repo), true);
+    parts::tag(p, t, pos2(xs[2], mid), pm::short_repo(&pkg.repo), repo_color(t, &pkg.repo), true);
 
     let mut job = version_job(t, pkg, 12.0);
     truncate(&mut job, ws[3]);

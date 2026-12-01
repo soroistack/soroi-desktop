@@ -65,8 +65,18 @@ pub fn repo_color(t: &Theme, repo: &str) -> Color32 {
         "extra" => t.foam,
         "multilib" => t.gold,
         "aur" => t.rose,
+        "local" => t.subtle,
+        r if crate::pm::apt() && r.ends_with("-security") => t.gold,
+        r if crate::pm::apt() && r.ends_with("-updates") => t.foam,
+        r if crate::pm::apt() && r.ends_with("-backports") => t.rose,
+        _ if crate::pm::apt() => t.iris,
         _ => t.subtle,
     }
+}
+
+/// Width of the repo column. apt suites like `backports` are longer than Arch repos.
+pub fn repo_width() -> f32 {
+    if crate::pm::apt() { 84.0 } else { 64.0 }
 }
 
 fn fmt(w: W, size: f32, c: Color32) -> TextFormat {

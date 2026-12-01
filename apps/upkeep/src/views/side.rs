@@ -68,9 +68,9 @@ fn overview(ui: &mut Ui, t: &Theme, app: &App, acts: &mut Vec<Act>) {
     let sub = if r.pkgs.is_empty() {
         "Nothing to upgrade."
     } else if hand.is_empty() {
-        "Nothing to do by hand. Pacman handles this upgrade."
+        &format!("Nothing to do by hand. {} handles this upgrade.", crate::pm::title())
     } else {
-        "What pacman cannot do for you. Select a package for its details."
+        &format!("What {} cannot do for you. Select a package for its details.", crate::pm::name())
     };
     heading(ui, t, "Before you upgrade", sub);
     for n in &r.notes {

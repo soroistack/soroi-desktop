@@ -1,9 +1,11 @@
 # Upkeep
 
-An update and package manager for Arch Linux, for pacman and the AUR. Before you run
-`pacman -Syu`, it shows what the upgrade changes and which parts need you: a news post to read, a
-question pacman will ask, an AUR package to rebuild, a restart after. A second page searches the
-repos and the AUR, and installs and removes packages. In the style of [Lookout](../lookout).
+An update and package manager for Arch Linux (pacman and the AUR), Debian 12+ and Ubuntu 24.04+
+(apt). Before you run `pacman -Syu`, it shows what the upgrade changes and which parts need you: a
+news post to read, a question pacman will ask, an AUR package to rebuild, a restart after. A second
+page searches the repos and the AUR, and installs and removes packages. In the style of
+[Lookout](../lookout). On Debian and Ubuntu it does the same with apt, see
+[Debian and Ubuntu](#debian-and-ubuntu).
 
 ![Upkeep overview](docs/overview.png)
 
@@ -56,6 +58,22 @@ scripts/install.sh upkeep
 ```
 
 It needs `pacman-contrib` for `checkupdates`, and `curl` for the AUR and the news feed.
+
+## Debian and Ubuntu
+
+Upkeep uses apt when pacman is not installed. There is no AUR and no news feed there, so those
+parts do not show.
+
+- **Safe to check**: the check runs `apt-get update` into `~/.cache/upkeep/apt`, as your user, and
+  plans the upgrade with `apt-get -s dist-upgrade`. The system lists stay as they are. If the
+  refresh fails, the check reads the system lists and says that they can be old.
+- **What needs you**: packages the upgrade removes, held packages (`apt-mark hold`), upgrades apt
+  keeps back, config files you changed (dpkg asks which version to keep), a new kernel, libc or
+  systemd (restart), a restart an earlier upgrade asked for, leftover `.dpkg-dist` and `.dpkg-old`
+  files, and on Ubuntu, phased updates that wait for this machine's turn.
+- **Upgrade, install, remove** open your terminal with `sudo apt update && sudo apt full-upgrade`,
+  `sudo apt update && sudo apt install name` and `sudo apt remove --autoremove name`. Without sudo,
+  they use `su -c`.
 
 ## Use
 

@@ -5,6 +5,7 @@ mod date;
 mod demo;
 mod format;
 mod list;
+mod pm;
 mod risk;
 mod settings;
 mod theme;
@@ -40,6 +41,7 @@ fn main() -> Result<(), String> {
         }
         _ => {}
     }
+    pm::init(args.iter().any(|a| a == "--demo"));
     if args.iter().any(|a| a == "--check") {
         std::process::exit(print_check(args.iter().any(|a| a == "--demo")));
     }
@@ -74,13 +76,24 @@ fn print_check(demo: bool) -> i32 {
     };
     let aur = r.count(check::Pkg::is_aur);
     let new = r.count(|p| p.old.is_none());
-    println!(
-        "{} packages ({} repo, {aur} AUR, {new} new), download {}, {} on disk",
-        r.pkgs.len(),
-        r.pkgs.len() - aur,
-        format::size(r.download()),
-        format::delta(r.size_delta())
-    );
+    if pm::apt() {
+        println!(
+            "{}: {} packages ({new} new, {} removed), download {}, {} on disk",
+            pm::os().name,
+            r.pkgs.len(),
+            r.removed.len(),
+            format::size(r.download()),
+            format::delta(r.size_delta())
+        );
+    } else {
+        println!(
+            "{} packages ({} repo, {aur} AUR, {new} new), download {}, {} on disk",
+            r.pkgs.len(),
+            r.pkgs.len() - aur,
+            format::size(r.download()),
+            format::delta(r.size_delta())
+        );
+    }
     if let Some(t) = r.last_upgrade {
         println!("Last full upgrade: {} ({})", date::day(t), date::ago(t, date::now()));
     }

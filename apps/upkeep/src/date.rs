@@ -1,4 +1,4 @@
-//! Just enough date handling for pacman.log and the news feed. Times are Unix seconds in UTC.
+//! Just enough date handling for pacman.log, apt's history.log and the news feed. Times are Unix seconds in UTC.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -56,6 +56,19 @@ pub fn parse_log(s: &str) -> Option<i64> {
     let (h, mi, se) = (num(&s[11..13])?, num(&s[14..16])?, num(&s[17..19])?);
     let off = if s.len() > 19 { offset(&s[19..])? } else { 0 };
     Some(days_from_civil(y, mo, d) * 86_400 + h * 3600 + mi * 60 + se - off)
+}
+
+/// A local time without a zone, like `2026-12-01  21:48:17` in apt's history.log.
+pub fn parse_local(s: &str) -> Option<i64> {
+    let mut it = s.split_whitespace();
+    let t = parse_log(&format!("{}T{}", it.next()?, it.next()?))?;
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    let tt = t as libc::time_t;
+    // SAFETY: localtime_r writes into our own tm and reads only tt.
+    if unsafe { libc::localtime_r(&tt, &mut tm) }.is_null() {
+        return Some(t);
+    }
+    Some(t - tm.tm_gmtoff as i64)
 }
 
 const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

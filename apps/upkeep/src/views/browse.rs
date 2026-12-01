@@ -14,6 +14,7 @@ use crate::app::{App, FIND_ID, Job};
 use crate::browse::{Details, Found, Scope};
 use crate::check::{Helper, Level, Note};
 use crate::format;
+use crate::pm;
 use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Theme, W, font};
 
@@ -58,7 +59,8 @@ fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
         let p = ui.painter().clone();
         let (r, _) = ui.allocate_exact_size(parts::kbd_size(&p, "Tab"), Sense::hover());
         parts::kbd(&p, t, r.left_center(), "Tab");
-        let labels: Vec<String> = Scope::ALL
+        let scopes = Scope::tabs();
+        let labels: Vec<String> = scopes
             .iter()
             .map(|s| match app.browse.count(*s) {
                 Some(n) => format!("{}  {n}", s.label()),
@@ -66,24 +68,28 @@ fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
             })
             .collect();
         let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
-        let on = Scope::ALL.iter().position(|s| *s == app.browse.scope).unwrap_or(0);
+        let on = scopes.iter().position(|s| *s == app.browse.scope).unwrap_or(0);
         if let Some(i) = parts::segmented(ui, t, "scopes", &refs, on) {
-            app.browse.set_scope(Scope::ALL[i]);
+            app.browse.set_scope(scopes[i]);
         }
         ui.add_space(6.0);
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::hover());
         search_rect = r;
     });
     let b = &mut app.browse;
-    let hint = if b.scope == Scope::Installed { "Filter installed packages" } else { "Search the repos and the AUR" };
+    let hint = if b.scope == Scope::Installed { "Filter installed packages" } else { search_what() };
     if search_field(ui, t, search_rect, Id::unique(FIND_ID), &mut b.query, hint, &mut b.table.focus_search, b.searching) {
         b.edited();
     }
 }
 
+fn search_what() -> &'static str {
+    if pm::apt() { "Search the repos" } else { "Search the repos and the AUR" }
+}
+
 /// Left x and width of each column: dot, package, repo, version, votes or size, description.
 fn layout(rect: Rect) -> ([f32; 6], [f32; 6]) {
-    let mut ws = [10.0, 200.0, 64.0, 0.0, 56.0, 0.0];
+    let mut ws = [10.0, 200.0, super::repo_width(), 0.0, 56.0, 0.0];
     let fixed: f32 = ws.iter().sum::<f32>() + GAP * 5.0 + PAD * 2.0;
     let rest = (rect.width() - fixed).max(0.0);
     ws[3] = (rest * 0.3).clamp(130.0, 220.0);
@@ -103,7 +109,12 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect, acts: &mut Vec<Act>)
     let head = Rect::from_min_size(rect.min, vec2(rect.width(), HEAD_H));
     let (xs, ws) = layout(rect);
     let installed_scope = app.browse.scope == Scope::Installed;
-    let titles = ["", "Package", "Repo", "Version", if installed_scope { "Size" } else { "Votes" }, "Description"];
+    let num_title = match (installed_scope, pm::apt()) {
+        (true, _) => "Size",
+        (false, true) => "",
+        (false, false) => "Votes",
+    };
+    let titles = ["", "Package", "Repo", "Version", num_title, "Description"];
     for (i, title) in titles.iter().enumerate() {
         let y = head.center().y;
         if i == 4 {
@@ -121,15 +132,19 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect, acts: &mut Vec<Act>)
     if installed_scope {
         match (&b.installed, &b.installed_error) {
             (None, Some(e)) => return empty(ui, t, body, "Cannot read the installed packages", e),
-            (None, None) => return empty(ui, t, body, "Reading the installed packages…", "From the pacman database."),
+            (None, None) => {
+                let from = if pm::apt() { "From the dpkg database." } else { "From the pacman database." };
+                return empty(ui, t, body, "Reading the installed packages…", from);
+            }
             _ => {}
         }
     } else if q.is_empty() && b.searched.is_empty() {
-        return empty(ui, t, body, "Search the repos and the AUR", "Type a name, or a word from the description.");
+        return empty(ui, t, body, search_what(), "Type a name, or a word from the description.");
     }
     if b.table.rows.is_empty() {
         if b.searching {
-            return empty(ui, t, body, "Searching…", "The package database and the AUR.");
+            let what = if pm::apt() { "The package lists." } else { "The package database and the AUR." };
+            return empty(ui, t, body, "Searching…", what);
         }
         let head = if installed_scope {
             format!("No installed package matches \u{201c}{q}\u{201d}")
@@ -251,7 +266,7 @@ fn paint_row(ui: &Ui, t: &Theme, r: Rect, f: &Found, on: bool, hover: bool, inst
         p.galley(pos2(x, mid - g.size().y / 2.0), g, c);
     };
     line(&f.name, xs[1], ws[1], W::SemiBold, 13.0, if on { t.iris } else { t.text });
-    parts::tag(p, t, pos2(xs[2], mid), &f.repo, repo_color(t, &f.repo), true);
+    parts::tag(p, t, pos2(xs[2], mid), pm::short_repo(&f.repo), repo_color(t, &f.repo), true);
 
     let mut job = LayoutJob::default();
     let fmt = |wt, c| TextFormat { font_id: font(wt, 12.0), color: c, valign: Align::Center, ..Default::default() };
@@ -308,17 +323,18 @@ fn helper_name(h: Helper) -> &'static str {
         Helper::Yay => "yay",
         Helper::Paru => "paru",
         Helper::Pacman => "makepkg",
+        Helper::Apt { .. } => "apt",
     }
 }
 
 fn overview(ui: &mut Ui, t: &Theme, app: &App) {
     let b = &app.browse;
     let sub = if b.scope == Scope::Installed {
-        "Everything pacman installed. Select a package to remove it."
+        format!("Everything {} installed. Select a package to remove it.", if pm::apt() { "dpkg" } else { "pacman" })
     } else {
-        "Search the repos and the AUR. Select a package to install or remove it."
+        format!("{}. Select a package to install or remove it.", search_what())
     };
-    heading(ui, t, "Packages", sub);
+    heading(ui, t, "Packages", &sub);
     for p in b.problems.iter().chain(&b.installed_error) {
         note_card(ui, t, &Note::new(Level::Caution, "problem", p.as_str()));
     }
@@ -328,15 +344,22 @@ fn overview(ui: &mut Ui, t: &Theme, app: &App) {
         let foreign = list.iter().filter(|f| f.is_aur()).count();
         fact(ui, t, "Installed", &format::count(list.len(), "package", "packages"));
         fact(ui, t, "By you", &by_you.to_string());
-        fact(ui, t, "AUR and local", &foreign.to_string());
+        fact(ui, t, if pm::apt() { "From no repo" } else { "AUR and local" }, &foreign.to_string());
     }
     section(ui, t, "How it works");
     let term = app.terminal.as_ref().map_or("a terminal", |x| x.name.as_str());
-    let text = format!(
-        "Install and Remove open {term}. Pacman shows every change there and asks before it starts. \
-         AUR packages build with {}. Search uses the package database from the last sync.",
-        helper_name(app.helper())
-    );
+    let text = if pm::apt() {
+        format!(
+            "Install and Remove open {term}. apt shows every change there and asks before it starts. \
+             Search uses the package lists from the last apt update. Install updates them first."
+        )
+    } else {
+        format!(
+            "Install and Remove open {term}. Pacman shows every change there and asks before it starts. \
+             AUR packages build with {}. Search uses the package database from the last sync.",
+            helper_name(app.helper())
+        )
+    };
     ui.add(Label::new(RichText::new(text).font(font(W::Regular, 12.5)).color(t.subtle)).wrap());
     section(ui, t, "Keys");
     for (k, v) in [

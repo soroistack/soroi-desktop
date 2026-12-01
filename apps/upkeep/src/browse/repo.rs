@@ -22,7 +22,7 @@ pub fn search(words: &[String]) -> Result<Vec<Found>, String> {
     Ok(parse_search(&stdout(&out)))
 }
 
-fn escape(word: &str) -> String {
+pub(super) fn escape(word: &str) -> String {
     let mut s = String::with_capacity(word.len());
     for c in word.chars() {
         if "\\.+*?()|[]{}^$".contains(c) {

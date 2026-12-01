@@ -1,4 +1,5 @@
 //! Rules that mark what in an upgrade needs a person: news to read, prompts, restarts and AUR rebuilds.
+//! The package names cover Arch and Debian. A name the system does not have never matches.
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
@@ -6,22 +7,29 @@ use std::collections::HashSet;
 use crate::check::{Helper, Level, News, Note, Pkg, Report};
 use crate::date;
 use crate::format;
+use crate::pm;
 use crate::version::{Change, major_minor, vercmp};
 
 const DAY: i64 = 86_400;
 
 const KERNELS: [&str; 6] = ["linux", "linux-lts", "linux-zen", "linux-hardened", "linux-rt", "linux-rt-lts"];
-const CORE: [&str; 5] = ["glibc", "systemd", "systemd-libs", "dbus", "dbus-broker"];
-const SESSION: [&str; 20] = [
+const CORE: [&str; 8] = ["glibc", "systemd", "systemd-libs", "dbus", "dbus-broker", "libc6", "libsystemd0", "dbus-daemon"];
+const SESSION: [&str; 27] = [
     "mesa", "vulkan-radeon", "vulkan-intel", "nvidia", "nvidia-open", "nvidia-dkms", "nvidia-open-dkms", "nvidia-utils",
     "xorg-server", "xorg-xwayland", "wayland", "hyprland", "sway", "wlroots", "kwin", "plasma-workspace", "gnome-shell",
-    "mutter", "pipewire", "wireplumber",
+    "mutter", "pipewire", "wireplumber", "libgl1-mesa-dri", "mesa-vulkan-drivers", "xserver-xorg-core", "xwayland",
+    "kwin-wayland", "kwin-x11", "nvidia-driver",
 ];
 /// Interpreters keep modules in a folder named after the minor version. Modules for 3.14 do not load in 3.15.
 const INTERPRETERS: [&str; 3] = ["python", "perl", "ruby"];
 
 fn is_kernel(n: &str) -> bool {
-    KERNELS.contains(&n) || n.starts_with("linux-cachyos")
+    KERNELS.contains(&n) || n.starts_with("linux-cachyos") || debian_kernel(n)
+}
+
+/// Debian and Ubuntu install each kernel as a new package, like `linux-image-6.1.0-41-amd64`.
+fn debian_kernel(n: &str) -> bool {
+    n.starts_with("linux-image-")
 }
 
 fn interpreter_bump(p: &Pkg) -> bool {
@@ -100,12 +108,13 @@ pub fn assess(r: &mut Report, foreign: &HashSet<String>) {
     let now = r.checked;
     let since = r.last_upgrade.unwrap_or(now - 30 * DAY);
     let mut global: Vec<Note> = Vec::new();
+    let apt = pm::apt();
 
     if let Some(e) = &r.plan_error {
         global.push(Note::new(
             Level::Attention,
             "conflict",
-            format!("Pacman cannot plan the upgrade on its own. It asks you how to solve this, or stops: {e}"),
+            format!("{} cannot plan the upgrade on its own. It asks you how to solve this, or stops: {e}", pm::title()),
         ));
     }
 
@@ -154,7 +163,7 @@ pub fn assess(r: &mut Report, foreign: &HashSet<String>) {
     for p in r.pkgs.iter_mut() {
         let upgrade = p.old.is_some();
         let name = p.name.as_str();
-        if upgrade && is_kernel(name) {
+        if is_kernel(name) && (upgrade || debian_kernel(name)) {
             reboot.push(p.name.clone());
             p.notes.push(Note::new(Level::Caution, "reboot", "New kernel. Restart after the upgrade. Until then, new USB, network or VPN modules may fail to load."));
         } else if upgrade && CORE.contains(&name) {
@@ -185,11 +194,23 @@ pub fn assess(r: &mut Report, foreign: &HashSet<String>) {
         }
         if upgrade && !p.modified.is_empty() {
             configs.extend(p.modified.iter().cloned());
-            p.notes.push(Note::new(
-                Level::Caution,
-                "pacnew",
-                format!("You changed {}. If the package changes it too, pacman saves its copy as .pacnew for you to merge.", p.modified.join(", ")),
-            ));
+            let note = if apt {
+                Note::new(
+                    Level::Caution,
+                    "conffile",
+                    format!("You changed {}. If the package changes it too, dpkg stops and asks which version to keep.", p.modified.join(", ")),
+                )
+            } else {
+                Note::new(
+                    Level::Caution,
+                    "pacnew",
+                    format!("You changed {}. If the package changes it too, pacman saves its copy as .pacnew for you to merge.", p.modified.join(", ")),
+                )
+            };
+            p.notes.push(note);
+        }
+        if apt && upgrade && p.repo.ends_with("-security") {
+            p.notes.push(Note::new(Level::Routine, "security", format!("A security update from {}.", p.repo)));
         }
         let mut dependents: Vec<String> = p.required_by.iter().filter(|d| foreign.contains(*d)).cloned().collect();
         dependents.sort();
@@ -225,7 +246,7 @@ pub fn assess(r: &mut Report, foreign: &HashSet<String>) {
             p.notes.push(Note::new(Level::Routine, "major", format!("Major version {}. Settings or behavior can change.", arrow(p))));
         }
         if p.kind == Change::Epoch {
-            p.notes.push(Note::new(Level::Routine, "epoch", "The version scheme changed. Pacman handles it."));
+            p.notes.push(Note::new(Level::Routine, "epoch", format!("The version scheme changed. {} handles it.", pm::title())));
         }
         if !upgrade && p.replaces.is_empty() {
             p.notes.push(Note::new(Level::Routine, "new", "Not installed yet. The upgrade adds it as a new dependency."));
@@ -263,21 +284,33 @@ pub fn assess(r: &mut Report, foreign: &HashSet<String>) {
     if !relog.is_empty() {
         global.push(Note::new(Level::Caution, "log out", format!("Log out and in after the upgrade for the new {}.", list(&relog, 3))).items(relog));
     }
-    if !configs.is_empty() {
+    if !configs.is_empty() && apt {
+        let text = format!(
+            "{} you changed can make dpkg stop and ask which version to keep. Answer in the terminal.",
+            format::count(configs.len(), "config file", "config files")
+        );
+        global.push(Note::new(Level::Caution, "conffile", text).items(configs));
+    } else if !configs.is_empty() {
         let text = format!(
             "{} you changed can get a .pacnew. Merge it with pacdiff after the upgrade.",
             format::count(configs.len(), "config file", "config files")
         );
         global.push(Note::new(Level::Caution, "pacnew", text).items(configs));
     }
-    if !r.pacnew.is_empty() {
+    if !r.pacnew.is_empty() && apt {
+        let text = format!(
+            "Earlier upgrades left {} next to your configs. Compare each with the config, keep what you need, then delete it.",
+            format::count(r.pacnew.len(), "dpkg copy", "dpkg copies")
+        );
+        global.push(Note::new(Level::Caution, "leftover", text).items(r.pacnew.clone()));
+    } else if !r.pacnew.is_empty() {
         let text = format!(
             "{} from earlier upgrades still wait for a merge. Run pacdiff.",
             format::count(r.pacnew.len(), ".pacnew file", ".pacnew files")
         );
         global.push(Note::new(Level::Caution, "pacnew", text).items(r.pacnew.clone()));
     }
-    if let Some(t) = r.last_upgrade {
+    if let Some(t) = r.last_upgrade.filter(|_| !apt) {
         let days = (now - t) / DAY;
         if days > 30 && !r.pkgs.is_empty() {
             let text = format!(
@@ -287,11 +320,44 @@ pub fn assess(r: &mut Report, foreign: &HashSet<String>) {
         }
     }
     if !r.held.is_empty() {
-        let text = format!(
-            "IgnorePkg holds back {}. Arch does not support partial upgrades, so check that the rest still works with it.",
-            list(&r.held, 3)
-        );
+        let text = if apt {
+            format!("apt-mark hold keeps {} at the installed version. Check that the rest still works with it.", list(&r.held, 3))
+        } else {
+            format!(
+                "IgnorePkg holds back {}. Arch does not support partial upgrades, so check that the rest still works with it.",
+                list(&r.held, 3)
+            )
+        };
         global.push(Note::new(Level::Caution, "held", text).items(r.held.clone()));
+    }
+    if !r.removed.is_empty() {
+        let names: Vec<String> = r.removed.iter().map(|(n, _)| n.clone()).collect();
+        let text = format!("The upgrade removes {}. Check that you do not need {}.", list(&names, 3), if names.len() == 1 { "it" } else { "them" });
+        global.push(Note::new(Level::Attention, "removes", text).items(names));
+    }
+    if !r.kept.is_empty() {
+        let text = format!(
+            "apt keeps back {}: it cannot install the new {} with the rest. apt full-upgrade shows why.",
+            list(&r.kept, 3),
+            if r.kept.len() == 1 { "version" } else { "versions" }
+        );
+        global.push(Note::new(Level::Caution, "kept back", text).items(r.kept.clone()));
+    }
+    if let Some(pkgs) = &r.pending_reboot {
+        let text = if pkgs.is_empty() {
+            "An earlier upgrade asks for a restart.".to_string()
+        } else {
+            format!("An earlier upgrade of {} asks for a restart.", list(pkgs, 3))
+        };
+        global.push(Note::new(Level::Caution, "reboot", text).items(pkgs.clone()));
+    }
+    if !r.phased.is_empty() {
+        let text = format!(
+            "Ubuntu rolls out {} to a share of machines at a time. apt installs {} when this machine's turn comes.",
+            list(&r.phased, 3),
+            if r.phased.len() == 1 { "it" } else { "them" }
+        );
+        global.push(Note::new(Level::Routine, "phased", text).items(r.phased.clone()));
     }
     let aur: Vec<String> = r.pkgs.iter().filter(|p| p.aur.is_some()).map(|p| p.name.clone()).collect();
     if !aur.is_empty() && r.helper == Helper::Pacman {

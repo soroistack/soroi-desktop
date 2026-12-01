@@ -2,10 +2,10 @@
 Type=Application
 Name=Upkeep
 GenericName=Update Manager
-Comment=See what a pacman and AUR upgrade changes, and what needs your attention
+Comment=See what a pacman, AUR or apt upgrade changes, and what needs your attention
 Exec=upkeep
 Icon=upkeep
 Terminal=false
 Categories=System;PackageManager;
-Keywords=pacman;aur;yay;paru;update;upgrade;arch;
+Keywords=pacman;aur;yay;paru;apt;dpkg;update;upgrade;arch;debian;ubuntu;
 StartupWMClass=upkeep

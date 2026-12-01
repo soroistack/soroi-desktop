@@ -11,6 +11,7 @@ use eframe::egui::{
 use crate::browse::{self, Browse, Found, Scope};
 use crate::check::{self, Helper, Level, Msg, Note, Pkg, Report};
 use crate::list::{self, SortKey, Tab};
+use crate::pm;
 use crate::settings::Settings;
 use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{self, Choice, Palette, Theme, W};
@@ -70,7 +71,7 @@ impl Options {
 
 struct Confirm {
     title: String,
-    body: &'static str,
+    body: String,
     cmd: String,
     notes: Vec<Note>,
     attention_head: &'static str,
@@ -327,15 +328,16 @@ impl App {
         }
     }
 
-    /// Opens the confirm dialog for an install or a removal. Pacman takes one transaction at a time.
+    /// Opens the confirm dialog for an install or a removal. Pacman and dpkg take one transaction at a time.
     pub fn ask(&mut self, job: Job) {
         if let Run::Terminal { terminal, .. } = &self.run {
             let detail = format!("Close the {terminal} window first");
-            self.toast(false, "Pacman is busy", &detail);
+            self.toast(false, &format!("{} is busy", pm::title()), &detail);
             return;
         }
         if self.job_command(&job).is_none() {
-            self.toast(false, "Upkeep cannot run this", "The package name has characters pacman does not use");
+            let detail = format!("The package name has characters {} does not use", pm::name());
+            self.toast(false, "Upkeep cannot run this", &detail);
             return;
         }
         self.confirm = Some(job);
@@ -349,7 +351,7 @@ impl App {
         match job {
             Job::Upgrade => Some(self.command().to_string()),
             Job::Install(f) => browse::install_command(f, self.helper()),
-            Job::Remove(f) => browse::remove_command(f),
+            Job::Remove(f) => browse::remove_command(f, self.helper()),
         }
     }
 
@@ -476,8 +478,9 @@ impl App {
 
     fn update_keys(&mut self, ctx: &egui::Context, tab: bool) {
         if tab {
-            let i = Tab::ALL.iter().position(|t| *t == self.tab).unwrap_or(0);
-            self.set_tab(Tab::ALL[(i + 1) % Tab::ALL.len()]);
+            let tabs = Tab::tabs();
+            let i = tabs.iter().position(|t| *t == self.tab).unwrap_or(0);
+            self.set_tab(tabs[(i + 1) % tabs.len()]);
         }
         let typing = ctx.memory(|m| m.has_focus(Id::unique(SEARCH_ID)));
         let press = |k: Key, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
@@ -523,8 +526,9 @@ impl App {
 
     fn package_keys(&mut self, ctx: &egui::Context, tab: bool) {
         if tab {
-            let i = Scope::ALL.iter().position(|s| *s == self.browse.scope).unwrap_or(0);
-            self.browse.set_scope(Scope::ALL[(i + 1) % Scope::ALL.len()]);
+            let scopes = Scope::tabs();
+            let i = scopes.iter().position(|s| *s == self.browse.scope).unwrap_or(0);
+            self.browse.set_scope(scopes[(i + 1) % scopes.len()]);
         }
         let id = Id::unique(FIND_ID);
         let typing = ctx.memory(|m| m.has_focus(id));
@@ -777,11 +781,11 @@ impl App {
         Some(match job {
             Job::Upgrade => {
                 let r = self.report.as_ref()?;
-                let after = |x: &&Note| x.level == Level::Caution && matches!(x.tag.as_str(), "reboot" | "log out" | "pacnew");
+                let after = |x: &&Note| x.level == Level::Caution && matches!(x.tag.as_str(), "reboot" | "log out" | "pacnew" | "conffile");
                 let notes = r.notes.iter().filter(|x| x.level == Level::Attention || after(x)).cloned().collect();
                 Confirm {
                     title: format!("Upgrade {}?", crate::format::count(r.pkgs.len(), "package", "packages")),
-                    body: "Pacman lists every change and asks before it starts.",
+                    body: format!("{} lists every change and asks before it starts.", pm::title()),
                     cmd,
                     notes,
                     attention_head: "Read these first",
@@ -794,9 +798,9 @@ impl App {
             Job::Install(f) => Confirm {
                 title: format!("Install {}?", f.name),
                 body: if f.is_aur() {
-                    "The AUR helper downloads the PKGBUILD, builds the package and asks before it installs."
+                    "The AUR helper downloads the PKGBUILD, builds the package and asks before it installs.".into()
                 } else {
-                    "Pacman lists the package and its new dependencies and asks before it starts."
+                    format!("{} lists the package and its new dependencies and asks before it starts.", pm::title())
                 },
                 cmd,
                 notes: browse::install_notes(f, pending),
@@ -810,7 +814,10 @@ impl App {
                 let d = self.browse.details.get(&f.key()).and_then(Option::as_ref);
                 Confirm {
                     title: format!("Remove {}?", f.name),
-                    body: "Pacman also removes the dependencies that no other package needs. It lists them and asks before it starts.",
+                    body: format!(
+                        "{} also removes the dependencies that no other package needs. It lists them and asks before it starts.",
+                        pm::title()
+                    ),
                     cmd,
                     notes: browse::remove_notes(f, d),
                     attention_head: "Read these first",

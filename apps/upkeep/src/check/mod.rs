@@ -1,5 +1,7 @@
-//! Finds the pending upgrade without touching the system: a temporary sync database, the AUR and the news.
+//! Finds the pending upgrade without touching the system: a temporary sync database, the AUR and the news on Arch,
+//! private package lists and a simulated upgrade on Debian and Ubuntu.
 
+pub mod apt;
 pub mod aur;
 pub mod news;
 pub mod pacman;
@@ -11,6 +13,7 @@ use std::sync::mpsc::{self, Receiver};
 use eframe::egui;
 
 use crate::date;
+use crate::pm;
 use crate::risk;
 use crate::version::{self, Change};
 
@@ -65,7 +68,7 @@ pub struct AurInfo {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pkg {
     pub name: String,
-    /// The repo, like `core`, or `aur`.
+    /// The repo, like `core` or `aur` on Arch, `bookworm-security` or `noble-updates` with apt.
     pub repo: String,
     /// `None` when the upgrade installs it for the first time.
     pub old: Option<String>,
@@ -77,7 +80,7 @@ pub struct Pkg {
     pub explicit: bool,
     pub required_by: Vec<String>,
     pub replaces: Vec<String>,
-    /// Config files under /etc that this machine changed. The upgrade can write a .pacnew next to them.
+    /// Config files under /etc that this machine changed. The upgrade can write a .pacnew next to them, or dpkg asks.
     pub modified: Vec<String>,
     /// Provides of the installed and the new version. Shared libraries show as `libssl.so=3-64`.
     pub provides_old: Vec<String>,
@@ -125,7 +128,7 @@ impl Pkg {
         if self.is_aur() {
             format!("https://aur.archlinux.org/packages/{}", self.name)
         } else {
-            format!("https://archlinux.org/packages/?q={}", self.name)
+            pm::page(&self.name)
         }
     }
 }
@@ -147,11 +150,15 @@ pub enum Helper {
     Yay,
     Paru,
     Pacman,
+    /// `sudo` when it is installed, else `su`.
+    Apt { sudo: bool },
 }
 
 impl Helper {
     pub fn detect() -> Helper {
-        if system::has("yay") {
+        if pm::apt() {
+            Helper::Apt { sudo: system::has("sudo") }
+        } else if system::has("yay") {
             Helper::Yay
         } else if system::has("paru") {
             Helper::Paru
@@ -165,6 +172,9 @@ impl Helper {
             Helper::Yay => "yay -Syu",
             Helper::Paru => "paru -Syu",
             Helper::Pacman => "sudo pacman -Syu",
+            // The system lists can be days old, so apt updates them before it upgrades.
+            Helper::Apt { sudo: true } => "sudo apt update && sudo apt full-upgrade",
+            Helper::Apt { sudo: false } => "su -c 'apt update && apt full-upgrade'",
         }
     }
 }
@@ -183,8 +193,17 @@ pub struct Report {
     pub last_upgrade: Option<i64>,
     pub checked: i64,
     pub disk: Option<Disk>,
+    /// Leftover config copies: .pacnew on Arch, .dpkg-dist and .dpkg-old with apt.
     pub pacnew: Vec<String>,
     pub held: Vec<String>,
+    /// `(name, version)` of packages the upgrade removes. Only apt plans removals.
+    pub removed: Vec<(String, String)>,
+    /// Upgrades apt keeps back. Phased ones are in `phased`, held ones in `held`.
+    pub kept: Vec<String>,
+    /// Ubuntu updates that wait for this machine's turn in the rollout.
+    pub phased: Vec<String>,
+    /// Packages that asked for a restart in an earlier upgrade. `Some` when a restart is pending.
+    pub pending_reboot: Option<Vec<String>>,
     pub foreign_missing: Vec<String>,
     /// `(library, package)` from installed packages that this upgrade does not touch.
     pub other_libs: Vec<(String, String)>,
@@ -206,6 +225,10 @@ impl Report {
             disk: None,
             pacnew: Vec::new(),
             held: Vec::new(),
+            removed: Vec::new(),
+            kept: Vec::new(),
+            phased: Vec::new(),
+            pending_reboot: None,
             foreign_missing: Vec::new(),
             other_libs: Vec::new(),
             plan_error: None,
@@ -264,8 +287,11 @@ fn step(send: &impl Fn(Msg), s: &str) {
 }
 
 fn run(send: &impl Fn(Msg)) -> Result<Report, String> {
+    if pm::apt() {
+        return run_apt(send);
+    }
     if !system::has("pacman") {
-        return Err("pacman is not installed. Upkeep checks Arch Linux systems.".into());
+        return Err("Neither pacman nor apt is installed. Upkeep checks Arch Linux, Debian and Ubuntu systems.".into());
     }
     let mut r = Report::empty(Helper::detect());
     step(send, "Syncing a temporary package database");
@@ -337,5 +363,30 @@ fn run(send: &impl Fn(Msg)) -> Result<Report, String> {
     r.pkgs = pkgs;
     r.checked = date::now();
     risk::assess(&mut r, &foreign);
+    Ok(r)
+}
+
+fn run_apt(send: &impl Fn(Msg)) -> Result<Report, String> {
+    let mut r = Report::empty(Helper::detect());
+    step(send, "Refreshing the package lists in a private folder");
+    let lists = apt::refresh(&mut r.problems);
+
+    step(send, "Planning the upgrade");
+    let mut plan = apt::plan(&lists);
+    r.held = apt::held();
+    r.plan_error = plan.error;
+    r.removed = plan.removed;
+    r.phased = plan.phased;
+    r.kept = plan.kept.into_iter().filter(|n| !r.held.contains(n) && !r.phased.contains(n)).collect();
+
+    step(send, "Reading package details");
+    apt::details(&lists, &mut plan.pkgs);
+    r.last_upgrade = apt::last_upgrade();
+    r.pacnew = system::leftover_files(&["dpkg-dist", "dpkg-old", "ucf-dist", "ucf-old"]);
+    r.pending_reboot = apt::pending_reboot();
+    r.disk = system::disk("/var/cache/apt/archives").or_else(|| system::disk("/"));
+    r.pkgs = plan.pkgs;
+    r.checked = date::now();
+    risk::assess(&mut r, &HashSet::new());
     Ok(r)
 }

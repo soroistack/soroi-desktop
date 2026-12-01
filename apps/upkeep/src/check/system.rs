@@ -1,4 +1,4 @@
-//! Facts about this machine: the last upgrade, leftover .pacnew files and free disk space.
+//! Facts about this machine: the last upgrade, leftover .pacnew or .dpkg-dist files and free disk space.
 
 use std::ffi::CString;
 use std::path::Path;
@@ -35,13 +35,18 @@ fn last_upgrade_in(log: &str) -> Option<i64> {
 
 /// .pacnew files under /etc that wait for a merge.
 pub fn pacnew_files() -> Vec<String> {
+    leftover_files(&["pacnew"])
+}
+
+/// Files under /etc with one of these extensions, like the `.dpkg-dist` copies dpkg leaves.
+pub fn leftover_files(exts: &[&str]) -> Vec<String> {
     let mut out = Vec::new();
-    walk(Path::new("/etc"), &mut out, 0);
+    walk(Path::new("/etc"), exts, &mut out, 0);
     out.sort();
     out
 }
 
-fn walk(dir: &Path, out: &mut Vec<String>, depth: usize) {
+fn walk(dir: &Path, exts: &[&str], out: &mut Vec<String>, depth: usize) {
     if depth > 8 {
         return;
     }
@@ -50,8 +55,8 @@ fn walk(dir: &Path, out: &mut Vec<String>, depth: usize) {
         let Ok(ft) = e.file_type() else { continue };
         let p = e.path();
         if ft.is_dir() {
-            walk(&p, out, depth + 1);
-        } else if ft.is_file() && p.extension().is_some_and(|x| x == "pacnew") {
+            walk(&p, exts, out, depth + 1);
+        } else if ft.is_file() && p.extension().and_then(|x| x.to_str()).is_some_and(|x| exts.contains(&x)) {
             out.push(p.to_string_lossy().into_owned());
         }
     }

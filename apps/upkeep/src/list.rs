@@ -1,6 +1,7 @@
 //! Which packages the table shows, and in what order.
 
 use crate::check::{Level, Pkg, Report};
+use crate::pm;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -13,6 +14,11 @@ pub enum Tab {
 
 impl Tab {
     pub const ALL: [Tab; 5] = [Tab::All, Tab::Attention, Tab::Caution, Tab::Aur, Tab::New];
+
+    /// The tabs this machine shows. apt has no AUR.
+    pub fn tabs() -> &'static [Tab] {
+        if pm::apt() { &[Tab::All, Tab::Attention, Tab::Caution, Tab::New] } else { &Tab::ALL }
+    }
 
     pub fn label(self) -> &'static str {
         match self {

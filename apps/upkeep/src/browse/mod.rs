@@ -1,5 +1,6 @@
 //! The Packages page: finds packages in the repos and the AUR, and builds the commands that install or remove them.
 
+pub mod apt;
 pub mod aur;
 pub mod repo;
 
@@ -13,7 +14,8 @@ use eframe::egui;
 use crate::app::Table;
 use crate::check::{AurInfo, Helper, Level, Note, Report, pacman};
 use crate::date;
-use crate::version::vercmp;
+use crate::pm;
+use crate::version;
 
 /// A search starts this long after the last key, so each letter does not start a request.
 const DEBOUNCE: Duration = Duration::from_millis(350);
@@ -24,6 +26,11 @@ const AUR_MAX: usize = 300;
 const CORE: [&str; 20] = [
     "base", "bash", "coreutils", "filesystem", "glibc", "linux", "linux-lts", "linux-zen", "linux-hardened", "linux-firmware",
     "mkinitcpio", "dracut", "grub", "limine", "efibootmgr", "pacman", "systemd", "shadow", "sudo", "util-linux",
+];
+/// The same for Debian and Ubuntu, where apt and dpkg run the package manager.
+const DEB_CORE: [&str; 17] = [
+    "apt", "dpkg", "libc6", "base-files", "bash", "coreutils", "init", "systemd", "systemd-sysv", "login", "passwd", "sudo",
+    "initramfs-tools", "grub-efi-amd64", "grub-pc", "linux-image-amd64", "linux-generic",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,6 +43,11 @@ pub enum Scope {
 
 impl Scope {
     pub const ALL: [Scope; 4] = [Scope::All, Scope::Repos, Scope::Aur, Scope::Installed];
+
+    /// The tabs this machine shows. Without the AUR, every search result is from a repo.
+    pub fn tabs() -> &'static [Scope] {
+        if pm::apt() { &[Scope::All, Scope::Installed] } else { &Scope::ALL }
+    }
 
     pub fn label(self) -> &'static str {
         match self {
@@ -99,7 +111,7 @@ impl Found {
 
     /// Installed, and the repo or the AUR has a newer version.
     pub fn outdated(&self) -> bool {
-        self.installed.as_deref().is_some_and(|i| vercmp(&self.version, i) == Ordering::Greater)
+        self.installed.as_deref().is_some_and(|i| version::compare(&self.version, i) == Ordering::Greater)
     }
 
     pub fn base(&self) -> &str {
@@ -110,7 +122,7 @@ impl Found {
         match self.repo.as_str() {
             "local" => None,
             "aur" => Some(format!("https://aur.archlinux.org/packages/{}", self.name)),
-            _ => Some(format!("https://archlinux.org/packages/?q={}", self.name)),
+            _ => Some(pm::page(&self.name)),
         }
     }
 
@@ -133,6 +145,15 @@ pub struct Details {
 
 fn details(f: &Found) -> Details {
     let mut d = Details::default();
+    if pm::apt() {
+        if f.repo != "local" {
+            apt::sync_details(f, &mut d);
+        }
+        if f.installed.is_some() {
+            apt::local_details(&f.name, &mut d);
+        }
+        return d;
+    }
     match f.repo.as_str() {
         "aur" | "local" => aur::details(f, &mut d),
         _ => repo::sync_details(f, &mut d),
@@ -268,7 +289,7 @@ impl Browse {
         self.loading_installed = true;
         let (tx, ctx) = (self.tx.clone(), ctx.clone());
         std::thread::spawn(move || {
-            let _ = tx.send(Msg::Installed(repo::installed()));
+            let _ = tx.send(Msg::Installed(if pm::apt() { apt::installed() } else { repo::installed() }));
             ctx.request_repaint();
         });
     }
@@ -382,6 +403,13 @@ fn matches_all(f: &Found, words: &[String]) -> bool {
 fn search(q: &str) -> (Vec<Found>, Vec<String>) {
     let words = words(q);
     let mut problems = Vec::new();
+    if pm::apt() {
+        let found = apt::search(&words).unwrap_or_else(|e| {
+            problems.push(format!("The repo search failed: {e}"));
+            Vec::new()
+        });
+        return (found, problems);
+    }
     let mut found = repo::search(&words).unwrap_or_else(|e| {
         problems.push(format!("The repo search failed: {e}"));
         Vec::new()
@@ -433,7 +461,7 @@ fn rank(found: &mut [Found], words: &[String]) {
 }
 
 /// Package names go into a shell command, and AUR names come from the network.
-/// Only the characters pacman allows in names pass.
+/// Only the characters pacman and dpkg allow in names pass.
 pub fn safe_name(n: &str) -> bool {
     !n.is_empty() && !n.starts_with(['-', '.']) && n.chars().all(|c| c.is_ascii_alphanumeric() || "@._+-".contains(c))
 }
@@ -442,13 +470,22 @@ pub fn install_command(f: &Found, helper: Helper) -> Option<String> {
     if !safe_name(&f.name) || !safe_name(&f.repo) || f.repo == "local" {
         return None;
     }
+    if let Helper::Apt { sudo } = helper {
+        // The system lists can be old, and the repos delete old files, so apt updates the lists first.
+        let name = apt::bare(&f.name);
+        return Some(if sudo {
+            format!("sudo apt update && sudo apt install {name}")
+        } else {
+            format!("su -c 'apt update && apt install {name}'")
+        });
+    }
     if !f.is_aur() {
         return Some(format!("sudo pacman -S {}/{}", f.repo, f.name));
     }
     Some(match helper {
         Helper::Yay => format!("yay -S --aur {}", f.name),
         Helper::Paru => format!("paru -S --aur {}", f.name),
-        Helper::Pacman => {
+        Helper::Pacman | Helper::Apt { .. } => {
             let base = f.base();
             if !safe_name(base) {
                 return None;
@@ -458,9 +495,16 @@ pub fn install_command(f: &Found, helper: Helper) -> Option<String> {
     })
 }
 
-/// `-Rs` also removes the dependencies that no other package needs. Pacman lists them and asks first.
-pub fn remove_command(f: &Found) -> Option<String> {
-    safe_name(&f.name).then(|| format!("sudo pacman -Rs {}", f.name))
+/// `-Rs` and `--autoremove` also remove the dependencies that no other package needs. Both list them and ask first.
+pub fn remove_command(f: &Found, helper: Helper) -> Option<String> {
+    if !safe_name(&f.name) {
+        return None;
+    }
+    Some(match helper {
+        Helper::Apt { sudo: true } => format!("sudo apt remove --autoremove {}", f.name),
+        Helper::Apt { sudo: false } => format!("su -c 'apt remove --autoremove {}'", f.name),
+        _ => format!("sudo pacman -Rs {}", f.name),
+    })
 }
 
 fn names(v: &[String], max: usize) -> String {
@@ -483,7 +527,8 @@ pub fn install_notes(f: &Found, pending: usize) -> Vec<Note> {
         }
         v.push(Note::new(Level::Caution, "AUR", "AUR packages are made by users, not by Arch. Read the PKGBUILD before it builds."));
     }
-    if pending > 0 {
+    // Debian supports installing with updates pending. Arch does not.
+    if pending > 0 && !pm::apt() {
         v.push(Note::new(
             Level::Caution,
             "updates wait",
@@ -499,16 +544,19 @@ pub fn install_notes(f: &Found, pending: usize) -> Vec<Note> {
 /// What to know before a removal. Without details, only the name rule applies.
 pub fn remove_notes(f: &Found, d: Option<&Details>) -> Vec<Note> {
     let mut v = Vec::new();
-    if CORE.contains(&f.name.as_str()) {
-        v.push(Note::new(Level::Attention, "system", "The system needs this package to boot, log in or run pacman."));
+    let core: &[&str] = if pm::apt() { &DEB_CORE } else { &CORE };
+    if core.contains(&apt::bare(&f.name)) {
+        let text = format!("The system needs this package to boot, log in or run {}.", pm::name());
+        v.push(Note::new(Level::Attention, "system", text));
     }
     if let Some(d) = d {
         if !d.required_by.is_empty() {
-            v.push(Note::new(
-                Level::Attention,
-                "required",
-                format!("Required by {}. Pacman stops and removes nothing.", names(&d.required_by, 5)),
-            ));
+            let text = if pm::apt() {
+                format!("Required by {}. apt removes them too.", names(&d.required_by, 5))
+            } else {
+                format!("Required by {}. Pacman stops and removes nothing.", names(&d.required_by, 5))
+            };
+            v.push(Note::new(Level::Attention, "required", text));
         }
         if !d.optional_for.is_empty() {
             v.push(Note::new(
@@ -551,10 +599,17 @@ mod tests {
         assert_eq!(install_command(&f, Helper::Yay).as_deref(), Some("yay -S --aur yay"));
         assert!(install_command(&f, Helper::Pacman).unwrap().ends_with("cd yay && makepkg -si"));
         assert_eq!(install_command(&Found::new("vim", "extra", "9-1"), Helper::Yay).as_deref(), Some("sudo pacman -S extra/vim"));
-        assert_eq!(remove_command(&Found::new("libc++", "extra", "1-1")).as_deref(), Some("sudo pacman -Rs libc++"));
+        assert_eq!(remove_command(&Found::new("libc++", "extra", "1-1"), Helper::Yay).as_deref(), Some("sudo pacman -Rs libc++"));
         assert!(install_command(&Found::new("x; rm -rf ~", "aur", "1"), Helper::Yay).is_none());
-        assert!(remove_command(&Found::new("--noconfirm", "extra", "1")).is_none());
+        assert!(remove_command(&Found::new("--noconfirm", "extra", "1"), Helper::Yay).is_none());
         assert!(install_command(&Found::new("own-build", "local", "1"), Helper::Yay).is_none());
+        let apt = Helper::Apt { sudo: true };
+        let vim = Found::new("vim", "bookworm", "2:9.0-1");
+        assert_eq!(install_command(&vim, apt).as_deref(), Some("sudo apt update && sudo apt install vim"));
+        assert_eq!(remove_command(&vim, apt).as_deref(), Some("sudo apt remove --autoremove vim"));
+        assert_eq!(remove_command(&vim, Helper::Apt { sudo: false }).as_deref(), Some("su -c 'apt remove --autoremove vim'"));
+        assert!(install_command(&Found::new("own-tool", "local", "1"), apt).is_none());
+        assert!(install_command(&Found::new("x'; rm -rf ~", "bookworm", "1"), apt).is_none());
     }
 
     #[test]
