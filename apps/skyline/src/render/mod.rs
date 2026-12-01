@@ -377,7 +377,11 @@ impl Painter {
             Module::Updates => {
                 let u = model.updates?;
                 let total = u.repo + u.aur;
-                let text = if total == 0 { String::new() } else { format!("{}/{}", u.repo, u.aur) };
+                let text = match (total, u.aur) {
+                    (0, _) => String::new(),
+                    (_, 0) => u.repo.to_string(),
+                    _ => format!("{}/{}", u.repo, u.aur),
+                };
                 let ic = if total == 0 { c.muted } else { c.gold };
                 Some(self.icon_text(m, text, c.text, s, move |pm, g| icons::package(pm, g, ic)))
             }

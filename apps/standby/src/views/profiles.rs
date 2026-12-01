@@ -14,7 +14,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     };
     card(ui, t, Icon::Bolt, "Power profile", &sub, |ui| {
         if !snap.tlp.installed {
-            note(ui, t, "Install TLP (pacman -S tlp) and enable tlp.service to switch power profiles.", Some(t.gold));
+            let install = if std::path::Path::new("/usr/bin/apt-get").exists() { "sudo apt install tlp" } else { "pacman -S tlp" };
+            note(ui, t, &format!("Install TLP ({install}) and enable tlp.service to switch power profiles."), Some(t.gold));
             return;
         }
         let free = app.busy.is_none();

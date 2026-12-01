@@ -44,7 +44,10 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     section(ui, t, "Night light", if s.sunset_running { Some("Running") } else { None });
     if !s.sunset_installed {
         let busy = app.busy;
-        if notice(ui, t, t.gold, "Night light runs hyprsunset, which is not installed.", Some("Install hyprsunset")) && !busy {
+        // Only Arch has hyprsunset in its repositories. Debian and Ubuntu do not package it.
+        if !crate::sys::has("pacman") {
+            notice(ui, t, t.gold, "Night light runs hyprsunset, which is not installed. Build it from github.com/hyprwm/hyprsunset.", None);
+        } else if notice(ui, t, t.gold, "Night light runs hyprsunset, which is not installed.", Some("Install hyprsunset")) && !busy {
             app.change(|_| {}, Change::InstallSunset);
         }
     }

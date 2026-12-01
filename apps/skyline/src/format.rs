@@ -103,12 +103,12 @@ pub fn tooltip(model: &Model, target: &Target) -> Option<Vec<String>> {
                 if u.repo + u.aur == 0 {
                     vec!["#Up to date".into()]
                 } else {
-                    vec![
-                        format!("#{} updates", u.repo + u.aur),
-                        format!("{} from the repositories", u.repo),
-                        format!("{} from the AUR", u.aur),
-                        "~Right click opens Upkeep".into(),
-                    ]
+                    let mut lines = vec![format!("#{} updates", u.repo + u.aur), format!("{} from the repositories", u.repo)];
+                    if u.aur > 0 {
+                        lines.push(format!("{} from the AUR", u.aur));
+                    }
+                    lines.push("~Right click opens Upkeep".into());
+                    lines
                 }
             }
             Module::Workspaces | Module::Window | Module::Tray => return None,
