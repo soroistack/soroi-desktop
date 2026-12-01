@@ -2,13 +2,18 @@
 # Installs released Soroi Desktop apps for this user, without root:
 #   curl -fsSL https://desktop.soroi.dev/install.sh | sh -s -- lookout beacon
 # The binary goes to ~/.local/bin, the desktop file and the icons to ~/.local/share.
-# Every archive comes from the GitHub release and must match its SHA-256 file.
+# On Debian and Ubuntu, --deb installs the .deb packages with apt instead, with their dependencies:
+#   curl -fsSL https://desktop.soroi.dev/install.sh | sh -s -- --deb lookout beacon
+# Every file comes from the GitHub release and must match its SHA-256 file.
 set -eu
 
 SITE="https://desktop.soroi.dev"
 RELEASES="https://github.com/soroistack/soroi-desktop/releases/download"
 TARGET="x86_64-unknown-linux-gnu"
 APPS="backdrop beacon burrow dayglass earshot headroom lineup lookout manifest moorings pinhole skyline tailor tidings uplink viewfinder"
+# A package can write files only root may write, and apt brings the dependencies.
+DEB_APPS="$APPS latch standby upkeep soroi-setup"
+deb=0
 
 say() { printf '%s\n' "$*"; }
 fail() {
@@ -18,10 +23,16 @@ fail() {
 
 # Says why an app cannot be installed this way. Prints nothing for the apps that can.
 refusal() {
+  if [ "$deb" = 1 ]; then
+    for known in $DEB_APPS; do
+      if [ "$known" = "$1" ]; then return 0; fi
+    done
+  fi
   case "$1" in
-    latch) say "latch needs a file in /etc/pam.d, and only root can write it. Use the AUR package." ;;
-    standby) say "standby needs a polkit policy, and only root can write it. Use the AUR package." ;;
-    upkeep) say "upkeep works with pacman, so it runs only on Arch Linux. Use the AUR package." ;;
+    latch) say "latch needs a file in /etc/pam.d, and only root can write it. Use the AUR package, or --deb on Debian and Ubuntu." ;;
+    standby) say "standby needs a polkit policy, and only root can write it. Use the AUR package, or --deb on Debian and Ubuntu." ;;
+    upkeep) say "upkeep works with the package manager. Use the AUR package, or --deb on Debian and Ubuntu." ;;
+    soroi-setup | setup) say "soroi-setup comes as a package. Use the AUR package, or --deb on Debian and Ubuntu." ;;
     notes | soroi-notes) say "notes has no release yet. Build it from source: $SITE/notes" ;;
     *)
       for known in $APPS; do
@@ -85,16 +96,46 @@ install_app() {
   if [ -n "$needs" ]; then say "  $app also needs $needs."; fi
 }
 
+# Downloads the .deb of one app into $tmp and checks it. apt installs them all together later.
+fetch_deb() {
+  app="$1"
+  version=$(sed -n "s/^ *\"$app\": *\"\([0-9][0-9.]*\)\".*/\1/p" "$tmp/versions.json")
+  if [ -z "$version" ]; then fail "$app has no released version."; fi
+  file="soroi-${app#soroi-}_${version}-1_amd64.deb"
+  say "Downloading $file"
+  curl -fsSL --proto '=https' -o "$tmp/$file" "$RELEASES/$app-v$version/$file" ||
+    fail "the download of $file failed. The $app $version release may have no .deb yet: use the command without --deb."
+  curl -fsSL --proto '=https' -o "$tmp/$file.sha256" "$RELEASES/$app-v$version/$file.sha256" || fail "the download of $file.sha256 failed."
+  wanted=$(cut -d ' ' -f 1 "$tmp/$file.sha256")
+  got=$(sha256sum "$tmp/$file" | cut -d ' ' -f 1)
+  if [ -z "$wanted" ] || [ "$wanted" != "$got" ]; then fail "the checksum of $file is wrong. Nothing was installed."; fi
+  debs="$debs $tmp/$file"
+}
+
 main() {
+  if [ "${1:-}" = --deb ]; then
+    deb=1
+    shift
+  fi
   if [ "$#" -eq 0 ]; then
     say "Usage: curl -fsSL $SITE/install.sh | sh -s -- <app> ..."
+    say "       curl -fsSL $SITE/install.sh | sh -s -- --deb <app> ...   (Debian and Ubuntu)"
     say "Apps: $APPS"
-    say "Not this way: latch, standby, upkeep and notes. See $SITE"
+    say "With --deb also: latch standby upkeep soroi-setup"
+    say "Not this way: notes. See $SITE"
     exit 1
   fi
-  if [ "$(id -u)" -eq 0 ]; then fail "run it as your own user, not as root."; fi
+  if [ "$deb" = 0 ] && [ "$(id -u)" -eq 0 ]; then fail "run it as your own user, not as root."; fi
   if [ "$(uname -s)" != Linux ]; then fail "this script is for Linux. For macOS see $SITE"; fi
   if [ "$(uname -m)" != x86_64 ]; then fail "the releases are for x86_64, and this computer is $(uname -m). Build from source: $SITE"; fi
+  if [ "$deb" = 1 ]; then
+    command -v apt-get >/dev/null 2>&1 && command -v dpkg >/dev/null 2>&1 || fail "--deb needs apt and dpkg, as on Debian and Ubuntu."
+    sudo=""
+    if [ "$(id -u)" -ne 0 ]; then
+      command -v sudo >/dev/null 2>&1 || fail "sudo is not installed. Run it as root instead."
+      sudo=sudo
+    fi
+  fi
   for tool in curl tar sha256sum install ldd; do
     command -v "$tool" >/dev/null 2>&1 || fail "$tool is not installed."
   done
@@ -117,7 +158,16 @@ main() {
     fi
   done
 
-  if [ -n "$wanted_apps" ]; then
+  if [ -n "$wanted_apps" ] && [ "$deb" = 1 ]; then
+    curl -fsSL --proto '=https' -o "$tmp/versions.json" "$SITE/versions.json" || fail "could not read the versions from $SITE."
+    # apt reads the files as its own _apt user.
+    chmod 755 "$tmp"
+    debs=""
+    for app in $wanted_apps; do fetch_deb "$app"; done
+    say "Installing with apt"
+    # shellcheck disable=SC2086
+    $sudo apt-get install -y $debs </dev/null || fail "apt-get could not install the packages."
+  elif [ -n "$wanted_apps" ]; then
     curl -fsSL --proto '=https' -o "$tmp/versions.json" "$SITE/versions.json" || fail "could not read the versions from $SITE."
     for app in $wanted_apps; do install_app "$app"; done
     case ":$PATH:" in

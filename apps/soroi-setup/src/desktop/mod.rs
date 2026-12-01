@@ -78,6 +78,8 @@ impl Desktop {
 /// Facts about this machine that decide which apps fit.
 pub struct Env {
     pub arch: bool,
+    /// Debian, Ubuntu and their relatives. Setup installs the .deb packages there.
+    pub apt: bool,
     pub wayland: bool,
 }
 
@@ -85,14 +87,15 @@ impl Env {
     pub fn read() -> Env {
         let wayland = std::env::var("XDG_SESSION_TYPE").is_ok_and(|t| t == "wayland")
             || std::env::var_os("WAYLAND_DISPLAY").is_some();
-        Env { arch: packages::installed("pacman"), wayland }
+        let arch = packages::installed("pacman");
+        Env { arch, apt: !arch && packages::apt(), wayland }
     }
 }
 
 pub fn supports(runs: Runs, d: Desktop, env: &Env) -> bool {
     match runs {
         Runs::Anywhere => true,
-        Runs::Arch => env.arch,
+        Runs::Packages => env.arch || env.apt,
         Runs::Wlroots => match d {
             Desktop::Hyprland | Desktop::Sway | Desktop::Niri => true,
             Desktop::Other => env.wayland,
@@ -105,7 +108,7 @@ pub fn supports(runs: Runs, d: Desktop, env: &Env) -> bool {
 pub fn needs(runs: Runs) -> &'static str {
     match runs {
         Runs::Anywhere => "",
-        Runs::Arch => "needs Arch (pacman)",
+        Runs::Packages => "needs pacman or apt (Arch, Debian, Ubuntu)",
         Runs::Wlroots => "needs a wlroots compositor like Hyprland, Sway or niri",
         Runs::Hyprland => "needs Hyprland",
     }
@@ -484,7 +487,7 @@ mod tests {
     }
 
     fn wayland() -> Env {
-        Env { arch: true, wayland: true }
+        Env { arch: true, apt: false, wayland: true }
     }
 
     #[test]
@@ -536,12 +539,13 @@ mod tests {
 
     #[test]
     fn apps_fit_their_desktops() {
-        let x11 = Env { arch: false, wayland: false };
+        let x11 = Env { arch: false, apt: false, wayland: false };
         assert!(supports(Runs::Wlroots, Desktop::Niri, &x11));
         assert!(!supports(Runs::Wlroots, Desktop::I3, &x11));
         assert!(!supports(Runs::Wlroots, Desktop::Other, &x11));
         assert!(supports(Runs::Wlroots, Desktop::Other, &wayland()));
-        assert!(!supports(Runs::Arch, Desktop::Hyprland, &x11));
+        assert!(!supports(Runs::Packages, Desktop::Hyprland, &x11));
+        assert!(supports(Runs::Packages, Desktop::Gnome, &Env { arch: false, apt: true, wayland: true }));
         assert_eq!(Desktop::from_key("Plasma"), Some(Desktop::Kde));
         assert_eq!(Desktop::from_key("GNOME"), Some(Desktop::Gnome));
     }

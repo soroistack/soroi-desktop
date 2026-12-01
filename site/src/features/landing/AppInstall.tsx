@@ -27,7 +27,7 @@ export function AppInstall({ app }: { app: DesktopApp }) {
                 {method.id === "arch" && <AurSwitch />}
               </div>
               <Command text={method.command ?? ""} />
-              {method.id === "linux" && <p className="mt-2 text-xs leading-relaxed text-muted">{method.note}</p>}
+              {(method.id === "linux" || method.id === "debian") && <p className="mt-2 text-xs leading-relaxed text-muted">{method.note}</p>}
             </div>
           ))}
           <p className="text-sm text-muted">The source build needs Rust 1.88 or newer.</p>

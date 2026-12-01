@@ -152,7 +152,7 @@ mod tests {
     #[test]
     fn renders_kdl() {
         let apps: Vec<_> = ["beacon", "latch", "dayglass"].iter().map(|n| catalog::find(n).unwrap()).collect();
-        let env = Env { arch: true, wayland: true };
+        let env = Env { arch: true, apt: false, wayland: true };
         let kdl = render(&plan(&apps, Desktop::Niri, &env, &Existing::default()));
         assert!(kdl.contains("spawn-at-startup \"beacon\" \"--clipboard-watch\"\n"));
         assert!(kdl.contains("binds {\n    Super+Space { spawn \"beacon\"; }\n"));

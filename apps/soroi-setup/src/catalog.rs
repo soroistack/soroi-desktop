@@ -4,8 +4,8 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Runs {
     Anywhere,
-    /// Any desktop on a system with pacman.
-    Arch,
+    /// Any desktop on a system with pacman or apt: Arch, Debian, Ubuntu.
+    Packages,
     /// Wayland compositors with the wlroots protocols: layer shell, session lock, screencopy, data control.
     Wlroots,
     Hyprland,
@@ -44,8 +44,8 @@ pub struct App {
     pub name: &'static str,
     pub label: &'static str,
     pub about: &'static str,
-    /// False while the app has no AUR package.
-    pub aur: bool,
+    /// False while the app has no AUR and .deb package.
+    pub packaged: bool,
     pub runs: Runs,
     pub wire: &'static [Wire],
     /// Setup the tool cannot do, printed at the end on desktops that match `Runs`.
@@ -56,6 +56,11 @@ impl App {
     pub fn package(&self) -> String {
         format!("soroi-{}-bin", self.name)
     }
+
+    /// The Debian package name. soroi-setup keeps its name.
+    pub fn deb_package(&self) -> String {
+        format!("soroi-{}", self.name.trim_start_matches("soroi-"))
+    }
 }
 
 pub const APPS: &[App] = &[
@@ -63,7 +68,7 @@ pub const APPS: &[App] = &[
         name: "lookout",
         label: "Lookout",
         about: "System monitor",
-        aur: true,
+        packaged: true,
         runs: Runs::Anywhere,
         wire: &[bind("CTRL + SHIFT + Escape", "lookout")],
         note: None,
@@ -72,7 +77,7 @@ pub const APPS: &[App] = &[
         name: "uplink",
         label: "Uplink",
         about: "Network manager",
-        aur: true,
+        packaged: true,
         runs: Runs::Anywhere,
         wire: &[],
         note: None,
@@ -81,7 +86,7 @@ pub const APPS: &[App] = &[
         name: "earshot",
         label: "Earshot",
         about: "Volume control",
-        aur: true,
+        packaged: true,
         runs: Runs::Anywhere,
         wire: &[],
         note: None,
@@ -90,7 +95,7 @@ pub const APPS: &[App] = &[
         name: "dayglass",
         label: "Dayglass",
         about: "Calendar popover",
-        aur: true,
+        packaged: true,
         runs: Runs::Anywhere,
         wire: &[Wire::Rule { app: "dayglass", rule: Rule::Popover }],
         note: Some((
@@ -101,9 +106,9 @@ pub const APPS: &[App] = &[
     App {
         name: "upkeep",
         label: "Upkeep",
-        about: "Update manager for pacman and the AUR",
-        aur: true,
-        runs: Runs::Arch,
+        about: "Update manager for pacman, the AUR and apt",
+        packaged: true,
+        runs: Runs::Packages,
         wire: &[],
         note: None,
     },
@@ -111,7 +116,7 @@ pub const APPS: &[App] = &[
         name: "headroom",
         label: "Headroom",
         about: "Disk usage",
-        aur: true,
+        packaged: true,
         runs: Runs::Anywhere,
         wire: &[],
         note: None,
@@ -120,7 +125,7 @@ pub const APPS: &[App] = &[
         name: "beacon",
         label: "Beacon",
         about: "Keyboard launcher",
-        aur: true,
+        packaged: true,
         runs: Runs::Anywhere,
         wire: &[
             bind("SUPER + space", "beacon"),
@@ -135,7 +140,7 @@ pub const APPS: &[App] = &[
         name: "backdrop",
         label: "Backdrop",
         about: "Wallpapers that change with the time of day",
-        aur: true,
+        packaged: true,
         runs: Runs::Wlroots,
         wire: &[start("awww-daemon"), start("backdrop --daemon")],
         note: None,
@@ -144,7 +149,7 @@ pub const APPS: &[App] = &[
         name: "burrow",
         label: "Burrow",
         about: "File browser",
-        aur: true,
+        packaged: true,
         runs: Runs::Anywhere,
         wire: &[bind("SUPER + E", "burrow")],
         note: Some((Runs::Anywhere, "Burrow: run `burrow --install-portal` to make it the file chooser of your apps.")),
@@ -153,7 +158,7 @@ pub const APPS: &[App] = &[
         name: "pinhole",
         label: "Pinhole",
         about: "Image viewer",
-        aur: true,
+        packaged: true,
         runs: Runs::Anywhere,
         wire: &[],
         note: Some((
@@ -165,7 +170,7 @@ pub const APPS: &[App] = &[
         name: "latch",
         label: "Latch",
         about: "Lock screen",
-        aur: true,
+        packaged: true,
         runs: Runs::Wlroots,
         wire: &[bind("SUPER + L", "pidof latch || latch")],
         note: Some((
@@ -177,7 +182,7 @@ pub const APPS: &[App] = &[
         name: "manifest",
         label: "Manifest",
         about: "Device manager",
-        aur: true,
+        packaged: true,
         runs: Runs::Anywhere,
         wire: &[],
         note: None,
@@ -186,7 +191,7 @@ pub const APPS: &[App] = &[
         name: "moorings",
         label: "Moorings",
         about: "Dev servers that run on this computer",
-        aur: true,
+        packaged: true,
         runs: Runs::Anywhere,
         wire: &[],
         note: None,
@@ -195,7 +200,7 @@ pub const APPS: &[App] = &[
         name: "lineup",
         label: "Lineup",
         about: "Display manager for Hyprland",
-        aur: true,
+        packaged: true,
         runs: Runs::Hyprland,
         wire: &[],
         note: None,
@@ -204,7 +209,7 @@ pub const APPS: &[App] = &[
         name: "tailor",
         label: "Tailor",
         about: "Settings and appearance",
-        aur: true,
+        packaged: true,
         runs: Runs::Hyprland,
         wire: &[],
         note: None,
@@ -213,7 +218,7 @@ pub const APPS: &[App] = &[
         name: "standby",
         label: "Standby",
         about: "Power and idle settings",
-        aur: true,
+        packaged: true,
         runs: Runs::Hyprland,
         wire: &[],
         note: None,
@@ -222,7 +227,7 @@ pub const APPS: &[App] = &[
         name: "viewfinder",
         label: "Viewfinder",
         about: "Screenshots and recordings",
-        aur: true,
+        packaged: true,
         runs: Runs::Wlroots,
         wire: &[bind("Print", "viewfinder")],
         note: None,
@@ -231,7 +236,7 @@ pub const APPS: &[App] = &[
         name: "tidings",
         label: "Tidings",
         about: "Notification popups and history",
-        aur: true,
+        packaged: true,
         runs: Runs::Wlroots,
         wire: &[Wire::Start {
             cmd: "tidings daemon",
@@ -244,7 +249,7 @@ pub const APPS: &[App] = &[
         name: "skyline",
         label: "Skyline",
         about: "Status bar",
-        aur: true,
+        packaged: true,
         runs: Runs::Wlroots,
         wire: &[Wire::Start {
             cmd: "skyline",
@@ -257,7 +262,7 @@ pub const APPS: &[App] = &[
         name: "soroi-notes",
         label: "Notes",
         about: "Notes on this computer, with optional Soroi sync",
-        aur: false,
+        packaged: false,
         runs: Runs::Anywhere,
         wire: &[],
         note: None,
@@ -317,7 +322,8 @@ mod tests {
         let apps = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         for a in APPS {
             let packaged = apps.join(a.name).join("packaging/aur-bin/PKGBUILD").exists();
-            assert_eq!(a.aur, packaged, "{}", a.name);
+            assert_eq!(a.packaged, packaged, "{}", a.name);
+            assert_eq!(a.packaged, apps.join(a.name).join("packaging/deb/control").exists(), "{}", a.name);
         }
     }
 

@@ -15,7 +15,11 @@ fn names(apps: &[&App]) -> String {
 pub fn list() {
     for app in APPS {
         let state = if packages::installed(app.name) { term::green("installed") } else { term::dim("not installed") };
-        let pkg = if app.aur { app.package() } else { "no AUR package yet".into() };
+        let pkg = match (app.packaged, packages::apt()) {
+            (false, _) => "no package yet".into(),
+            (true, true) => app.deb_package(),
+            (true, false) => app.package(),
+        };
         println!("{:<12} {:<44} {state}", term::bold(app.name), app.about);
         let runs = desktop::needs(app.runs);
         println!("{:<12} {}", "", term::dim(&if runs.is_empty() { pkg } else { format!("{pkg}, {runs}") }));
@@ -127,6 +131,7 @@ fn pick_theme() -> Option<&'static str> {
 #[derive(Default)]
 struct Install {
     aur: Vec<String>,
+    debs: Vec<packages::Deb>,
     source: Vec<&'static App>,
     /// Apps setup cannot install, with the reason.
     missing: Vec<(&'static App, &'static str)>,
@@ -143,13 +148,17 @@ fn plan_install(o: &Options, apps: &[&'static App], source: Option<&Path>, env: 
         ins.source = wanted;
         return ins;
     }
+    if env.apt {
+        plan_debs(&mut ins, wanted);
+        return ins;
+    }
     if !env.arch {
-        ins.missing = wanted.into_iter().map(|a| (a, "this system has no AUR")).collect();
+        ins.missing = wanted.into_iter().map(|a| (a, "this system has neither the AUR nor apt")).collect();
         return ins;
     }
     let mut ask = Vec::new();
     for app in wanted {
-        if app.aur {
+        if app.packaged {
             ask.push(app);
         } else {
             ins.missing.push((app, "no AUR package yet"));
@@ -172,6 +181,35 @@ fn plan_install(o: &Options, apps: &[&'static App], source: Option<&Path>, env: 
         }
     }
     ins
+}
+
+/// Finds the .deb of each app's current release.
+fn plan_debs(ins: &mut Install, wanted: Vec<&'static App>) {
+    if std::env::consts::ARCH != "x86_64" {
+        ins.missing = wanted.into_iter().map(|a| (a, "the .deb packages are for x86_64 only")).collect();
+        return;
+    }
+    let versions = match packages::released() {
+        Ok(v) => v,
+        Err(e) => {
+            println!("{}", term::yellow(&format!("Cannot read the released versions ({e}).")));
+            ins.missing = wanted.into_iter().map(|a| (a, "the released versions could not be read")).collect();
+            return;
+        }
+    };
+    for app in wanted {
+        let Some(version) = versions.get(app.name).filter(|_| app.packaged) else {
+            ins.missing.push((app, "no package yet"));
+            continue;
+        };
+        let deb = packages::Deb::new(app, version);
+        match packages::deb_exists(&deb) {
+            Ok(true) => ins.debs.push(deb),
+            Ok(false) => ins.missing.push((app, "its current release has no .deb yet")),
+            // The download reports the real problem.
+            Err(_) => ins.debs.push(deb),
+        }
+    }
 }
 
 pub fn run(mut o: Options) -> Result<(), String> {
@@ -228,6 +266,10 @@ pub fn run(mut o: Options) -> Result<(), String> {
         let via = helper.map_or(term::red("needs paru or yay"), |h| format!("with {h}"));
         println!("  Install   {} {}", ins.aur.join(" "), term::dim(&via));
     }
+    if !ins.debs.is_empty() {
+        let files: Vec<&str> = ins.debs.iter().map(|d| d.file.as_str()).collect();
+        println!("  Install   {} {}", files.join(" "), term::dim("with apt, from the GitHub releases"));
+    }
     if !ins.source.is_empty() {
         let dir = source.as_deref().map(tilde).unwrap_or_default();
         println!("  Build     {} {}", names(&ins.source), term::dim(&format!("from {dir}")));
@@ -268,7 +310,7 @@ pub fn run(mut o: Options) -> Result<(), String> {
         return Ok(());
     }
     let wires = dplan.as_ref().is_some_and(|p| !p.keep.is_empty());
-    let work = !ins.aur.is_empty() || !ins.source.is_empty() || wires || !themed.is_empty();
+    let work = !ins.aur.is_empty() || !ins.debs.is_empty() || !ins.source.is_empty() || wires || !themed.is_empty();
     if !work {
         println!("\nNothing to do.");
         return Ok(());
@@ -282,6 +324,10 @@ pub fn run(mut o: Options) -> Result<(), String> {
         let h = helper.ok_or("installing from the AUR needs paru or yay. Install one, or pass --source <checkout>.")?;
         println!("\n{}", term::bold("Installing"));
         packages::install_aur(h, &ins.aur, o.yes, o.reinstall)?;
+    }
+    if !ins.debs.is_empty() {
+        println!("\n{}", term::bold("Installing"));
+        packages::install_debs(&ins.debs, o.yes, o.reinstall)?;
     }
     if let (Some(dir), false) = (&source, ins.source.is_empty()) {
         println!("\n{}", term::bold("Building"));

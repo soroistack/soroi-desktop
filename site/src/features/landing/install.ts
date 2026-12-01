@@ -6,7 +6,8 @@ export type InstallMethod = { id: string; label: string; note: string; command: 
 
 const PER_LINE = 2;
 
-// install.sh cannot install these: they need files that only root can write, or pacman.
+// install.sh cannot install these to ~/.local: they need files that only root can write, or the
+// package manager. Its --deb mode installs them as packages.
 const ROOT_OR_ARCH = ["latch", "standby", "upkeep"];
 
 // Long package lists span lines with a trailing backslash.
@@ -32,6 +33,7 @@ export function installMethods(picked: ReadonlySet<string>, helper: AurHelper): 
   const portable = packaged.filter((app) => !ROOT_OR_ARCH.includes(app.id));
   const left = apps.filter((app) => !portable.includes(app));
   const everyPackage = packaged.length === APPS.filter((app) => appVersion(app)).length;
+  const hyprland = packaged.filter((app) => app.systems.includes("Hyprland"));
 
   return [
     {
@@ -39,6 +41,17 @@ export function installMethods(picked: ReadonlySet<string>, helper: AurHelper): 
       label: "Arch Linux",
       note: `Prebuilt, from the AUR. Leave out -bin to build from source.${fromSource}`,
       command: packaged.length > 0 ? wrap(`${helper} -S`, packaged.map((app) => `soroi-${app.id}-bin`)) : null,
+    },
+    {
+      id: "debian",
+      label: "Debian and Ubuntu",
+      note: `For Debian 12 and 13 and Ubuntu 24.04 and newer, on x86_64. It downloads the .deb packages from the GitHub releases, checks the checksums and installs them with apt, with their dependencies. It asks for your sudo password.${
+        hyprland.length > 0 ? ` ${names(hyprland)} need${hyprland.length > 1 ? "" : "s"} Hyprland, which Debian and Ubuntu do not package.` : ""
+      }${fromSource}`,
+      command:
+        packaged.length > 0
+          ? wrap(`curl -fsSL ${SITE}/install.sh | sh -s -- --deb${packaged.length > PER_LINE ? " \\\n " : ""}`, packaged.map((app) => app.id))
+          : null,
     },
     {
       id: "setup",
@@ -52,7 +65,7 @@ export function installMethods(picked: ReadonlySet<string>, helper: AurHelper): 
     {
       id: "linux",
       label: "Any Linux",
-      note: `For x86_64 with glibc 2.43 or newer, for example Ubuntu 26.04 and Fedora 44. Debian 13 and Ubuntu 24.04 are older, so build from source there. It checks the checksums, needs no root and installs to ~/.local.${
+      note: `For x86_64 with glibc 2.43 or newer, for example Ubuntu 26.04 and Fedora 44. On Debian and on Ubuntu 24.04, use the Debian and Ubuntu tab. It checks the checksums, needs no root and installs to ~/.local.${
         left.length > 0 ? ` It leaves out ${names(left)}.` : ""
       }`,
       command:

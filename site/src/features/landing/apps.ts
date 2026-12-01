@@ -322,11 +322,12 @@ export const APPS: DesktopApp[] = [
     job: "Update manager",
     group: "system",
     summary:
-      "Before you run pacman -Syu, it shows what the upgrade changes and which parts need you: a news post to read, a question pacman will ask, an AUR package to rebuild, a restart after.",
+      "Before you upgrade, it shows what the upgrade changes and which parts need you: a news post to read, a config file the package manager will ask about, an AUR package to rebuild, a restart after.",
     facts: [
-      ["Safe", "The check syncs a temporary copy of the package databases, so it never causes a partial upgrade."],
-      ["Before", "Arch news, dropped libraries that AUR packages need, replaced packages, conflicts and disk space."],
-      ["After", "A restart for a new kernel, a log out for new drivers, and .pacnew files to merge."],
+      ["Safe", "The check syncs a private copy of the package lists, so it never touches the system's own."],
+      ["Arch", "Arch news, dropped libraries that AUR packages need, replaced packages, conflicts and .pacnew files."],
+      ["Debian", "On Debian and Ubuntu: removed and held packages, changed config files, security and phased updates."],
+      ["After", "A restart for a new kernel or libc, and a log out for new drivers."],
     ],
     icon: upkeepIcon,
     shot: {
@@ -335,7 +336,7 @@ export const APPS: DesktopApp[] = [
       width: 1360,
       height: 860,
     },
-    systems: "Arch Linux, with yay or paru for the AUR",
+    systems: "Arch Linux with yay or paru, Debian 12 and newer, Ubuntu 24.04 and newer",
   },
   {
     id: "beacon",
