@@ -1,0 +1,4 @@
+Section: utils
+Depends: ${gui:Depends}
+Recommends: libglib2.0-bin, xdg-utils
+Description: see what fills your disks: a sunburst of folders and files

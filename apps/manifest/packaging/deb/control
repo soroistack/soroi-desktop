@@ -1,0 +1,3 @@
+Section: admin
+Depends: ${gui:Depends}, hwdata, pci.ids, usb.ids, udisks2
+Description: device manager: every piece of hardware, its driver and live state

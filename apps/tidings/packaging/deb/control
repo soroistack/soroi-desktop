@@ -1,0 +1,3 @@
+Section: x11
+Depends: ${gui:Depends}, fontconfig
+Description: notifications for Wayland: popups, history, do not disturb, app rules

@@ -1,0 +1,4 @@
+Section: video
+Depends: ${gui:Depends}, grim, wf-recorder, ffmpeg, wl-clipboard, libnotify-bin
+Recommends: hyprland
+Description: screenshots and screen recordings for Wayland, with markup and trimming

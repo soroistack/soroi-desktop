@@ -1,0 +1,3 @@
+Section: x11
+Depends: ${gui:Depends}
+Description: calendar popover for your bar, with Google Calendar and any iCal feed

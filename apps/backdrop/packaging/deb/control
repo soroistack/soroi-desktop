@@ -1,0 +1,4 @@
+Section: x11
+Depends: ${gui:Depends}
+Recommends: awww, xdg-utils
+Description: wallpaper manager for Wayland that changes with the time of day

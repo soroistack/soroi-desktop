@@ -1,0 +1,4 @@
+Section: admin
+Depends: ${gui:Depends}, apt, dpkg
+Recommends: sudo, xdg-utils, gnome-terminal | konsole | xfce4-terminal | foot | kitty | alacritty | xterm
+Description: see what an upgrade changes, and what needs your attention, before it runs

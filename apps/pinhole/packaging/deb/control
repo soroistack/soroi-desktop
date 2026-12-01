@@ -1,0 +1,4 @@
+Section: graphics
+Depends: ${gui:Depends}
+Recommends: wl-clipboard, libglib2.0-bin, xdg-utils
+Description: fast image viewer with zoom, filmstrip, photo details and slideshows

@@ -1,0 +1,5 @@
+Section: x11
+Depends: libwayland-client0, fontconfig
+Recommends: wireplumber, network-manager
+Suggests: hyprland, brightnessctl, soroi-tidings | dunst, soroi-dayglass
+Description: status bar: workspaces, tray, network, sound, battery and calendar

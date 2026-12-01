@@ -22,4 +22,5 @@ for extra in "$dir"/assets/*.policy "$dir"/assets/*.service; do
   if [ -f "$extra" ]; then cp "$extra" "$name/"; fi
 done
 tar czf "$name.tar.gz" "$name"
-shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"
+# macOS has shasum. The Debian build container has only sha256sum.
+if command -v sha256sum >/dev/null; then sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"; else shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"; fi

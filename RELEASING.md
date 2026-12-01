@@ -12,10 +12,15 @@ tags `lookout-v0.2.2` and pushes. CI skips that commit; the release workflow tes
 The tag starts `.github/workflows/release.yml`, which checks that the tag names an app in
 `apps/` and matches its `Cargo.toml`, and then runs two independent tracks:
 
-- **Linux** (a few minutes): run the app's tests, build Linux x86_64, create the GitHub release
-  with the Linux archive, push the app's two AUR packages with fresh checksums and `.SRCINFO`
-  (one builds from source, the `-bin` one uses the prebuilt archive), and commit the PKGBUILDs
-  to `main`.
+- **Linux** (a few minutes): run the app's tests, build Linux x86_64 in a Debian 12 container,
+  create the GitHub release with the Linux archive and the `.deb`, push the app's two AUR
+  packages with fresh checksums and `.SRCINFO` (one builds from source, the `-bin` one uses the
+  prebuilt archive), and commit the PKGBUILDs to `main`.
+
+  Debian 12 has glibc 2.36, the oldest one we support. So the binary runs on Debian 12 and 13,
+  Ubuntu 24.04 and newer, and every newer distribution. `scripts/package-deb.sh` builds the
+  `.deb` from the same files as the archive: the dependencies of the linked libraries come
+  from `dpkg-shlibdeps`, the rest from `apps/<app>/packaging/deb/control`.
 - **macOS**, only for apps with `packaging/homebrew/<app>.rb.tmpl` (Lookout and Dayglass): build
   Apple silicon and Intel in one job, add both archives to the same release, write
   `Formula/<app>.rb` and commit it to `main`.
@@ -27,6 +32,9 @@ Follow it with `gh run watch`. Everything lives in this repo: the repo is its ow
 tap, and the AUR packages are pushed from here.
 
 ## Package names
+
+Debian and Ubuntu: `soroi-<app>` (`soroi-setup` for Soroi Setup), one `.deb` per release,
+named `soroi-<app>_<version>-1_amd64.deb`. Soroi Notes has none yet.
 
 | App         | AUR                                        | Homebrew   |
 | ----------- | ------------------------------------------ | ---------- |
@@ -77,6 +85,10 @@ The first push of each name creates that package on the AUR under your account.
 
 - Arch: `yay -S soroi-<app>-bin` (prebuilt, fast), or the name
   without `-bin` (builds from the release source).
+- Debian and Ubuntu: `curl -fsSL https://desktop.soroi.dev/install.sh | sh -s -- --deb <app> ...`
+  downloads the `.deb` files, checks them and installs them with `apt-get`. `soroi-setup` does
+  the same. There is no apt repository yet, so `apt upgrade` does not update the apps: run the
+  command again for a new version.
 - macOS and Linux with Homebrew:
 
   ```
@@ -88,6 +100,19 @@ The first push of each name creates that package on the AUR under your account.
   build on the user's machine. `brew upgrade` picks up new releases.
 - Anyone: download an archive from the GitHub release page, or run
   `scripts/install.sh <app>` in a clone.
+
+## Releases from before the .deb packages
+
+Releases made before `release.yml` built a `.deb` have none. `deb.yml` adds one to existing
+releases. It starts by hand only:
+
+```
+gh workflow run deb.yml                                       # the current release of every app
+gh workflow run deb.yml -f tags="lookout-v0.3.0 burrow-v0.1.0"
+```
+
+It builds each tag's own source in Debian 12 with the packaging files from `main`, and adds the
+`.deb` to that release. The archives and the AUR packages stay as they are.
 
 ## If a step fails
 

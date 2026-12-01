@@ -2,7 +2,8 @@ name: release
 
 # Runs when an app tag like lookout-v0.2.0 is pushed (scripts/release.sh does that).
 # Two independent tracks, because macOS runners are scarce and can wait a long time:
-# - Linux: build, create the GitHub release, publish the app's AUR packages.
+# - Linux: build in Debian 12, create the GitHub release with the archive and the .deb,
+#   publish the app's AUR packages.
 # - macOS: only for apps with packaging/homebrew. Build both Mac targets, add them to the
 #   same release, update the Homebrew formula.
 # A slow or cancelled macOS job never holds back the Linux release; re-run it on its own.
@@ -54,24 +55,35 @@ jobs:
   build-linux:
     needs: check
     runs-on: ubuntu-latest
+    # The oldest glibc we support decides the build system: Debian 12 has glibc 2.36, so the binary
+    # also runs on Debian 13, Ubuntu 24.04 and newer, Fedora and Arch.
+    container: debian:bookworm
     env:
       APP: ${{ needs.check.outputs.app }}
       VERSION: ${{ needs.check.outputs.version }}
     steps:
+      - name: Build tools and the libraries for eframe and Earshot
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config \
+            dpkg-dev libxkbcommon-dev libwayland-dev libpulse-dev
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2.9.3
         with:
-          key: linux
-      - run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libpulse-dev
+          key: linux-bookworm
       # CI skips the release commit, so the tests run here.
       - run: cargo test -p "$APP" -p soroi-desktop-theme --locked
       - name: Build and package
-        run: scripts/package-release.sh "$APP" x86_64-unknown-linux-gnu
+        run: |
+          scripts/package-release.sh "$APP" x86_64-unknown-linux-gnu
+          scripts/package-deb.sh "$APP" x86_64-unknown-linux-gnu
       - uses: actions/upload-artifact@v7
         with:
           name: linux
-          path: ${{ needs.check.outputs.app }}-v*.tar.gz*
+          path: |
+            ${{ needs.check.outputs.app }}-v*.tar.gz*
+            soroi-*.deb*
           if-no-files-found: error
 
   release-linux:

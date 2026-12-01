@@ -1,0 +1,4 @@
+Section: x11
+Depends: ${gui:Depends}
+Recommends: wl-clipboard
+Description: fast keyboard launcher: apps, calculator, system commands and Claude

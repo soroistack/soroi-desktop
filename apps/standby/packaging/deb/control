@@ -1,0 +1,4 @@
+Section: admin
+Depends: ${gui:Depends}, tlp, pkexec
+Recommends: hyprland, hypridle
+Description: power and idle settings for laptops: profiles, charge limit, idle, lid

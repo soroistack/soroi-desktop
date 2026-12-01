@@ -1,0 +1,5 @@
+Section: devel
+Depends: ${gui:Depends}
+Recommends: xdg-utils
+Suggests: docker.io | docker-ce
+Description: every dev server on this computer: project, port, page title and state

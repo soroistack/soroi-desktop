@@ -13,7 +13,7 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Uplink](apps/uplink)           | Network manager: Wi-Fi, wired and VPN on one screen               |
 | [Earshot](apps/earshot)         | Volume control for PipeWire and PulseAudio                        |
 | [Dayglass](apps/dayglass)       | Calendar popover for waybar: your own events, Google and iCal     |
-| [Upkeep](apps/upkeep)           | Shows what a pacman and AUR upgrade changes before you run it     |
+| [Upkeep](apps/upkeep)           | Shows what an upgrade changes before you run it: pacman, AUR, apt |
 | [Headroom](apps/headroom)       | Shows what fills your disks, as a sunburst like Filelight         |
 | [Beacon](apps/beacon)           | Keyboard launcher: apps, calculator, system commands and Claude   |
 | [Backdrop](apps/backdrop)       | Wallpaper sets that change with the time of day                   |
@@ -32,12 +32,22 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [soroi-setup](apps/soroi-setup) | First-run setup: apps, desktop shortcuts and autostart, a theme   |
 
 Lookout and Dayglass also run on macOS, where Dayglass lives in the menu bar. Notes is the
-next app for macOS. The other apps are Linux tools, and Upkeep needs Arch.
+next app for macOS. The other apps are Linux tools. They come as packages for Arch, Debian 12
+and 13, and Ubuntu 24.04 and newer.
 
 ## Install
 
+Arch:
+
 ```
 yay -S soroi-lookout-bin    # every app: soroi-<app>-bin
+```
+
+Debian and Ubuntu: the `.deb` packages come from the GitHub releases, and apt installs their
+dependencies too.
+
+```
+curl -fsSL https://desktop.soroi.dev/install.sh | sh -s -- --deb lookout beacon
 ```
 
 Or set up the whole desktop at once. `soroi-setup` installs the apps you pick, adds their
@@ -45,7 +55,8 @@ autostart and shortcuts to your desktop (Hyprland, Sway, i3, niri, GNOME, KDE an
 and sets one theme in all of them:
 
 ```
-yay -S soroi-setup-bin && soroi-setup
+yay -S soroi-setup-bin && soroi-setup                                                  # Arch
+curl -fsSL https://desktop.soroi.dev/install.sh | sh -s -- --deb soroi-setup && soroi-setup  # Debian, Ubuntu
 ```
 
 Homebrew, for Lookout and Dayglass on macOS:
@@ -66,7 +77,7 @@ scripts/install.sh uplink      # binary in ~/.local/bin, desktop file and icons
 ## Layout
 
 ```
-apps/<app>/        one app: its code, assets, README and AUR/Homebrew packaging
+apps/<app>/        one app: its code, assets, README and AUR/Debian/Homebrew packaging
 crates/keys/       soroi-desktop-keys: key combos and the binds in a Hyprland Lua config
 crates/theme/      soroi-desktop-theme: palettes, fonts, motion and the GTK theme lookup
 scripts/           install, release and packaging scripts for every app

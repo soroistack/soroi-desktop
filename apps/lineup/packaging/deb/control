@@ -1,0 +1,4 @@
+Section: x11
+Depends: ${gui:Depends}
+Recommends: hyprland
+Description: display manager for Hyprland: arrange screens and set modes

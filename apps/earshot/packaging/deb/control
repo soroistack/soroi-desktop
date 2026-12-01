@@ -1,0 +1,4 @@
+Section: sound
+Depends: ${gui:Depends}, libpulse0
+Recommends: pipewire-pulse | pulseaudio
+Description: clean volume control for PipeWire and PulseAudio

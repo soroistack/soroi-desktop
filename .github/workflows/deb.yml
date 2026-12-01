@@ -1,0 +1,90 @@
+name: deb
+
+# Adds a .deb to releases that came out before release.yml built one. Starts by hand only:
+#   gh workflow run deb.yml                                   (the current release of every app)
+#   gh workflow run deb.yml -f tags="lookout-v0.3.0 burrow-v0.1.0"
+# It builds each tag's own source in Debian 12, with the packaging files from main, and adds the
+# .deb to that release. The archives and the AUR packages stay as they are.
+on:
+  workflow_dispatch:
+    inputs:
+      tags:
+        description: Release tags, separated by spaces. Empty means the current release of every app.
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  tags:
+    runs-on: ubuntu-latest
+    outputs:
+      tags: ${{ steps.list.outputs.tags }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: list
+        env:
+          TAGS: ${{ inputs.tags }}
+        run: |
+          if [ -z "$TAGS" ]; then
+            # versions.json lists the released version of every app.
+            TAGS=$(sed -n 's/^ *"\([a-z-]*\)": *"\([0-9.]*\)".*/\1-v\2/p' site/src/features/landing/versions.json)
+          fi
+          json="["
+          for tag in $TAGS; do
+            app="${tag%-v*}"
+            if [ ! -f "apps/$app/packaging/deb/control" ]; then
+              echo "$tag: apps/$app has no Debian packaging, skipped" >&2
+              continue
+            fi
+            git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null || { echo "no tag $tag" >&2; exit 1; }
+            json="$json\"$tag\","
+          done
+          echo "tags=${json%,}]" >> "$GITHUB_OUTPUT"
+
+  deb:
+    needs: tags
+    if: needs.tags.outputs.tags != '[]'
+    runs-on: ubuntu-latest
+    container: debian:bookworm
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        tag: ${{ fromJSON(needs.tags.outputs.tags) }}
+    steps:
+      - name: Build tools and the libraries for eframe and Earshot
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config \
+            dpkg-dev perl libxkbcommon-dev libwayland-dev libpulse-dev
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.tag }}
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          path: main
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          key: linux-bookworm
+      - name: Build and package
+        env:
+          TAG: ${{ matrix.tag }}
+        run: |
+          app="${TAG%-v*}"
+          export VERSION="${TAG##*-v}"
+          mkdir -p "apps/$app/packaging/deb"
+          cp main/scripts/package-deb.sh scripts/
+          cp "main/apps/$app/packaging/deb/control" "apps/$app/packaging/deb/"
+          scripts/package-release.sh "$app" x86_64-unknown-linux-gnu
+          scripts/package-deb.sh "$app" x86_64-unknown-linux-gnu
+      - name: Add the .deb to the release
+        uses: softprops/action-gh-release@v3.0.4
+        with:
+          tag_name: ${{ matrix.tag }}
+          files: |
+            soroi-*.deb
+            soroi-*.deb.sha256

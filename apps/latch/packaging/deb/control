@@ -1,0 +1,3 @@
+Section: x11
+Depends: libxkbcommon0, libwayland-client0, libpam0g, fontconfig
+Description: Wayland lock screen with a blurred wallpaper, a clock and a daily quote
