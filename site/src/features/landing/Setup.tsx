@@ -1,0 +1,36 @@
+import { SETUP_VERSION } from "./apps";
+import { Command } from "./Command";
+
+const STEPS: [string, string][] = [
+  ["Desktop", "It detects Hyprland, Sway, i3, niri, GNOME or KDE Plasma, and leaves out apps that cannot run there."],
+  ["Install", "It installs the apps you choose from the AUR, or from a checkout of the source on any distribution."],
+  ["Wire up", "It adds autostart, shortcuts and window rules to your desktop's own config, and never doubles what you have."],
+  ["Theme", "It sets one theme in every app. Run it again at any time: it skips what is done."],
+];
+
+export function Setup() {
+  return (
+    <section id="setup" className="scroll-mt-8 border-t border-hl-low">
+      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-12 px-4 py-20 sm:px-6 lg:grid-cols-12 lg:gap-16">
+        <div className="min-w-0 lg:col-span-5">
+          <h2 className="text-3xl font-bold tracking-tight">One command for a fresh desktop</h2>
+          <p className="mt-4 max-w-xl text-lg leading-relaxed text-pretty text-subtle">
+            soroi-setup asks what you want, shows the plan, and changes nothing before you say yes.
+          </p>
+          <div className="mt-8">
+            <Command text={"yay -S soroi-setup-bin\nsoroi-setup"} />
+          </div>
+          <p className="mt-3 font-mono text-xs text-muted">soroi-setup {SETUP_VERSION} · soroi-setup --dry-run only shows the plan</p>
+        </div>
+        <dl className="divide-y divide-hl-low border-y border-hl-low lg:col-span-7">
+          {STEPS.map(([label, text]) => (
+            <div key={label} className="flex gap-5 py-5">
+              <dt className="w-24 shrink-0 pt-0.5 font-mono text-sm text-iris">{label}</dt>
+              <dd className="leading-relaxed text-subtle">{text}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </section>
+  );
+}

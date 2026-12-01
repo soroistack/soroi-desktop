@@ -1,0 +1,78 @@
+import { type DesktopApp, APPS, appDir, appVersion } from "./apps";
+import { REPO } from "./links";
+
+export type InstallMethod = { id: string; label: string; note: string; command: string | null };
+
+const PER_LINE = 2;
+
+// Long package lists span lines with a trailing backslash.
+function wrap(start: string, words: string[]) {
+  const lines: string[] = [];
+  for (let i = 0; i < words.length; i += PER_LINE) lines.push(words.slice(i, i + PER_LINE).join(" "));
+  return `${start} ${lines.join(" \\\n")}`;
+}
+
+function names(apps: DesktopApp[]) {
+  const list = apps.map((app) => app.name);
+  return list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list.at(-1)}` : (list[0] ?? "");
+}
+
+/** The commands that install the picked apps, one per way to install. */
+export function installMethods(picked: ReadonlySet<string>): InstallMethod[] {
+  const apps = APPS.filter((app) => picked.has(app.id));
+  const packaged = apps.filter((app) => appVersion(app));
+  const unpackaged = apps.filter((app) => !appVersion(app));
+  const mac = apps.filter((app) => app.group === "both");
+  const linuxOnly = apps.filter((app) => app.group !== "both");
+  const fromSource = unpackaged.length > 0 ? ` ${names(unpackaged)} has no package yet, so it installs from source.` : "";
+  const everyPackage = packaged.length === APPS.filter((app) => appVersion(app)).length;
+
+  return [
+    {
+      id: "arch",
+      label: "Arch Linux",
+      note: `Prebuilt, from the AUR. Leave out -bin to build from source.${fromSource}`,
+      command: packaged.length > 0 ? wrap("yay -S", packaged.map((app) => `soroi-${app.id}-bin`)) : null,
+    },
+    {
+      id: "setup",
+      label: "Setup",
+      note: `Installs your picks, adds their autostart and shortcuts to your desktop, and sets one theme. It shows the plan and asks first.${fromSource}`,
+      command:
+        packaged.length > 0
+          ? `yay -S soroi-setup-bin\nsoroi-setup ${everyPackage ? "--all" : `--apps ${packaged.map((app) => app.id).join(",")}`}`
+          : null,
+    },
+    {
+      id: "brew",
+      label: "macOS",
+      note:
+        mac.length > 0
+          ? `Homebrew, prebuilt.${linuxOnly.length > 0 ? " Your other picks run only on Linux." : ""}${
+              mac.some((app) => app.id === "dayglass") ? " The services line puts Dayglass in the menu bar at every login." : ""
+            }`
+          : "Lookout and Dayglass run on macOS. Pick one of them.",
+      command:
+        mac.length > 0
+          ? [
+              `brew tap soroistack/soroi-desktop \\\n  ${REPO}`,
+              `brew install ${mac.map((app) => app.id).join(" ")}`,
+              ...(mac.some((app) => app.id === "dayglass") ? ["brew services start dayglass"] : []),
+            ].join("\n")
+          : null,
+    },
+    {
+      id: "source",
+      label: "From source",
+      note: "Needs Rust 1.88 or newer. It installs the binaries, the desktop files and the icons for your user.",
+      command:
+        apps.length > 0
+          ? `git clone ${REPO}\ncd soroi-desktop\n${
+              apps.length === 1
+                ? `scripts/install.sh ${apps.map(appDir).join("")}`
+                : `${wrap("for app in", apps.map(appDir))}; do \\\n  scripts/install.sh $app; done`
+            }`
+          : null,
+    },
+  ];
+}

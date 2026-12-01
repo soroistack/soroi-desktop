@@ -1,8 +1,10 @@
-import type { DesktopApp } from "./apps";
+import { type DesktopApp, appDir, appVersion } from "./apps";
 import { Command } from "./Command";
+import { REPO } from "./links";
 import { Shot } from "./Shot";
 
 export function AppSection({ app, flip }: { app: DesktopApp; flip: boolean }) {
+  const version = appVersion(app);
   const tall = app.shot ? app.shot.height > app.shot.width : false;
   return (
     <section id={app.id} className="scroll-mt-8 border-t border-hl-low">
@@ -14,7 +16,20 @@ export function AppSection({ app, flip }: { app: DesktopApp; flip: boolean }) {
             <img src={app.icon} alt="" className="size-12" />
             <div>
               <h3 className="text-3xl font-bold tracking-tight">{app.name}</h3>
-              <p className="font-mono text-sm text-muted">{app.job}</p>
+              <p className="font-mono text-sm text-muted">
+                {app.job}
+                {version && (
+                  <>
+                    {" · "}
+                    <a
+                      href={`${REPO}/releases/tag/${appDir(app)}-v${version}`}
+                      className="rounded hover:text-text focus-visible:outline-2 focus-visible:outline-iris"
+                    >
+                      {version}
+                    </a>
+                  </>
+                )}
+              </p>
             </div>
           </div>
           <p className="mt-6 max-w-xl text-lg leading-relaxed text-pretty text-subtle">{app.summary}</p>

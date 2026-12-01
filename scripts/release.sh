@@ -24,6 +24,8 @@ sed -i.bak "/^\[package\]/,/^\[/ s/^version = \".*\"/version = \"$v\"/" "$manife
 rm "$manifest.bak"
 # Writes the new version into Cargo.lock, without network access.
 cargo update --workspace --offline
+# The website shows the versions. It changes there with its next deploy.
+scripts/site-versions.sh
 
 # A first release can already have this version. Then there is nothing to commit.
 git diff --quiet || git commit -am "chore: release $tag"

@@ -8,6 +8,7 @@ import { GroupHeading } from "~/features/landing/GroupHeading";
 import { Hero } from "~/features/landing/Hero";
 import { Nav } from "~/features/landing/Nav";
 import { Platforms } from "~/features/landing/Platforms";
+import { Setup } from "~/features/landing/Setup";
 import { Themes } from "~/features/landing/Themes";
 
 export const Route = createFileRoute("/")({ component: Home });
@@ -18,6 +19,7 @@ function Home() {
       <Nav />
       <main>
         <Hero />
+        <Setup />
         <Platforms />
         <div id="apps" className="scroll-mt-8">
           {GROUPS.map((group) => {

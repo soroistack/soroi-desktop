@@ -16,7 +16,8 @@ the page. It is the Lookout site's design, widened to six apps.
 
 ## Layout
 
-- Hero: 7/5 grid. Headline, text and install box on the left, the app index on the right, grouped
+- Hero: 7/5 grid. Headline, text and install box on the left, the app picker on the right (a checkbox,
+  the version and a link per app), grouped
   (Everyday, System tools, Desktop) with each group's platforms as plain mono text, never pills.
 - "Linux and macOS" section right after the hero: which apps run where, and why.
 - The apps follow in the same groups. Each group opens with a heading band (`bg-surface`, title, count,

@@ -153,7 +153,7 @@ pub const APPS: &[App] = &[
         name: "pinhole",
         label: "Pinhole",
         about: "Image viewer",
-        aur: false,
+        aur: true,
         runs: Runs::Anywhere,
         wire: &[],
         note: Some((
@@ -186,7 +186,7 @@ pub const APPS: &[App] = &[
         name: "moorings",
         label: "Moorings",
         about: "Dev servers that run on this computer",
-        aur: false,
+        aur: true,
         runs: Runs::Anywhere,
         wire: &[],
         note: None,
@@ -204,7 +204,7 @@ pub const APPS: &[App] = &[
         name: "tailor",
         label: "Tailor",
         about: "Settings and appearance",
-        aur: false,
+        aur: true,
         runs: Runs::Hyprland,
         wire: &[],
         note: None,
@@ -244,7 +244,7 @@ pub const APPS: &[App] = &[
         name: "skyline",
         label: "Skyline",
         about: "Status bar",
-        aur: false,
+        aur: true,
         runs: Runs::Wlroots,
         wire: &[Wire::Start {
             cmd: "skyline",
@@ -310,6 +310,15 @@ mod tests {
         }
         assert_eq!(theme_key("Moon"), Some("rose-pine-moon"));
         assert_eq!(theme_key("neon"), None);
+    }
+
+    #[test]
+    fn aur_is_true_exactly_for_packaged_apps() {
+        let apps = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        for a in APPS {
+            let packaged = apps.join(a.name).join("packaging/aur-bin/PKGBUILD").exists();
+            assert_eq!(a.aur, packaged, "{}", a.name);
+        }
     }
 
     #[test]

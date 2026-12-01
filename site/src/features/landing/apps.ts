@@ -39,6 +39,7 @@ import uplinkShot from "~/assets/screenshots/uplink.png";
 import viewfinderShot from "~/assets/screenshots/viewfinder.png";
 
 import { REPO } from "./links";
+import versions from "./versions.json";
 
 export type GroupId = "both" | "system" | "desktop";
 
@@ -73,6 +74,8 @@ export type DesktopApp = {
   icon: string;
   shot?: { src: string; alt: string; width: number; height: number };
   systems: string;
+  /** The folder in apps/, when it is not the id. */
+  dir?: string;
   /** Replaces the AUR command, for an app with no package. */
   install?: string;
 };
@@ -394,6 +397,7 @@ export const APPS: DesktopApp[] = [
       height: 1058,
     },
     systems: "Linux",
+    dir: "soroi-notes",
     install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-notes`,
   },
   {
@@ -496,3 +500,10 @@ export const APPS: DesktopApp[] = [
     systems: "Linux on Wayland",
   },
 ];
+
+export const appDir = (app: DesktopApp) => app.dir ?? app.id;
+
+/** The released version, or undefined for an app without a package. */
+export const appVersion = (app: DesktopApp) => (versions as Record<string, string | undefined>)[appDir(app)];
+
+export const SETUP_VERSION = versions["soroi-setup"];

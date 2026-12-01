@@ -18,6 +18,12 @@ export function Nav() {
           Apps
         </a>
         <a
+          href="#setup"
+          className="hidden rounded-lg px-3 py-2 hover:bg-hl-low hover:text-text focus-visible:outline-2 focus-visible:outline-iris sm:block"
+        >
+          Setup
+        </a>
+        <a
           href="#platforms"
           className="hidden rounded-lg px-3 py-2 hover:bg-hl-low hover:text-text focus-visible:outline-2 focus-visible:outline-iris sm:block"
         >
