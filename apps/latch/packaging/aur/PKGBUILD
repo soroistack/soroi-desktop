@@ -10,6 +10,7 @@ url="https://github.com/soroistack/soroi-desktop"
 license=('MIT')
 depends=('gcc-libs' 'glibc' 'libxkbcommon' 'wayland' 'pam' 'fontconfig')
 makedepends=('cargo')
+conflicts=('latch')
 backup=('etc/pam.d/latch')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/$_app-v$pkgver.tar.gz")
 sha256sums=('SKIP')

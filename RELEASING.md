@@ -48,6 +48,7 @@ tap, and the AUR packages are pushed from here.
 | Backdrop    | `soroi-backdrop`, `soroi-backdrop-bin`     | none       |
 | Moorings    | `soroi-moorings`, `soroi-moorings-bin`     | none       |
 | Skyline     | `soroi-skyline`, `soroi-skyline-bin`       | none       |
+| Tidings     | `soroi-tidings`, `soroi-tidings-bin`       | none       |
 | Soroi Setup | `soroi-setup`, `soroi-setup-bin`           | none       |
 | Soroi Notes | not packaged yet                           | none       |
 

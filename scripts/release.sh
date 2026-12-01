@@ -25,7 +25,8 @@ rm "$manifest.bak"
 # Writes the new version into Cargo.lock, without network access.
 cargo update --workspace --offline
 
-git commit -am "chore: release $tag"
+# A first release can already have this version. Then there is nothing to commit.
+git diff --quiet || git commit -am "chore: release $tag"
 git tag "$tag"
 git push origin main "$tag"
 echo "Pushed $tag. Follow the release with: gh run watch"

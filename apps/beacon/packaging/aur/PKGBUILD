@@ -11,6 +11,7 @@ license=('MIT')
 depends=('gcc-libs' 'glibc' 'libglvnd' 'libxkbcommon' 'wayland' 'libx11' 'libxcursor' 'libxi' 'libxrandr')
 optdepends=('claude-code: ask Claude from the launcher' 'wl-clipboard: copy results and clipboard history')
 makedepends=('cargo')
+conflicts=('beacon')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/$_app-v$pkgver.tar.gz")
 sha256sums=('SKIP')
 
