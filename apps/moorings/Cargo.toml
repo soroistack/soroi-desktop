@@ -1,6 +1,6 @@
 [package]
 name = "moorings"
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 description = "Every dev server that runs on this computer: project, port, page title and state"
 license.workspace = true
