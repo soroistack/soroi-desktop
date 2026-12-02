@@ -24,6 +24,8 @@ pkg="soroi-${app#soroi-}"
 deb="${pkg}_${VERSION}-${revision}_${arch}.deb"
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
+# mktemp makes the folder 0700. It becomes the "./" entry of the package, so it must be 0755.
+chmod 755 "$root"
 
 install -Dm755 "$from/$app" "$root/usr/bin/$app"
 if [ -f "$from/$app.desktop" ]; then
@@ -79,7 +81,8 @@ mkdir -p "$root/DEBIAN"
   echo "Depends: $depends"
   grep -E '^(Section|Recommends|Suggests):' "$control" || true
   echo "Priority: optional"
-  if [ "$app" = soroi-setup ]; then echo "Homepage: https://desktop.soroi.dev"; else echo "Homepage: https://desktop.soroi.dev/$app"; fi
+  # The site calls Notes "notes".
+  if [ "$app" = soroi-setup ]; then echo "Homepage: https://desktop.soroi.dev"; else echo "Homepage: https://desktop.soroi.dev/${app#soroi-}"; fi
   grep '^Description:' "$control"
 } > "$root/DEBIAN/control"
 if [ -d "$root/etc" ]; then
