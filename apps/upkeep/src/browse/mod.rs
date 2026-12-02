@@ -615,7 +615,9 @@ mod tests {
     #[test]
     fn removal_warnings() {
         let d = Details { required_by: vec!["a".into(), "b".into()], ..Details::default() };
-        let notes = remove_notes(&Found::new("glibc", "core", "2-1"), Some(&d));
+        // The core list follows this machine's package manager, so the test runs on Arch and Debian.
+        let libc = if pm::apt() { "libc6" } else { "glibc" };
+        let notes = remove_notes(&Found::new(libc, "core", "2-1"), Some(&d));
         assert_eq!(notes.iter().map(|n| n.tag.as_str()).collect::<Vec<_>>(), ["system", "required"]);
         assert!(notes[1].text.starts_with("Required by a, b."));
     }
