@@ -29,7 +29,7 @@ const EDGE: f32 = 6.0;
 const TEXT_PX: f32 = 13.0;
 const ICON: f32 = 15.0;
 const ICON_GAP: f32 = 7.0;
-const WS_W: f32 = 26.0;
+const WS_W: f32 = 24.0;
 const WS_H: f32 = 22.0;
 const TRAY_ICON: f32 = 16.0;
 const TRAY_GAP: f32 = 10.0;
@@ -112,6 +112,8 @@ struct Item<'a> {
     draw: DrawFn<'a>,
     /// Sub-areas with their own target, as (offset, width, target). Empty means the whole item.
     parts: Vec<(f32, f32, Target)>,
+    /// How far the item reaches into the pill's padding when it sits at a pill's end.
+    bleed: f32,
 }
 
 /// What the pointer is over, so that part gets a hover background.
@@ -159,8 +161,7 @@ impl Painter {
         let mut right = build(&settings.right);
         let center = build(&settings.center);
 
-        let group_w =
-            |g: &[Item]| g.iter().map(|i| i.w).sum::<f32>() + PAD * 2.0 * s + GAP_IN_GROUP * s * (g.len() as f32 - 1.0);
+        let group_w = |g: &[Item]| pill_width(g, s);
         let row_w = |gs: &[Vec<Item>]| {
             gs.iter().map(|g| group_w(g)).sum::<f32>() + GAP_GROUPS * s * (gs.len().saturating_sub(1)) as f32
         };
@@ -211,13 +212,13 @@ impl Painter {
     fn group(&self, pm: &mut Pixmap, hits: &mut Vec<Hit>, g: &[Item], x: f32, s: f32, hover: &Hover) -> f32 {
         let c = &self.colors;
         let unit = s / self.zoom;
-        let w = g.iter().map(|i| i.w).sum::<f32>() + PAD * 2.0 * s + GAP_IN_GROUP * s * (g.len() as f32 - 1.0);
+        let w = pill_width(g, s);
         let (top, h) = (PILL_TOP * s, PILL_H * s);
         if let Some(p) = rounded(x, top, w, h, RADIUS * s) {
             fill(pm, &p, c.pill);
         }
         let cy = top + h / 2.0;
-        let mut ix = x + PAD * s;
+        let mut ix = x + PAD * s - g.first().map_or(0.0, |i| i.bleed);
         for (n, item) in g.iter().enumerate() {
             // A module's hit area reaches halfway into the gaps, so the whole pill is clickable.
             let first = n == 0;
@@ -288,7 +289,7 @@ impl Painter {
                 l.draw(pm, x + iw + ICON_GAP * s, baseline(l, cy), color);
             }
         });
-        Item { module, w, draw, parts: Vec::new() }
+        Item { module, w, draw, parts: Vec::new(), bleed: 0.0 }
     }
 
     fn text_item<'a>(&'a self, module: Module, line: Line, color: Rgba) -> Item<'a> {
@@ -298,6 +299,7 @@ impl Painter {
             w,
             draw: Box::new(move |pm, x, cy| line.draw(pm, x, baseline(&line, cy), color)),
             parts: Vec::new(),
+            bleed: 0.0,
         }
     }
 
@@ -333,7 +335,7 @@ impl Painter {
                         dl.draw(pm, x, baseline(&dl, cy), foam);
                         ul.draw(pm, x + dl.width + gap, baseline(&ul, cy), gold);
                     });
-                    return Some(Item { module: m, w, draw, parts: Vec::new() });
+                    return Some(Item { module: m, w, draw, parts: Vec::new(), bleed: 0.0 });
                 }
                 let (text, color) = match &n.link {
                     Link::Wifi { ssid, .. } => (ssid.clone(), c.text),
@@ -413,14 +415,13 @@ impl Painter {
         let focused = mon.is_some_and(|m| m.focused);
         let c = &self.colors;
         let (bw, bh) = (WS_W * s, WS_H * s);
-        let w = bw * list.len() as f32 - 8.0 * s;
-        let parts =
-            list.iter().enumerate().map(|(i, ws)| (i as f32 * bw - 4.0 * s, bw, Target::Workspace(ws.id))).collect();
+        let w = bw * list.len() as f32;
+        let parts = list.iter().enumerate().map(|(i, ws)| (i as f32 * bw, bw, Target::Workspace(ws.id))).collect();
         let entries: Vec<(String, bool, bool, bool)> =
             list.iter().map(|ws| (ws.name.clone(), Some(ws.id) == active, ws.urgent, ws.windows > 0)).collect();
         let draw: DrawFn = Box::new(move |pm, x, cy| {
             for (i, (name, is_active, urgent, busy)) in entries.iter().enumerate() {
-                let bx = x - 4.0 * s + i as f32 * bw;
+                let bx = x + i as f32 * bw;
                 let fill_c = if *urgent {
                     Some(c.love)
                 } else if *is_active {
@@ -446,7 +447,9 @@ impl Painter {
                 l.draw(pm, bx + (bw - l.width) / 2.0, baseline(&l, cy), tc);
             }
         });
-        Some(Item { module: Module::Workspaces, w, draw, parts })
+        // At a pill's end the active box keeps the same gap to the edge as above and below it.
+        let bleed = (PAD - (PILL_H - WS_H) / 2.0 + 1.0) * s;
+        Some(Item { module: Module::Workspaces, w, draw, parts, bleed })
     }
 
     fn tray<'a>(&'a self, model: &'a Model, s: f32) -> Option<Item<'a>> {
@@ -482,7 +485,7 @@ impl Painter {
                 }
             }
         });
-        Some(Item { module: Module::Tray, w, draw, parts })
+        Some(Item { module: Module::Tray, w, draw, parts, bleed: 0.0 })
     }
 }
 
@@ -524,6 +527,12 @@ fn build_with_title<'a>(
         })
         .filter(|g| !g.is_empty())
         .collect()
+}
+
+/// A pill's width: its items, the padding at both ends less what the end items bleed into it, and the gaps.
+fn pill_width(g: &[Item], s: f32) -> f32 {
+    let bleed = g.first().map_or(0.0, |i| i.bleed) + g.last().map_or(0.0, |i| i.bleed);
+    g.iter().map(|i| i.w).sum::<f32>() + PAD * 2.0 * s - bleed + GAP_IN_GROUP * s * (g.len() as f32 - 1.0)
 }
 
 /// The baseline that centers a line's cap height on `cy`.
