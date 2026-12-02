@@ -34,15 +34,26 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          versions=site/src/features/landing/versions.json
+          # The newest published release of each app that has a .deb. versions.json is not used:
+          # while a release still builds, main already names its version, but it has no files yet.
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --exclude-drafts --json tagName --jq '.[].tagName' > tags
           for app in $(sed -n 's/^ *"\([a-z-]*\)",*$/\1/p' site/src/features/landing/debs.json); do
-            version=$(sed -n "s/^ *\"$app\": *\"\([0-9.]*\)\".*/\1/p" "$versions")
             pkg="soroi-${app#soroi-}"
             dir="repo/pool/main/s/$pkg"
             mkdir -p "$dir"
-            gh release download "$app-v$version" --repo "$GITHUB_REPOSITORY" --pattern "${pkg}_*_amd64.deb" --dir "$dir"
+            found=""
+            for tag in $(grep -E "^$app-v[0-9]+\.[0-9]+\.[0-9]+$" tags | sort -rV); do
+              if gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "${pkg}_*_amd64.deb" --dir "$dir" 2>/dev/null; then
+                found="$tag"
+                break
+              fi
+            done
+            if [ -z "$found" ]; then
+              echo "No release of $app has a .deb." >&2
+              exit 1
+            fi
+            echo "$pkg from $found"
           done
-          ls -R repo/pool
       - name: Write the indexes
         run: |
           cd repo
