@@ -96,7 +96,7 @@ The first push of each name creates that package on the AUR under your account.
 
 - Arch: `yay -S soroi-<app>-bin` (prebuilt, fast), or the name
   without `-bin` (builds from the release source).
-- Debian and Ubuntu: the apt repository at <https://soroistack.github.io/soroi-desktop>.
+- Debian and Ubuntu: the apt repository at <https://apt.soroi.dev>.
   `install.sh --deb <app> ...` and `soroi-setup` add it (the key goes to
   `/usr/share/keyrings/soroi-archive-keyring.gpg`, the source to
   `/etc/apt/sources.list.d/soroi.sources`) and install with apt. `sudo apt upgrade` updates the
@@ -115,7 +115,10 @@ The first push of each name creates that package on the AUR under your account.
 
 ## The apt repository
 
-`apt.yml` publishes the repository on GitHub Pages. It runs after every successful `release`
+`apt.yml` publishes the repository on GitHub Pages, at <https://apt.soroi.dev> (a CNAME to
+`soroistack.github.io` at the soroi.dev DNS host). The first address,
+<https://soroistack.github.io/soroi-desktop>, redirects there, so source files that still name it
+keep working. It runs after every successful `release`
 and `deb` run, and by hand with `gh workflow run apt.yml`. It downloads the current `.deb` of
 every app in `debs.json` from its GitHub release, writes the indexes with `apt-ftparchive` and
 signs `InRelease` and `Release.gpg`. Only the current version of each app is in it.

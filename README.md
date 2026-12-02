@@ -47,9 +47,9 @@ Debian 12 and 13, Ubuntu 24.04 and newer (x86_64): add the signed Soroi apt repo
 Then apt installs the apps with their dependencies, and `sudo apt upgrade` updates them.
 
 ```
-curl -fsSL https://soroistack.github.io/soroi-desktop/soroi.gpg | \
+curl -fsSL https://apt.soroi.dev/soroi.gpg | \
   sudo tee /usr/share/keyrings/soroi-archive-keyring.gpg >/dev/null
-curl -fsSL https://soroistack.github.io/soroi-desktop/soroi.sources | \
+curl -fsSL https://apt.soroi.dev/soroi.sources | \
   sudo tee /etc/apt/sources.list.d/soroi.sources >/dev/null
 sudo apt update
 sudo apt install soroi-lookout soroi-beacon    # every app: soroi-<app>

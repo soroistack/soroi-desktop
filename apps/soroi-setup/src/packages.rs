@@ -63,7 +63,7 @@ pub fn install_aur(helper: &str, pkgs: &[String], yes: bool, reinstall: bool) ->
 }
 
 /// The Soroi apt repository. Its key and source file sit next to the indexes.
-const APT_REPO: &str = "https://soroistack.github.io/soroi-desktop";
+const APT_REPO: &str = "https://apt.soroi.dev";
 const KEYRING: &str = "/usr/share/keyrings/soroi-archive-keyring.gpg";
 const SOURCES: &str = "/etc/apt/sources.list.d/soroi.sources";
 

@@ -12,7 +12,7 @@ set -eu
 SITE="https://desktop.soroi.dev"
 RELEASES="https://github.com/soroistack/soroi-desktop/releases/download"
 TARGET="x86_64-unknown-linux-gnu"
-APT_REPO="https://soroistack.github.io/soroi-desktop"
+APT_REPO="https://apt.soroi.dev"
 KEYRING="/usr/share/keyrings/soroi-archive-keyring.gpg"
 SOURCES="/etc/apt/sources.list.d/soroi.sources"
 APPS="backdrop beacon burrow dayglass earshot headroom lineup lookout manifest moorings pinhole skyline soroi-notes tailor tidings uplink viewfinder"
