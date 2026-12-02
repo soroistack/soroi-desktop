@@ -1,6 +1,6 @@
 [package]
 name = "upkeep"
-version = "0.2.0"
+version = "0.2.1"
 edition.workspace = true
 description = "See what a pacman, AUR or apt upgrade changes, and what needs your attention, before you run it"
 license.workspace = true
