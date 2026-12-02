@@ -65,9 +65,14 @@ check_runs_here() {
   fail "$1 needs libraries that are not installed: $(say "$lacks" | awk '{ print $1 }' | sort -u | tr '\n' ' ')"
 }
 
+# The released version of an app, from versions.json. Empty for an app with no release yet.
+version_of() {
+  sed -n "s/^ *\"$1\": *\"\([0-9][0-9.]*\)\".*/\1/p" "$tmp/versions.json"
+}
+
 install_app() {
   app="$1"
-  version=$(sed -n "s/^ *\"$app\": *\"\([0-9][0-9.]*\)\".*/\1/p" "$tmp/versions.json")
+  version=$(version_of "$app")
   if [ -z "$version" ]; then fail "$app has no release yet. Build it from source: $SITE"; fi
   name="$app-v$version-$TARGET"
   say "Downloading $app $version"
@@ -98,7 +103,7 @@ install_app() {
 # Downloads the .deb of one app into $tmp and checks it. apt installs them all together later.
 fetch_deb() {
   app="$1"
-  version=$(sed -n "s/^ *\"$app\": *\"\([0-9][0-9.]*\)\".*/\1/p" "$tmp/versions.json")
+  version=$(version_of "$app")
   if [ -z "$version" ]; then fail "$app has no release yet. Build it from source: $SITE"; fi
   file="soroi-${app#soroi-}_${version}-1_amd64.deb"
   say "Downloading $file"
@@ -158,8 +163,22 @@ main() {
     fi
   done
 
-  if [ -n "$wanted_apps" ] && [ "$deb" = 1 ]; then
+  if [ -n "$wanted_apps" ]; then
     curl -fsSL --proto '=https' -o "$tmp/versions.json" "$SITE/versions.json" || fail "could not read the versions from $SITE."
+    # An app with no release yet goes to the list at the end, so the other apps still install.
+    released=""
+    for app in $wanted_apps; do
+      if [ -n "$(version_of "$app")" ]; then
+        released="$released $app"
+      else
+        refused="$refused
+  $app has no release yet. Build it from source: $SITE"
+      fi
+    done
+    wanted_apps="$released"
+  fi
+
+  if [ -n "$wanted_apps" ] && [ "$deb" = 1 ]; then
     # apt reads the files as its own _apt user.
     chmod 755 "$tmp"
     debs=""
@@ -168,7 +187,6 @@ main() {
     # shellcheck disable=SC2086
     $sudo apt-get install -y $debs </dev/null || fail "apt-get could not install the packages."
   elif [ -n "$wanted_apps" ]; then
-    curl -fsSL --proto '=https' -o "$tmp/versions.json" "$SITE/versions.json" || fail "could not read the versions from $SITE."
     for app in $wanted_apps; do install_app "$app"; done
     case ":$PATH:" in
       *":$bin:"*) ;;
