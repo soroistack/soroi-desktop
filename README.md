@@ -40,11 +40,13 @@ and 13, and Ubuntu 24.04 and newer.
 Arch:
 
 ```
-yay -S soroi-lookout-bin    # every app: soroi-<app>-bin
+yay -S soroi-lookout-bin    # every app: soroi-<app>-bin, Notes is soroi-notes-bin
 ```
 
-Debian and Ubuntu: the `.deb` packages come from the GitHub releases, and apt installs their
-dependencies too.
+Debian 12 and 13, Ubuntu 24.04 and newer: each release has a `.deb` package for x86_64
+(`soroi-<app>_<version>-1_amd64.deb`). install.sh downloads it from the GitHub release, checks
+the checksum and installs it with apt, which brings the dependencies too. You can also download
+the `.deb` yourself and run `sudo apt install ./soroi-lookout_*.deb`.
 
 ```
 curl -fsSL https://desktop.soroi.dev/install.sh | sh -s -- --deb lookout beacon

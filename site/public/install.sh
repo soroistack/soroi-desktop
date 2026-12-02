@@ -10,7 +10,7 @@ set -eu
 SITE="https://desktop.soroi.dev"
 RELEASES="https://github.com/soroistack/soroi-desktop/releases/download"
 TARGET="x86_64-unknown-linux-gnu"
-APPS="backdrop beacon burrow dayglass earshot headroom lineup lookout manifest moorings pinhole skyline tailor tidings uplink viewfinder"
+APPS="backdrop beacon burrow dayglass earshot headroom lineup lookout manifest moorings pinhole skyline soroi-notes tailor tidings uplink viewfinder"
 # A package can write files only root may write, and apt brings the dependencies.
 DEB_APPS="$APPS latch standby upkeep soroi-setup"
 deb=0
@@ -33,7 +33,6 @@ refusal() {
     standby) say "standby needs a polkit policy, and only root can write it. Use the AUR package, or --deb on Debian and Ubuntu." ;;
     upkeep) say "upkeep works with the package manager. Use the AUR package, or --deb on Debian and Ubuntu." ;;
     soroi-setup | setup) say "soroi-setup comes as a package. Use the AUR package, or --deb on Debian and Ubuntu." ;;
-    notes | soroi-notes) say "notes has no release yet. Build it from source: $SITE/notes" ;;
     *)
       for known in $APPS; do
         if [ "$known" = "$1" ]; then return 0; fi
@@ -69,7 +68,7 @@ check_runs_here() {
 install_app() {
   app="$1"
   version=$(sed -n "s/^ *\"$app\": *\"\([0-9][0-9.]*\)\".*/\1/p" "$tmp/versions.json")
-  if [ -z "$version" ]; then fail "$app has no released version."; fi
+  if [ -z "$version" ]; then fail "$app has no release yet. Build it from source: $SITE"; fi
   name="$app-v$version-$TARGET"
   say "Downloading $app $version"
   for file in "$name.tar.gz" "$name.tar.gz.sha256"; do
@@ -100,7 +99,7 @@ install_app() {
 fetch_deb() {
   app="$1"
   version=$(sed -n "s/^ *\"$app\": *\"\([0-9][0-9.]*\)\".*/\1/p" "$tmp/versions.json")
-  if [ -z "$version" ]; then fail "$app has no released version."; fi
+  if [ -z "$version" ]; then fail "$app has no release yet. Build it from source: $SITE"; fi
   file="soroi-${app#soroi-}_${version}-1_amd64.deb"
   say "Downloading $file"
   curl -fsSL --proto '=https' -o "$tmp/$file" "$RELEASES/$app-v$version/$file" ||
@@ -122,7 +121,6 @@ main() {
     say "       curl -fsSL $SITE/install.sh | sh -s -- --deb <app> ...   (Debian and Ubuntu)"
     say "Apps: $APPS"
     say "With --deb also: latch standby upkeep soroi-setup"
-    say "Not this way: notes. See $SITE"
     exit 1
   fi
   if [ "$deb" = 0 ] && [ "$(id -u)" -eq 0 ]; then fail "run it as your own user, not as root."; fi
@@ -149,6 +147,8 @@ main() {
   refused=""
   wanted_apps=""
   for app in "$@"; do
+    # The website calls Notes "notes". Its package and binary are soroi-notes.
+    if [ "$app" = notes ]; then app=soroi-notes; fi
     why=$(refusal "$app")
     if [ -n "$why" ]; then
       refused="$refused

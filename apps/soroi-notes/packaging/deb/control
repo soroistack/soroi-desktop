@@ -1,0 +1,5 @@
+Section: editors
+Depends: ${gui:Depends}
+Recommends: xdg-utils, zenity
+Suggests: soroi-dayglass
+Description: notes on this computer: pages, links, tasks and images, with optional Soroi sync

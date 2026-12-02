@@ -53,8 +53,9 @@ pub struct App {
 }
 
 impl App {
+    /// The prebuilt AUR package. Notes keeps its soroi- prefix only once.
     pub fn package(&self) -> String {
-        format!("soroi-{}-bin", self.name)
+        format!("soroi-{}-bin", self.name.trim_start_matches("soroi-"))
     }
 
     /// The Debian package name. soroi-setup keeps its name.
@@ -262,7 +263,7 @@ pub const APPS: &[App] = &[
         name: "soroi-notes",
         label: "Notes",
         about: "Notes on this computer, with optional Soroi sync",
-        packaged: false,
+        packaged: true,
         runs: Runs::Anywhere,
         wire: &[],
         note: None,
@@ -325,6 +326,14 @@ mod tests {
             assert_eq!(a.packaged, packaged, "{}", a.name);
             assert_eq!(a.packaged, apps.join(a.name).join("packaging/deb/control").exists(), "{}", a.name);
         }
+    }
+
+    #[test]
+    fn package_names_have_one_prefix() {
+        let notes = find("notes").unwrap();
+        assert_eq!(notes.package(), "soroi-notes-bin");
+        assert_eq!(notes.deb_package(), "soroi-notes");
+        assert_eq!(find("lookout").unwrap().package(), "soroi-lookout-bin");
     }
 
     #[test]

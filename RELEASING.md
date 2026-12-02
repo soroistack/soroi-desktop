@@ -34,7 +34,8 @@ tap, and the AUR packages are pushed from here.
 ## Package names
 
 Debian and Ubuntu: `soroi-<app>` (`soroi-setup` for Soroi Setup), one `.deb` per release,
-named `soroi-<app>_<version>-1_amd64.deb`. Soroi Notes has none yet.
+named `soroi-<app>_<version>-1_amd64.deb`. Apps whose folder already starts with `soroi-` keep
+one prefix: `soroi-setup`, `soroi-notes`.
 
 | App         | AUR                                        | Homebrew   |
 | ----------- | ------------------------------------------ | ---------- |
@@ -58,7 +59,7 @@ named `soroi-<app>_<version>-1_amd64.deb`. Soroi Notes has none yet.
 | Skyline     | `soroi-skyline`, `soroi-skyline-bin`       | none       |
 | Tidings     | `soroi-tidings`, `soroi-tidings-bin`       | none       |
 | Soroi Setup | `soroi-setup`, `soroi-setup-bin`           | none       |
-| Soroi Notes | not packaged yet                           | none       |
+| Notes       | `soroi-notes`, `soroi-notes-bin`           | none       |
 
 Every app uses the `soroi-` prefix, like the other Soroi packages. It also avoids clashes:
 `uplink`, `beacon` and `earshot-bin` are other people's packages on the AUR. The binaries
@@ -113,6 +114,17 @@ gh workflow run deb.yml -f tags="lookout-v0.3.0 burrow-v0.1.0"
 
 It builds each tag's own source in Debian 12 with the packaging files from `main`, and adds the
 `.deb` to that release. The archives and the AUR packages stay as they are.
+
+## The website
+
+`scripts/release.sh` runs `scripts/site-versions.sh <app>`, which writes two files the site reads:
+
+- `site/src/features/landing/versions.json`: the released version of each app. Only the app
+  being released changes. An app with packaging but no release yet stays out of it, so the
+  site and install.sh never offer a download that does not exist.
+- `site/src/features/landing/debs.json`: the apps whose current release has a `.deb`. The
+  Debian and Ubuntu tab of the install box shows only these. An app gets in when it is released
+  with `packaging/deb/control`.
 
 ## If a step fails
 
