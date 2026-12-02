@@ -25,7 +25,7 @@ Usage:
   skyline --tray               list the tray items and their menus, then exit
   skyline --version
 
-Settings live in ~/.config/skyline/settings, one `key = value` per line:
+Settings live in ~/.config/skyline/settings, one `key = value` per line. Saved changes apply within a second:
   theme = rose-pine            or rose-pine-moon, catppuccin-mocha, tokyo-night, nord, system, ...
   output = DP-1, eDP-1         empty: every output
   position = top               or bottom
@@ -34,6 +34,7 @@ Settings live in ~/.config/skyline/settings, one `key = value` per line:
   right = tray | network battery | backlight | notifications volume updates
                                `|` starts a new pill; modules in one pill share it
   clock_format = %A   %d. %B %Y   %H:%M:%S
+  font = Fira Sans             any installed family; empty: the bundled font
   font_size = 14               text px, 8 to 32; the bar, pills and icons grow with it
   volume.right_click = earshot <module>.<click|middle_click|right_click> runs a command;
                                an empty value turns a default off
@@ -96,7 +97,7 @@ fn main() {
 fn preview<'a>(settings: &Settings, out: &str, opt: &dyn Fn(&str) -> Option<&'a str>) {
     let width: u32 = opt("--width").and_then(|s| s.parse().ok()).unwrap_or(1920);
     let scale: f32 = opt("--scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
-    let painter = Painter::new(&settings.palette(), settings.font_size);
+    let painter = Painter::new(&settings.palette(), settings.font.as_deref(), settings.font_size);
     let mut model = demo::model();
     model.clock = bar::clock_text(&settings.clock_format);
     let hover_module = opt("--hover").and_then(Module::from_key);

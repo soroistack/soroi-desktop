@@ -119,8 +119,8 @@ struct Item<'a> {
 pub struct Hover(pub Option<Target>);
 
 impl Painter {
-    pub fn new(theme: &Theme, font_size: f32) -> Painter {
-        Painter { fonts: Fonts::load(), colors: Colors::of(theme), zoom: font_size / TEXT_PX }
+    pub fn new(theme: &Theme, font: Option<&str>, font_size: f32) -> Painter {
+        Painter { fonts: Fonts::load(font), colors: Colors::of(theme), zoom: font_size / TEXT_PX }
     }
 
     /// Bar height in logical pixels.
@@ -537,7 +537,7 @@ mod tests {
 
     fn hits_at(width: u32) -> Vec<Hit> {
         let settings = Settings::default();
-        let painter = Painter::new(&settings.palette(), settings.font_size);
+        let painter = Painter::new(&settings.palette(), settings.font.as_deref(), settings.font_size);
         let mut model = crate::demo::model();
         model.clock = "Monday   30. November 2026   16:57:48".into();
         painter.bar(&model, &settings, crate::demo::OUTPUT, width, 1.0, &Hover::default()).1

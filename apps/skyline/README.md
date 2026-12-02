@@ -66,6 +66,7 @@ left = clock | calendar | workspaces
 center = window
 right = tray | network battery | backlight | notifications volume updates
 clock_format = %A   %d. %B %Y   %H:%M:%S
+font = Fira Sans              # any installed family; empty: the bundled Atkinson Hyperlegible Next
 font_size = 14                # text px, 8 to 32; the bar, pills and icons grow with it
 
 # <module>.<click|middle_click|right_click> = a shell command. Empty turns a default off.
@@ -74,6 +75,8 @@ network.right_click = kitty nmtui
 ```
 
 `|` starts a new pill. Modules without `|` between them share one pill.
+
+Skyline reloads the file within a second after you save it. Layout, position and output changes restart the bar.
 
 The bar text is Atkinson Hyperlegible Next, bundled under the SIL Open Font License (`assets/fonts/OFL.txt`).
 

@@ -2,7 +2,8 @@
 //! tray menu. Sources and a clock timer feed the model; any change redraws the bars.
 
 use std::fmt::Write as _;
-use std::time::Duration;
+use std::os::unix::process::CommandExt;
+use std::time::{Duration, SystemTime};
 
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState, Region};
 use smithay_client_toolkit::output::{OutputHandler, OutputState};
@@ -112,6 +113,7 @@ struct Skyline {
     scroll: f64,
     ticks: u64,
     demo: bool,
+    settings_changed: Option<SystemTime>,
 }
 
 pub fn run(settings: Settings, opts: Options) -> Result<(), Box<dyn std::error::Error>> {
@@ -124,7 +126,7 @@ pub fn run(settings: Settings, opts: Options) -> Result<(), Box<dyn std::error::
     let layer_shell = LayerShell::bind(&globals, &qh).map_err(|_| "this compositor has no wlr-layer-shell")?;
     let xdg = XdgShell::bind(&globals, &qh)?;
     let shm = Shm::bind(&globals, &qh)?;
-    let painter = Painter::new(&settings.palette(), settings.font_size);
+    let painter = Painter::new(&settings.palette(), settings.font.as_deref(), settings.font_size);
     let pool = SlotPool::new(4 * 2560 * painter.bar_height() as usize * 2, &shm)?;
     let (tx, rx) = channel::channel::<Update>();
 
@@ -165,6 +167,7 @@ pub fn run(settings: Settings, opts: Options) -> Result<(), Box<dyn std::error::
         scroll: 0.0,
         ticks: 0,
         demo: opts.demo,
+        settings_changed: settings_mtime(),
     };
 
     WaylandSource::new(conn, queue).insert(event_loop.handle()).map_err(|e| e.to_string())?;
@@ -190,6 +193,10 @@ pub fn run(settings: Settings, opts: Options) -> Result<(), Box<dyn std::error::
     loop {
         event_loop.dispatch(None, &mut app)?;
     }
+}
+
+fn settings_mtime() -> Option<SystemTime> {
+    crate::settings::path().and_then(|p| std::fs::metadata(p).ok()).and_then(|m| m.modified().ok())
 }
 
 fn until_next_second() -> Duration {
@@ -297,6 +304,7 @@ impl Skyline {
 
     fn tick(&mut self, demo: bool) {
         self.ticks += 1;
+        self.reload_settings();
         let before = self.model.clone();
         self.model.clock = clock_text(&self.settings.clock_format);
         if !demo {
@@ -313,6 +321,37 @@ impl Skyline {
                 self.refresh_tooltip();
             }
         }
+    }
+
+    /// Applies a changed settings file. Look keys change in place. Layout keys restart the bar, because
+    /// the data sources and the outputs were chosen from the old layout.
+    fn reload_settings(&mut self) {
+        let changed = settings_mtime();
+        if changed == self.settings_changed {
+            return;
+        }
+        self.settings_changed = changed;
+        let new = Settings::load();
+        let s = &self.settings;
+        if (new.bottom, &new.outputs, &new.left, &new.center, &new.right)
+            != (s.bottom, &s.outputs, &s.left, &s.center, &s.right)
+        {
+            let exe = std::env::current_exe().unwrap_or_else(|_| "skyline".into());
+            let err = std::process::Command::new(exe).args(std::env::args_os().skip(1)).exec();
+            eprintln!("skyline: cannot restart for the new settings: {err}");
+            return;
+        }
+        self.painter = Painter::new(&new.palette(), new.font.as_deref(), new.font_size);
+        self.model.clock = clock_text(&new.clock_format);
+        self.settings = new;
+        self.pop = None;
+        let h = self.painter.bar_height();
+        for b in &self.bars {
+            b.layer.set_size(0, h);
+            b.layer.set_exclusive_zone(h as i32);
+            b.layer.commit();
+        }
+        self.redraw();
     }
 
     fn target_at(&self, bar: usize, x: f64) -> Option<Target> {

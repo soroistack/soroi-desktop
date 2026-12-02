@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::process::Command;
 
-use ab_glyph::{Font, FontArc, FontVec, GlyphId, PxScale, ScaleFont, point};
+use ab_glyph::{Font, FontArc, FontVec, GlyphId, PxScale, ScaleFont, VariableFont, point};
 use tiny_skia::Pixmap;
 
 use super::paint::{Rgba, blend_coverage};
@@ -18,7 +18,7 @@ const MEDIUM: &[u8] = include_bytes!("../../assets/fonts/AtkinsonHyperlegibleNex
 const SEMIBOLD: &[u8] = include_bytes!("../../assets/fonts/AtkinsonHyperlegibleNext-SemiBold.ttf");
 const BOLD: &[u8] = include_bytes!("../../assets/fonts/AtkinsonHyperlegibleNext-Bold.ttf");
 
-/// The bundled faces, plus system fonts for characters they lack (emoji, CJK, symbols).
+/// The faces of one family, or the bundled ones, plus system fonts for characters they lack (emoji, CJK, symbols).
 pub struct Fonts {
     medium: FontArc,
     semibold: FontArc,
@@ -28,12 +28,17 @@ pub struct Fonts {
 }
 
 impl Fonts {
-    pub fn load() -> Fonts {
-        let f = |bytes| FontArc::try_from_slice(bytes).expect("bundled font is valid");
+    /// `family` is an installed font family. Without one, or when fontconfig cannot find it, the bundled faces are used.
+    pub fn load(family: Option<&str>) -> Fonts {
+        let f = |bytes, weight| {
+            family
+                .and_then(|name| system_face(name, weight))
+                .unwrap_or_else(|| FontArc::try_from_slice(bytes).expect("bundled font is valid"))
+        };
         Fonts {
-            medium: f(MEDIUM),
-            semibold: f(SEMIBOLD),
-            bold: f(BOLD),
+            medium: f(MEDIUM, 500),
+            semibold: f(SEMIBOLD, 600),
+            bold: f(BOLD, 700),
             fallbacks: RefCell::new(Vec::new()),
             by_char: RefCell::new(HashMap::new()),
         }
@@ -70,6 +75,32 @@ impl Fonts {
         list.push((file, font));
         ok.then_some(list.len() - 1)
     }
+}
+
+/// Asks fontconfig for one weight of a family. Returns None when it would substitute another family.
+fn system_face(family: &str, weight: u16) -> Option<FontArc> {
+    // fontconfig weights: medium 100, demibold 180, bold 200.
+    let fc_weight = match weight {
+        500 => "medium",
+        600 => "semibold",
+        _ => "bold",
+    };
+    let name = family.trim().replace('\\', r"\\").replace('-', r"\-").replace(':', r"\:").replace(',', r"\,");
+    let pattern = format!("{name}:weight={fc_weight}");
+    let out = Command::new("fc-match").args(["-f", "%{family}\n%{file}\n%{index}", &pattern]).output().ok()?;
+    let text = String::from_utf8(out.stdout).ok()?;
+    let mut lines = text.lines();
+    let families = lines.next()?;
+    if !families.split(',').any(|f| f.trim().eq_ignore_ascii_case(family.trim())) {
+        return None;
+    }
+    let file = lines.next()?;
+    // A variable font's index carries the named instance in the high 16 bits. The weight is set below instead.
+    let index = lines.next().and_then(|i| i.parse::<u32>().ok()).unwrap_or(0) & 0xFFFF;
+    let mut font = FontVec::try_from_vec_and_index(std::fs::read(file).ok()?, index).ok()?;
+    // A variable font opens at its default weight. Static fonts ignore this.
+    font.set_variation(b"wght", weight as f32);
+    Some(FontArc::new(font))
 }
 
 fn has_glyph(font: &FontArc, c: char) -> bool {
@@ -199,7 +230,7 @@ mod tests {
 
     #[test]
     fn tabular_digits_keep_the_width() {
-        let f = Fonts::load();
+        let f = Fonts::load(None);
         let a = Line::tabular(&f, Face::SemiBold, 14.0, "11:11:11");
         let b = Line::tabular(&f, Face::SemiBold, 14.0, "08:58:40");
         assert!((a.width - b.width).abs() < 0.01);
@@ -207,7 +238,7 @@ mod tests {
 
     #[test]
     fn fit_adds_an_ellipsis_within_the_width() {
-        let f = Fonts::load();
+        let f = Fonts::load(None);
         let long = "A very long window title that never ends in a narrow bar";
         let l = Line::fit(&f, Face::Medium, 14.0, long, 120.0);
         assert!(l.width <= 120.0);

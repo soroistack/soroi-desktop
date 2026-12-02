@@ -87,6 +87,8 @@ pub struct Settings {
     pub right: Vec<Group>,
     /// A chrono format string.
     pub clock_format: String,
+    /// An installed font family. None uses the bundled font.
+    pub font: Option<String>,
     /// Text size in logical pixels. Pills, icons and the bar height grow with it.
     pub font_size: f32,
     /// Commands for clicks, keyed by `<module>.<click|middle_click|right_click>`. Run with `sh -c`.
@@ -107,6 +109,7 @@ impl Default for Settings {
             center: parse_section(DEFAULT_CENTER),
             right: parse_section(DEFAULT_RIGHT),
             clock_format: "%A   %d. %B %Y   %H:%M:%S".into(),
+            font: None,
             font_size: 14.0,
             commands: HashMap::new(),
         }
@@ -147,6 +150,7 @@ impl Settings {
                 "center" => s.center = parse_section(v),
                 "right" => s.right = parse_section(v),
                 "clock_format" if !v.is_empty() => s.clock_format = v.into(),
+                "font" => s.font = (!v.is_empty()).then(|| v.to_string()),
                 "font_size" => {
                     if let Ok(n) = v.parse::<f32>()
                         && (8.0..=32.0).contains(&n)
