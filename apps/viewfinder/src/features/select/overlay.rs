@@ -96,6 +96,19 @@ pub struct Overlay {
     preset: Option<[f32; 4]>,
     bar_size: Vec2,
     pending: Arc<Mutex<Option<Pending>>>,
+    /// Input time of the first frame.
+    opened: Option<f64>,
+    /// How far the dim and the hint have faded in, from 0 to 1.
+    shown: f32,
+}
+
+/// The dim fades in, so the overlay does not darken the screen in one frame.
+/// A launcher that dims the screen fades that dim out just before, and a hard cut then looks like a blink.
+const FADE_IN: f64 = 0.16;
+
+fn fade_in(since: f64) -> f32 {
+    let x = (since / FADE_IN).clamp(0.0, 1.0) as f32;
+    1.0 - (1.0 - x).powi(3)
 }
 
 impl Overlay {
@@ -121,6 +134,8 @@ impl Overlay {
             preset: opts.area,
             bar_size: vec2(420.0, 46.0),
             pending,
+            opened: None,
+            shown: 1.0,
         }
     }
 
@@ -277,13 +292,15 @@ impl Overlay {
     }
 
     fn paint(&self, ui: &Ui, t: &Theme, screen: Rect) {
-        let p = ui.painter();
-        p.image(
+        ui.painter().image(
             self.tex.id(),
             screen,
             Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
             Color32::WHITE,
         );
+        let mut p = ui.painter().clone();
+        p.multiply_opacity(self.shown);
+        let p = &p;
         let dim = Color32::from_black_alpha(120);
         let hover = ui.ctx().pointer_hover_pos();
         let focus = match (self.sel, self.drag, hover) {
@@ -295,7 +312,7 @@ impl Overlay {
         };
         let Some(f) = focus else {
             p.rect_filled(screen, CornerRadius::ZERO, dim);
-            self.hint(ui, t, screen);
+            self.hint(p, t, screen);
             return;
         };
         for r in [
@@ -316,7 +333,7 @@ impl Overlay {
                 Stroke::new(2.0, t.iris),
                 StrokeKind::Inside,
             );
-            self.hint(ui, t, screen);
+            self.hint(p, t, screen);
             return;
         };
         p.rect_stroke(
@@ -360,8 +377,7 @@ impl Overlay {
         );
     }
 
-    fn hint(&self, ui: &Ui, t: &Theme, screen: Rect) {
-        let p = ui.painter();
+    fn hint(&self, p: &egui::Painter, t: &Theme, screen: Rect) {
         let line = "Drag to select an area or click a window.   A  whole screen    Esc  cancel";
         let size = parts::text_size(p, line, W::Medium, 13.0) + vec2(28.0, 18.0);
         let chip = Rect::from_center_size(pos2(screen.center().x, screen.top() + 40.0), size);
@@ -451,6 +467,12 @@ impl eframe::App for Overlay {
         let ctx = ui.ctx().clone();
         let t = self.look.apply(&ctx);
         let screen = ui.max_rect();
+        let now = ctx.input(|i| i.time);
+        let since = now - *self.opened.get_or_insert(now);
+        self.shown = if self.shot.is_some() { 1.0 } else { fade_in(since) };
+        if self.shown < 1.0 {
+            ctx.request_repaint();
+        }
         if let Some([x, y, w, h]) = self.preset.take() {
             self.sel = Some(Rect::from_min_size(screen.min + vec2(x, y), vec2(w, h)));
         }
@@ -537,6 +559,14 @@ mod tests {
             press(bar, bar),
             Some(Rect::from_min_size(Pos2::ZERO, vec2(1920.0, 1080.0)))
         );
+    }
+
+    #[test]
+    fn the_dim_fades_in_once() {
+        assert_eq!(fade_in(0.0), 0.0);
+        assert!(fade_in(FADE_IN / 2.0) > 0.5);
+        assert_eq!(fade_in(FADE_IN), 1.0);
+        assert_eq!(fade_in(10.0), 1.0);
     }
 
     #[test]

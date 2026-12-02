@@ -51,11 +51,16 @@ fn run_overlay(opts: Options) -> Result<(), String> {
     };
     let pending: Arc<Mutex<Option<Pending>>> = Arc::default();
     let test = opts.screenshot.is_some();
-    let viewport = egui::ViewportBuilder::default()
+    let mut viewport = egui::ViewportBuilder::default()
         .with_title("Viewfinder")
         .with_app_id("viewfinder-select")
         .with_decorations(false)
         .with_fullscreen(!test);
+    // The first frame can come before Hyprland sends the fullscreen size.
+    // At the default size, that frame shows a small picture over garbage for one frame.
+    if let Some(m) = mon.as_ref().filter(|_| !test) {
+        viewport = viewport.with_inner_size([m.w, m.h]);
+    }
     let image = Arc::new(frozen);
     let app_image = image.clone();
     let slot = pending.clone();
