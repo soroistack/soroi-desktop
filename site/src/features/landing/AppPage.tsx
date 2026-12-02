@@ -1,4 +1,5 @@
 import { type DesktopApp, APPS } from "./apps";
+import { AppConfig } from "./AppConfig";
 import { AppFacts } from "./AppFacts";
 import { AppInstall } from "./AppInstall";
 import { AppJob } from "./AppJob";
@@ -45,6 +46,7 @@ export function AppPage({ app }: { app: DesktopApp }) {
         )}
       </section>
       <AppInstall app={app} />
+      <AppConfig app={app} />
       <nav aria-label="Other apps" className="mx-auto grid max-w-6xl grid-cols-2 gap-4 px-4 py-10 sm:px-6">
         {before ? (
           <a href={`/${before.id}`} className="rounded-lg focus-visible:outline-2 focus-visible:outline-iris">

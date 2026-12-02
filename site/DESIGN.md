@@ -28,8 +28,12 @@ the page. It is the Lookout site's design, widened to six apps.
   close the page. Facts are labelled `dl` lists with `divide-y`, never cards.
 
 - App pages (`/dayglass`, route `$app`): the same catalog entry, then the extra screenshots from
-  `more-shots.ts`, the install commands, the previous and next app, and the Soroi section. The home page
-  links to them from the app headings and the arrows of the picker.
+  `more-shots.ts`, the install commands, the settings, the previous and next app, and the Soroi section. The
+  home page links to them from the app headings and the arrows of the picker.
+- Settings (`#settings` on each app page, data in `settings.ts`): the settings file with every key, its
+  default and meaning, an example when the README has one, and every other file the app reads or writes.
+  Copy comes from the app's README and `settings.rs`. `pnpm check:settings` fails when a page and
+  `settings.rs` list different keys. Run it after any settings change and add new apps to `settings.ts`.
 
 ## Rules
 
@@ -46,4 +50,4 @@ the page. It is the Lookout site's design, widened to six apps.
   `/assets`. A new app goes in the page lists of `sws.toml` and in `install.sh`.
 - Page URLs have no trailing slash. `/dayglass` and `/dayglass/` both answer with the page.
 
-Last updated: 2026-12-01, app pages, the AUR helper switch and install.sh.
+Last updated: 2026-12-02, settings on the app pages.

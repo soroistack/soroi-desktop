@@ -1,0 +1,327 @@
+// Text in backticks shows as code. scripts/check-settings.ts compares the keys with each app's settings.rs.
+
+export type SettingKey = {
+  key: string;
+  default: string;
+  /** Absent for `theme`: the page lists the theme keys. */
+  meaning?: string;
+};
+
+export type AppFile = { paths: string[]; holds: string };
+
+export type AppSettings = {
+  /** The app's own settings file. Absent when the app has none. */
+  file?: string;
+  /** True when the app writes the file on each change in its window. False when only you write it. */
+  writes?: boolean;
+  keys?: SettingKey[];
+  example?: string;
+  note?: string;
+  files?: AppFile[];
+};
+
+export const APP_SETTINGS: Record<string, AppSettings> = {
+  dayglass: {
+    file: "~/.config/dayglass/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      { key: "week_numbers", default: "true", meaning: "`true` shows week numbers." },
+      {
+        key: "calendar",
+        default: "local: Personal",
+        meaning:
+          "One line per calendar: `<color> <on|off> <url> <name>`. Colors: `iris`, `foam`, `love`, `gold`, `rose` and `pine`.",
+      },
+    ],
+    example:
+      "theme=system\nweek_numbers=true\ncalendar=iris on local: Personal\ncalendar=foam on notes: Notes\ncalendar=love on https://example.com/work.ics Work",
+    note: "Only you can read the file, because calendar links are secret.",
+    files: [
+      { paths: ["~/.local/share/dayglass/local.ics"], holds: "The events you add in Dayglass." },
+      { paths: ["~/.local/state/dayglass/reminders"], holds: "Which reminders were sent or snoozed." },
+      { paths: ["~/.cache/dayglass/"], holds: "A copy of each feed, so the calendar opens offline." },
+      { paths: ["~/.local/share/soroi-notes/pages/"], holds: "Read only: the Notes pages that have a date." },
+    ],
+  },
+  lookout: {
+    file: "~/.config/lookout/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      {
+        key: "sort",
+        default: "cpu",
+        meaning: "The column to sort by: `pid`, `user`, `cpu`, `mem`, `threads`, `state`, `time` or `command`.",
+      },
+      { key: "desc", default: "true", meaning: "`true` sorts from high to low." },
+    ],
+    note: "The tree view is not saved, so each start opens the list.",
+  },
+  uplink: {
+    file: "~/.config/uplink/settings",
+    writes: true,
+    keys: [{ key: "theme", default: "system" }],
+    note: "Networks and their passwords stay in NetworkManager, so nmcli and other tools see the same ones.",
+  },
+  earshot: {
+    file: "~/.config/earshot/settings",
+    writes: true,
+    keys: [{ key: "theme", default: "system" }],
+    note: "Volumes, default devices and profiles stay in the sound server, PipeWire or PulseAudio.",
+  },
+  lineup: {
+    file: "~/.config/lineup/settings",
+    writes: true,
+    keys: [{ key: "theme", default: "system" }],
+    files: [
+      {
+        paths: ["~/.config/hypr/displays-lineup.lua"],
+        holds:
+          "The screen layout, written by Keep and required from `hyprland.lua`. Screens that are not plugged in keep their rules, so each desk gets its own layout back.",
+      },
+    ],
+  },
+  tailor: {
+    file: "~/.config/tailor/settings",
+    writes: true,
+    keys: [{ key: "theme", default: "system" }],
+    note: "Tailor edits the files below in place. Keys it does not own and comments stay as they are. Before its first change to `hyprland.lua` it saves `hyprland.lua.before-tailor`. `tailor --print` shows the `tailor.lua` it would write.",
+    files: [
+      {
+        paths: ["~/.config/gtk-3.0/settings.ini", "~/.config/gtk-4.0/settings.ini"],
+        holds: "GTK theme, icons, fonts and cursor. Tailor also sets them with `gsettings`.",
+      },
+      { paths: ["~/.icons/default/index.theme"], holds: "The default cursor for X11 apps." },
+      { paths: ["~/.config/qt6ct/qt6ct.conf", "~/.config/qt5ct/qt5ct.conf"], holds: "Qt style, icons and fonts." },
+      { paths: ["~/.config/Kvantum/kvantum.kvconfig"], holds: "The Kvantum theme." },
+      {
+        paths: ["~/.config/hypr/tailor.lua"],
+        holds: "Keyboard, touchpad, cursor and shortcuts, applied live with `hyprctl`. Also the night light autostart.",
+      },
+      { paths: ["~/.config/hypr/hyprsunset.conf"], holds: "The night light." },
+      {
+        paths: ["~/.config/mimeapps.list", "~/.config/xdg-terminals.list"],
+        holds: "Default apps, and the default terminal.",
+      },
+    ],
+  },
+  standby: {
+    file: "~/.config/standby/settings",
+    writes: true,
+    keys: [{ key: "theme", default: "system" }],
+    note: "`standby --print-idle` and `standby --print-system` show what Standby would write, without writing it. Values in `/etc/tlp.conf` win over the drop-in, and Standby warns when that file sets them.",
+    files: [
+      {
+        paths: ["~/.config/hypr/hypridle.conf"],
+        holds:
+          "Idle timers: dim, lock, screen off and suspend. The first write keeps your file as `hypridle.conf.before-standby`.",
+      },
+      { paths: ["/etc/tlp.d/90-standby.conf"], holds: "Power profiles and the charge limit. Needs root." },
+      { paths: ["/etc/systemd/logind.conf.d/90-standby.conf"], holds: "Lid actions. Needs root." },
+    ],
+  },
+  manifest: {
+    file: "~/.config/manifest/settings",
+    writes: true,
+    keys: [{ key: "theme", default: "system" }],
+  },
+  moorings: {
+    file: "~/.config/moorings/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      { key: "all", default: "false", meaning: "`true` also lists databases, system services and desktop apps." },
+    ],
+  },
+  tidings: {
+    file: "~/.config/tidings/settings",
+    writes: true,
+    keys: [{ key: "theme", default: "system" }],
+    files: [
+      {
+        paths: ["~/.config/tidings/rules"],
+        holds:
+          "One `App = silent` or `App = block` line per app. Silent shows no popup, block also keeps it out of the history. Tidings reads the file for each notification, so a change works at once.",
+      },
+      { paths: ["~/.local/share/tidings/history.jsonl"], holds: "The notification history, one JSON line per notification." },
+    ],
+  },
+  headroom: {
+    file: "~/.config/headroom/settings",
+    writes: true,
+    keys: [{ key: "theme", default: "system" }],
+    files: [{ paths: ["~/.cache/headroom/"], holds: "The last scan of each folder." }],
+  },
+  upkeep: {
+    file: "~/.config/upkeep/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      { key: "sort", default: "risk", meaning: "The column to sort by: `risk`, `name`, `repo`, `change` or `size`." },
+      { key: "desc", default: "true", meaning: "`true` sorts from high to low." },
+    ],
+    files: [
+      {
+        paths: ["~/.cache/upkeep/apt/"],
+        holds: "On Debian and Ubuntu: a private copy of the package lists, so the check needs no root.",
+      },
+    ],
+  },
+  beacon: {
+    file: "~/.config/beacon/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      { key: "claude_binary", default: "claude", meaning: "The Claude Code CLI." },
+      { key: "claude_model", default: "haiku", meaning: "The `--model` for answers." },
+      { key: "claude_effort", default: "low", meaning: "The `--effort` for answers." },
+      {
+        key: "claude_config_dir",
+        default: "",
+        meaning: "`CLAUDE_CONFIG_DIR` for Claude. Empty uses the environment.",
+      },
+    ],
+    files: [
+      { paths: ["~/.local/state/beacon/usage"], holds: "Launch counts, so the apps you use most come first." },
+      {
+        paths: ["~/.local/state/beacon/clipboard"],
+        holds: "The clipboard history: the last 300 texts, up to 256 KB each. Only you can read it.",
+      },
+    ],
+  },
+  skyline: {
+    file: "~/.config/skyline/settings",
+    writes: false,
+    keys: [
+      { key: "theme", default: "rose-pine" },
+      { key: "output", default: "", meaning: "The screens for the bar, like `DP-1, eDP-1`. Empty: every screen." },
+      { key: "position", default: "top", meaning: "`top` or `bottom`." },
+      {
+        key: "left",
+        default: "clock | calendar | workspaces",
+        meaning: "The modules on the left. `|` starts a new pill. Modules without `|` between them share one pill.",
+      },
+      { key: "center", default: "window", meaning: "The modules in the middle." },
+      {
+        key: "right",
+        default: "tray | network battery | backlight | notifications volume updates",
+        meaning: "The modules on the right.",
+      },
+      { key: "clock_format", default: "%A   %d. %B %Y   %H:%M:%S", meaning: "A chrono format string." },
+      {
+        key: "font",
+        default: "",
+        meaning: "Any installed font family, like `Fira Sans`. Empty: the bundled Atkinson Hyperlegible Next.",
+      },
+      {
+        key: "font_size",
+        default: "14",
+        meaning: "Text size in pixels, from 8 to 32. The bar, pills and icons grow with it.",
+      },
+      {
+        key: "<module>.<button>",
+        default: "",
+        meaning:
+          "A shell command for a click on that module. The buttons are `click`, `middle_click` and `right_click`. Empty turns the default off. By default a right click opens the module's Soroi app.",
+      },
+    ],
+    example:
+      "theme = rose-pine\noutput = DP-1, eDP-1\nposition = top\nleft = clock | calendar | workspaces\ncenter = window\nright = tray | network battery | backlight | notifications volume updates\nfont = Fira Sans\nfont_size = 14\nvolume.right_click = pavucontrol\nnetwork.right_click = kitty nmtui",
+    note: "Skyline reloads the file within a second after you save it. Layout, position and output changes restart the bar. The modules are `clock`, `calendar`, `workspaces`, `window`, `tray`, `network`, `battery`, `backlight`, `notifications`, `volume` and `updates`.",
+  },
+  notes: {
+    file: "~/.config/soroi-notes/settings",
+    writes: true,
+    keys: [{ key: "theme", default: "system" }],
+    note: "The default Soroi server is `https://notes.soroi.dev`. Change it in Settings, with `--server` or with `SOROI_NOTES_URL`.",
+    files: [
+      {
+        paths: ["~/.local/share/soroi-notes/pages/"],
+        holds: "One JSON file per page, with the title, the text, the date and the task state.",
+      },
+      { paths: ["~/.local/share/soroi-notes/files/"], holds: "Images you added." },
+      { paths: ["~/.local/share/soroi-notes/cache/"], holds: "Images that came from Soroi." },
+      { paths: ["~/.local/share/soroi-notes/sync.json"], holds: "The sync state. It is empty until you connect Soroi." },
+      {
+        paths: ["~/.config/soroi-notes/account"],
+        holds: "The Soroi server and API token, after you connect. Only you can read it.",
+      },
+    ],
+  },
+  burrow: {
+    file: "~/.config/burrow/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      { key: "sort", default: "name", meaning: "The column to sort by: `name`, `size`, `kind` or `modified`." },
+      { key: "desc", default: "false", meaning: "`true` reverses the order." },
+      { key: "hidden", default: "false", meaning: "`true` shows hidden files." },
+    ],
+    files: [
+      {
+        paths: ["~/.config/gtk-3.0/bookmarks"],
+        holds: "Read only: the bookmarks in the sidebar, the same list as in Nautilus and the GTK file chooser.",
+      },
+      { paths: ["~/.cache/burrow/index"], holds: "The search index." },
+      { paths: ["~/.local/state/burrow/picked"], holds: "The last folders the file chooser opened and saved in." },
+      {
+        paths: [
+          "~/.local/share/xdg-desktop-portal/portals/burrow.portal",
+          "~/.local/share/dbus-1/services/org.freedesktop.impl.portal.desktop.burrow.service",
+          "~/.config/xdg-desktop-portal/<desktop>-portals.conf",
+        ],
+        holds: "Written by `burrow --install-portal` and removed by `burrow --remove-portal`.",
+      },
+    ],
+  },
+  pinhole: {
+    file: "~/.config/pinhole/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      { key: "strip", default: "true", meaning: "`false` hides the filmstrip." },
+      { key: "details", default: "false", meaning: "`true` opens the details panel." },
+      { key: "slide", default: "4", meaning: "Seconds per image in the slideshow. The menu offers 2, 4, 8, 15 and 30." },
+    ],
+    files: [{ paths: ["~/.cache/pinhole/thumbs/"], holds: "Thumbnails for the filmstrip." }],
+  },
+  viewfinder: {
+    note: "Viewfinder has no settings file. Screenshots go to your Pictures folder with names like `2026-12-02T14:05:09-screenshot.png`, and recordings to your Videos folder as `…-recording.mp4`. `xdg-user-dir` names both folders. `--theme <key>` picks a theme for one start.",
+  },
+  latch: {
+    file: "~/.config/latch/settings",
+    writes: false,
+    keys: [
+      { key: "theme", default: "rose-pine" },
+      { key: "wallpaper", default: "", meaning: "A JPEG, PNG or WebP. Empty: the theme's base color." },
+      { key: "quotes", default: "", meaning: "A text file with one quote per line." },
+      { key: "clock_font", default: "sans-serif:semibold", meaning: "A fontconfig pattern, as `fc-match` takes it." },
+      { key: "quote_font", default: "sans-serif", meaning: "A fontconfig pattern for the quote." },
+      {
+        key: "pam_service",
+        default: "latch",
+        meaning: "The PAM file in `/etc/pam.d` that checks your password. Without `latch`: `hyprlock`, `swaylock` or `login`.",
+      },
+    ],
+    example:
+      "wallpaper = ~/Pictures/wall.jpg\nquotes = ~/quotes.md\ntheme = rose-pine\nclock_font = sans-serif:semibold\nquote_font = sans-serif\npam_service = latch",
+    files: [{ paths: ["/etc/pam.d/latch"], holds: "Installed by the packages." }],
+  },
+  backdrop: {
+    file: "~/.config/backdrop/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      { key: "library", default: "~/Pictures/Wallpapers", meaning: "The folder with one subfolder per set." },
+      { key: "set", default: "", meaning: "The active set, by folder name." },
+      { key: "every", default: "60", meaning: "Minutes between images, for sets that are not named by hour." },
+      { key: "pin", default: "", meaning: "One image that stays on. It pauses the rotation." },
+      { key: "link", default: "", meaning: "A symlink that always points at the shown image, for lock screens." },
+    ],
+    example:
+      "library=~/Pictures/Wallpapers\nset=lakeside\nevery=60\npin=\nlink=~/Pictures/Wallpapers/current.jpg\ntheme=system",
+    note: "On the first start, Backdrop takes the library and the set from the wallpaper that awww shows now.",
+    files: [{ paths: ["~/.cache/backdrop/thumbs/"], holds: "Thumbnails." }],
+  },
+};
