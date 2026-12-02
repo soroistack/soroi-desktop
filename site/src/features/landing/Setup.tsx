@@ -6,7 +6,7 @@ import { SITE } from "./links";
 
 const STEPS: [string, string][] = [
   ["Desktop", "It detects Hyprland, Sway, i3, niri, GNOME or KDE Plasma, and leaves out apps that cannot run there."],
-  ["Install", "It installs the apps you choose: from the AUR on Arch, as .deb packages with apt on Debian and Ubuntu, or from a checkout of the source anywhere else."],
+  ["Install", "It installs the apps you choose: from the AUR on Arch, from the Soroi apt repository on Debian and Ubuntu, or from a checkout of the source anywhere else."],
   ["Wire up", "It adds autostart, shortcuts and window rules to your desktop's own config, and never doubles what you have."],
   ["Theme", "It sets one theme in every app. Run it again at any time: it skips what is done."],
 ];

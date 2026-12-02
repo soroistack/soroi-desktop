@@ -43,14 +43,20 @@ Arch:
 yay -S soroi-lookout-bin    # every app: soroi-<app>-bin, Notes is soroi-notes-bin
 ```
 
-Debian 12 and 13, Ubuntu 24.04 and newer: each release has a `.deb` package for x86_64
-(`soroi-<app>_<version>-1_amd64.deb`). install.sh downloads it from the GitHub release, checks
-the checksum and installs it with apt, which brings the dependencies too. You can also download
-the `.deb` yourself and run `sudo apt install ./soroi-lookout_*.deb`.
+Debian 12 and 13, Ubuntu 24.04 and newer (x86_64): add the signed Soroi apt repository once.
+Then apt installs the apps with their dependencies, and `sudo apt upgrade` updates them.
 
 ```
-curl -fsSL https://desktop.soroi.dev/install.sh | sh -s -- --deb lookout beacon
+curl -fsSL https://soroistack.github.io/soroi-desktop/soroi.gpg | \
+  sudo tee /usr/share/keyrings/soroi-archive-keyring.gpg >/dev/null
+curl -fsSL https://soroistack.github.io/soroi-desktop/soroi.sources | \
+  sudo tee /etc/apt/sources.list.d/soroi.sources >/dev/null
+sudo apt update
+sudo apt install soroi-lookout soroi-beacon    # every app: soroi-<app>
 ```
+
+`curl -fsSL https://desktop.soroi.dev/install.sh | sh -s -- --deb lookout beacon` does the same
+in one line. Each GitHub release also has the `.deb` file.
 
 Or set up the whole desktop at once. `soroi-setup` installs the apps you pick, adds their
 autostart and shortcuts to your desktop (Hyprland, Sway, i3, niri, GNOME, KDE and others),

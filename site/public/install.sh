@@ -2,14 +2,19 @@
 # Installs released Soroi Desktop apps for this user, without root:
 #   curl -fsSL https://desktop.soroi.dev/install.sh | sh -s -- lookout beacon
 # The binary goes to ~/.local/bin, the desktop file and the icons to ~/.local/share.
-# On Debian and Ubuntu, --deb installs the .deb packages with apt instead, with their dependencies:
+# On Debian and Ubuntu, --deb adds the Soroi apt repository and installs the packages from it,
+# so `apt upgrade` updates them later:
 #   curl -fsSL https://desktop.soroi.dev/install.sh | sh -s -- --deb lookout beacon
-# Every file comes from the GitHub release and must match its SHA-256 file.
+# Every archive comes from the GitHub release and must match its SHA-256 file. apt checks the
+# packages against the signed repository.
 set -eu
 
 SITE="https://desktop.soroi.dev"
 RELEASES="https://github.com/soroistack/soroi-desktop/releases/download"
 TARGET="x86_64-unknown-linux-gnu"
+APT_REPO="https://soroistack.github.io/soroi-desktop"
+KEYRING="/usr/share/keyrings/soroi-archive-keyring.gpg"
+SOURCES="/etc/apt/sources.list.d/soroi.sources"
 APPS="backdrop beacon burrow dayglass earshot headroom lineup lookout manifest moorings pinhole skyline soroi-notes tailor tidings uplink viewfinder"
 # A package can write files only root may write, and apt brings the dependencies.
 DEB_APPS="$APPS latch standby upkeep soroi-setup"
@@ -100,20 +105,15 @@ install_app() {
   if [ -n "$needs" ]; then say "  $app also needs $needs."; fi
 }
 
-# Downloads the .deb of one app into $tmp and checks it. apt installs them all together later.
-fetch_deb() {
-  app="$1"
-  version=$(version_of "$app")
-  if [ -z "$version" ]; then fail "$app has no release yet. Build it from source: $SITE"; fi
-  file="soroi-${app#soroi-}_${version}-1_amd64.deb"
-  say "Downloading $file"
-  curl -fsSL --proto '=https' -o "$tmp/$file" "$RELEASES/$app-v$version/$file" ||
-    fail "the download of $file failed. The $app $version release may have no .deb yet: use the command without --deb."
-  curl -fsSL --proto '=https' -o "$tmp/$file.sha256" "$RELEASES/$app-v$version/$file.sha256" || fail "the download of $file.sha256 failed."
-  wanted=$(cut -d ' ' -f 1 "$tmp/$file.sha256")
-  got=$(sha256sum "$tmp/$file" | cut -d ' ' -f 1)
-  if [ -z "$wanted" ] || [ "$wanted" != "$got" ]; then fail "the checksum of $file is wrong. Nothing was installed."; fi
-  debs="$debs $tmp/$file"
+# Adds the Soroi apt repository once: its key and a source file. apt checks every package
+# against the key, and `apt upgrade` updates the apps with the rest of the system.
+add_repo() {
+  if [ -f "$KEYRING" ] && [ -f "$SOURCES" ]; then return 0; fi
+  say "Adding the Soroi apt repository"
+  curl -fsSL --proto '=https' -o "$tmp/soroi.gpg" "$APT_REPO/soroi.gpg" || fail "could not download the repository key."
+  curl -fsSL --proto '=https' -o "$tmp/soroi.sources" "$APT_REPO/soroi.sources" || fail "could not download the repository source file."
+  $sudo install -Dm644 "$tmp/soroi.gpg" "$KEYRING"
+  $sudo install -Dm644 "$tmp/soroi.sources" "$SOURCES"
 }
 
 main() {
@@ -179,13 +179,13 @@ main() {
   fi
 
   if [ -n "$wanted_apps" ] && [ "$deb" = 1 ]; then
-    # apt reads the files as its own _apt user.
-    chmod 755 "$tmp"
-    debs=""
-    for app in $wanted_apps; do fetch_deb "$app"; done
-    say "Installing with apt"
+    add_repo
+    pkgs=""
+    for app in $wanted_apps; do pkgs="$pkgs soroi-${app#soroi-}"; done
+    $sudo apt-get update </dev/null || fail "apt-get update failed."
+    say "Installing$pkgs with apt"
     # shellcheck disable=SC2086
-    $sudo apt-get install -y $debs </dev/null || fail "apt-get could not install the packages."
+    $sudo apt-get install -y $pkgs </dev/null || fail "apt-get could not install the packages."
   elif [ -n "$wanted_apps" ]; then
     for app in $wanted_apps; do install_app "$app"; done
     case ":$PATH:" in

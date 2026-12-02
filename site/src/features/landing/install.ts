@@ -1,6 +1,6 @@
 import type { AurHelper } from "./aur-helper";
 import { type DesktopApp, APPS, appDir, appHasDeb, appVersion } from "./apps";
-import { REPO, SITE } from "./links";
+import { APT_REPO, REPO, SITE } from "./links";
 
 export type InstallMethod = { id: string; label: string; note: string; command: string | null };
 
@@ -23,6 +23,17 @@ function names(apps: DesktopApp[]) {
 }
 
 /** The commands that install the picked apps, one per way to install. */
+// Adds the signed Soroi apt repository. After that, apt installs and upgrades the apps.
+const APT_SETUP = [
+  `curl -fsSL ${APT_REPO}/soroi.gpg | \\\n  sudo tee /usr/share/keyrings/soroi-archive-keyring.gpg >/dev/null`,
+  `curl -fsSL ${APT_REPO}/soroi.sources | \\\n  sudo tee /etc/apt/sources.list.d/soroi.sources >/dev/null`,
+  "sudo apt update",
+].join("\n");
+
+function debPackage(app: DesktopApp) {
+  return `soroi-${appDir(app).replace(/^soroi-/, "")}`;
+}
+
 export function installMethods(picked: ReadonlySet<string>, helper: AurHelper): InstallMethod[] {
   const apps = APPS.filter((app) => picked.has(app.id));
   const packaged = apps.filter((app) => appVersion(app));
@@ -47,12 +58,12 @@ export function installMethods(picked: ReadonlySet<string>, helper: AurHelper): 
     {
       id: "debian",
       label: "Debian and Ubuntu",
-      note: `For Debian 12 and 13 and Ubuntu 24.04 and newer, on x86_64. It downloads the .deb packages from the GitHub releases, checks the checksums and installs them with apt, with their dependencies. It asks for your sudo password.${
+      note: `For Debian 12 and 13 and Ubuntu 24.04 and newer, on x86_64. It adds the signed Soroi apt repository, so sudo apt upgrade updates the apps with the rest of your system.${
         hyprland.length > 0 ? ` ${names(hyprland)} need${hyprland.length > 1 ? "" : "s"} Hyprland, which Debian and Ubuntu do not package.` : ""
       }${noDeb.length > 0 ? ` ${names(noDeb)} ha${noDeb.length > 1 ? "ve" : "s"} no .deb yet.` : ""}${fromSource}`,
       command:
         debs.length > 0
-          ? wrap(`curl -fsSL ${SITE}/install.sh | sh -s -- --deb${debs.length > PER_LINE ? " \\\n " : ""}`, debs.map((app) => app.id))
+          ? `${APT_SETUP}\n${wrap(`sudo apt install${debs.length > PER_LINE ? " \\\n " : ""}`, debs.map(debPackage))}`
           : null,
     },
     {

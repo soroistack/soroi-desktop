@@ -1,5 +1,7 @@
 export const SITE = "https://desktop.soroi.dev";
 export const REPO = "https://github.com/soroistack/soroi-desktop";
+/** The apt repository on GitHub Pages. The release workflow publishes it. */
+export const APT_REPO = "https://soroistack.github.io/soroi-desktop";
 export const SOROI = "https://soroi.dev";
 export const AUTH = "https://auth.kaarel.dev";
 
