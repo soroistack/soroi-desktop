@@ -17,7 +17,7 @@ use icons::Grid;
 use paint::{Rgba, fill, rounded, rounded4};
 use text::{Face, Fonts, Line};
 
-pub const BAR_H: u32 = 38;
+const BAR_H: f32 = 38.0;
 const PILL_TOP: f32 = 6.0;
 const PILL_H: f32 = 28.0;
 const RADIUS: f32 = 10.0;
@@ -25,6 +25,7 @@ const PAD: f32 = 12.0;
 const GAP_IN_GROUP: f32 = 14.0;
 const GAP_GROUPS: f32 = 8.0;
 const EDGE: f32 = 6.0;
+/// The size every other measure here is drawn for. `font_size` in the settings scales them all.
 const TEXT_PX: f32 = 13.0;
 const ICON: f32 = 15.0;
 const ICON_GAP: f32 = 7.0;
@@ -99,6 +100,7 @@ impl Colors {
 pub struct Painter {
     pub fonts: Fonts,
     pub colors: Colors,
+    pub(crate) zoom: f32,
 }
 
 type DrawFn<'a> = Box<dyn Fn(&mut Pixmap, f32, f32) + 'a>;
@@ -117,8 +119,18 @@ struct Item<'a> {
 pub struct Hover(pub Option<Target>);
 
 impl Painter {
-    pub fn new(theme: &Theme) -> Painter {
-        Painter { fonts: Fonts::load(), colors: Colors::of(theme) }
+    pub fn new(theme: &Theme, font_size: f32) -> Painter {
+        Painter { fonts: Fonts::load(), colors: Colors::of(theme), zoom: font_size / TEXT_PX }
+    }
+
+    /// Bar height in logical pixels.
+    pub fn bar_height(&self) -> u32 {
+        (BAR_H * self.zoom).round() as u32
+    }
+
+    /// Top and height of the pills in logical pixels, where popups attach.
+    pub fn pill_span(&self) -> (i32, i32) {
+        ((PILL_TOP * self.zoom).round() as i32, (PILL_H * self.zoom).round() as i32)
     }
 
     /// Draws the bar for `output`, `width` logical pixels wide. Returns the pixmap and the click areas.
@@ -131,9 +143,10 @@ impl Painter {
         scale: f32,
         hover: &Hover,
     ) -> (Pixmap, Vec<Hit>) {
-        let s = scale;
+        let s = scale * self.zoom;
         let mut pm =
-            Pixmap::new((width as f32 * s).round() as u32, (BAR_H as f32 * s).round() as u32).expect("bar size");
+            Pixmap::new((width as f32 * scale).round() as u32, (self.bar_height() as f32 * scale).round() as u32)
+                .expect("bar size");
         let mut hits = Vec::new();
         let build = |groups: &[Group]| -> Vec<Vec<Item>> {
             groups
@@ -152,7 +165,7 @@ impl Painter {
             gs.iter().map(|g| group_w(g)).sum::<f32>() + GAP_GROUPS * s * (gs.len().saturating_sub(1)) as f32
         };
 
-        let full = width as f32 * s;
+        let full = pm.width() as f32;
         // On a narrow screen the sides would overlap. Modules drop out in DROP_ORDER until they fit.
         for m in DROP_ORDER {
             if row_w(&left) + row_w(&right) + (2.0 * EDGE + GAP_GROUPS) * s <= full {
@@ -197,6 +210,7 @@ impl Painter {
     /// Draws one pill with its items from `x`. Returns the right edge.
     fn group(&self, pm: &mut Pixmap, hits: &mut Vec<Hit>, g: &[Item], x: f32, s: f32, hover: &Hover) -> f32 {
         let c = &self.colors;
+        let unit = s / self.zoom;
         let w = g.iter().map(|i| i.w).sum::<f32>() + PAD * 2.0 * s + GAP_IN_GROUP * s * (g.len() as f32 - 1.0);
         let (top, h) = (PILL_TOP * s, PILL_H * s);
         if let Some(p) = rounded(x, top, w, h, RADIUS * s) {
@@ -220,7 +234,7 @@ impl Painter {
                         fill(pm, &p, c.hover);
                     }
                 }
-                hits.push(Hit { x0: h0 / s, x1: h1 / s, target });
+                hits.push(Hit { x0: h0 / unit, x1: h1 / unit, target });
             } else {
                 for (off, pw, target) in &item.parts {
                     if hover.0.as_ref() == Some(target) && !matches!(target, Target::Workspace(_)) {
@@ -232,8 +246,8 @@ impl Painter {
                     // Workspace buttons already span their full width. Tray icons get a margin, which their gap leaves room for.
                     let grow = if matches!(target, Target::Workspace(_)) { 0.0 } else { 4.0 * s };
                     hits.push(Hit {
-                        x0: (ix + off - grow) / s,
-                        x1: (ix + off + pw + grow) / s,
+                        x0: (ix + off - grow) / unit,
+                        x1: (ix + off + pw + grow) / unit,
                         target: target.clone(),
                     });
                 }
@@ -523,7 +537,7 @@ mod tests {
 
     fn hits_at(width: u32) -> Vec<Hit> {
         let settings = Settings::default();
-        let painter = Painter::new(&settings.palette());
+        let painter = Painter::new(&settings.palette(), settings.font_size);
         let mut model = crate::demo::model();
         model.clock = "Monday   30. November 2026   16:57:48".into();
         painter.bar(&model, &settings, crate::demo::OUTPUT, width, 1.0, &Hover::default()).1

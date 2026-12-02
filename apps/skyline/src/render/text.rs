@@ -3,7 +3,6 @@ use std::collections::HashMap;
 use std::process::Command;
 
 use ab_glyph::{Font, FontArc, FontVec, GlyphId, PxScale, ScaleFont, point};
-use soroi_desktop_theme::{W, font_bytes};
 use tiny_skia::Pixmap;
 
 use super::paint::{Rgba, blend_coverage};
@@ -14,6 +13,10 @@ pub enum Face {
     SemiBold,
     Bold,
 }
+
+const MEDIUM: &[u8] = include_bytes!("../../assets/fonts/AtkinsonHyperlegibleNext-Medium.ttf");
+const SEMIBOLD: &[u8] = include_bytes!("../../assets/fonts/AtkinsonHyperlegibleNext-SemiBold.ttf");
+const BOLD: &[u8] = include_bytes!("../../assets/fonts/AtkinsonHyperlegibleNext-Bold.ttf");
 
 /// The bundled faces, plus system fonts for characters they lack (emoji, CJK, symbols).
 pub struct Fonts {
@@ -26,11 +29,11 @@ pub struct Fonts {
 
 impl Fonts {
     pub fn load() -> Fonts {
-        let f = |w| FontArc::try_from_slice(font_bytes(w)).expect("bundled font is valid");
+        let f = |bytes| FontArc::try_from_slice(bytes).expect("bundled font is valid");
         Fonts {
-            medium: f(W::Medium),
-            semibold: f(W::SemiBold),
-            bold: f(W::Bold),
+            medium: f(MEDIUM),
+            semibold: f(SEMIBOLD),
+            bold: f(BOLD),
             fallbacks: RefCell::new(Vec::new()),
             by_char: RefCell::new(HashMap::new()),
         }

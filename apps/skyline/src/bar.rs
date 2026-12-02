@@ -39,7 +39,7 @@ use wayland_client::{Connection, QueueHandle};
 use crate::model::{Menu, Model, Update};
 use crate::render::paint::to_argb;
 use crate::render::popup::Row;
-use crate::render::{BAR_H, Hit, Hover, Painter, Target};
+use crate::render::{Hit, Hover, Painter, Target};
 use crate::settings::{Button, Module, Settings};
 use crate::sources::{self, Refresh, audio, hypr, notify, system};
 use crate::tray;
@@ -124,11 +124,11 @@ pub fn run(settings: Settings, opts: Options) -> Result<(), Box<dyn std::error::
     let layer_shell = LayerShell::bind(&globals, &qh).map_err(|_| "this compositor has no wlr-layer-shell")?;
     let xdg = XdgShell::bind(&globals, &qh)?;
     let shm = Shm::bind(&globals, &qh)?;
-    let pool = SlotPool::new(4 * 2560 * BAR_H as usize * 2, &shm)?;
+    let painter = Painter::new(&settings.palette(), settings.font_size);
+    let pool = SlotPool::new(4 * 2560 * painter.bar_height() as usize * 2, &shm)?;
     let (tx, rx) = channel::channel::<Update>();
 
     let mut model = if opts.demo { crate::demo::model() } else { Model::default() };
-    let painter = Painter::new(&settings.palette());
     let refresh = (!opts.demo).then(|| sources::start(&settings, &tx));
     if !opts.demo {
         model.battery = settings.shows(Module::Battery).then(system::battery).flatten();
@@ -224,8 +224,9 @@ impl Skyline {
             self.layer_shell.create_layer_surface(&self.qh, surface, Layer::Top, Some("skyline"), Some(&output));
         let edge = if self.settings.bottom { LayerAnchor::BOTTOM } else { LayerAnchor::TOP };
         layer.set_anchor(edge | LayerAnchor::LEFT | LayerAnchor::RIGHT);
-        layer.set_size(0, BAR_H);
-        layer.set_exclusive_zone(BAR_H as i32);
+        let h = self.painter.bar_height();
+        layer.set_size(0, h);
+        layer.set_exclusive_zone(h as i32);
         layer.set_keyboard_interactivity(KeyboardInteractivity::None);
         layer.commit();
         let scale = info.scale_factor.max(1);
@@ -392,16 +393,16 @@ impl Skyline {
     fn open_popup(&mut self, bar: usize, x: f32, size: (u32, u32), kind: PopupKind, grab: bool) {
         let Ok(pos) = XdgPositioner::new(&self.xdg) else { return };
         pos.set_size(size.0 as i32, size.1 as i32);
-        let (top, h) = (6, 28);
+        let (top, h) = self.painter.pill_span();
         pos.set_anchor_rect(x.round() as i32, top, 1, h);
         if self.settings.bottom {
             pos.set_anchor(Anchor::Top);
             pos.set_gravity(Gravity::Top);
-            pos.set_offset(0, -6);
+            pos.set_offset(0, -top);
         } else {
             pos.set_anchor(Anchor::Bottom);
             pos.set_gravity(Gravity::Bottom);
-            pos.set_offset(0, 6);
+            pos.set_offset(0, top);
         }
         pos.set_constraint_adjustment(ConstraintAdjustment::SlideX | ConstraintAdjustment::FlipY);
         let surface = self.compositor.create_surface(&self.qh);
