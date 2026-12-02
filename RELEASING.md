@@ -67,6 +67,16 @@ keep the short names.
 
 ## One-time setup
 
+The apt repository needs GitHub Pages with the source "GitHub Actions", and the signing key:
+
+```
+gh api -X POST repos/soroistack/soroi-desktop/pages -f build_type=workflow
+gh secret set APT_SIGNING_KEY --repo soroistack/soroi-desktop < apt-signing-key.asc
+gh workflow run apt.yml --repo soroistack/soroi-desktop
+```
+
+Keep a copy of `apt-signing-key.asc` in the password manager. GitHub never shows a secret again.
+
 The AUR step needs an SSH key that may push to the AUR. Use a key just for this, not your
 personal key, so the workflow can do nothing else with it:
 
@@ -86,10 +96,11 @@ The first push of each name creates that package on the AUR under your account.
 
 - Arch: `yay -S soroi-<app>-bin` (prebuilt, fast), or the name
   without `-bin` (builds from the release source).
-- Debian and Ubuntu: `curl -fsSL https://desktop.soroi.dev/install.sh | sh -s -- --deb <app> ...`
-  downloads the `.deb` files, checks them and installs them with `apt-get`. `soroi-setup` does
-  the same. There is no apt repository yet, so `apt upgrade` does not update the apps: run the
-  command again for a new version.
+- Debian and Ubuntu: the apt repository at <https://soroistack.github.io/soroi-desktop>.
+  `install.sh --deb <app> ...` and `soroi-setup` add it (the key goes to
+  `/usr/share/keyrings/soroi-archive-keyring.gpg`, the source to
+  `/etc/apt/sources.list.d/soroi.sources`) and install with apt. `sudo apt upgrade` updates the
+  apps from then on.
 - macOS and Linux with Homebrew:
 
   ```
@@ -101,6 +112,18 @@ The first push of each name creates that package on the AUR under your account.
   build on the user's machine. `brew upgrade` picks up new releases.
 - Anyone: download an archive from the GitHub release page, or run
   `scripts/install.sh <app>` in a clone.
+
+## The apt repository
+
+`apt.yml` publishes the repository on GitHub Pages. It runs after every successful `release`
+and `deb` run, and by hand with `gh workflow run apt.yml`. It downloads the current `.deb` of
+every app in `debs.json` from its GitHub release, writes the indexes with `apt-ftparchive` and
+signs `InRelease` and `Release.gpg`. Only the current version of each app is in it.
+
+The signing key's public half is `packaging/apt/soroi.gpg` (fingerprint
+`ED3C E8BC 495C 79DA BFCA 7E1A CC1D 3F60 D34A A3D4`). Users trust that file, so the workflow
+signs only with the matching private key, from the `APT_SIGNING_KEY` secret. A new key locks out
+every user who added the old one: they must download `soroi.gpg` again.
 
 ## Releases from before the .deb packages
 

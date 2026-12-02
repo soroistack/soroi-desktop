@@ -131,7 +131,7 @@ fn pick_theme() -> Option<&'static str> {
 #[derive(Default)]
 struct Install {
     aur: Vec<String>,
-    debs: Vec<packages::Deb>,
+    apt: Vec<String>,
     source: Vec<&'static App>,
     /// Apps setup cannot install, with the reason.
     missing: Vec<(&'static App, &'static str)>,
@@ -183,31 +183,15 @@ fn plan_install(o: &Options, apps: &[&'static App], source: Option<&Path>, env: 
     ins
 }
 
-/// Finds the .deb of each app's current release.
+/// Names the Debian package of each app. apt finds them in the Soroi repository.
 fn plan_debs(ins: &mut Install, wanted: Vec<&'static App>) {
-    if std::env::consts::ARCH != "x86_64" {
-        ins.missing = wanted.into_iter().map(|a| (a, "the .deb packages are for x86_64 only")).collect();
-        return;
-    }
-    let versions = match packages::released() {
-        Ok(v) => v,
-        Err(e) => {
-            println!("{}", term::yellow(&format!("Cannot read the released versions ({e}).")));
-            ins.missing = wanted.into_iter().map(|a| (a, "the released versions could not be read")).collect();
-            return;
-        }
-    };
     for app in wanted {
-        let Some(version) = versions.get(app.name).filter(|_| app.packaged) else {
+        if std::env::consts::ARCH != "x86_64" {
+            ins.missing.push((app, "the .deb packages are for x86_64 only"));
+        } else if app.packaged {
+            ins.apt.push(app.deb_package());
+        } else {
             ins.missing.push((app, "no package yet"));
-            continue;
-        };
-        let deb = packages::Deb::new(app, version);
-        match packages::deb_exists(&deb) {
-            Ok(true) => ins.debs.push(deb),
-            Ok(false) => ins.missing.push((app, "its current release has no .deb yet")),
-            // The download reports the real problem.
-            Err(_) => ins.debs.push(deb),
         }
     }
 }
@@ -266,9 +250,9 @@ pub fn run(mut o: Options) -> Result<(), String> {
         let via = helper.map_or(term::red("needs paru or yay"), |h| format!("with {h}"));
         println!("  Install   {} {}", ins.aur.join(" "), term::dim(&via));
     }
-    if !ins.debs.is_empty() {
-        let files: Vec<&str> = ins.debs.iter().map(|d| d.file.as_str()).collect();
-        println!("  Install   {} {}", files.join(" "), term::dim("with apt, from the GitHub releases"));
+    if !ins.apt.is_empty() {
+        let files: Vec<&str> = ins.apt.iter().map(String::as_str).collect();
+        println!("  Install   {} {}", files.join(" "), term::dim("with apt, from the Soroi apt repository"));
     }
     if !ins.source.is_empty() {
         let dir = source.as_deref().map(tilde).unwrap_or_default();
@@ -310,7 +294,7 @@ pub fn run(mut o: Options) -> Result<(), String> {
         return Ok(());
     }
     let wires = dplan.as_ref().is_some_and(|p| !p.keep.is_empty());
-    let work = !ins.aur.is_empty() || !ins.debs.is_empty() || !ins.source.is_empty() || wires || !themed.is_empty();
+    let work = !ins.aur.is_empty() || !ins.apt.is_empty() || !ins.source.is_empty() || wires || !themed.is_empty();
     if !work {
         println!("\nNothing to do.");
         return Ok(());
@@ -325,9 +309,9 @@ pub fn run(mut o: Options) -> Result<(), String> {
         println!("\n{}", term::bold("Installing"));
         packages::install_aur(h, &ins.aur, o.yes, o.reinstall)?;
     }
-    if !ins.debs.is_empty() {
+    if !ins.apt.is_empty() {
         println!("\n{}", term::bold("Installing"));
-        packages::install_debs(&ins.debs, o.yes, o.reinstall)?;
+        packages::install_apt(&ins.apt, o.yes, o.reinstall)?;
     }
     if let (Some(dir), false) = (&source, ins.source.is_empty()) {
         println!("\n{}", term::bold("Building"));
