@@ -8,7 +8,7 @@ the page. It is the Lookout site's design, widened to six apps.
 - Colors: Rosé Pine tokens in `src/styles.css` (`base`, `surface`, `overlay`, `muted`, `subtle`, `text`,
   `iris`, `foam`, `love`, `gold`, `rose`, `pine`, `hl-low`, `hl-med`, `hl-high`). Main on dark systems,
   dawn on light ones. Iris is the only accent in the page chrome. The app icons bring their own colors.
-- Type: Montserrat (400 to 700) for text, JetBrains Mono for commands, labels and keys. Same fonts as the apps.
+- Type: Geist (400 to 700) for text, Geist Mono for commands, labels and keys. Same fonts as the apps.
 - Radius: `rounded-2xl` for screenshots, the install box and the app index, `rounded-lg` for rows and buttons.
 - Shadow: `shadow-window`, tinted from the theme, only on screenshots and the install box.
 - Motion: one staggered `rise` on the hero app index (transform and opacity only), off with

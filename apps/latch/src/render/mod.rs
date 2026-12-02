@@ -58,6 +58,14 @@ pub struct Assets {
     backgrounds: HashMap<(u32, u32), Pixmap>,
 }
 
+/// A fontconfig pattern, or the bundled face when the pattern is empty or matches nothing.
+fn font(pattern: &str, bundled: W) -> FontArc {
+    (!pattern.is_empty())
+        .then(|| text::load_system(pattern))
+        .flatten()
+        .unwrap_or_else(|| text::load_static(font_bytes(bundled)))
+}
+
 impl Assets {
     pub fn load(settings: &Settings, quote: Option<String>) -> Assets {
         let ui = text::load_static(font_bytes(W::Medium));
@@ -71,8 +79,8 @@ impl Assets {
         Assets {
             colors: Colors::of(&settings.palette()),
             wallpaper,
-            clock_font: text::load_system(&settings.clock_font).unwrap_or_else(|| ui.clone()),
-            quote_font: text::load_system(&settings.quote_font).unwrap_or_else(|| ui.clone()),
+            clock_font: font(&settings.clock_font, W::SemiBold),
+            quote_font: font(&settings.quote_font, W::Regular),
             ui,
             quote,
             backgrounds: HashMap::new(),

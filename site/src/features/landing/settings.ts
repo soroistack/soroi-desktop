@@ -212,11 +212,11 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       {
         key: "font",
         default: "",
-        meaning: "Any installed font family, like `Fira Sans`. Empty: the bundled Atkinson Hyperlegible Next.",
+        meaning: "Any installed font family, like `Fira Sans`. Empty: the bundled Geist.",
       },
       {
         key: "font_size",
-        default: "14",
+        default: "16",
         meaning: "Text size in pixels, from 8 to 32. The bar, pills and icons grow with it.",
       },
       {
@@ -227,7 +227,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       },
     ],
     example:
-      "theme = rose-pine\noutput = DP-1, eDP-1\nposition = top\nleft = clock | calendar | workspaces\ncenter = window\nright = tray | network battery | backlight | notifications volume updates\nfont = Fira Sans\nfont_size = 14\nvolume.right_click = pavucontrol\nnetwork.right_click = kitty nmtui",
+      "theme = rose-pine\noutput = DP-1, eDP-1\nposition = top\nleft = clock | calendar | workspaces\ncenter = window\nright = tray | network battery | backlight | notifications volume updates\nfont = Fira Sans\nfont_size = 16\nvolume.right_click = pavucontrol\nnetwork.right_click = kitty nmtui",
     note: "Skyline reloads the file within a second after you save it. Layout, position and output changes restart the bar. The modules are `clock`, `calendar`, `workspaces`, `window`, `tray`, `network`, `battery`, `backlight`, `notifications`, `volume` and `updates`.",
   },
   notes: {
@@ -296,8 +296,8 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       { key: "theme", default: "rose-pine" },
       { key: "wallpaper", default: "", meaning: "A JPEG, PNG or WebP. Empty: the theme's base color." },
       { key: "quotes", default: "", meaning: "A text file with one quote per line." },
-      { key: "clock_font", default: "sans-serif:semibold", meaning: "A fontconfig pattern, as `fc-match` takes it." },
-      { key: "quote_font", default: "sans-serif", meaning: "A fontconfig pattern for the quote." },
+      { key: "clock_font", default: "", meaning: "A fontconfig pattern, as `fc-match` takes it. Empty: the bundled Geist." },
+      { key: "quote_font", default: "", meaning: "A fontconfig pattern for the quote. Empty: the bundled Geist." },
       {
         key: "pam_service",
         default: "latch",

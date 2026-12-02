@@ -87,7 +87,7 @@ pub struct Settings {
     pub right: Vec<Group>,
     /// A chrono format string.
     pub clock_format: String,
-    /// An installed font family. None uses the bundled font.
+    /// An installed font family. None uses the bundled Geist.
     pub font: Option<String>,
     /// Text size in logical pixels. Pills, icons and the bar height grow with it.
     pub font_size: f32,
@@ -110,7 +110,7 @@ impl Default for Settings {
             right: parse_section(DEFAULT_RIGHT),
             clock_format: "%A   %d. %B %Y   %H:%M:%S".into(),
             font: None,
-            font_size: 14.0,
+            font_size: 16.0,
             commands: HashMap::new(),
         }
     }
@@ -244,9 +244,9 @@ mod tests {
 
     #[test]
     fn font_size_ignores_bad_values() {
-        assert_eq!(Settings::default().font_size, 14.0);
+        assert_eq!(Settings::default().font_size, 16.0);
         assert_eq!(Settings::parse("font_size = 16.5").font_size, 16.5);
-        assert_eq!(Settings::parse("font_size = big").font_size, 14.0);
-        assert_eq!(Settings::parse("font_size = 100").font_size, 14.0);
+        assert_eq!(Settings::parse("font_size = big").font_size, 16.0);
+        assert_eq!(Settings::parse("font_size = 100").font_size, 16.0);
     }
 }

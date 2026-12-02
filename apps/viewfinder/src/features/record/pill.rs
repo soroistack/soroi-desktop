@@ -253,7 +253,7 @@ fn render(
     Some(pix)
 }
 
-/// `0:07`, `12:30` or `1:02:03`. Each character gets its own cell, because Montserrat's digits differ in width.
+/// `0:07`, `12:30` or `1:02:03`. Each character gets its own cell, so the label does not shift as the digits change.
 fn clock(seconds: u64, color: Color32) -> String {
     let label = label(seconds);
     let (size, digit, colon) = if seconds < 3600 {
@@ -266,7 +266,7 @@ fn clock(seconds: u64, color: Color32) -> String {
     for c in label.chars() {
         let w = if c == ':' { colon } else { digit };
         s += &format!(
-            r#"<text x="{}" y="29" font-family="Montserrat" font-size="{size}" font-weight="600" text-anchor="middle" fill="{}">{c}</text>"#,
+            r#"<text x="{}" y="29" font-family="Geist" font-size="{size}" font-weight="600" text-anchor="middle" fill="{}">{c}</text>"#,
             x + w / 2.0,
             hex(color)
         );
@@ -286,14 +286,14 @@ fn label(seconds: u64) -> String {
 
 fn text(x: i32, y: i32, size: f32, weight: u32, color: Color32, s: &str) -> String {
     format!(
-        r#"<text x="{x}" y="{y}" font-family="Montserrat" font-size="{size}" font-weight="{weight}" fill="{}">{s}</text>"#,
+        r#"<text x="{x}" y="{y}" font-family="Geist" font-size="{size}" font-weight="{weight}" fill="{}">{s}</text>"#,
         hex(color)
     )
 }
 
 fn middle(x: i32, color: Color32, s: &str) -> String {
     format!(
-        r#"<text x="{x}" y="29" font-family="Montserrat" font-size="13" font-weight="600" text-anchor="middle" fill="{}">{s}</text>"#,
+        r#"<text x="{x}" y="29" font-family="Geist" font-size="13" font-weight="600" text-anchor="middle" fill="{}">{s}</text>"#,
         hex(color)
     )
 }

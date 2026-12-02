@@ -10,7 +10,7 @@ pub struct Settings {
     pub wallpaper: Option<PathBuf>,
     /// A text file with one quote per line. Empty means no quote.
     pub quotes: Option<PathBuf>,
-    /// fontconfig patterns, as `fc-match` takes them.
+    /// fontconfig patterns, as `fc-match` takes them. Empty means the bundled Geist.
     pub clock_font: String,
     pub quote_font: String,
     /// Empty means the first of latch, hyprlock, swaylock and login that has a file in /etc/pam.d.
@@ -23,8 +23,8 @@ impl Default for Settings {
             theme: Choice::Fixed(Palette::RosePine),
             wallpaper: None,
             quotes: None,
-            clock_font: "sans-serif:semibold".into(),
-            quote_font: "sans-serif".into(),
+            clock_font: String::new(),
+            quote_font: String::new(),
             pam_service: String::new(),
         }
     }
@@ -110,7 +110,7 @@ mod tests {
         assert_eq!(s.quotes, Some(PathBuf::from("/q.md")));
         assert_eq!(s.theme, Choice::Fixed(Palette::RosePineMoon));
         assert_eq!(s.clock_font, "Fira:bold");
-        assert_eq!(s.quote_font, "sans-serif");
+        assert_eq!(s.quote_font, "");
     }
 
     #[test]

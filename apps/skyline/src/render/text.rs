@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use std::process::Command;
 
 use ab_glyph::{Font, FontArc, FontVec, GlyphId, PxScale, ScaleFont, VariableFont, point};
+use soroi_desktop_theme::{W, font_bytes};
 use tiny_skia::Pixmap;
 
 use super::paint::{Rgba, blend_coverage};
@@ -14,11 +15,7 @@ pub enum Face {
     Bold,
 }
 
-const MEDIUM: &[u8] = include_bytes!("../../assets/fonts/AtkinsonHyperlegibleNext-Medium.ttf");
-const SEMIBOLD: &[u8] = include_bytes!("../../assets/fonts/AtkinsonHyperlegibleNext-SemiBold.ttf");
-const BOLD: &[u8] = include_bytes!("../../assets/fonts/AtkinsonHyperlegibleNext-Bold.ttf");
-
-/// The faces of one family, or the bundled ones, plus system fonts for characters they lack (emoji, CJK, symbols).
+/// The faces of one family, or the bundled Geist, plus system fonts for characters they lack (emoji, CJK, symbols).
 pub struct Fonts {
     medium: FontArc,
     semibold: FontArc,
@@ -30,15 +27,15 @@ pub struct Fonts {
 impl Fonts {
     /// `family` is an installed font family. Without one, or when fontconfig cannot find it, the bundled faces are used.
     pub fn load(family: Option<&str>) -> Fonts {
-        let f = |bytes, weight| {
+        let f = |w, weight| {
             family
                 .and_then(|name| system_face(name, weight))
-                .unwrap_or_else(|| FontArc::try_from_slice(bytes).expect("bundled font is valid"))
+                .unwrap_or_else(|| FontArc::try_from_slice(font_bytes(w)).expect("bundled font is valid"))
         };
         Fonts {
-            medium: f(MEDIUM, 500),
-            semibold: f(SEMIBOLD, 600),
-            bold: f(BOLD, 700),
+            medium: f(W::Medium, 500),
+            semibold: f(W::SemiBold, 600),
+            bold: f(W::Bold, 700),
             fallbacks: RefCell::new(Vec::new()),
             by_char: RefCell::new(HashMap::new()),
         }

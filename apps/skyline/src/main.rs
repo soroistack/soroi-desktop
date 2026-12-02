@@ -34,8 +34,8 @@ Settings live in ~/.config/skyline/settings, one `key = value` per line. Saved c
   right = tray | network battery | backlight | notifications volume updates
                                `|` starts a new pill; modules in one pill share it
   clock_format = %A   %d. %B %Y   %H:%M:%S
-  font = Fira Sans             any installed family; empty: the bundled font
-  font_size = 14               text px, 8 to 32; the bar, pills and icons grow with it
+  font = Fira Sans             any installed family; empty: the bundled Geist
+  font_size = 16               text px, 8 to 32; the bar, pills and icons grow with it
   volume.right_click = earshot <module>.<click|middle_click|right_click> runs a command;
                                an empty value turns a default off
 

@@ -2,9 +2,9 @@
 
 use eframe::egui::{Color32, Pos2, Rect, Vec2, vec2};
 
-/// Montserrat's hhea metrics, in em. egui and resvg both place lines with them.
-pub const ASCENT: f32 = 0.968;
-pub const LINE: f32 = 1.219;
+/// Geist's hhea metrics, in em. egui and resvg both place lines with them.
+pub const ASCENT: f32 = 1.005;
+pub const LINE: f32 = 1.3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tool {

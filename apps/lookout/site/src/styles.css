@@ -1,9 +1,9 @@
-@import "@fontsource/montserrat/400.css";
-@import "@fontsource/montserrat/500.css";
-@import "@fontsource/montserrat/600.css";
-@import "@fontsource/montserrat/700.css";
-@import "@fontsource/jetbrains-mono/400.css";
-@import "@fontsource/jetbrains-mono/500.css";
+@import "@fontsource/geist/400.css";
+@import "@fontsource/geist/500.css";
+@import "@fontsource/geist/600.css";
+@import "@fontsource/geist/700.css";
+@import "@fontsource/geist-mono/400.css";
+@import "@fontsource/geist-mono/500.css";
 /* Scan only src/. Without this, Tailwind also scans dist/ in builds outside git (Dokkr), and the
    pre-rendered HTML then links a CSS file that the client build never wrote. */
 @import "tailwindcss" source("./");
@@ -67,8 +67,8 @@
   --color-hl-low: var(--hl-low);
   --color-hl-med: var(--hl-med);
   --color-hl-high: var(--hl-high);
-  --font-sans: "Montserrat", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, monospace;
   --shadow-window: 0 24px 64px -12px var(--shadow), 0 8px 24px -8px var(--shadow);
 }
 

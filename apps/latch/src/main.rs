@@ -25,7 +25,7 @@ Settings live in ~/.config/latch/settings, one `key = value` per line:
   wallpaper = ~/Pictures/wall.jpg     blurred behind everything
   quotes = ~/quotes.md                one line per day, from this file
   theme = rose-pine                   or rose-pine-moon, catppuccin-mocha, tokyo-night, nord, system, ...
-  clock_font = sans-serif:semibold    fontconfig patterns
+  clock_font = sans-serif:semibold    fontconfig patterns; empty: the bundled Geist
   quote_font = sans-serif
   pam_service = latch                 default: latch, hyprlock, swaylock or login, the first in /etc/pam.d";
 

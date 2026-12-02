@@ -30,14 +30,14 @@ impl W {
 
     fn file(self) -> &'static str {
         match self {
-            W::Regular => "montserrat-regular",
-            W::Medium => "montserrat-medium",
-            W::SemiBold => "montserrat-semibold",
-            W::Bold => "montserrat-bold",
-            W::Italic => "montserrat-italic",
-            W::SemiBoldItalic => "montserrat-semibold-italic",
-            W::Mono => "jetbrains-regular",
-            W::MonoMedium => "jetbrains-medium",
+            W::Regular => "geist-regular",
+            W::Medium => "geist-medium",
+            W::SemiBold => "geist-semibold",
+            W::Bold => "geist-bold",
+            W::Italic => "geist-italic",
+            W::SemiBoldItalic => "geist-semibold-italic",
+            W::Mono => "geist-mono-regular",
+            W::MonoMedium => "geist-mono-medium",
         }
     }
 }
@@ -47,17 +47,17 @@ pub fn font(w: W, size: f32) -> FontId {
 }
 
 const FILES: [(&str, &[u8]); 8] = [
-    ("montserrat-regular", include_bytes!("../../assets/fonts/Montserrat-Regular.ttf")),
-    ("montserrat-medium", include_bytes!("../../assets/fonts/Montserrat-Medium.ttf")),
-    ("montserrat-semibold", include_bytes!("../../assets/fonts/Montserrat-SemiBold.ttf")),
-    ("montserrat-bold", include_bytes!("../../assets/fonts/Montserrat-Bold.ttf")),
-    ("montserrat-italic", include_bytes!("../../assets/fonts/Montserrat-Italic.ttf")),
+    ("geist-regular", include_bytes!("../../assets/fonts/Geist-Regular.ttf")),
+    ("geist-medium", include_bytes!("../../assets/fonts/Geist-Medium.ttf")),
+    ("geist-semibold", include_bytes!("../../assets/fonts/Geist-SemiBold.ttf")),
+    ("geist-bold", include_bytes!("../../assets/fonts/Geist-Bold.ttf")),
+    ("geist-italic", include_bytes!("../../assets/fonts/Geist-Italic.ttf")),
     (
-        "montserrat-semibold-italic",
-        include_bytes!("../../assets/fonts/Montserrat-SemiBoldItalic.ttf"),
+        "geist-semibold-italic",
+        include_bytes!("../../assets/fonts/Geist-SemiBoldItalic.ttf"),
     ),
-    ("jetbrains-regular", include_bytes!("../../assets/fonts/JetBrainsMono-Regular.ttf")),
-    ("jetbrains-medium", include_bytes!("../../assets/fonts/JetBrainsMono-Medium.ttf")),
+    ("geist-mono-regular", include_bytes!("../../assets/fonts/GeistMono-Regular.ttf")),
+    ("geist-mono-medium", include_bytes!("../../assets/fonts/GeistMono-Medium.ttf")),
 ];
 
 const ALL: [W; 8] = [
@@ -76,15 +76,15 @@ pub fn install(ctx: &egui::Context) {
     for (name, bytes) in FILES {
         defs.font_data.insert(name.into(), Arc::new(FontData::from_static(bytes)));
     }
-    // egui's own fonts stay as fallbacks for glyphs that Montserrat and JetBrains Mono lack.
+    // egui's own fonts stay as fallbacks for glyphs that Geist and Geist Mono lack.
     let fallback = defs.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
     let family = |first: &str| {
         let mut v = vec![first.to_string()];
         v.extend(fallback.iter().cloned());
         v
     };
-    defs.families.insert(FontFamily::Proportional, family("montserrat-regular"));
-    defs.families.insert(FontFamily::Monospace, family("jetbrains-regular"));
+    defs.families.insert(FontFamily::Proportional, family("geist-regular"));
+    defs.families.insert(FontFamily::Monospace, family("geist-mono-regular"));
     for w in ALL {
         defs.families.insert(FontFamily::Name(w.family_name().into()), family(w.file()));
     }

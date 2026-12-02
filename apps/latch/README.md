@@ -43,7 +43,7 @@ so you can start Latch again from a TTY if it ever crashes.
 wallpaper = ~/Pictures/wall.jpg     # JPEG, PNG or WebP. Empty: the theme's base color
 quotes = ~/quotes.md                # one quote per line
 theme = rose-pine                   # any Soroi palette, or system
-clock_font = sans-serif:semibold    # fontconfig patterns, as fc-match takes them
+clock_font = sans-serif:semibold    # fontconfig patterns, as fc-match takes them; empty: the bundled Geist
 quote_font = sans-serif
 pam_service = latch                 # default: latch, hyprlock, swaylock or login
 ```

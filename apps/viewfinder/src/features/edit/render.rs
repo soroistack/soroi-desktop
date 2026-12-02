@@ -230,7 +230,7 @@ fn prim(s: &mut String, p: &Prim) {
             };
             let _ = write!(
                 s,
-                r#"<text x="{x:.2}" y="{y:.2}" text-anchor="{anchor}" font-family="Montserrat" font-weight="{weight}" font-size="{size:.2}" fill="{}" xml:space="preserve">{}</text>"#,
+                r#"<text x="{x:.2}" y="{y:.2}" text-anchor="{anchor}" font-family="Geist" font-weight="{weight}" font-size="{size:.2}" fill="{}" xml:space="preserve">{}</text>"#,
                 paint(*color),
                 esc(text)
             );
