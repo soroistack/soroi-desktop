@@ -1,6 +1,6 @@
 [package]
 name = "pinhole"
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 description = "A fast image viewer: zoom, filmstrip, photo details and slideshows"
 license.workspace = true
