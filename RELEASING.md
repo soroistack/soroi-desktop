@@ -21,7 +21,7 @@ The tag starts `.github/workflows/release.yml`, which checks that the tag names 
   Ubuntu 24.04 and newer, and every newer distribution. `scripts/package-deb.sh` builds the
   `.deb` from the same files as the archive: the dependencies of the linked libraries come
   from `dpkg-shlibdeps`, the rest from `apps/<app>/packaging/deb/control`.
-- **macOS**, only for apps with `packaging/homebrew/<app>.rb.tmpl` (Lookout and Dayglass): build
+- **macOS**, only for apps with `packaging/homebrew/<app>.rb.tmpl` (Lookout, Dayglass and Notes): build
   Apple silicon and Intel in one job, add both archives to the same release, write
   `Formula/<app>.rb` and commit it to `main`.
 
@@ -59,7 +59,7 @@ one prefix: `soroi-setup`, `soroi-notes`.
 | Skyline     | `soroi-skyline`, `soroi-skyline-bin`       | none       |
 | Tidings     | `soroi-tidings`, `soroi-tidings-bin`       | none       |
 | Soroi Setup | `soroi-setup`, `soroi-setup-bin`           | none       |
-| Notes       | `soroi-notes`, `soroi-notes-bin`           | none       |
+| Notes       | `soroi-notes`, `soroi-notes-bin`           | `soroi-notes` |
 
 Every app uses the `soroi-` prefix, like the other Soroi packages. It also avoids clashes:
 `uplink`, `beacon` and `earshot-bin` are other people's packages on the AUR. The binaries

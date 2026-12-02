@@ -31,8 +31,8 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Notes](apps/soroi-notes)       | Notes on this computer: pages, page links and images, Soroi sync  |
 | [soroi-setup](apps/soroi-setup) | First-run setup: apps, desktop shortcuts and autostart, a theme   |
 
-Lookout and Dayglass also run on macOS, where Dayglass lives in the menu bar. Notes is the
-next app for macOS. The other apps are Linux tools. They come as packages for Arch, Debian 12
+Lookout, Dayglass and Notes also run on macOS, where Dayglass lives in the menu bar. The other
+apps are Linux tools. They come as packages for Arch, Debian 12
 and 13, and Ubuntu 24.04 and newer.
 
 ## Install
@@ -67,11 +67,11 @@ yay -S soroi-setup-bin && soroi-setup                                           
 curl -fsSL https://desktop.soroi.dev/install.sh | sh -s -- --deb soroi-setup && soroi-setup  # Debian, Ubuntu
 ```
 
-Homebrew, for Lookout and Dayglass on macOS:
+Homebrew, for Lookout, Dayglass and Notes on macOS:
 
 ```
 brew tap soroistack/soroi-desktop https://github.com/soroistack/soroi-desktop
-brew install lookout dayglass
+brew install lookout dayglass soroi-notes
 ```
 
 From source (Rust 1.88 or newer):

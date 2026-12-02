@@ -270,17 +270,24 @@ impl Worker {
 }
 
 impl Worker {
-    /// Asks for an image file with zenity, then uploads it. Cancel removes the placeholder without a message.
+    /// Asks for an image file with the system file dialog, then uploads it. Linux uses zenity,
+    /// macOS its own dialog through osascript. Cancel removes the placeholder without a message.
     pub fn pick_and_upload(&self, ticket: u64) {
         let (b, out, ctx) = (self.backend.clone(), self.msg_tx.clone(), self.ctx.clone());
         std::thread::spawn(move || {
-            let picked = std::process::Command::new("zenity")
-                .args([
-                    "--file-selection",
-                    "--title=Add an image",
-                    "--file-filter=Images | *.png *.jpg *.jpeg *.gif *.webp *.avif",
-                ])
-                .output();
+            let picked = if cfg!(target_os = "macos") {
+                std::process::Command::new("osascript")
+                    .args(["-e", r#"POSIX path of (choose file with prompt "Add an image" of type {"public.image"})"#])
+                    .output()
+            } else {
+                std::process::Command::new("zenity")
+                    .args([
+                        "--file-selection",
+                        "--title=Add an image",
+                        "--file-filter=Images | *.png *.jpg *.jpeg *.gif *.webp *.avif",
+                    ])
+                    .output()
+            };
             let msg = match picked {
                 Err(_) => Msg::UploadFailed {
                     ticket,

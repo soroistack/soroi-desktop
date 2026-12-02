@@ -97,7 +97,7 @@ export function installMethods(picked: ReadonlySet<string>, helper: AurHelper): 
         mac.length > 0
           ? [
               `brew tap soroistack/soroi-desktop \\\n  ${REPO}`,
-              `brew install ${mac.map((app) => app.id).join(" ")}`,
+              `brew install ${mac.map(appDir).join(" ")}`,
               ...(mac.some((app) => app.id === "dayglass") ? ["brew services start dayglass"] : []),
             ].join("\n")
           : null,

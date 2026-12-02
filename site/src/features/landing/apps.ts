@@ -49,7 +49,7 @@ export const GROUPS: { id: GroupId; title: string; platforms: string; note: stri
     id: "both",
     title: "Everyday",
     platforms: "Linux and macOS",
-    note: "The calendar holds your data, and a system monitor is useful on any computer. Both run on macOS from Homebrew.",
+    note: "The calendar and your notes hold your data, and a system monitor is useful on any computer. All three run on macOS from Homebrew.",
   },
   {
     id: "system",
@@ -384,7 +384,7 @@ export const APPS: DesktopApp[] = [
     id: "notes",
     name: "Notes",
     job: "Note taking",
-    group: "desktop",
+    group: "both",
     summary:
       "Opens on a page, ready to type. Every page is saved on your computer, with no account. Connect Soroi in Settings if you want the same pages on the web and on your other computers.",
     facts: [
@@ -400,7 +400,7 @@ export const APPS: DesktopApp[] = [
       width: 1600,
       height: 1058,
     },
-    systems: "Linux",
+    systems: "Linux and macOS",
     dir: "soroi-notes",
     install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-notes`,
   },
