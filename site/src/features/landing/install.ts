@@ -1,5 +1,5 @@
 import type { AurHelper } from "./aur-helper";
-import { type DesktopApp, APPS, appDir, appVersion } from "./apps";
+import { type DesktopApp, APPS, appDir, appHasDeb, appVersion } from "./apps";
 import { REPO, SITE } from "./links";
 
 export type InstallMethod = { id: string; label: string; note: string; command: string | null };
@@ -33,7 +33,9 @@ export function installMethods(picked: ReadonlySet<string>, helper: AurHelper): 
   const portable = packaged.filter((app) => !ROOT_OR_ARCH.includes(app.id));
   const left = apps.filter((app) => !portable.includes(app));
   const everyPackage = packaged.length === APPS.filter((app) => appVersion(app)).length;
-  const hyprland = packaged.filter((app) => app.systems.includes("Hyprland"));
+  const debs = packaged.filter(appHasDeb);
+  const noDeb = packaged.filter((app) => !appHasDeb(app));
+  const hyprland = debs.filter((app) => app.systems.includes("Hyprland"));
 
   return [
     {
@@ -47,10 +49,10 @@ export function installMethods(picked: ReadonlySet<string>, helper: AurHelper): 
       label: "Debian and Ubuntu",
       note: `For Debian 12 and 13 and Ubuntu 24.04 and newer, on x86_64. It downloads the .deb packages from the GitHub releases, checks the checksums and installs them with apt, with their dependencies. It asks for your sudo password.${
         hyprland.length > 0 ? ` ${names(hyprland)} need${hyprland.length > 1 ? "" : "s"} Hyprland, which Debian and Ubuntu do not package.` : ""
-      }${fromSource}`,
+      }${noDeb.length > 0 ? ` ${names(noDeb)} ha${noDeb.length > 1 ? "ve" : "s"} no .deb yet.` : ""}${fromSource}`,
       command:
-        packaged.length > 0
-          ? wrap(`curl -fsSL ${SITE}/install.sh | sh -s -- --deb${packaged.length > PER_LINE ? " \\\n " : ""}`, packaged.map((app) => app.id))
+        debs.length > 0
+          ? wrap(`curl -fsSL ${SITE}/install.sh | sh -s -- --deb${debs.length > PER_LINE ? " \\\n " : ""}`, debs.map((app) => app.id))
           : null,
     },
     {

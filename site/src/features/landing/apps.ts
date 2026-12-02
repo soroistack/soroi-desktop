@@ -39,6 +39,7 @@ import uplinkShot from "~/assets/screenshots/uplink.png";
 import viewfinderShot from "~/assets/screenshots/viewfinder.png";
 
 import { REPO } from "./links";
+import debs from "./debs.json";
 import versions from "./versions.json";
 
 export type GroupId = "both" | "system" | "desktop";
@@ -78,7 +79,7 @@ export type DesktopApp = {
   systems: string;
   /** The folder in apps/, when it is not the id. */
   dir?: string;
-  /** Replaces the AUR command, for an app with no package. */
+  /** Replaces the AUR command while the app has no release. */
   install?: string;
 };
 
@@ -508,5 +509,8 @@ export const appDir = (app: DesktopApp) => app.dir ?? app.id;
 
 /** The released version, or undefined for an app without a package. */
 export const appVersion = (app: DesktopApp) => (versions as Record<string, string | undefined>)[appDir(app)];
+
+/** True when the app's current release has a .deb. */
+export const appHasDeb = (app: DesktopApp) => appVersion(app) !== undefined && debs.includes(appDir(app));
 
 export const SETUP_VERSION = versions["soroi-setup"];
