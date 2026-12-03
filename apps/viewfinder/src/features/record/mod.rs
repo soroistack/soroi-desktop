@@ -1,8 +1,14 @@
 //! Records an area with wf-recorder. A small bar next to the area shows the time and stops the recording.
 //! Desktops without layer surfaces get a sticky notice instead.
 
+#[cfg(target_os = "linux")]
 mod controls;
+#[cfg(not(target_os = "linux"))]
+#[path = "controls_none.rs"]
+mod controls;
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod pill;
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod place;
 
 use std::io::Read;
@@ -38,6 +44,19 @@ pub fn stop() -> bool {
     true
 }
 
+/// macOS records with screencapture. "screen" records the main screen, a geometry records that area.
+#[cfg(target_os = "macos")]
+fn start(geometry: &str, file: &Path, _hardware: bool) -> Result<Child, String> {
+    let mut cmd = Command::new("screencapture");
+    cmd.args(["-v", "-x"]);
+    if let Some(a) = Area::parse(geometry) {
+        cmd.arg("-R").arg(format!("{},{},{},{}", a.x, a.y, a.w, a.h));
+    }
+    cmd.arg(file).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    cmd.spawn().map_err(|e| format!("screencapture: {e}"))
+}
+
+#[cfg(not(target_os = "macos"))]
 fn start(geometry: &str, file: &Path, hardware: bool) -> Result<Child, String> {
     let mut cmd = Command::new("wf-recorder");
     // Without -D, a stop on a still screen waits until something on it changes.
@@ -66,7 +85,12 @@ pub fn run(geometry: &str, opts: &Options) -> Result<(), String> {
     if pidfile::alive(RECORDER).is_some() {
         return Err("a recording already runs".into());
     }
-    let area = Area::parse(geometry).ok_or("the geometry must look like \"0,0 640x480\"")?;
+    let area = match Area::parse(geometry) {
+        Some(a) => a,
+        // The trimmer window takes the size of the area. A whole screen gets a common one.
+        None if cfg!(target_os = "macos") && geometry == "screen" => Area { x: 0, y: 0, w: 1280, h: 800 },
+        None => return Err("the geometry must look like \"0,0 640x480\"".into()),
+    };
     let file = paths::new_recording();
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -111,7 +135,9 @@ pub fn run(geometry: &str, opts: &Options) -> Result<(), String> {
             Err(e) => e,
         });
     }
-    if let Err(e) = fix_colors(&file) {
+    if cfg!(target_os = "linux")
+        && let Err(e) = fix_colors(&file)
+    {
         eprintln!("viewfinder: cannot fix the colors of the recording: {e}");
     }
     pidfile::remove(RECORDER);

@@ -16,6 +16,9 @@ const SELECTS: [(&str, &[&str]); 6] = [
 ];
 
 pub fn reveal(file: &Path) -> Result<(), String> {
+    if cfg!(target_os = "macos") && !super::dry() {
+        return soroi_desktop_mac::reveal(file);
+    }
     let argv = match burrow() {
         Some(b) => vec![b.display().to_string(), file.display().to_string()],
         None => default_argv(default_manager().as_deref().unwrap_or(""), file),

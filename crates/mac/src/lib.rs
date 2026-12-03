@@ -88,6 +88,12 @@ pub fn copy_png_file(path: &Path) -> Result<(), String> {
     osascript(&format!("set the clipboard to (read (POSIX file {p}) as «class PNGf»)")).map(|_| ())
 }
 
+/// Puts a file on the clipboard, so Finder and chat apps paste the file itself.
+pub fn copy_file(path: &Path) -> Result<(), String> {
+    let p = applescript_string(&path.to_string_lossy());
+    osascript(&format!("set the clipboard to (POSIX file {p})")).map(|_| ())
+}
+
 /// Puts PNG bytes on the clipboard as an image.
 pub fn copy_png(bytes: &[u8]) -> Result<(), String> {
     let path = std::env::temp_dir().join(format!("soroi-clip-{}.png", std::process::id()));

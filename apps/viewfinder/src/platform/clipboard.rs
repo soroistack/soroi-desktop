@@ -30,11 +30,17 @@ fn wl_copy(mime: &str, data: &[u8]) -> Result<(), String> {
 }
 
 pub fn copy_png(png: &[u8]) -> Result<(), String> {
+    if cfg!(target_os = "macos") && !super::dry() {
+        return soroi_desktop_mac::copy_png(png);
+    }
     wl_copy("image/png", png)
 }
 
 /// Copies a file link. Chat apps and file managers paste it as the file itself.
 pub fn copy_file(path: &Path) -> Result<(), String> {
+    if cfg!(target_os = "macos") && !super::dry() {
+        return soroi_desktop_mac::copy_file(path);
+    }
     wl_copy(
         "text/uri-list",
         format!("file://{}", path.display()).as_bytes(),

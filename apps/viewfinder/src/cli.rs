@@ -4,7 +4,7 @@ use crate::theme::Choice;
 
 pub const USAGE: &str = "usage: viewfinder [command] [options]
 
-Takes screenshots and screen recordings on Hyprland.
+Takes screenshots and screen recordings on Hyprland and macOS.
 
   viewfinder               Freezes the screen so you can select an area. Stops the recording
                            when one runs, so one key can start and stop it.
@@ -17,7 +17,10 @@ Options:
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
 
 Select keys: drag an area or click a window. Enter marks it up, C copies it, R records it,
-A takes the whole screen, Esc cancels.";
+A takes the whole screen, Esc cancels.
+
+macOS: viewfinder uses the system selection (drag an area, or Space for a window), then opens the
+editor. viewfinder record screen records the main screen, viewfinder record \"x,y wxh\" an area.";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Cmd {

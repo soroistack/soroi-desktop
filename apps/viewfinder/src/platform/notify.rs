@@ -8,6 +8,10 @@ pub fn send(summary: &str, body: &str) {
         eprintln!("dry: notice {summary}: {body}");
         return;
     }
+    if cfg!(target_os = "macos") {
+        soroi_desktop_mac::notify(summary, body);
+        return;
+    }
     let _ = Command::new("notify-send")
         .args(["-a", "Viewfinder", "-h", TAG, summary, body])
         .stdout(Stdio::null())
@@ -18,6 +22,10 @@ pub fn send(summary: &str, body: &str) {
 pub fn error(summary: &str, body: &str) {
     if super::dry() {
         eprintln!("dry: error notice {summary}: {body}");
+        return;
+    }
+    if cfg!(target_os = "macos") {
+        soroi_desktop_mac::notify(summary, body);
         return;
     }
     let _ = Command::new("notify-send")
@@ -37,9 +45,14 @@ pub fn error(summary: &str, body: &str) {
 }
 
 /// A notice that stays until it is clicked. The child prints `default` when the user clicks it.
+/// macOS notices cannot report a click to a command, so they only tell how to stop.
 pub fn sticky_action(summary: &str, body: &str, label: &str) -> Option<Child> {
     if super::dry() {
         eprintln!("dry: sticky notice {summary}");
+        return None;
+    }
+    if cfg!(target_os = "macos") {
+        soroi_desktop_mac::notify(summary, "Run Viewfinder again to stop.");
         return None;
     }
     Command::new("notify-send")

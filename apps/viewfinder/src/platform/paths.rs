@@ -41,6 +41,10 @@ pub fn new_screenshot() -> PathBuf {
 }
 
 pub fn new_recording() -> PathBuf {
+    // macOS keeps videos in Movies, and screencapture writes QuickTime files.
+    if cfg!(target_os = "macos") {
+        return user_dir("VIDEOS", "Movies").join(format!("{}-recording.mov", timestamp()));
+    }
     user_dir("VIDEOS", "Videos").join(format!("{}-recording.mp4", timestamp()))
 }
 

@@ -11,11 +11,14 @@ categories = ["gui", "multimedia"]
 
 [dependencies]
 soroi-desktop-theme.workspace = true
+soroi-desktop-mac.workspace = true
 dirs.workspace = true
 eframe.workspace = true
 libc.workspace = true
 png.workspace = true
 resvg = { version = "0.50.0", default-features = false, features = ["text"] }
 serde_json.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
 smithay-client-toolkit = "0.20.0"
 wayland-client = "0.31.15"

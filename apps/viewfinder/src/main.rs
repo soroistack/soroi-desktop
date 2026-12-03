@@ -27,6 +27,7 @@ fn main() {
     });
     let result = match opts.cmd.clone() {
         Cmd::Launch => launch::launch(&opts),
+        Cmd::Select if cfg!(target_os = "macos") && opts.frozen.is_none() => launch::capture_mac(&opts),
         Cmd::Select => features::select::run(opts),
         Cmd::Edit(path) => features::edit::run(path, opts),
         Cmd::Trim(path) => features::trim::run(path, opts),

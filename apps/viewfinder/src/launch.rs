@@ -24,6 +24,9 @@ pub fn launch(opts: &Options) -> Result<(), String> {
     if pidfile::alive(OVERLAY).is_some() {
         return Ok(());
     }
+    if cfg!(target_os = "macos") && opts.frozen.is_none() {
+        return capture_mac(opts);
+    }
     settle();
     let mut argv = vec![exe(), "select".into()];
     argv.extend(opts.passed_on());
@@ -43,6 +46,32 @@ pub fn launch(opts: &Options) -> Result<(), String> {
         cmd: crate::cli::Cmd::Select,
         ..opts.clone()
     })
+}
+
+/// macOS selects with its own screencapture: drag an area, or press Space and click a window.
+/// The capture then opens in the editor. Esc in screencapture leaves no file, and nothing opens.
+pub fn capture_mac(opts: &Options) -> Result<(), String> {
+    let file = crate::platform::paths::runtime().join(format!("{}-capture.png", crate::platform::paths::timestamp()));
+    if crate::platform::dry() {
+        eprintln!("dry: screencapture -i -x {}", file.display());
+        return Ok(());
+    }
+    let status = Command::new("screencapture")
+        .args(["-i", "-x"])
+        .arg(&file)
+        .status()
+        .map_err(|e| format!("screencapture: {e}"))?;
+    if !status.success() || !file.is_file() {
+        return Ok(());
+    }
+    crate::features::edit::run(
+        file.clone(),
+        Options {
+            cmd: crate::cli::Cmd::Edit(file),
+            fresh: true,
+            ..opts.clone()
+        },
+    )
 }
 
 /// Launchers that start apps. Their window or layer must be gone before the screen freezes.
