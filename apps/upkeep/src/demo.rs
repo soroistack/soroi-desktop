@@ -7,6 +7,15 @@ use crate::date;
 use crate::risk;
 
 pub const HOST: &str = "workstation";
+
+/// Made-up pacman output for `--demo --run`. It waits at the end, so a screenshot catches it running.
+pub const JOB_SCRIPT: &str = "printf '%s\\n' \
+    ':: Synchronizing package databases...' ' core downloading...' ' extra downloading...' \
+    'resolving dependencies...' 'looking for conflicting packages...' '' \
+    'Packages (1) linux-7.3.6.arch1-1' '' 'Total Download Size:   145.20 MiB' \
+    'Total Installed Size:  152.00 MiB' 'Net Upgrade Size:        4.60 MiB' '' \
+    ':: Retrieving packages...' ' linux-7.3.6.arch1-1-x86_64 downloading...' \
+    '(1/1) checking keys in keyring' '(1/1) checking package integrity'; sleep 4";
 const MIB: u64 = 1024 * 1024;
 const DAY: i64 = 86_400;
 

@@ -35,6 +35,13 @@ page searches the repos and the AUR, and installs and removes packages. In the s
 - **Upgrade in a terminal**: the Upgrade button opens your terminal with `yay -Syu`
   (or `paru -Syu`, or `sudo pacman -Syu`). Pacman asks its questions there, and Upkeep checks
   again when the window closes.
+- **In the background**: with `pkexec` installed, the upgrade and single-package updates run
+  without a terminal. Your desktop's polkit agent asks for the password, a card shows the output,
+  and on a failure the card stays open with the whole log. pacman takes the default answer to
+  every question (`--noconfirm`); yay and paru build as you and use pkexec only to install
+  (`--sudo pkexec`). On Debian and Ubuntu, apt keeps your changed config files. **Use terminal**
+  in the dialog runs it in a terminal instead, so you can answer the questions yourself.
+  Install and remove always use the terminal.
 - **Update one package**: select a package and press Update (Ctrl Shift U) to update only that
   one, on the Updates page or for an outdated package on the Packages page. Repo packages run
   `sudo pacman -Sy --needed repo/name`, AUR packages `yay -S --aur --needed name` (paru, or

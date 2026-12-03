@@ -584,6 +584,25 @@ pub fn update_command(u: &Update, helper: Helper) -> Option<String> {
     })
 }
 
+/// `update_command` without a terminal. `None` without pkexec, or for an AUR package without yay or paru.
+pub fn update_background(u: &Update, helper: Helper) -> Option<String> {
+    update_command(u, helper)?;
+    if !crate::check::system::has("pkexec") {
+        return None;
+    }
+    if let Helper::Apt { .. } = helper {
+        return Some(crate::check::apt_background(&format!("install --only-upgrade {}", apt::bare(&u.name))));
+    }
+    if !u.aur {
+        return Some(format!("pkexec pacman -Sy --needed --noconfirm --color never {}/{}", u.repo, u.name));
+    }
+    match helper {
+        Helper::Yay => Some(format!("yay -S --aur --needed {} {}", crate::check::YAY_QUIET, u.name)),
+        Helper::Paru => Some(format!("paru -S --aur --needed {} {}", crate::check::PARU_QUIET, u.name)),
+        _ => None,
+    }
+}
+
 /// What to know before one package updates alone. `pending` is the number of packages in the whole upgrade.
 pub fn update_notes(u: &Update, pending: usize) -> Vec<Note> {
     let mut v: Vec<Note> = u.notes.iter().filter(|n| n.level != Level::Routine).cloned().collect();
@@ -733,6 +752,20 @@ mod tests {
         assert!(Update::from_pkg(&Pkg::new("libnew", "extra", None, "1-1")).is_none());
         let odd = Update::from_pkg(&Pkg::new("x; rm -rf ~", "extra", Some("1"), "2")).unwrap();
         assert!(update_command(&odd, Helper::Yay).is_none());
+    }
+
+    #[test]
+    fn background_updates() {
+        if !crate::check::system::has("pkexec") {
+            return;
+        }
+        let u = Update::from_pkg(&Pkg::new("vim", "extra", Some("9.1-1"), "9.1-2")).unwrap();
+        assert_eq!(update_background(&u, Helper::Yay).as_deref(), Some("pkexec pacman -Sy --needed --noconfirm --color never extra/vim"));
+        let aur = Update { aur: true, ..u };
+        assert!(update_background(&aur, Helper::Yay).unwrap().starts_with("yay -S --aur --needed --noconfirm --color never --sudo pkexec"));
+        assert!(update_background(&aur, Helper::Pacman).is_none());
+        let deb = Update::from_pkg(&Pkg::new("curl", "bookworm", Some("1"), "2")).unwrap();
+        assert!(update_background(&deb, Helper::Apt { sudo: false }).unwrap().ends_with("install --only-upgrade curl'"));
     }
 
     #[test]

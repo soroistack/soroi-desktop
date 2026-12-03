@@ -73,3 +73,75 @@ pub fn open_url(url: &str) -> Result<(), String> {
     let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
     Command::new(opener).arg(url).spawn().map(|_| ()).map_err(|e| format!("cannot run {opener}: {e}"))
 }
+
+pub enum Out {
+    Line(String),
+    Done(Option<i32>),
+}
+
+/// Runs `cmd` without a terminal and sends each output line. Root steps go through pkexec,
+/// so the desktop's polkit agent asks for the password.
+pub fn run_background(cmd: &str, ctx: egui::Context) -> Result<Receiver<Out>, String> {
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+    let mut child = Command::new("sh")
+        .arg("-c")
+        .arg(format!("exec 2>&1; {cmd}"))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .env("LC_ALL", "C")
+        .spawn()
+        .map_err(|e| format!("cannot run sh: {e}"))?;
+    let out = child.stdout.take().ok_or("no output pipe")?;
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(out).split(b'\n').map_while(Result::ok) {
+            let line = strip_ansi(&String::from_utf8_lossy(&line));
+            // Download progress redraws one line with \r. Only its last state is worth a row.
+            let line = line.rsplit('\r').find(|s| !s.trim().is_empty()).unwrap_or_default().trim_end().to_string();
+            if !line.is_empty() {
+                let _ = tx.send(Out::Line(line));
+                ctx.request_repaint();
+            }
+        }
+        let code = child.wait().ok().and_then(|s| s.code());
+        let _ = tx.send(Out::Done(code));
+        ctx.request_repaint();
+    });
+    Ok(rx)
+}
+
+fn strip_ansi(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut it = s.chars().peekable();
+    while let Some(c) = it.next() {
+        if c == '\u{1b}' {
+            if it.peek() == Some(&'[') {
+                it.next();
+                for d in it.by_ref() {
+                    if d.is_ascii_alphabetic() {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// pkexec exits 126 when the person closes the password dialog, and 127 when polkit refuses.
+pub fn auth_failed(code: Option<i32>) -> bool {
+    matches!(code, Some(126 | 127))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strips_colors() {
+        assert_eq!(strip_ansi("\u{1b}[1;32m::\u{1b}[0m Synchronizing"), ":: Synchronizing");
+    }
+}

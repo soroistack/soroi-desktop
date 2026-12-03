@@ -177,6 +177,30 @@ impl Helper {
             Helper::Apt { sudo: false } => "su -c 'apt update && apt full-upgrade'",
         }
     }
+
+    /// The upgrade without a terminal: no questions, and root through pkexec. `None` without pkexec.
+    pub fn background_upgrade(self) -> Option<String> {
+        if !system::has("pkexec") {
+            return None;
+        }
+        Some(match self {
+            Helper::Yay => format!("yay -Syu {YAY_QUIET}"),
+            Helper::Paru => format!("paru -Syu {PARU_QUIET}"),
+            Helper::Pacman => "pkexec pacman -Syu --noconfirm --color never".into(),
+            Helper::Apt { .. } => apt_background("full-upgrade"),
+        })
+    }
+}
+
+/// yay and paru build as the person and call pkexec only to install. Review menus get their default answers.
+pub const YAY_QUIET: &str = "--noconfirm --color never --sudo pkexec --answerdiff None --answerclean None --answeredit None";
+pub const PARU_QUIET: &str = "--noconfirm --color never --sudo pkexec --skipreview";
+
+/// apt without questions. Changed config files keep the person's version, like the default answer.
+pub fn apt_background(args: &str) -> String {
+    format!(
+        "pkexec env DEBIAN_FRONTEND=noninteractive sh -c 'apt-get update && apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold {args}'"
+    )
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

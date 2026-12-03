@@ -122,6 +122,10 @@ fn status(ui: &mut Ui, t: &Theme, app: &App) {
             (None, format!("{step} · {} s", since.elapsed().as_secs()))
         }
         Run::Terminal { terminal, job, .. } => (Some(t.gold), format!("{} in {terminal}", job.doing())),
+        Run::Background { job, since, .. } => {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
+            (None, format!("{} · {} s", job.doing(), since.elapsed().as_secs()))
+        }
         Run::Idle => match (&app.report, &app.error) {
             (_, Some(_)) => (Some(t.love), "Check failed".to_string()),
             (Some(r), None) => (Some(t.foam), format!("Checked at {}", date::clock(r.checked))),
@@ -299,7 +303,7 @@ fn verdict(ui: &mut Ui, t: &Theme, app: &mut App, r: Rect) {
     let area = Rect::from_min_max(pos2(value.max.x + 12.0, r.min.y + 36.0), pos2(r.max.x - card::PAD, r.min.y + 68.0));
     let ready = app.report.as_ref().is_some_and(|r| !r.pkgs.is_empty()) && !app.busy();
     let label = match &app.run {
-        Run::Terminal { job, .. } if matches!(**job, crate::app::Job::Upgrade) => "Upgrading",
+        Run::Terminal { job, .. } | Run::Background { job, .. } if matches!(**job, crate::app::Job::Upgrade) => "Upgrading",
         _ => "Upgrade",
     };
     // A child UI, so the button does not move the layout cursor of the page.

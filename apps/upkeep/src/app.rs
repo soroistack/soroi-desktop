@@ -29,6 +29,8 @@ pub struct Options {
     pub filter: Option<String>,
     pub tab: Option<Tab>,
     pub confirm: bool,
+    /// With `--demo` and `--ask`: starts the job at once, with made-up output, for screenshots.
+    pub run: bool,
     pub theme_menu: bool,
     pub demo: bool,
     pub page: Option<Page>,
@@ -50,6 +52,7 @@ impl Options {
                 "--filter" => o.filter = Some(value()?),
                 "--tab" => o.tab = Some(Tab::from_key(&value()?).ok_or("unknown tab")?),
                 "--confirm" => o.confirm = true,
+                "--run" => o.run = true,
                 "--theme-menu" => o.theme_menu = true,
                 "--demo" => o.demo = true,
                 "--page" => o.page = Some(Page::from_key(&value()?).ok_or("unknown page")?),
@@ -113,6 +116,16 @@ pub enum Run {
     Idle,
     Checking { rx: Receiver<Msg>, step: String, since: Instant },
     Terminal { rx: Receiver<Option<i32>>, terminal: String, job: Box<Job> },
+    /// The job runs without a terminal. Its output goes to `App::log`.
+    Background { rx: Receiver<upgrade::Out>, job: Box<Job>, since: Instant },
+}
+
+/// The output of the last background job. It stays open after a failure, so the person can read why.
+pub struct JobLog {
+    pub title: String,
+    pub lines: Vec<String>,
+    /// `None` while it runs, then whether it finished well.
+    pub ok: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -192,6 +205,8 @@ pub struct App {
     /// Tab arrives through `raw_input_hook`, before egui can use it to move the keyboard focus.
     tab_pressed: bool,
     pub confirm: Option<Job>,
+    pub log: Option<JobLog>,
+    run_at_once: bool,
     pub terminal: Option<upgrade::Terminal>,
     pub page: Page,
     pub browse: Browse,
@@ -257,6 +272,8 @@ impl App {
             theme_button: Rect::NOTHING,
             tab_pressed: false,
             confirm: None,
+            log: None,
+            run_at_once: opts.run && opts.demo,
             terminal: upgrade::find(),
             page: opts.page.unwrap_or(Page::Updates),
             browse: Browse::new(opts.query.unwrap_or_default(), opts.scope.unwrap_or(Scope::All)),
@@ -335,10 +352,18 @@ impl App {
 
     /// Opens the confirm dialog for an install or a removal. Pacman and dpkg take one transaction at a time.
     pub fn ask(&mut self, job: Job) {
-        if let Run::Terminal { terminal, .. } = &self.run {
-            let detail = format!("Close the {terminal} window first");
-            self.toast(false, &format!("{} is busy", pm::title()), &detail);
-            return;
+        match &self.run {
+            Run::Terminal { terminal, .. } => {
+                let detail = format!("Close the {terminal} window first");
+                self.toast(false, &format!("{} is busy", pm::title()), &detail);
+                return;
+            }
+            Run::Background { job, .. } => {
+                let detail = format!("{} runs now. Wait until it ends", job.noun());
+                self.toast(false, &format!("{} is busy", pm::title()), &detail);
+                return;
+            }
+            _ => {}
         }
         if self.job_command(&job).is_none() {
             let detail = format!("The package name has characters {} does not use", pm::name());
@@ -394,6 +419,44 @@ impl App {
                         None => (false, format!("{terminal} closed")),
                     };
                     self.toast(ok, &title, "Checking again");
+                    self.run = Run::Idle;
+                    self.browse.refresh(ctx);
+                    self.check(ctx);
+                }
+            }
+            Run::Background { rx, job, .. } => {
+                let mut end = None;
+                while let Ok(m) = rx.try_recv() {
+                    match m {
+                        upgrade::Out::Line(l) => {
+                            if let Some(log) = &mut self.log {
+                                log.lines.push(l);
+                                // Long AUR builds print a lot. The start and the end tell what happened.
+                                if log.lines.len() > 4000 {
+                                    log.lines.drain(1..1001);
+                                }
+                            }
+                        }
+                        upgrade::Out::Done(code) => end = Some(code),
+                    }
+                }
+                if let Some(code) = end {
+                    let what = job.noun();
+                    let ok = code == Some(0);
+                    if upgrade::auth_failed(code) {
+                        self.log = None;
+                        self.toast(false, &format!("{what} not started"), "The password dialog was closed");
+                    } else if ok {
+                        self.log = None;
+                        self.toast(true, &format!("{what} finished"), "Checking again");
+                    } else {
+                        let detail = code.map_or("It was stopped".to_string(), |c| format!("Exit code {c}. The log shows why"));
+                        if let Some(log) = &mut self.log {
+                            log.ok = Some(false);
+                            log.title = format!("{what} failed");
+                        }
+                        self.toast(false, &format!("{what} failed"), &detail);
+                    }
                     self.run = Run::Idle;
                     self.browse.refresh(ctx);
                     self.check(ctx);
@@ -680,6 +743,27 @@ impl App {
         self.report.as_ref().map_or(check::Helper::detect(), |r| r.helper).command()
     }
 
+    /// The job without a terminal, when this machine can do it: pkexec, and yay or paru for the AUR.
+    fn background_command(&self, job: &Job) -> Option<String> {
+        match job {
+            Job::Upgrade => self.helper().background_upgrade(),
+            Job::Update(u) => browse::update_background(u, self.helper()),
+            Job::Install(_) | Job::Remove(_) => None,
+        }
+    }
+
+    fn start_background(&mut self, ctx: &egui::Context, job: Job, cmd: &str) {
+        self.confirm = None;
+        let script = if self.demo { crate::demo::JOB_SCRIPT } else { cmd };
+        match upgrade::run_background(script, ctx.clone()) {
+            Ok(rx) => {
+                self.log = Some(JobLog { title: job.doing(), lines: vec![format!("$ {cmd}")], ok: None });
+                self.run = Run::Background { rx, job: Box::new(job), since: Instant::now() };
+            }
+            Err(e) => self.toast(false, &format!("Cannot start the {}", job.noun().to_lowercase()), &e),
+        }
+    }
+
     fn start_job(&mut self, ctx: &egui::Context, job: Job) {
         self.confirm = None;
         let Some(cmd) = self.job_command(&job) else { return };
@@ -755,13 +839,17 @@ impl App {
         };
         let attention: Vec<Note> = c.notes.iter().filter(|x| x.level == Level::Attention).cloned().collect();
         let other: Vec<Note> = c.notes.iter().filter(|x| x.level != Level::Attention).cloned().collect();
-        let (action, kind) = match (&self.terminal, attention.is_empty()) {
-            (None, _) => ("Copy command", Btn::Primary),
-            (Some(_), true) => (c.action, if matches!(job, Job::Remove(_)) { Btn::Danger } else { Btn::Primary }),
-            (Some(_), false) => (c.anyway, Btn::Danger),
+        let bg = self.background_command(&job);
+        let (action, kind) = if bg.is_none() && self.terminal.is_none() {
+            ("Copy command", Btn::Primary)
+        } else if !attention.is_empty() {
+            (c.anyway, Btn::Danger)
+        } else {
+            (c.action, if matches!(job, Job::Remove(_)) { Btn::Danger } else { Btn::Primary })
         };
-        let mut run = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
+        let mut run = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter)) || std::mem::take(&mut self.run_at_once);
         let mut cancel = false;
+        let mut in_terminal = false;
         let mut open = None;
         let modal = egui::Modal::new(Id::unique("confirm"))
             .backdrop_color(t.shade(110))
@@ -770,13 +858,18 @@ impl App {
                 ui.set_width(460.0);
                 ui.spacing_mut().item_spacing.y = 6.0;
                 ui.label(egui::RichText::new(&c.title).font(theme::font(W::SemiBold, 16.0)).color(t.text));
-                let body = match &self.terminal {
-                    Some(term) => format!("Opens {} and runs the command below. {}", term.name, c.body),
-                    None => "No terminal found. Copy the command and run it in a terminal.".into(),
+                let body = match (&bg, &self.terminal) {
+                    (Some(_), _) => format!(
+                        "Runs in the background and takes the default answer to every question {} asks. \
+                         Your desktop asks for the password. To answer the questions yourself, use the terminal.",
+                        pm::name()
+                    ),
+                    (None, Some(term)) => format!("Opens {} and runs the command below. {}", term.name, c.body),
+                    (None, None) => "No terminal found. Copy the command and run it in a terminal.".into(),
                 };
                 ui.add(egui::Label::new(egui::RichText::new(body).font(theme::font(W::Regular, 13.0)).color(t.subtle)).wrap());
                 ui.add_space(4.0);
-                views::code_line(ui, t, &c.cmd);
+                views::code_line(ui, t, bg.as_deref().unwrap_or(&c.cmd));
                 if !attention.is_empty() {
                     ui.add_space(8.0);
                     views::note_box(ui, t, Level::Attention, c.attention_head, &attention, 4);
@@ -793,9 +886,19 @@ impl App {
                 }
                 ui.add_space(12.0);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let ic = if matches!(job, Job::Remove(_)) { Icon::Trash } else { Icon::Terminal };
+                    let ic = match (&job, &bg) {
+                        (Job::Remove(_), _) => Icon::Trash,
+                        (_, Some(_)) => Icon::Up,
+                        _ => Icon::Terminal,
+                    };
                     if parts::button(ui, t, action, kind, Some(ic), Some("Enter")).clicked() {
                         run = true;
+                    }
+                    if bg.is_some()
+                        && self.terminal.is_some()
+                        && parts::button(ui, t, "Use terminal", Btn::Secondary, Some(Icon::Terminal), None).clicked()
+                    {
+                        in_terminal = true;
                     }
                     if parts::button(ui, t, "Cancel", Btn::Ghost, None, Some("Esc")).clicked() {
                         cancel = true;
@@ -808,8 +911,13 @@ impl App {
         if let Some(url) = open {
             self.open(&url);
         }
-        if run {
+        if in_terminal {
             self.start_job(ctx, job);
+        } else if run {
+            match bg {
+                Some(cmd) => self.start_background(ctx, job, &cmd),
+                None => self.start_job(ctx, job),
+            }
         } else if cancel {
             self.confirm = None;
         }
@@ -922,7 +1030,11 @@ impl App {
     }
 
     fn screenshot(&mut self, ctx: &egui::Context) {
-        let ready = !self.checking() && (self.page == Page::Updates || !self.browse.loading()) && self.ask.is_none();
+        let running = match &self.run {
+            Run::Background { .. } => self.log.as_ref().is_none_or(|l| l.lines.len() < 12),
+            _ => false,
+        };
+        let ready = !self.checking() && !running && (self.page == Page::Updates || !self.browse.loading()) && self.ask.is_none();
         let Some(shot) = &mut self.shot else { return };
         ctx.request_repaint();
         ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
@@ -988,6 +1100,7 @@ impl eframe::App for App {
             self.theme_popup(&ctx, &t);
         }
         self.show_confirm(&ctx, &t);
+        views::joblog::show(&ctx, &t, self);
         self.show_toast(&ctx, &t);
         self.screenshot(&ctx);
     }
