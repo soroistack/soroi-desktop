@@ -31,7 +31,9 @@ const ICON: f32 = 15.0;
 const ICON_GAP: f32 = 7.0;
 const WS_W: f32 = 24.0;
 const WS_H: f32 = 22.0;
-const TRAY_ICON: f32 = 16.0;
+const TRAY_ICON: f32 = 14.0;
+/// App logos are solid and bright. Dimmed, they weigh the same as the outline status icons.
+const TRAY_OPACITY: f32 = 0.85;
 const TRAY_GAP: f32 = 10.0;
 
 /// Modules that give up their place first when the bar is too narrow. Workspaces always stay.
@@ -490,7 +492,7 @@ impl Painter {
 }
 
 fn draw_icon(pm: &mut Pixmap, icon: &Arc<crate::model::Icon>, x: f32, y: f32, size: f32) {
-    paint::image(pm, &icon.rgba, icon.width, icon.height, x, y, size);
+    paint::image(pm, icon, x, y, size, TRAY_OPACITY);
 }
 
 /// Builds the center section again with the window title cut to `budget`.
