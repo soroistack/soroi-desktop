@@ -19,6 +19,7 @@ enum Act {
     Open(String),
     Copy(String),
     Close,
+    Update,
 }
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
@@ -43,6 +44,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
             Act::Open(url) => app.open(&url),
             Act::Copy(s) => app.copied(ui.ctx(), &s),
             Act::Close => app.table.selected = None,
+            Act::Update => app.ask_update_selected(),
         }
     }
 }
@@ -206,6 +208,9 @@ fn detail(ui: &mut Ui, t: &Theme, pkg: &Pkg, acts: &mut Vec<Act>) {
     ui.add_space(6.0);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+        if pkg.old.is_some() && parts::button(ui, t, "Update", Btn::Primary, Some(Icon::Up), Some(&parts::key_hint("Ctrl Shift U"))).clicked() {
+            acts.push(Act::Update);
+        }
         if parts::button(ui, t, "Package page", Btn::Secondary, Some(Icon::Link), Some("Enter")).clicked() {
             acts.push(Act::Open(pkg.page()));
         }

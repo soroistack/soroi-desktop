@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 
 use crate::app::Table;
-use crate::check::{AurInfo, Helper, Level, Note, Report, pacman};
+use crate::check::{AurInfo, Helper, Level, Note, Pkg, Report, pacman};
 use crate::date;
 use crate::pm;
 use crate::version;
@@ -507,6 +507,111 @@ pub fn remove_command(f: &Found, helper: Helper) -> Option<String> {
     })
 }
 
+/// One installed package to bring to its newest version, picked on the Updates or the Packages page.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Update {
+    pub name: String,
+    /// `extra`, `aur`, `bookworm-security`.
+    pub repo: String,
+    /// The AUR package base. The name for every other package.
+    pub base: String,
+    pub old: String,
+    pub new: String,
+    pub aur: bool,
+    /// The package's notes from the last check.
+    pub notes: Vec<Note>,
+}
+
+impl Update {
+    /// `None` for a package the upgrade installs for the first time.
+    pub fn from_pkg(p: &Pkg) -> Option<Update> {
+        let base = p.aur.as_ref().map(|a| a.base.clone()).filter(|b| !b.is_empty()).unwrap_or_else(|| p.name.clone());
+        Some(Update {
+            name: p.name.clone(),
+            repo: p.repo.clone(),
+            base,
+            old: p.old.clone()?,
+            new: p.new.clone(),
+            aur: p.is_aur(),
+            notes: p.notes.clone(),
+        })
+    }
+
+    /// `None` when the package is not installed or is already the newest version.
+    pub fn from_found(f: &Found, notes: Vec<Note>) -> Option<Update> {
+        if !f.outdated() || f.repo == "local" {
+            return None;
+        }
+        Some(Update {
+            name: f.name.clone(),
+            repo: f.repo.clone(),
+            base: f.base().to_string(),
+            old: f.installed.clone()?,
+            new: f.version.clone(),
+            aur: f.is_aur(),
+            notes,
+        })
+    }
+
+    pub fn pkgbuild_log(&self) -> Option<String> {
+        self.aur.then(|| format!("https://aur.archlinux.org/cgit/aur.git/log/?h={}", self.base))
+    }
+}
+
+/// Updates one package and leaves the rest of the upgrade for later.
+pub fn update_command(u: &Update, helper: Helper) -> Option<String> {
+    if !safe_name(&u.name) || !safe_name(&u.repo) || !safe_name(&u.base) {
+        return None;
+    }
+    if let Helper::Apt { sudo } = helper {
+        let name = apt::bare(&u.name);
+        return Some(if sudo {
+            format!("sudo apt update && sudo apt install --only-upgrade {name}")
+        } else {
+            format!("su -c 'apt update && apt install --only-upgrade {name}'")
+        });
+    }
+    if !u.aur {
+        // The check syncs a temporary database, so the system one can lack the new version: -y syncs it first.
+        return Some(format!("sudo pacman -Sy --needed {}/{}", u.repo, u.name));
+    }
+    Some(match helper {
+        Helper::Yay => format!("yay -S --aur --needed {}", u.name),
+        Helper::Paru => format!("paru -S --aur --needed {}", u.name),
+        Helper::Pacman | Helper::Apt { .. } => {
+            format!("cd \"$(mktemp -d)\" && git clone https://aur.archlinux.org/{0}.git && cd {0} && makepkg -si", u.base)
+        }
+    })
+}
+
+/// What to know before one package updates alone. `pending` is the number of packages in the whole upgrade.
+pub fn update_notes(u: &Update, pending: usize) -> Vec<Note> {
+    let mut v: Vec<Note> = u.notes.iter().filter(|n| n.level != Level::Routine).cloned().collect();
+    let others = pending.saturating_sub(1);
+    if pm::apt() || others == 0 {
+        return v;
+    }
+    if u.aur {
+        v.push(Note::new(
+            Level::Caution,
+            "builds now",
+            "It builds against the libraries installed now. If one of them waits for an update, rebuild it after the full upgrade.",
+        ));
+    } else {
+        v.push(Note::new(
+            Level::Caution,
+            "partial upgrade",
+            format!(
+                "Arch supports full upgrades only. This syncs the package database and updates {} with the dependencies it needs. \
+                 {} wait: run the full upgrade soon, and before you install anything else.",
+                u.name,
+                crate::format::count(others, "other package", "other packages")
+            ),
+        ));
+    }
+    v
+}
+
 fn names(v: &[String], max: usize) -> String {
     let mut s = v.iter().take(max).cloned().collect::<Vec<_>>().join(", ");
     if v.len() > max {
@@ -610,6 +715,34 @@ mod tests {
         assert_eq!(remove_command(&vim, Helper::Apt { sudo: false }).as_deref(), Some("su -c 'apt remove --autoremove vim'"));
         assert!(install_command(&Found::new("own-tool", "local", "1"), apt).is_none());
         assert!(install_command(&Found::new("x'; rm -rf ~", "bookworm", "1"), apt).is_none());
+    }
+
+    #[test]
+    fn update_commands() {
+        let mut vim = Pkg::new("vim", "extra", Some("9.1-1"), "9.1-2");
+        let u = Update::from_pkg(&vim).unwrap();
+        assert_eq!(update_command(&u, Helper::Yay).as_deref(), Some("sudo pacman -Sy --needed extra/vim"));
+        vim.repo = "aur".into();
+        vim.aur = Some(AurInfo { base: "vim-git".into(), maintainer: None, out_of_date: None, last_modified: 0, votes: 0, popularity: 0.0 });
+        let u = Update::from_pkg(&vim).unwrap();
+        assert_eq!(update_command(&u, Helper::Paru).as_deref(), Some("paru -S --aur --needed vim"));
+        assert!(update_command(&u, Helper::Pacman).unwrap().ends_with("aur.archlinux.org/vim-git.git && cd vim-git && makepkg -si"));
+        assert_eq!(u.pkgbuild_log().as_deref(), Some("https://aur.archlinux.org/cgit/aur.git/log/?h=vim-git"));
+        let apt = Update::from_pkg(&Pkg::new("curl", "bookworm-security", Some("7.88-1"), "7.88-2")).unwrap();
+        assert_eq!(update_command(&apt, Helper::Apt { sudo: true }).as_deref(), Some("sudo apt update && sudo apt install --only-upgrade curl"));
+        assert!(Update::from_pkg(&Pkg::new("libnew", "extra", None, "1-1")).is_none());
+        let odd = Update::from_pkg(&Pkg::new("x; rm -rf ~", "extra", Some("1"), "2")).unwrap();
+        assert!(update_command(&odd, Helper::Yay).is_none());
+    }
+
+    #[test]
+    fn found_updates() {
+        let mut f = Found::new("vim", "extra", "9.1-2");
+        assert!(Update::from_found(&f, Vec::new()).is_none());
+        f.installed = Some("9.1-1".into());
+        assert_eq!(Update::from_found(&f, Vec::new()).map(|u| u.old), Some("9.1-1".into()));
+        f.installed = Some("9.1-2".into());
+        assert!(Update::from_found(&f, Vec::new()).is_none());
     }
 
     #[test]

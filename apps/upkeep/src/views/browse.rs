@@ -27,6 +27,7 @@ enum Act {
     Copy(String),
     Close,
     Run(Job),
+    Update(Found),
 }
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
@@ -48,6 +49,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             Act::Copy(s) => app.copied(ui.ctx(), &s),
             Act::Close => app.browse.table.selected = None,
             Act::Run(job) => app.ask(job),
+            Act::Update(f) => app.ask_update_found(&f),
         }
     }
 }
@@ -191,6 +193,10 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect, acts: &mut Vec<Act>)
                         let w = 220.0;
                         if f.installed.is_none() && f.repo != "local" && parts::menu_item(ui, t, Icon::Down, "Install", Some("Ctrl I"), false, w).clicked() {
                             acts.push(Act::Run(Job::Install(f.clone())));
+                            ui.close();
+                        }
+                        if f.outdated() && f.repo != "local" && parts::menu_item(ui, t, Icon::Up, "Update", Some("Ctrl Shift U"), false, w).clicked() {
+                            acts.push(Act::Update(f.clone()));
                             ui.close();
                         }
                         if f.installed.is_some() && parts::menu_item(ui, t, Icon::Trash, "Remove", Some("Del"), true, w).clicked() {
@@ -350,12 +356,12 @@ fn overview(ui: &mut Ui, t: &Theme, app: &App) {
     let term = app.terminal.as_ref().map_or("a terminal", |x| x.name.as_str());
     let text = if pm::apt() {
         format!(
-            "Install and Remove open {term}. apt shows every change there and asks before it starts. \
+            "Install, Update and Remove open {term}. apt shows every change there and asks before it starts. \
              Search uses the package lists from the last apt update. Install updates them first."
         )
     } else {
         format!(
-            "Install and Remove open {term}. Pacman shows every change there and asks before it starts. \
+            "Install, Update and Remove open {term}. Pacman shows every change there and asks before it starts. \
              AUR packages build with {}. Search uses the package database from the last sync.",
             helper_name(app.helper())
         )
@@ -366,6 +372,7 @@ fn overview(ui: &mut Ui, t: &Theme, app: &App) {
         ("/", "Search"),
         ("Tab", "Next list"),
         ("Ctrl I", "Install the selected package"),
+        ("Ctrl Shift U", "Update the selected package"),
         ("Del", "Remove the selected package"),
         ("Enter", "Package page"),
         ("Ctrl 1, Ctrl 2", "Updates, Packages"),
@@ -429,7 +436,7 @@ fn detail(ui: &mut Ui, t: &Theme, app: &App, f: &Found, acts: &mut Vec<Act>) {
         }
     }
     if f.outdated() {
-        ui.add(Label::new(RichText::new("A newer version waits. Upgrade on the Updates page.").font(font(W::Medium, 12.5)).color(t.readable(t.gold, t.surface))).wrap());
+        ui.add(Label::new(RichText::new("A newer version waits. Update it alone, or with everything on the Updates page.").font(font(W::Medium, 12.5)).color(t.readable(t.gold, t.surface))).wrap());
     }
 
     ui.add_space(6.0);
@@ -440,8 +447,13 @@ fn detail(ui: &mut Ui, t: &Theme, app: &App, f: &Found, acts: &mut Vec<Act>) {
             if parts::button(ui, t, "Install", Btn::Primary, Some(Icon::Down), Some(&parts::key_hint("Ctrl I"))).clicked() {
                 acts.push(Act::Run(Job::Install(f.clone())));
             }
-        } else if f.installed.is_some() && parts::button(ui, t, "Remove", Btn::Secondary, Some(Icon::Trash), Some("Del")).clicked() {
-            acts.push(Act::Run(Job::Remove(f.clone())));
+        } else if f.installed.is_some() {
+            if f.outdated() && f.repo != "local" && parts::button(ui, t, "Update", Btn::Primary, Some(Icon::Up), Some(&parts::key_hint("Ctrl Shift U"))).clicked() {
+                acts.push(Act::Update(f.clone()));
+            }
+            if parts::button(ui, t, "Remove", Btn::Secondary, Some(Icon::Trash), Some("Del")).clicked() {
+                acts.push(Act::Run(Job::Remove(f.clone())));
+            }
         }
         if let Some(url) = f.page()
             && parts::button(ui, t, "Package page", Btn::Secondary, Some(Icon::Link), Some("Enter")).clicked()

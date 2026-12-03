@@ -35,6 +35,11 @@ page searches the repos and the AUR, and installs and removes packages. In the s
 - **Upgrade in a terminal**: the Upgrade button opens your terminal with `yay -Syu`
   (or `paru -Syu`, or `sudo pacman -Syu`). Pacman asks its questions there, and Upkeep checks
   again when the window closes.
+- **Update one package**: select a package and press Update (Ctrl Shift U) to update only that
+  one, on the Updates page or for an outdated package on the Packages page. Repo packages run
+  `sudo pacman -Sy --needed repo/name`, AUR packages `yay -S --aur --needed name` (paru, or
+  `makepkg -si`), apt `apt install --only-upgrade name`. On Arch the dialog warns that a partial
+  upgrade is not supported, so run the full upgrade soon after.
 - **Find, install and remove**: the Packages page searches the repos (`pacman -Ss`) and the AUR
   as you type, and lists the installed packages. Select a package for its details: dependencies,
   what requires it, and for the AUR the maintainer, votes and the PKGBUILD. Install runs

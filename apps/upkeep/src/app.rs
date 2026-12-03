@@ -8,7 +8,7 @@ use eframe::egui::{
     Stroke, StrokeKind, Ui, ViewportCommand, pos2, vec2,
 };
 
-use crate::browse::{self, Browse, Found, Scope};
+use crate::browse::{self, Browse, Found, Scope, Update};
 use crate::check::{self, Helper, Level, Msg, Note, Pkg, Report};
 use crate::list::{self, SortKey, Tab};
 use crate::pm;
@@ -59,7 +59,8 @@ impl Options {
                     o.ask = Some(match value()?.as_str() {
                         "install" => Ask::Install,
                         "remove" => Ask::Remove,
-                        _ => return Err("--ask takes install or remove".into()),
+                        "update" => Ask::Update,
+                        _ => return Err("--ask takes install, remove or update".into()),
                     })
                 }
                 _ => return Err(format!("unknown argument {a}")),
@@ -141,6 +142,7 @@ pub enum Job {
     Upgrade,
     Install(Found),
     Remove(Found),
+    Update(Update),
 }
 
 impl Job {
@@ -150,6 +152,7 @@ impl Job {
             Job::Upgrade => "Upgrade",
             Job::Install(_) => "Install",
             Job::Remove(_) => "Removal",
+            Job::Update(_) => "Update",
         }
     }
 
@@ -158,15 +161,17 @@ impl Job {
             Job::Upgrade => "Upgrading".into(),
             Job::Install(f) => format!("Installing {}", f.name),
             Job::Remove(f) => format!("Removing {}", f.name),
+            Job::Update(u) => format!("Updating {}", u.name),
         }
     }
 }
 
-/// `--ask`: opens the install or remove dialog for the selected package, for screenshots.
+/// `--ask`: opens the install, remove or update dialog for the selected package, for screenshots.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ask {
     Install,
     Remove,
+    Update,
 }
 
 pub struct App {
@@ -352,6 +357,7 @@ impl App {
             Job::Upgrade => Some(self.command().to_string()),
             Job::Install(f) => browse::install_command(f, self.helper()),
             Job::Remove(f) => browse::remove_command(f, self.helper()),
+            Job::Update(u) => browse::update_command(u, self.helper()),
         }
     }
 
@@ -431,7 +437,11 @@ impl App {
         if b.details.get(&f.key()).is_some_and(Option::is_some)
             && let Some(ask) = self.ask.take()
         {
-            self.ask(if ask == Ask::Install { Job::Install(f) } else { Job::Remove(f) });
+            match ask {
+                Ask::Install => self.ask(Job::Install(f)),
+                Ask::Remove => self.ask(Job::Remove(f)),
+                Ask::Update => self.ask_update_found(&f),
+            }
         }
     }
 
@@ -443,12 +453,34 @@ impl App {
         }
     }
 
-    /// `--select`: picks the first visible package whose name has the text.
+    /// `--select`: picks the first visible package whose name has the text. `--ask update` then opens its dialog.
     fn select_by_name(&mut self) {
         let Some(name) = &self.select_name else { return };
         let Some(r) = &self.report else { return };
-        if let Some(&i) = self.table.rows.iter().find(|&&i| r.pkgs[i].name.contains(name.as_str())) {
-            self.table.selected = Some(r.pkgs[i].name.clone());
+        let found = self.table.rows.iter().find(|&&i| r.pkgs[i].name.contains(name.as_str())).map(|&i| r.pkgs[i].name.clone());
+        if let Some(n) = found {
+            self.table.selected = Some(n);
+            if self.page == Page::Updates && self.ask == Some(Ask::Update) {
+                self.ask = None;
+                self.ask_update_selected();
+            }
+        }
+    }
+
+    /// Opens the dialog that updates the selected package of the Updates page alone.
+    pub fn ask_update_selected(&mut self) {
+        match self.selected_pkg().map(Update::from_pkg) {
+            Some(Some(u)) => self.ask(Job::Update(u)),
+            Some(None) => self.toast(false, "Not installed yet", "The upgrade installs this package as a new dependency"),
+            None => {}
+        }
+    }
+
+    /// The Packages page knows only the versions, so the notes come from the last check.
+    pub fn ask_update_found(&mut self, f: &Found) {
+        let notes = self.report.as_ref().and_then(|r| r.pkgs.iter().find(|p| p.name == f.name)).map(|p| p.notes.clone()).unwrap_or_default();
+        if let Some(u) = Update::from_found(f, notes) {
+            self.ask(Job::Update(u));
         }
     }
 
@@ -467,7 +499,16 @@ impl App {
         if press(Key::F5, Modifiers::NONE) || press(Key::R, Modifiers::COMMAND) {
             self.check(ctx);
         }
-        if press(Key::U, Modifiers::COMMAND) {
+        if press(Key::U, Modifiers::COMMAND | Modifiers::SHIFT) {
+            match self.page {
+                Page::Updates => self.ask_update_selected(),
+                Page::Packages => {
+                    if let Some(f) = self.browse.selected().cloned() {
+                        self.ask_update_found(&f);
+                    }
+                }
+            }
+        } else if press(Key::U, Modifiers::COMMAND) {
             self.ask_upgrade();
         }
         match self.page {
@@ -809,6 +850,21 @@ impl App {
                 link: f.pkgbuild().map(|u| ("Read the PKGBUILD".to_string(), u)),
                 action: "Install",
                 anyway: "Install anyway",
+            },
+            Job::Update(u) => Confirm {
+                title: format!("Update {}?", u.name),
+                body: if u.aur {
+                    format!("The AUR helper builds {} {} and asks before it installs. Nothing else updates.", u.name, u.new)
+                } else {
+                    format!("{} shows the change and asks before it starts. Nothing else updates.", pm::title())
+                },
+                cmd,
+                notes: browse::update_notes(u, pending),
+                attention_head: "Read these first",
+                other_head: "Good to know",
+                link: u.pkgbuild_log().map(|l| ("PKGBUILD changes".to_string(), l)),
+                action: "Update",
+                anyway: "Update anyway",
             },
             Job::Remove(f) => {
                 let d = self.browse.details.get(&f.key()).and_then(Option::as_ref);
