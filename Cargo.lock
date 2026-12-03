@@ -3616,6 +3616,8 @@ dependencies = [
  "dirs",
  "eframe",
  "png",
+ "serde_json",
+ "soroi-desktop-mac",
  "soroi-desktop-theme",
 ]
 

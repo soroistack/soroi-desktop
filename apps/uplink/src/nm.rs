@@ -1,5 +1,6 @@
 //! Talks to NetworkManager through `nmcli`. List output uses terse mode with escaped colons.
 //! `show` output is one `KEY:VALUE` line per field, with a blank line between records.
+#![cfg_attr(target_os = "macos", allow(dead_code))]
 
 use std::collections::HashMap;
 use std::io::Write;

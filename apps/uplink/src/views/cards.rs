@@ -82,7 +82,7 @@ fn internet(p: &Painter, t: &Theme, r: Rect, s: &Snapshot) {
     let sub = match (&via, s.general.connectivity) {
         (_, Connectivity::Portal) => vec!["The network shows a sign-in page".to_string(), "Sign-in page".into()],
         (Some((name, d)), _) => vec![format!("via {name} · {}", d.name), format!("via {name}")],
-        (None, _) if s.error.is_some() => vec!["NetworkManager does not answer".into()],
+        (None, _) if s.error.is_some() => vec![(if cfg!(target_os = "macos") { "The network tools do not answer" } else { "NetworkManager does not answer" }).into()],
         (None, _) => vec!["No active connection".into()],
     };
     sub_line(p, t, r, v.max.y + 9.0, &sub);

@@ -16,7 +16,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             }
             (s.hostname.clone(), sub.join(" · "), s.general.wifi, s.general.wifi_hw, s.scanning)
         }
-        None => ("Uplink".into(), "Reading NetworkManager".into(), false, true, false),
+        None => ("Uplink".into(), (if cfg!(target_os = "macos") { "Reading the network" } else { "Reading NetworkManager" }).into(), false, true, false),
     };
     let has_wifi = app.snap.as_ref().is_some_and(|s| s.wifi_device().is_some());
     ui.allocate_ui_with_layout(vec2(ui.available_width(), 40.0), Layout::left_to_right(Align::Center), |ui| {

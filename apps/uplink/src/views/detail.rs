@@ -89,9 +89,17 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             } else if let Some(n) = &e.network {
                 section(ui, t, "Not saved");
                 let msg = if n.security == Security::Enterprise {
-                    "This network needs an enterprise sign-in (802.1X). Uplink cannot set that up yet. Use nmtui or nm-connection-editor for it."
+                    if cfg!(target_os = "macos") {
+                        "This network needs an enterprise sign-in (802.1X). Join it in System Settings > Wi-Fi."
+                    } else {
+                        "This network needs an enterprise sign-in (802.1X). Uplink cannot set that up yet. Use nmtui or nm-connection-editor for it."
+                    }
                 } else {
-                    "Connect once and NetworkManager saves it. It then joins on its own when in range."
+                    if cfg!(target_os = "macos") {
+                        "Connect once and macOS saves it. It then joins on its own when in range."
+                    } else {
+                        "Connect once and NetworkManager saves it. It then joins on its own when in range."
+                    }
                 };
                 wrapped(ui, t, msg);
             }

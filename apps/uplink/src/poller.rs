@@ -103,12 +103,39 @@ impl Poller {
         self.last_scan = Instant::now();
         let tx = self.self_tx.clone();
         self.scan = Some(thread::spawn(move || {
-            // NetworkManager refuses a scan right after another one. The list is fresh then anyway.
-            let _ = nm::run(&["device", "wifi", "rescan"]);
+            if cfg!(target_os = "macos") {
+                crate::mac::scan();
+            } else {
+                // NetworkManager refuses a scan right after another one. The list is fresh then anyway.
+                let _ = nm::run(&["device", "wifi", "rescan"]);
+            }
             let _ = tx.send(Cmd::Refresh);
         }));
     }
 
+    /// macOS: one pass over the network tools. Saved settings reload only when the profile list changes.
+    #[cfg(target_os = "macos")]
+    fn load_nm(&mut self) {
+        let state = match crate::mac::load() {
+            Ok(s) => s,
+            Err(e) => {
+                self.error = Some(e);
+                return;
+            }
+        };
+        self.error = None;
+        let changed = state.profiles.len() != self.profiles.len()
+            || state.profiles.iter().zip(&self.profiles).any(|(a, b)| a.uuid != b.uuid || a.name != b.name);
+        self.general = state.general;
+        self.devices = state.devices;
+        self.profiles = state.profiles;
+        self.aps = state.aps;
+        if changed || self.force {
+            self.settings = crate::mac::settings(&self.profiles);
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
     fn load_nm(&mut self) {
         let general = match nm::run(&["-t", "-e", "yes", "-f", nm::GENERAL_FIELDS, "general"]) {
             Ok(text) => nm::parse_general(&text),
@@ -141,6 +168,7 @@ impl Poller {
     }
 
     /// One `nmcli` call reads the settings of every profile.
+    #[cfg(not(target_os = "macos"))]
     fn load_settings(&mut self) {
         if self.profiles.is_empty() {
             self.settings.clear();
@@ -212,6 +240,17 @@ impl Traffic {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn read_counters() -> (u64, u64) {
+    crate::mac::counters()
+}
+
+#[cfg(target_os = "macos")]
+fn hostname() -> String {
+    crate::mac::hostname()
+}
+
+#[cfg(not(target_os = "macos"))]
 fn read_counters() -> (u64, u64) {
     let Ok(dir) = std::fs::read_dir("/sys/class/net") else { return (0, 0) };
     let mut sum = (0, 0);
@@ -229,6 +268,7 @@ fn read_counters() -> (u64, u64) {
     sum
 }
 
+#[cfg(not(target_os = "macos"))]
 fn hostname() -> String {
     std::fs::read_to_string("/proc/sys/kernel/hostname")
         .or_else(|_| std::fs::read_to_string("/etc/hostname"))

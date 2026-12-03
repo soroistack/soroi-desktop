@@ -1,3 +1,5 @@
+#![cfg_attr(target_os = "macos", allow(dead_code))]
+
 use std::net::IpAddr;
 use std::sync::mpsc::Sender;
 use std::thread;
@@ -100,6 +102,22 @@ fn failed_title(action: &Action) -> String {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn run(action: &Action) -> Outcome {
+    if let Action::RevealPassword { uuid } = action {
+        return match crate::mac::reveal(uuid) {
+            Ok(secret) => {
+                let mut o = outcome(action, Ok((String::new(), String::new())));
+                o.secret = Some((uuid.clone(), secret));
+                o
+            }
+            Err(e) => outcome(action, Err(e)),
+        };
+    }
+    outcome(action, crate::mac::execute(action))
+}
+
+#[cfg(not(target_os = "macos"))]
 fn run(action: &Action) -> Outcome {
     if let Action::RevealPassword { uuid } = action {
         return match nm::run(&["-s", "-g", "802-11-wireless-security.psk,802-11-wireless-security.wep-key0", "connection", "show", "uuid", uuid]) {

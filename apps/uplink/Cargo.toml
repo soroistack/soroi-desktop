@@ -14,3 +14,5 @@ soroi-desktop-theme.workspace = true
 dirs.workspace = true
 eframe.workspace = true
 png.workspace = true
+serde_json.workspace = true
+soroi-desktop-mac.workspace = true

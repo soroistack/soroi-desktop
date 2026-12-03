@@ -2,6 +2,7 @@ mod actions;
 mod app;
 mod demo;
 mod format;
+mod mac;
 mod model;
 mod nm;
 mod poller;

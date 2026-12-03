@@ -96,7 +96,11 @@ fn error_line(ui: &mut Ui, t: &Theme, error: Option<&str>) {
 #[allow(clippy::too_many_arguments)]
 fn password_body(ui: &mut Ui, t: &Theme, action: &Action, title: &str, password: &mut String, show: &mut bool, error: Option<&str>, enter: bool) -> Res {
     let wep = matches!(action, Action::Join { security: Security::Wep, .. });
-    let body = if error.is_some() { "The password did not work. Try again." } else { "Enter the network password. NetworkManager saves it for next time." };
+    let body = if error.is_some() { "The password did not work. Try again." } else { if cfg!(target_os = "macos") {
+        "Enter the network password. macOS saves it in the Keychain."
+    } else {
+        "Enter the network password. NetworkManager saves it for next time."
+    } };
     heading(ui, t, &format!("Join {title}"), body);
     password_field(ui, t, "password", password, show, true);
     error_line(ui, t, error);

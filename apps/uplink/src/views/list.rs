@@ -39,7 +39,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     };
     if let Some(e) = &snap.error {
         let c = body.center();
-        parts::text(&p, c - vec2(0.0, 12.0), Align2::CENTER_CENTER, "Cannot reach NetworkManager", W::SemiBold, 14.0, t.text);
+        parts::text(&p, c - vec2(0.0, 12.0), Align2::CENTER_CENTER, if cfg!(target_os = "macos") { "Cannot read the network settings" } else { "Cannot reach NetworkManager" }, W::SemiBold, 14.0, t.text);
         parts::text(&p, c + vec2(0.0, 12.0), Align2::CENTER_CENTER, e, W::Medium, 12.0, t.muted);
         return;
     }
