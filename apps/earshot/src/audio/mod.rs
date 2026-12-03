@@ -1,5 +1,12 @@
+mod coreaudio;
 pub mod demo;
+#[cfg(not(target_os = "macos"))]
 mod pulse;
+
+#[cfg(target_os = "macos")]
+use coreaudio as backend;
+#[cfg(not(target_os = "macos"))]
+use pulse as backend;
 
 use std::collections::HashMap;
 use std::sync::mpsc::Sender;
@@ -111,6 +118,7 @@ pub struct State {
 }
 
 impl State {
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub fn sink(&self, index: u32) -> Option<&Device> {
         self.sinks.iter().find(|d| d.index == index)
     }
@@ -162,13 +170,13 @@ pub enum Cmd {
 pub struct Audio {
     pub state: Arc<Mutex<State>>,
     tx: Option<Sender<Cmd>>,
-    wake: Option<pulse::Waker>,
+    wake: Option<backend::Waker>,
 }
 
 impl Audio {
     pub fn connect(ctx: egui::Context) -> Audio {
         let state = Arc::new(Mutex::new(State::default()));
-        let (tx, wake) = pulse::spawn(state.clone(), ctx);
+        let (tx, wake) = backend::spawn(state.clone(), ctx);
         Audio {
             state,
             tx: Some(tx),

@@ -332,7 +332,7 @@ fn disconnected(ui: &mut Ui, t: &Theme, app: &App) {
         Some(e) => ("Not connected", e.clone()),
         None => (
             "Connecting",
-            "Looking for PipeWire or PulseAudio".to_string(),
+            if cfg!(target_os = "macos") { "Reading Core Audio devices" } else { "Looking for PipeWire or PulseAudio" }.to_string(),
         ),
     };
     parts::text(
