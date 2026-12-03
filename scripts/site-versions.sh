@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Writes the released version of every app, and the apps whose release has a .deb, for the
-# website. release.sh runs it for the app it releases.
+# Writes the released version of every app, and the apps whose release has a .deb or a Homebrew
+# formula, for the website. release.sh runs it for the app it releases.
 # Usage: scripts/site-versions.sh <app>
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -9,9 +9,11 @@ app="${1:?usage: scripts/site-versions.sh <app>, the app that is being released}
 
 versions=site/src/features/landing/versions.json
 debs=site/src/features/landing/debs.json
-touch "$versions" "$debs"
+brews=site/src/features/landing/brews.json
+touch "$versions" "$debs" "$brews"
 old_versions=$(cat "$versions")
 old_debs=$(cat "$debs")
+old_brews=$(cat "$brews")
 
 # Only the app being released changes. An app with packaging but no release yet stays out, so the
 # site never offers a download that does not exist.
@@ -52,3 +54,22 @@ old_debs=$(cat "$debs")
   done
   printf '\n]\n'
 } >"$debs"
+
+# release.yml writes a Homebrew formula for every app with packaging/homebrew/<app>.rb.tmpl.
+{
+  echo "["
+  first=1
+  for manifest in apps/*/Cargo.toml; do
+    dir=$(dirname "$manifest")
+    name=$(basename "$dir")
+    if [ "$name" = "$app" ]; then
+      [ -f "$dir/packaging/homebrew/$name.rb.tmpl" ] || continue
+    else
+      grep -q "^ *\"$name\",\?$" <<<"$old_brews" || continue
+    fi
+    [ "$first" = 1 ] || echo ","
+    first=0
+    printf '  "%s"' "$name"
+  done
+  printf '\n]\n'
+} >"$brews"

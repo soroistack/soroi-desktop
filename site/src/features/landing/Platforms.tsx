@@ -1,9 +1,9 @@
 const POINTS: [string, string][] = [
-  ["macOS", "Dayglass, Lookout and Notes come from Homebrew. Dayglass lives in the menu bar, with no Dock icon."],
+  ["macOS", "Every app runs on macOS too, from Homebrew. The system tools use the macOS parts: Core Audio, pmset, networksetup and defaults."],
   ["Your data", "The calendar keeps its events and Notes its pages on your computer, on both systems."],
-  ["Linux", "Every app runs on Linux. The system tools drive Linux parts: NetworkManager, PipeWire, sysfs, pacman and apt."],
+  ["Linux", "The system tools drive Linux parts: NetworkManager, PipeWire, sysfs, pacman and apt."],
   ["Packages", "Arch from the AUR. Debian 12 and 13 and Ubuntu 24.04 and newer from .deb packages, which apt installs with their dependencies."],
-  ["Wayland", "Latch and Backdrop need a Wayland compositor. Lineup and Viewfinder need Hyprland."],
+  ["Wayland", "On Linux, Latch and Backdrop need a Wayland compositor. Lineup and Viewfinder need Hyprland."],
 ];
 
 export function Platforms() {
@@ -13,8 +13,8 @@ export function Platforms() {
         <div className="lg:col-span-5">
           <h2 className="text-3xl font-bold tracking-tight">Linux and macOS</h2>
           <p className="mt-4 max-w-xl text-lg leading-relaxed text-pretty text-subtle">
-            Each app runs where it makes sense. Your calendar belongs on every computer you use. A network manager for
-            NetworkManager only makes sense on Linux.
+            Every app runs on both systems. On each one it drives that system's own parts, so the network manager
+            uses NetworkManager on Linux and networksetup on macOS.
           </p>
         </div>
         <dl className="divide-y divide-hl-low border-y border-hl-low lg:col-span-7">

@@ -1,5 +1,5 @@
 import type { AurHelper } from "./aur-helper";
-import { type DesktopApp, APPS, appDir, appHasDeb, appVersion } from "./apps";
+import { type DesktopApp, APPS, appDir, appHasBrew, appHasDeb, appVersion } from "./apps";
 import { APT_REPO, REPO, SITE } from "./links";
 
 export type InstallMethod = { id: string; label: string; note: string; command: string | null };
@@ -38,8 +38,8 @@ export function installMethods(picked: ReadonlySet<string>, helper: AurHelper): 
   const apps = APPS.filter((app) => picked.has(app.id));
   const packaged = apps.filter((app) => appVersion(app));
   const unpackaged = apps.filter((app) => !appVersion(app));
-  const mac = apps.filter((app) => app.group === "both");
-  const linuxOnly = apps.filter((app) => app.group !== "both");
+  const mac = apps.filter(appHasBrew);
+  const noBrew = apps.filter((app) => !appHasBrew(app));
   const fromSource = unpackaged.length > 0 ? ` ${names(unpackaged)} has no package yet, so it installs from source.` : "";
   const portable = packaged.filter((app) => !ROOT_OR_ARCH.includes(app.id));
   const left = apps.filter((app) => !portable.includes(app));
@@ -89,10 +89,12 @@ export function installMethods(picked: ReadonlySet<string>, helper: AurHelper): 
       label: "macOS",
       note:
         mac.length > 0
-          ? `Homebrew, prebuilt.${linuxOnly.length > 0 ? " Your other picks run only on Linux." : ""}${
+          ? `Homebrew, prebuilt.${noBrew.length > 0 ? ` ${names(noBrew)} ha${noBrew.length > 1 ? "ve" : "s"} no Homebrew formula until ${noBrew.length > 1 ? "their" : "its"} next release. Use From source.` : ""}${
               mac.some((app) => app.id === "dayglass") ? " The services line puts Dayglass in the menu bar at every login." : ""
             }`
-          : "Lookout and Dayglass run on macOS. Pick one of them.",
+          : noBrew.length > 0
+            ? `${names(noBrew)} ha${noBrew.length > 1 ? "ve" : "s"} no Homebrew formula until ${noBrew.length > 1 ? "their" : "its"} next release. Use From source.`
+            : "Pick an app to see its command.",
       command:
         mac.length > 0
           ? [

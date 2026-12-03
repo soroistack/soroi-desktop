@@ -21,7 +21,7 @@ The tag starts `.github/workflows/release.yml`, which checks that the tag names 
   Ubuntu 24.04 and newer, and every newer distribution. `scripts/package-deb.sh` builds the
   `.deb` from the same files as the archive: the dependencies of the linked libraries come
   from `dpkg-shlibdeps`, the rest from `apps/<app>/packaging/deb/control`.
-- **macOS**, only for apps with `packaging/homebrew/<app>.rb.tmpl` (Lookout, Dayglass and Notes): build
+- **macOS**, for apps with `packaging/homebrew/<app>.rb.tmpl` (every app since the macOS port): build
   Apple silicon and Intel in one job, add both archives to the same release, write
   `Formula/<app>.rb` and commit it to `main`.
 
@@ -37,29 +37,33 @@ Debian and Ubuntu: `soroi-<app>` (`soroi-setup` for Soroi Setup), one `.deb` per
 named `soroi-<app>_<version>-1_amd64.deb`. Apps whose folder already starts with `soroi-` keep
 one prefix: `soroi-setup`, `soroi-notes`.
 
-| App         | AUR                                        | Homebrew   |
-| ----------- | ------------------------------------------ | ---------- |
-| Lookout     | `soroi-lookout`, `soroi-lookout-bin`       | `lookout`  |
-| Uplink      | `soroi-uplink`, `soroi-uplink-bin`         | none       |
-| Earshot     | `soroi-earshot`, `soroi-earshot-bin`       | none       |
-| Dayglass    | `soroi-dayglass`, `soroi-dayglass-bin`     | `dayglass` |
-| Upkeep      | `soroi-upkeep`, `soroi-upkeep-bin`         | none       |
-| Headroom    | `soroi-headroom`, `soroi-headroom-bin`     | none       |
-| Beacon      | `soroi-beacon`, `soroi-beacon-bin`         | none       |
-| Manifest    | `soroi-manifest`, `soroi-manifest-bin`     | none       |
-| Latch       | `soroi-latch`, `soroi-latch-bin`           | none       |
-| Viewfinder  | `soroi-viewfinder`, `soroi-viewfinder-bin` | none       |
-| Burrow      | `soroi-burrow`, `soroi-burrow-bin`         | none       |
-| Pinhole     | `soroi-pinhole`, `soroi-pinhole-bin`       | none       |
-| Lineup      | `soroi-lineup`, `soroi-lineup-bin`         | none       |
-| Tailor      | `soroi-tailor`, `soroi-tailor-bin`         | none       |
-| Standby     | `soroi-standby`, `soroi-standby-bin`       | none       |
-| Backdrop    | `soroi-backdrop`, `soroi-backdrop-bin`     | none       |
-| Moorings    | `soroi-moorings`, `soroi-moorings-bin`     | none       |
-| Skyline     | `soroi-skyline`, `soroi-skyline-bin`       | none       |
-| Tidings     | `soroi-tidings`, `soroi-tidings-bin`       | none       |
-| Soroi Setup | `soroi-setup`, `soroi-setup-bin`           | none       |
+| App         | AUR                                        | Homebrew      |
+| ----------- | ------------------------------------------ | ------------- |
+| Lookout     | `soroi-lookout`, `soroi-lookout-bin`       | `lookout`     |
+| Uplink      | `soroi-uplink`, `soroi-uplink-bin`         | `uplink`      |
+| Earshot     | `soroi-earshot`, `soroi-earshot-bin`       | `earshot`     |
+| Dayglass    | `soroi-dayglass`, `soroi-dayglass-bin`     | `dayglass`    |
+| Upkeep      | `soroi-upkeep`, `soroi-upkeep-bin`         | `upkeep`      |
+| Headroom    | `soroi-headroom`, `soroi-headroom-bin`     | `headroom`    |
+| Beacon      | `soroi-beacon`, `soroi-beacon-bin`         | `beacon`      |
+| Manifest    | `soroi-manifest`, `soroi-manifest-bin`     | `manifest`    |
+| Latch       | `soroi-latch`, `soroi-latch-bin`           | `latch`       |
+| Viewfinder  | `soroi-viewfinder`, `soroi-viewfinder-bin` | `viewfinder`  |
+| Burrow      | `soroi-burrow`, `soroi-burrow-bin`         | `burrow`      |
+| Pinhole     | `soroi-pinhole`, `soroi-pinhole-bin`       | `pinhole`     |
+| Lineup      | `soroi-lineup`, `soroi-lineup-bin`         | `lineup`      |
+| Tailor      | `soroi-tailor`, `soroi-tailor-bin`         | `tailor`      |
+| Standby     | `soroi-standby`, `soroi-standby-bin`       | `standby`     |
+| Backdrop    | `soroi-backdrop`, `soroi-backdrop-bin`     | `backdrop`    |
+| Moorings    | `soroi-moorings`, `soroi-moorings-bin`     | `moorings`    |
+| Skyline     | `soroi-skyline`, `soroi-skyline-bin`       | `skyline`     |
+| Tidings     | `soroi-tidings`, `soroi-tidings-bin`       | `tidings`     |
+| Soroi Setup | `soroi-setup`, `soroi-setup-bin`           | `soroi-setup` |
 | Notes       | `soroi-notes`, `soroi-notes-bin`           | `soroi-notes` |
+
+Homebrew formulae keep the binary names, because they live in this repo's tap. Where
+homebrew-core has the same name, users install with the full name, for example
+`brew install soroistack/soroi-desktop/latch`. soroi-setup always uses the full name.
 
 Every app uses the `soroi-` prefix, like the other Soroi packages. It also avoids clashes:
 `uplink`, `beacon` and `earshot-bin` are other people's packages on the AUR. The binaries
@@ -143,7 +147,7 @@ It builds each tag's own source in Debian 12 with the packaging files from `main
 
 ## The website
 
-`scripts/release.sh` runs `scripts/site-versions.sh <app>`, which writes two files the site reads:
+`scripts/release.sh` runs `scripts/site-versions.sh <app>`, which writes three files the site reads:
 
 - `site/src/features/landing/versions.json`: the released version of each app. Only the app
   being released changes. An app with packaging but no release yet stays out of it, so the
@@ -151,6 +155,9 @@ It builds each tag's own source in Debian 12 with the packaging files from `main
 - `site/src/features/landing/debs.json`: the apps whose current release has a `.deb`. The
   Debian and Ubuntu tab of the install box shows only these. An app gets in when it is released
   with `packaging/deb/control`.
+- `site/src/features/landing/brews.json`: the apps whose current release has a Homebrew formula.
+  The macOS tab of the install box shows only these. An app gets in when it is released with
+  `packaging/homebrew/<app>.rb.tmpl`.
 
 ## If a step fails
 

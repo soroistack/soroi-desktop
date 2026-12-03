@@ -39,6 +39,7 @@ import uplinkShot from "~/assets/screenshots/uplink.png";
 import viewfinderShot from "~/assets/screenshots/viewfinder.png";
 
 import { REPO } from "./links";
+import brews from "./brews.json";
 import debs from "./debs.json";
 import versions from "./versions.json";
 
@@ -49,18 +50,18 @@ export const GROUPS: { id: GroupId; title: string; platforms: string; note: stri
     id: "both",
     title: "Everyday",
     platforms: "Linux and macOS",
-    note: "The calendar and your notes hold your data, and a system monitor is useful on any computer. All three run on macOS from Homebrew.",
+    note: "The calendar and your notes hold your data, and a system monitor is useful on any computer.",
   },
   {
     id: "system",
     title: "System tools",
-    platforms: "Linux",
+    platforms: "Linux and macOS",
     note: "Tools for the parts of Linux that usually need a terminal: networks, sound, screens, devices, dev servers, notifications, disks and updates.",
   },
   {
     id: "desktop",
     title: "Desktop",
-    platforms: "Linux",
+    platforms: "Linux and macOS",
     note: "The pieces around your windows: a status bar, a launcher, notes, files, images, screenshots, the lock screen and the wallpaper.",
   },
 ];
@@ -146,7 +147,7 @@ export const APPS: DesktopApp[] = [
       width: 1600,
       height: 1025,
     },
-    systems: "Linux with NetworkManager",
+    systems: "Linux with NetworkManager, and macOS",
   },
   {
     id: "earshot",
@@ -167,7 +168,7 @@ export const APPS: DesktopApp[] = [
       width: 1600,
       height: 1031,
     },
-    systems: "Linux with PipeWire or PulseAudio",
+    systems: "Linux with PipeWire or PulseAudio, and macOS",
   },
   {
     id: "lineup",
@@ -188,7 +189,7 @@ export const APPS: DesktopApp[] = [
       width: 1600,
       height: 1025,
     },
-    systems: "Linux on Hyprland",
+    systems: "Linux on Hyprland, and macOS",
   },
   {
     id: "tailor",
@@ -210,7 +211,7 @@ export const APPS: DesktopApp[] = [
       width: 1600,
       height: 1058,
     },
-    systems: "Linux on Hyprland",
+    systems: "Linux on Hyprland, and macOS",
   },
   {
     id: "standby",
@@ -231,7 +232,7 @@ export const APPS: DesktopApp[] = [
       width: 1600,
       height: 1025,
     },
-    systems: "Linux on Hyprland with TLP",
+    systems: "Linux on Hyprland with TLP, and macOS with pmset",
   },
   {
     id: "manifest",
@@ -252,7 +253,7 @@ export const APPS: DesktopApp[] = [
       width: 1600,
       height: 1025,
     },
-    systems: "Linux",
+    systems: "Linux and macOS",
   },
   {
     id: "moorings",
@@ -273,7 +274,7 @@ export const APPS: DesktopApp[] = [
       width: 1600,
       height: 1058,
     },
-    systems: "Linux",
+    systems: "Linux and macOS",
   },
   {
     id: "tidings",
@@ -294,7 +295,7 @@ export const APPS: DesktopApp[] = [
       width: 1600,
       height: 1058,
     },
-    systems: "Linux on Wayland with layer shell",
+    systems: "Linux on Wayland with layer shell, and macOS with Notification Center",
   },
   {
     id: "headroom",
@@ -315,7 +316,7 @@ export const APPS: DesktopApp[] = [
       width: 1360,
       height: 860,
     },
-    systems: "Linux",
+    systems: "Linux and macOS",
   },
   {
     id: "upkeep",
@@ -337,7 +338,7 @@ export const APPS: DesktopApp[] = [
       width: 1360,
       height: 860,
     },
-    systems: "Arch Linux with yay or paru, Debian 12 and newer, Ubuntu 24.04 and newer",
+    systems: "Arch Linux with yay or paru, Debian 12 and newer, Ubuntu 24.04 and newer, and macOS with Homebrew",
   },
   {
     id: "beacon",
@@ -357,7 +358,7 @@ export const APPS: DesktopApp[] = [
       width: 1520,
       height: 1000,
     },
-    systems: "Linux on Wayland or X11",
+    systems: "Linux on Wayland or X11, and macOS",
   },
   {
     id: "skyline",
@@ -378,7 +379,7 @@ export const APPS: DesktopApp[] = [
       width: 1600,
       height: 940,
     },
-    systems: "Linux on Wayland, with workspaces and window titles on Hyprland",
+    systems: "Linux on Wayland, with workspaces and window titles on Hyprland, and macOS",
   },
   {
     id: "notes",
@@ -423,7 +424,7 @@ export const APPS: DesktopApp[] = [
       width: 1360,
       height: 860,
     },
-    systems: "Linux",
+    systems: "Linux and macOS",
   },
   {
     id: "pinhole",
@@ -444,7 +445,7 @@ export const APPS: DesktopApp[] = [
       width: 1600,
       height: 1031,
     },
-    systems: "Linux",
+    systems: "Linux and macOS",
   },
   {
     id: "viewfinder",
@@ -465,7 +466,7 @@ export const APPS: DesktopApp[] = [
       width: 1600,
       height: 1084,
     },
-    systems: "Linux on Hyprland",
+    systems: "Linux on Hyprland, and macOS",
   },
   {
     id: "latch",
@@ -486,7 +487,7 @@ export const APPS: DesktopApp[] = [
       width: 1280,
       height: 720,
     },
-    systems: "Linux on Wayland",
+    systems: "Linux on Wayland, and macOS",
   },
   {
     id: "backdrop",
@@ -501,7 +502,7 @@ export const APPS: DesktopApp[] = [
       ["Lock screen", "A link always points at the shown image, for your lock screen."],
     ],
     icon: backdropIcon,
-    systems: "Linux on Wayland",
+    systems: "Linux on Wayland, and macOS",
   },
 ];
 
@@ -512,5 +513,8 @@ export const appVersion = (app: DesktopApp) => (versions as Record<string, strin
 
 /** True when the app's current release has a .deb. */
 export const appHasDeb = (app: DesktopApp) => appVersion(app) !== undefined && debs.includes(appDir(app));
+
+/** True when a release wrote the app's Homebrew formula, so `brew install` finds it. */
+export const appHasBrew = (app: DesktopApp) => brews.includes(appDir(app));
 
 export const SETUP_VERSION = versions["soroi-setup"];

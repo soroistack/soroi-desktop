@@ -1,6 +1,6 @@
 # Soroi Desktop
 
-Small, fast desktop apps for Linux, from [Soroi](https://soroi.dev). Each app does one job,
+Small, fast desktop apps for Linux and macOS, from [Soroi](https://soroi.dev). Each app does one job,
 opens at once and follows your GTK theme, or uses one of the shared palettes: Rosé Pine (main,
 moon, dawn), Catppuccin Mocha and Latte, Tokyo Night, Gruvbox Dark, Nord and Dracula.
 
@@ -31,9 +31,11 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Notes](apps/soroi-notes)       | Notes on this computer: pages, page links and images, Soroi sync  |
 | [soroi-setup](apps/soroi-setup) | First-run setup: apps, desktop shortcuts and autostart, a theme   |
 
-Lookout, Dayglass and Notes also run on macOS, where Dayglass lives in the menu bar. The other
-apps are Linux tools. They come as packages for Arch, Debian 12
-and 13, and Ubuntu 24.04 and newer.
+Every app runs on Linux and macOS. On macOS the system tools drive the macOS parts: Core Audio,
+CoreGraphics, pmset, networksetup, system_profiler and `defaults`. Dayglass lives in the menu
+bar, Skyline is a bar window under it, Tidings keeps the history of Notification Center, and
+Latch locks every screen with a kiosk window and the account password. The apps come as packages
+for Arch, Debian 12 and 13, and Ubuntu 24.04 and newer, and as Homebrew formulae for macOS.
 
 ## Install
 
@@ -59,20 +61,27 @@ sudo apt install soroi-lookout soroi-beacon    # every app: soroi-<app>
 in one line. Each GitHub release also has the `.deb` file.
 
 Or set up the whole desktop at once. `soroi-setup` installs the apps you pick, adds their
-autostart and shortcuts to your desktop (Hyprland, Sway, i3, niri, GNOME, KDE and others),
-and sets one theme in all of them:
+autostart and shortcuts to your desktop (Hyprland, Sway, i3, niri, GNOME, KDE and others, or
+LaunchAgents on macOS), and sets one theme in all of them:
 
 ```
 yay -S soroi-setup-bin && soroi-setup                                                  # Arch
 curl -fsSL https://desktop.soroi.dev/install.sh | sh -s -- --deb soroi-setup && soroi-setup  # Debian, Ubuntu
 ```
 
-Homebrew, for Lookout, Dayglass and Notes on macOS:
+Homebrew on macOS. Each app gets its formula with its next release. Lookout, Dayglass and Notes
+have one now:
 
 ```
 brew tap soroistack/soroi-desktop https://github.com/soroistack/soroi-desktop
 brew install lookout dayglass soroi-notes
+brew install soroistack/soroi-desktop/latch   # the full name, when homebrew-core has the same name
 ```
+
+Background apps start at every login with `brew services start <app>`: Dayglass in the menu
+bar, the Tidings daemon, the Skyline bar, the Beacon clipboard history and the Backdrop clock.
+`brew install soroistack/soroi-desktop/soroi-setup && soroi-setup` does the same for the apps
+you pick.
 
 From source (Rust 1.88 or newer):
 

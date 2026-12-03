@@ -15,7 +15,7 @@ export function Hero() {
           </h1>
           <p className="mt-6 max-w-xl text-lg leading-relaxed text-pretty text-subtle">
             {APPS.length} apps for Linux and macOS, from a calendar and a system monitor to a lock screen. Each one does
-            one job, opens at once and follows your system theme. The calendar, notes and the system monitor run on both systems.
+            one job, opens at once and follows your system theme. Every app runs on both systems.
           </p>
           <p className="mt-6 font-mono text-xs text-muted">Arch, Debian, Ubuntu and macOS · Free · MIT license · Rust · No account</p>
           <div className="mt-10 max-w-xl lg:sticky lg:top-8">
