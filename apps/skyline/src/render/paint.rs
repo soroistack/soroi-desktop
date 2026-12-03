@@ -97,17 +97,6 @@ pub fn circle(pixmap: &mut Pixmap, cx: f32, cy: f32, r: f32, color: Rgba) {
     }
 }
 
-/// Draws a premultiplied RGBA image scaled into a square box, with bilinear filtering.
-pub fn image(pixmap: &mut Pixmap, icon: &crate::model::Icon, x: f32, y: f32, size: f32, opacity: f32) {
-    let (w, h) = (icon.width, icon.height);
-    let Some(size_ok) = tiny_skia::IntSize::from_wh(w, h) else { return };
-    let Some(src) = Pixmap::from_vec(icon.rgba.clone(), size_ok) else { return };
-    let k = size / w.max(h) as f32;
-    let (dx, dy) = (x + (size - w as f32 * k) / 2.0, y + (size - h as f32 * k) / 2.0);
-    let paint = tiny_skia::PixmapPaint { quality: tiny_skia::FilterQuality::Bilinear, opacity, ..Default::default() };
-    pixmap.draw_pixmap(0, 0, src.as_ref(), &paint, Transform::from_row(k, 0.0, 0.0, k, dx, dy), None);
-}
-
 /// Premultiplied RGBA to the little-endian ARGB8888 that wl_shm takes, which is B, G, R, A in memory.
 pub fn to_argb(src: &[u8], dst: &mut [u8]) {
     for (s, d) in src.as_chunks::<4>().0.iter().zip(dst.as_chunks_mut::<4>().0) {

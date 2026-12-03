@@ -1,11 +1,11 @@
 //! Draws the bar for one output. All sizes are logical pixels times the output scale.
 
 pub mod icons;
+mod mono;
 pub mod paint;
 pub mod popup;
 pub mod text;
 
-use std::sync::Arc;
 
 use soroi_desktop_theme::Theme;
 use tiny_skia::Pixmap;
@@ -31,9 +31,9 @@ const ICON: f32 = 15.0;
 const ICON_GAP: f32 = 7.0;
 const WS_W: f32 = 24.0;
 const WS_H: f32 = 22.0;
-const TRAY_ICON: f32 = 14.0;
-/// App logos are solid and bright. Dimmed, they weigh the same as the outline status icons.
-const TRAY_OPACITY: f32 = 0.85;
+const TRAY_ICON: f32 = ICON;
+/// App logos are solid shapes. Dimmed, they weigh the same as the outline status icons.
+const TRAY_OPACITY: f32 = 0.8;
 const TRAY_GAP: f32 = 10.0;
 
 /// Modules that give up their place first when the bar is too narrow. Workspaces always stay.
@@ -472,7 +472,7 @@ impl Painter {
             for (i, t) in model.tray.iter().enumerate() {
                 let ix = x + i as f32 * (size + gap);
                 match &t.icon {
-                    Some(icon) => draw_icon(pm, icon, ix, cy - size / 2.0, size),
+                    Some(icon) => mono::draw(pm, icon, ix, cy - size / 2.0, size, c.subtle.alpha(TRAY_OPACITY)),
                     None => {
                         let letter: String = t.title.chars().next().unwrap_or('?').to_uppercase().collect();
                         let l = Line::new(&self.fonts, Face::Bold, 12.0 * s, &letter);
@@ -489,10 +489,6 @@ impl Painter {
         });
         Some(Item { module: Module::Tray, w, draw, parts, bleed: 0.0 })
     }
-}
-
-fn draw_icon(pm: &mut Pixmap, icon: &Arc<crate::model::Icon>, x: f32, y: f32, size: f32) {
-    paint::image(pm, icon, x, y, size, TRAY_OPACITY);
 }
 
 /// Builds the center section again with the window title cut to `budget`.

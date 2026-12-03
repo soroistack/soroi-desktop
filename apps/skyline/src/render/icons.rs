@@ -159,19 +159,20 @@ fn bolt(p: &mut Pen) {
 /// A sun whose rays grow with the brightness.
 pub fn sun(pm: &mut Pixmap, g: Grid, percent: u32, c: Rgba) {
     let (x, y) = g.p(8.0, 8.0);
-    if let Some(p) = PathBuilder::from_circle(x, y, g.w(3.0)) {
+    if let Some(p) = PathBuilder::from_circle(x, y, g.w(2.6)) {
         stroke(pm, &p, g.w(1.4), c);
     }
-    let fill_r = g.w(3.0) * (percent as f32 / 100.0).clamp(0.0, 1.0);
+    let fill_r = g.w(2.6) * (percent as f32 / 100.0).clamp(0.0, 1.0);
     if fill_r > 0.3 {
         circle(pm, x, y, fill_r, c);
     }
-    let len = 1.2 + 1.3 * (percent as f32 / 100.0);
+    // At full brightness the rays end 6.4 from the center, like the other icons' outer edge.
+    let len = 1.0 + 0.9 * (percent as f32 / 100.0);
     for i in 0..8 {
         let a = i as f32 * PI / 4.0;
         line(pm, g, 1.4, c, |p| {
-            p.m(8.0 + 5.3 * a.cos(), 8.0 + 5.3 * a.sin());
-            p.l(8.0 + (5.3 + len) * a.cos(), 8.0 + (5.3 + len) * a.sin());
+            p.m(8.0 + 4.5 * a.cos(), 8.0 + 4.5 * a.sin());
+            p.l(8.0 + (4.5 + len) * a.cos(), 8.0 + (4.5 + len) * a.sin());
         });
     }
 }
