@@ -5,6 +5,9 @@ use eframe::egui;
 
 /// Copies text. On Wayland the window owns egui's clipboard and loses it on close, so wl-copy goes first.
 pub fn copy(ctx: &egui::Context, text: &str) {
+    if cfg!(target_os = "macos") && soroi_desktop_mac::copy_text(text).is_ok() {
+        return;
+    }
     if std::env::var_os("WAYLAND_DISPLAY").is_some() && wl_copy(text).is_ok() {
         return;
     }

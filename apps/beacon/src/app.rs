@@ -323,7 +323,10 @@ impl App {
                     self.notify(true, "Copied", &text);
                 }
             }
-            Run::Open(target) => self.finish(spawn::detached(&["xdg-open".into(), target], None, &[])),
+            Run::Open(target) => {
+                let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+                self.finish(spawn::detached(&[opener.into(), target], None, &[]))
+            }
             Run::Command(argv) => self.finish(spawn::detached(&argv, None, &[])),
             Run::Confirm { title, body, verb, run } => self.confirm = Some(Confirm { title, body, verb, run: *run }),
             Run::AskClaude(q) => {

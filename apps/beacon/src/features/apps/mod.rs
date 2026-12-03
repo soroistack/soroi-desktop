@@ -1,6 +1,7 @@
 pub mod desktop;
 mod exec;
 pub mod icons;
+pub mod mac;
 
 use std::path::PathBuf;
 
@@ -41,8 +42,14 @@ fn item(e: &Entry) -> Item {
         actions.push(Action::new(a.name.clone(), Icon::Open, Run::Launch(launch_of(e, &a.exec))));
     }
     actions.push(Action::new("Copy Command", Icon::Copy, Run::Copy(main.argv.join(" "))));
-    actions.push(Action::new("Open Desktop File", Icon::Folder, Run::Open(e.path.to_string_lossy().into_owned())));
-    let program = main.argv.first().map(|p| p.rsplit('/').next().unwrap_or(p).to_string());
+    let path = e.path.to_string_lossy().into_owned();
+    if cfg!(target_os = "macos") {
+        actions.push(Action::new("Show in Finder", Icon::Folder, Run::Command(vec!["open".into(), "-R".into(), path])));
+    } else {
+        actions.push(Action::new("Open Desktop File", Icon::Folder, Run::Open(path)));
+    }
+    // On macOS every app starts with `open`, which says nothing about the app.
+    let program = main.argv.first().filter(|_| !cfg!(target_os = "macos")).map(|p| p.rsplit('/').next().unwrap_or(p).to_string());
     let mut keywords = e.keywords.clone();
     keywords.extend([e.generic.clone(), e.id.clone()].into_iter().filter(|k| !k.is_empty()));
     keywords.extend(program);

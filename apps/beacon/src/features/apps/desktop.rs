@@ -1,4 +1,5 @@
 //! Desktop entries (`.desktop` files), as the freedesktop Desktop Entry spec describes them.
+#![cfg_attr(target_os = "macos", allow(dead_code, unused_imports))]
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -45,7 +46,13 @@ fn app_dirs() -> Vec<PathBuf> {
     dirs.into_iter().map(|d| d.join("applications")).collect()
 }
 
+#[cfg(target_os = "macos")]
+pub fn scan() -> Vec<Entry> {
+    super::mac::scan()
+}
+
 /// Every visible application. The first file with a given id wins, even when it hides the app.
+#[cfg(not(target_os = "macos"))]
 pub fn scan() -> Vec<Entry> {
     let desktops: Vec<String> = std::env::var("XDG_CURRENT_DESKTOP")
         .unwrap_or_default()

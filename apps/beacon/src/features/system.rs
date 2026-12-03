@@ -11,6 +11,40 @@ fn confirm(title: &str, body: &str, verb: &str, run: Run) -> Run {
     Run::Confirm { title: title.into(), body: body.into(), verb: verb.into(), run: Box::new(run) }
 }
 
+/// A System Events command, such as `restart` or `log out`. macOS asks open apps to save first.
+fn system_events(verb: &str) -> Run {
+    cmd(&["osascript", "-e", &format!("tell application \"System Events\" to {verb}")])
+}
+
+/// The lock, sleep, restart, shut down and log out commands of this system.
+struct Power {
+    lock: Run,
+    suspend: Run,
+    reboot: Run,
+    shutdown: Run,
+    logout: Run,
+}
+
+fn power() -> Power {
+    if cfg!(target_os = "macos") {
+        // Turning the display off locks the Mac when "Require password" is on, which is the default.
+        return Power {
+            lock: cmd(&["pmset", "displaysleepnow"]),
+            suspend: cmd(&["pmset", "sleepnow"]),
+            reboot: system_events("restart"),
+            shutdown: system_events("shut down"),
+            logout: system_events("log out"),
+        };
+    }
+    Power {
+        lock: cmd(&["loginctl", "lock-session"]),
+        suspend: cmd(&["systemctl", "suspend"]),
+        reboot: cmd(&["systemctl", "reboot"]),
+        shutdown: cmd(&["systemctl", "poweroff"]),
+        logout: log_out(),
+    }
+}
+
 /// Ends the session. Hyprland gets its own exit dispatcher, other desktops a logind request.
 fn log_out() -> Run {
     if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
@@ -34,6 +68,7 @@ fn command(id: &str, title: &str, sub: &str, keywords: &[&str], icon: Icon, acce
 }
 
 pub fn items() -> Vec<Item> {
+    let p = power();
     vec![
         command(
             "claude:ask",
@@ -51,9 +86,9 @@ pub fn items() -> Vec<Item> {
             &["lock"],
             Icon::Lock,
             Accent::Pine,
-            cmd(&["loginctl", "lock-session"]),
+            p.lock,
         ),
-        command("system:suspend", "Suspend", "", &["sleep"], Icon::Moon, Accent::Foam, cmd(&["systemctl", "suspend"])),
+        command("system:suspend", "Suspend", "", &["sleep"], Icon::Moon, Accent::Foam, p.suspend),
         command(
             "system:reboot",
             "Restart",
@@ -65,7 +100,7 @@ pub fn items() -> Vec<Item> {
                 "Restart the computer?",
                 "Open apps close. Unsaved work is lost.",
                 "Restart",
-                cmd(&["systemctl", "reboot"]),
+                p.reboot,
             ),
         ),
         command(
@@ -79,7 +114,7 @@ pub fn items() -> Vec<Item> {
                 "Shut down the computer?",
                 "Open apps close. Unsaved work is lost.",
                 "Shut Down",
-                cmd(&["systemctl", "poweroff"]),
+                p.shutdown,
             ),
         ),
         command(
@@ -89,7 +124,7 @@ pub fn items() -> Vec<Item> {
             &["logout", "sign out", "exit"],
             Icon::LogOut,
             Accent::Rose,
-            confirm("Log out?", "Open apps close. Unsaved work is lost.", "Log Out", log_out()),
+            confirm("Log out?", "Open apps close. Unsaved work is lost.", "Log Out", p.logout),
         ),
         command(
             "beacon:theme",

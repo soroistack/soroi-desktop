@@ -105,6 +105,9 @@ impl Finder {
 
     fn find(&self, name: &str) -> Option<PathBuf> {
         let p = Path::new(name);
+        if cfg!(target_os = "macos") && name.ends_with(".app") {
+            return super::mac::icon_png(p, WANT * 2);
+        }
         if p.is_absolute() {
             return p.is_file().then(|| p.to_path_buf());
         }
