@@ -1,6 +1,6 @@
 [package]
 name = "uplink"
-version = "0.1.1"
+version = "0.2.0"
 edition.workspace = true
 description = "A clean network manager for Linux: Wi-Fi, wired and VPN connections on one screen"
 license.workspace = true
