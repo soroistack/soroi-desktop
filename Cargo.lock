@@ -3372,6 +3372,7 @@ dependencies = [
  "resvg",
  "serde_json",
  "smithay-client-toolkit 0.20.0",
+ "soroi-desktop-mac",
  "soroi-desktop-theme",
  "tiny-skia",
  "wayland-client",

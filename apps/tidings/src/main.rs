@@ -1,6 +1,10 @@
 mod actions;
 mod app;
 mod archive;
+#[cfg(not(target_os = "macos"))]
+mod client;
+#[cfg(target_os = "macos")]
+#[path = "client_mac.rs"]
 mod client;
 mod daemon;
 mod demo;
@@ -18,11 +22,13 @@ const USAGE: &str = "usage: tidings [--theme <name>] [--demo] [--filter <text>] 
        tidings daemon
        tidings dnd [on|off|toggle]
        tidings close
+       tidings send [--app <name>] [--urgency low|normal|critical] <summary> [body]
 
   (no command)  Opens the window.
   daemon        Receives notifications and shows the popups. Start it with your session.
   dnd           Prints or changes do not disturb.
   close         Closes every popup.
+  send          Sends a notification, like notify-send. On macOS it goes through the daemon.
 
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
@@ -53,6 +59,10 @@ fn main() -> Result<(), String> {
         }
         Some("dnd") => {
             dnd(word(1)).unwrap_or_else(|e| fail(e));
+            return Ok(());
+        }
+        Some("send") => {
+            send(&args[1..]).unwrap_or_else(|e| fail(e));
             return Ok(());
         }
         Some("close") => {
@@ -111,6 +121,22 @@ fn icon() -> Option<egui::IconData> {
     }
     buf.truncate(info.buffer_size());
     Some(egui::IconData { rgba: buf, width: info.width, height: info.height })
+}
+
+fn send(args: &[String]) -> Result<(), String> {
+    let mut app = "Script".to_string();
+    let mut urgency = "normal".to_string();
+    let mut text = Vec::new();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--app" => app = it.next().ok_or("--app needs a name")?.clone(),
+            "--urgency" => urgency = it.next().ok_or("--urgency needs low, normal or critical")?.clone(),
+            _ => text.push(a.clone()),
+        }
+    }
+    let summary = text.first().ok_or("send needs a summary")?;
+    client::send(&app, summary, text.get(1).map_or("", String::as_str), &urgency)
 }
 
 fn dnd(to: Option<&str>) -> Result<(), String> {

@@ -99,6 +99,15 @@ pub fn clear() -> Option<Result<(), String>> {
     call(|p| p.call("Clear", &()))
 }
 
+/// `tidings send` on Linux hands the notice to notify-send, which any daemon receives.
+pub fn send(app: &str, summary: &str, body: &str, urgency: &str) -> Result<(), String> {
+    let status = std::process::Command::new("notify-send")
+        .args(["-a", app, "-u", urgency, summary, body])
+        .status()
+        .map_err(|e| format!("notify-send: {e}"))?;
+    if status.success() { Ok(()) } else { Err("notify-send failed".into()) }
+}
+
 /// Sends `Changed` when the daemon signals a change, starts or stops.
 pub fn watch(tx: Sender<Cmd>) {
     for rule in [
