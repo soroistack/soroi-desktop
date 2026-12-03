@@ -17,3 +17,6 @@ eframe.workspace = true
 png.workspace = true
 serde_json.workspace = true
 resvg = { version = "0.50.0", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+soroi-desktop-mac.workspace = true

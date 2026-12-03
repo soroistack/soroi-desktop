@@ -7,6 +7,7 @@ use crate::theme::{Theme, W};
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let sub = match &app.snap {
+        _ if cfg!(target_os = "macos") && !app.demo => "macOS settings, saved with defaults".into(),
         None => "Reading your settings".to_string(),
         Some(_) if app.demo => "Demo · changes stay in this window".to_string(),
         Some(s) => match s.provider {

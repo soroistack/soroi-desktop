@@ -158,6 +158,8 @@ pub struct App {
     home: PathBuf,
     /// When the last save finished. The header shows "Saved" for a moment.
     pub saved_at: Option<Instant>,
+    /// The macOS settings. Unused on Linux.
+    pub mac: crate::sys::macos::Prefs,
 }
 
 impl App {
@@ -202,11 +204,15 @@ impl App {
             demo: opts.demo,
             home,
             saved_at: None,
+            mac: if cfg!(target_os = "macos") && !opts.demo { crate::sys::macos::read() } else { Default::default() },
         }
     }
 
     /// The pages this desktop supports, in order.
     pub fn pages(&self) -> Vec<Page> {
+        if cfg!(target_os = "macos") && !self.demo {
+            return vec![Page::Appearance, Page::Keyboard, Page::Pointer];
+        }
         let can_bind = self.snap.as_ref().is_some_and(|s| s.can_bind);
         Page::ALL.into_iter().filter(|p| *p != Page::Shortcuts || can_bind).collect()
     }
@@ -232,6 +238,18 @@ impl App {
     pub fn set_theme(&mut self, c: Choice) {
         self.settings.theme = c;
         self.settings.save();
+    }
+
+    /// Changes one macOS setting and writes it at once. A failed write reads the settings back.
+    pub fn mac_set(&mut self, f: crate::sys::macos::Field, change: impl FnOnce(&mut crate::sys::macos::Prefs)) {
+        change(&mut self.mac);
+        match crate::sys::macos::write(f, &self.mac) {
+            Ok(()) => self.saved_at = Some(Instant::now()),
+            Err(detail) => {
+                self.mac = crate::sys::macos::read();
+                self.toast = Some(Toast { ok: false, title: "Could not save".into(), detail, at: Instant::now() });
+            }
+        }
     }
 
     pub fn refresh(&mut self) {

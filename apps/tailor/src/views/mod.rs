@@ -4,6 +4,7 @@ mod cursor;
 mod display;
 mod fonts;
 mod keyboard;
+mod macos;
 mod pointer;
 pub mod popup;
 pub mod shortcuts;
@@ -34,6 +35,13 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     ui.scope_builder(UiBuilder::new().max_rect(side.shrink2(vec2(10.0, 12.0))), |ui| sidebar::show(ui, t, app));
     let inner = body.shrink2(vec2(26.0, 20.0));
     ui.scope_builder(UiBuilder::new().max_rect(inner), |ui| {
+        if cfg!(target_os = "macos") && !app.demo {
+            ScrollArea::vertical().id_salt(app.page.key()).auto_shrink([false, false]).show(ui, |ui| {
+                ui.set_width(ui.available_width() - 10.0);
+                macos::show(ui, t, app);
+            });
+            return;
+        }
         let Some(_) = &app.snap else {
             let p = ui.painter();
             parts::spinner(p, inner.center() - vec2(0.0, 12.0), 9.0, t.iris, ui.input(|i| i.time));

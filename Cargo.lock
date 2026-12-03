@@ -3299,6 +3299,7 @@ dependencies = [
  "resvg",
  "serde_json",
  "soroi-desktop-keys",
+ "soroi-desktop-mac",
  "soroi-desktop-theme",
 ]
 
