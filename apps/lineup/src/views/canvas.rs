@@ -50,11 +50,11 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
 
     let mut area = Rect::from_min_max(pos2(rect.min.x + 16.0, rect.min.y + 44.0), pos2(rect.max.x - 16.0, rect.max.y - 14.0));
     let Some(snap) = &app.snap else {
-        parts::text(&p, area.center(), Align2::CENTER_CENTER, "Reading Hyprland", W::Medium, 13.0, t.muted);
+        parts::text(&p, area.center(), Align2::CENTER_CENTER, if cfg!(target_os = "macos") { "Reading the screens" } else { "Reading Hyprland" }, W::Medium, 13.0, t.muted);
         return;
     };
     if let Some(e) = &snap.error {
-        parts::text(&p, area.center() - vec2(0.0, 12.0), Align2::CENTER_CENTER, "Cannot reach Hyprland", W::SemiBold, 14.0, t.text);
+        parts::text(&p, area.center() - vec2(0.0, 12.0), Align2::CENTER_CENTER, if cfg!(target_os = "macos") { "Cannot read the screens" } else { "Cannot reach Hyprland" }, W::SemiBold, 14.0, t.text);
         parts::text(&p, area.center() + vec2(0.0, 12.0), Align2::CENTER_CENTER, e, W::Medium, 12.0, t.muted);
         return;
     }

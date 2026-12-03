@@ -7,8 +7,8 @@ use crate::theme::{Theme, W};
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let sub = match &app.snap {
-        None => "Reading Hyprland".to_string(),
-        Some(s) if s.error.is_some() => "Cannot reach Hyprland".to_string(),
+        None => if cfg!(target_os = "macos") { "Reading the screens" } else { "Reading Hyprland" }.to_string(),
+        Some(s) if s.error.is_some() => if cfg!(target_os = "macos") { "Cannot read the screens" } else { "Cannot reach Hyprland" }.to_string(),
         Some(s) => {
             let on = s.monitors.iter().filter(|m| !m.disabled).count();
             let off = s.monitors.len() - on;

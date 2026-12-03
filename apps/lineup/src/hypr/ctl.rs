@@ -1,3 +1,5 @@
+#![cfg_attr(target_os = "macos", allow(dead_code, unused_imports))]
+
 use std::io::{BufRead, BufReader};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
@@ -24,6 +26,12 @@ pub fn hyprctl(args: &[&str]) -> Result<String, String> {
     Ok(stdout)
 }
 
+#[cfg(target_os = "macos")]
+pub fn monitors() -> Result<Vec<Monitor>, String> {
+    super::mac::monitors()
+}
+
+#[cfg(not(target_os = "macos"))]
 pub fn monitors() -> Result<Vec<Monitor>, String> {
     parse_monitors(&hyprctl(&["monitors", "all", "-j"])?)
 }
@@ -62,6 +70,12 @@ fn socket2() -> Option<PathBuf> {
 
 /// Calls `on_change` when a screen is plugged, unplugged or the config reloads.
 /// Reconnects after Hyprland restarts. The poll still runs, so a lost socket only delays updates.
+#[cfg(target_os = "macos")]
+pub fn listen(_on_change: impl Fn() + Send + 'static) {
+    super::mac::listen_never();
+}
+
+#[cfg(not(target_os = "macos"))]
 pub fn listen(on_change: impl Fn() + Send + 'static) {
     std::thread::spawn(move || {
         loop {

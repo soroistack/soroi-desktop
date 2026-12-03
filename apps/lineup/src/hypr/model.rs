@@ -180,7 +180,7 @@ impl Monitor {
 
 pub fn is_internal_name(name: &str) -> bool {
     let n = name.trim().to_ascii_uppercase();
-    n.starts_with("EDP") || n.starts_with("LVDS") || n.starts_with("DSI")
+    n.starts_with("EDP") || n.starts_with("LVDS") || n.starts_with("DSI") || n.starts_with("BUILT-IN")
 }
 
 pub fn parse_monitors(json: &str) -> Result<Vec<Monitor>, String> {

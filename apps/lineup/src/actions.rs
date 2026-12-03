@@ -1,3 +1,5 @@
+#![cfg_attr(target_os = "macos", allow(dead_code, unused_imports))]
+
 use std::sync::mpsc::Sender;
 use std::time::Duration;
 
@@ -43,6 +45,27 @@ pub fn spawn(ctx: egui::Context, tx: Sender<Outcome>, job: Job, demo: Option<dem
     });
 }
 
+#[cfg(target_os = "macos")]
+fn run(job: Job) -> Outcome {
+    use crate::hypr::mac;
+    match job {
+        Job::Apply { setups, revert } => {
+            let kind = if revert { Kind::Reverted } else { Kind::Applied };
+            match mac::apply(&setups) {
+                Ok(note) if note.is_empty() => Outcome { kind, ok: true, title: String::new(), detail: String::new() },
+                Ok(note) => Outcome { kind, ok: false, title: "macOS changed the layout".into(), detail: note },
+                Err(e) => Outcome { kind, ok: false, title: "Could not apply".into(), detail: e },
+            }
+        }
+        Job::Save => match mac::save() {
+            Ok(()) => Outcome { kind: Kind::Saved, ok: true, title: "Layout saved".into(), detail: "macOS keeps it after login".into() },
+            Err(e) => Outcome { kind: Kind::Saved, ok: false, title: "Could not save".into(), detail: e },
+        },
+        Job::Forget { .. } => Outcome { kind: Kind::Forgot, ok: true, title: "Forgotten".into(), detail: String::new() },
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
 fn run(job: Job) -> Outcome {
     match job {
         Job::Apply { setups, revert } => {
