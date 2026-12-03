@@ -17,7 +17,14 @@ pub fn reveal(path: &Path) -> Result<(), String> {
         .map_err(|e| format!("{opener}: {e}"))
 }
 
+/// Moves a file or folder to the Trash through Finder, so "Put Back" works.
+#[cfg(target_os = "macos")]
+pub fn trash(path: &Path) -> Result<(), String> {
+    soroi_desktop_mac::trash(path)
+}
+
 /// Moves a file or folder to the desktop trash with `gio trash`, so the user can still restore it.
+#[cfg(not(target_os = "macos"))]
 pub fn trash(path: &Path) -> Result<(), String> {
     let out = Command::new("gio")
         .arg("trash")

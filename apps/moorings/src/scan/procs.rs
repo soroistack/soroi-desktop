@@ -1,6 +1,9 @@
 //! Processes from /proc: who owns a socket, the tree around it, its age, memory and CPU time.
+//! On macOS the same data comes from libproc, see `mac.rs`.
+#![cfg_attr(target_os = "macos", allow(dead_code))]
 
 use std::collections::{HashMap, HashSet};
+#[cfg(not(target_os = "macos"))]
 use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;
 
@@ -29,16 +32,26 @@ impl Info {
     }
 }
 
+#[cfg(not(target_os = "macos"))]
 fn pids() -> Vec<i32> {
     let Ok(dir) = std::fs::read_dir("/proc") else { return Vec::new() };
     dir.flatten().filter_map(|e| e.file_name().to_str()?.parse().ok()).collect()
 }
 
 /// Every process. Fields that need more rights stay empty.
+#[cfg(target_os = "macos")]
+pub fn all() -> HashMap<i32, Info> {
+    let (boot, hz) = (boot_time(), ticks_per_second());
+    super::mac::pids().into_iter().filter_map(|p| Some((p, super::mac::one(p, boot, hz)?))).collect()
+}
+
+/// Every process. Fields that need more rights stay empty.
+#[cfg(not(target_os = "macos"))]
 pub fn all() -> HashMap<i32, Info> {
     pids().into_iter().filter_map(|p| Some((p, one(p)?))).collect()
 }
 
+#[cfg(not(target_os = "macos"))]
 fn one(pid: i32) -> Option<Info> {
     let dir = PathBuf::from(format!("/proc/{pid}"));
     let stat = std::fs::read_to_string(dir.join("stat")).ok()?;
@@ -82,7 +95,20 @@ pub fn my_uid() -> u32 {
     unsafe { libc::getuid() }
 }
 
+/// The start time of a running process, in the same ticks as `Info::start`. None for a zombie.
+#[cfg(target_os = "macos")]
+pub fn live_start(pid: i32) -> Option<u64> {
+    super::mac::live_start(pid, boot_time(), ticks_per_second())
+}
+
 /// Unix seconds of the last boot.
+#[cfg(target_os = "macos")]
+pub fn boot_time() -> i64 {
+    super::mac::boot_time()
+}
+
+/// Unix seconds of the last boot.
+#[cfg(not(target_os = "macos"))]
 pub fn boot_time() -> i64 {
     std::fs::read_to_string("/proc/stat")
         .ok()
@@ -90,7 +116,14 @@ pub fn boot_time() -> i64 {
         .unwrap_or(0)
 }
 
+/// The PIDs that hold each of these sockets, as `lsof` saw them in this scan.
+#[cfg(target_os = "macos")]
+pub fn owners(inodes: &HashSet<u64>) -> HashMap<u64, Vec<i32>> {
+    super::mac::owners().into_iter().filter(|(i, _)| inodes.contains(i)).collect()
+}
+
 /// The PIDs that hold each of these socket inodes. Other users' processes cannot be read.
+#[cfg(not(target_os = "macos"))]
 pub fn owners(inodes: &HashSet<u64>) -> HashMap<u64, Vec<i32>> {
     let mut out: HashMap<u64, Vec<i32>> = HashMap::new();
     for pid in pids() {
@@ -130,7 +163,14 @@ pub fn tree(root: i32, all: &HashMap<i32, Info>) -> Vec<(i32, usize)> {
     out
 }
 
+/// The user name of a uid.
+#[cfg(target_os = "macos")]
+pub fn user(uid: u32) -> String {
+    super::mac::user(uid)
+}
+
 /// The user name of a uid, from /etc/passwd.
+#[cfg(not(target_os = "macos"))]
 pub fn user(uid: u32) -> String {
     let text = std::fs::read_to_string("/etc/passwd").unwrap_or_default();
     text.lines()

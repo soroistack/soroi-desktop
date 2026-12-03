@@ -1,4 +1,5 @@
 //! Mounted filesystems with their size and free space, for the start screen.
+#![cfg_attr(target_os = "macos", allow(dead_code))]
 
 use std::ffi::CString;
 use std::path::PathBuf;
@@ -28,6 +29,42 @@ const REAL: [&str; 16] = [
     "nfs", "nfs4", "cifs",
 ];
 
+/// Mounted volumes from `getmntinfo`. `/System/Volumes/*` hold the sealed system and its
+/// firmlinked data volume, which `/` already shows, so they are left out.
+#[cfg(target_os = "macos")]
+pub fn list() -> Vec<Mount> {
+    const MAC_REAL: [&str; 8] = ["apfs", "hfs", "exfat", "msdos", "ntfs", "smbfs", "nfs", "afpfs"];
+    let mut buf: *mut libc::statfs = std::ptr::null_mut();
+    // SAFETY: getmntinfo points `buf` at a static array that holds `n` entries.
+    let n = unsafe { libc::getmntinfo(&mut buf, libc::MNT_NOWAIT) };
+    if n <= 0 || buf.is_null() {
+        return Vec::new();
+    }
+    // SAFETY: `buf` holds `n` initialised entries, see above.
+    let rows = unsafe { std::slice::from_raw_parts(buf, n as usize) };
+    let text = |chars: &[libc::c_char]| {
+        let bytes: Vec<u8> = chars.iter().take_while(|&&c| c != 0).map(|&c| c as u8).collect();
+        String::from_utf8_lossy(&bytes).into_owned()
+    };
+    let mut out: Vec<Mount> = Vec::new();
+    for r in rows {
+        let path = PathBuf::from(text(&r.f_mntonname));
+        let fstype = text(&r.f_fstypename);
+        let hidden_mac = path.starts_with("/System/Volumes") || r.f_flags & libc::MNT_DONTBROWSE as u32 != 0;
+        if !MAC_REAL.contains(&fstype.as_str()) || hidden_mac || out.iter().any(|m| m.path == path) {
+            continue;
+        }
+        let Some((total, free)) = statvfs(&path) else { continue };
+        if total == 0 {
+            continue;
+        }
+        out.push(Mount { path, device: text(&r.f_mntfromname), fstype, total, free });
+    }
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    out
+}
+
+#[cfg(not(target_os = "macos"))]
 pub fn list() -> Vec<Mount> {
     let text = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
     let mut out: Vec<Mount> = Vec::new();

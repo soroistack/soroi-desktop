@@ -10,8 +10,15 @@ pub struct Socket {
     pub inode: u64,
 }
 
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 const LISTEN: &str = "0A";
 
+#[cfg(target_os = "macos")]
+pub fn read() -> Vec<Socket> {
+    super::mac::sockets()
+}
+
+#[cfg(not(target_os = "macos"))]
 pub fn read() -> Vec<Socket> {
     ["/proc/net/tcp", "/proc/net/tcp6"]
         .iter()
@@ -19,6 +26,7 @@ pub fn read() -> Vec<Socket> {
         .collect()
 }
 
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 fn parse(text: &str) -> Vec<Socket> {
     text.lines().skip(1).filter_map(line).collect()
 }

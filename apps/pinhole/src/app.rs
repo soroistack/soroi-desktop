@@ -249,18 +249,14 @@ impl App {
         }
     }
 
-    /// Moves the shown image to the trash with `gio trash`, then shows the next one.
+    /// Moves the shown image to the trash, then shows the next one.
     pub fn trash(&mut self) {
         let Some(path) = self.current().cloned() else {
             return;
         };
         let name = folder::name(&path);
-        let r = std::process::Command::new("gio")
-            .arg("trash")
-            .arg(&path)
-            .output();
-        match r {
-            Ok(out) if out.status.success() => {
+        match move_to_trash(&path, &name) {
+            Ok(()) => {
                 self.folder.images.remove(self.index);
                 self.loader.forget(&path);
                 self.thumbs.forget(&path);
@@ -269,11 +265,7 @@ impl App {
                 self.go(i);
                 self.say(&format!("Moved {name} to the trash"), false);
             }
-            Ok(out) => {
-                let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-                self.say(&format!("Cannot move {name} to the trash: {err}"), true);
-            }
-            Err(e) => self.say(&format!("Cannot run gio trash: {e}"), true),
+            Err(msg) => self.say(&msg, true),
         }
     }
 
@@ -514,5 +506,23 @@ impl eframe::App for App {
             .unwrap_or(Theme::MAIN)
             .base
             .to_normalized_gamma_f32()
+    }
+}
+
+/// Moves a file to the Trash through Finder, so "Put Back" works.
+#[cfg(target_os = "macos")]
+fn move_to_trash(path: &Path, name: &str) -> Result<(), String> {
+    soroi_desktop_mac::trash(path).map_err(|e| format!("Cannot move {name} to the trash: {e}"))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn move_to_trash(path: &Path, name: &str) -> Result<(), String> {
+    match std::process::Command::new("gio").arg("trash").arg(path).output() {
+        Ok(out) if out.status.success() => Ok(()),
+        Ok(out) => {
+            let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            Err(format!("Cannot move {name} to the trash: {err}"))
+        }
+        Err(e) => Err(format!("Cannot run gio trash: {e}")),
     }
 }

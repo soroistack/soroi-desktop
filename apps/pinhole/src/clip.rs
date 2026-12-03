@@ -20,6 +20,12 @@ pub enum Copied {
 /// Runs on a worker thread. PNG is the type every app accepts on paste.
 pub fn prepare(path: &Path, turns: u8) -> Result<Copied, String> {
     let img = turn(upright(path)?, turns);
+    #[cfg(target_os = "macos")]
+    {
+        soroi_desktop_mac::copy_png(&png(&img)?)?;
+        return Ok(Copied::Done);
+    }
+    #[allow(unreachable_code)]
     let wayland = cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some();
     if wayland {
         match wl_copy(&png(&img)?) {

@@ -1,0 +1,8 @@
+[package]
+name = "soroi-desktop-mac"
+version = "0.1.0"
+description = "macOS helpers shared by the Soroi Desktop apps: open, trash, clipboard, notifications, admin commands"
+publish = false
+edition.workspace = true
+license.workspace = true
+repository.workspace = true

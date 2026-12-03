@@ -201,7 +201,22 @@ impl App {
         });
     }
 
+    /// Starts `backdrop --daemon` as a LaunchAgent, so it also runs after the next login.
+    #[cfg(target_os = "macos")]
+    pub fn start_rotation(&mut self) {
+        let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("backdrop"));
+        let exe = exe.to_string_lossy();
+        match soroi_desktop_mac::install_launch_agent("dev.soroi.backdrop", &[&exe, "--daemon"]) {
+            Ok(()) => {
+                self.rotating = true;
+                self.say("Rotation started", false);
+            }
+            Err(e) => self.say(&format!("Cannot start the rotation: {e}"), true),
+        }
+    }
+
     /// Starts `backdrop --daemon` in its own process group, so it outlives this window.
+    #[cfg(not(target_os = "macos"))]
     pub fn start_rotation(&mut self) {
         use std::os::unix::process::CommandExt;
         let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("backdrop"));
@@ -225,7 +240,7 @@ impl App {
         let dir = self
             .view_set()
             .map_or(self.settings.library.clone(), |s| s.path.clone());
-        if let Err(e) = std::process::Command::new("xdg-open").arg(&dir).spawn() {
+        if let Err(e) = std::process::Command::new(if cfg!(target_os = "macos") { "open" } else { "xdg-open" }).arg(&dir).spawn() {
             self.say(&format!("Cannot open {}: {e}", dir.display()), true);
         }
     }

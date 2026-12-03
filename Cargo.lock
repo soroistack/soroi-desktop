@@ -282,6 +282,7 @@ dependencies = [
  "image",
  "libc",
  "png",
+ "soroi-desktop-mac",
  "soroi-desktop-theme",
 ]
 
@@ -1387,6 +1388,7 @@ dependencies = [
  "eframe",
  "libc",
  "png",
+ "soroi-desktop-mac",
  "soroi-desktop-theme",
 ]
 
@@ -1822,6 +1824,7 @@ dependencies = [
  "png",
  "resvg",
  "serde_json",
+ "soroi-desktop-mac",
  "soroi-desktop-theme",
 ]
 
@@ -2469,6 +2472,7 @@ dependencies = [
  "image",
  "kamadak-exif",
  "png",
+ "soroi-desktop-mac",
  "soroi-desktop-theme",
 ]
 
@@ -3143,6 +3147,10 @@ dependencies = [
 
 [[package]]
 name = "soroi-desktop-keys"
+version = "0.1.0"
+
+[[package]]
+name = "soroi-desktop-mac"
 version = "0.1.0"
 
 [[package]]

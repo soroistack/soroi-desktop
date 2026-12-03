@@ -70,9 +70,9 @@ fn result(r: Result<(), String>, title: &str, detail: &str) -> Outcome {
 
 fn run(a: Action) -> Outcome {
     match a {
-        Action::Open(url) => result(detached("xdg-open", &[&url], None), "Opened", &url),
+        Action::Open(url) => result(detached(OPENER, &[&url], None), "Opened", &url),
         Action::Folder(dir) => {
-            result(detached("xdg-open", &[&dir.display().to_string()], None), "Opened", &tilde(&dir))
+            result(detached(OPENER, &[&dir.display().to_string()], None), "Opened", &tilde(&dir))
         }
         Action::Terminal(dir) => result(terminal(&dir), "Terminal opened", &tilde(&dir)),
         Action::Stop { name, container: Some(id), force, .. } => {
@@ -95,7 +95,16 @@ fn run(a: Action) -> Outcome {
     }
 }
 
+const OPENER: &str = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+
 /// True while this exact process runs. A zombie counts as gone.
+#[cfg(target_os = "macos")]
+fn alive(p: &Proc) -> bool {
+    procs::live_start(p.pid) == Some(p.start)
+}
+
+/// True while this exact process runs. A zombie counts as gone.
+#[cfg(not(target_os = "macos"))]
 fn alive(p: &Proc) -> bool {
     let Ok(stat) = std::fs::read_to_string(format!("/proc/{}/stat", p.pid)) else { return false };
     let Some(i) = stat.rfind(')') else { return false };
@@ -143,6 +152,19 @@ fn detached(bin: &str, args: &[&str], dir: Option<&Path>) -> Result<(), String> 
     Ok(())
 }
 
+/// Opens the first terminal app found, in `dir`. Terminal ships with macOS.
+#[cfg(target_os = "macos")]
+fn terminal(dir: &Path) -> Result<(), String> {
+    let apps = ["Ghostty", "iTerm", "WezTerm", "kitty", "Alacritty"];
+    let app = apps
+        .iter()
+        .find(|a| Path::new(&format!("/Applications/{a}.app")).exists())
+        .copied()
+        .unwrap_or("Terminal");
+    detached("open", &["-a", app, &dir.display().to_string()], None)
+}
+
+#[cfg(not(target_os = "macos"))]
 fn terminal(dir: &Path) -> Result<(), String> {
     let own = std::env::var("TERMINAL").unwrap_or_default();
     let known = ["xdg-terminal-exec", own.as_str(), "kitty", "ghostty", "foot", "alacritty", "wezterm", "konsole"];

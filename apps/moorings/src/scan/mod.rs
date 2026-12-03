@@ -1,6 +1,9 @@
 pub mod docker;
 pub mod framework;
 pub mod git;
+#[cfg(target_os = "macos")]
+mod mac;
+mod macparse;
 pub mod procs;
 pub mod sockets;
 

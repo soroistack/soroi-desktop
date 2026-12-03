@@ -1,8 +1,11 @@
 //! Talks to awww (formerly swww), the daemon that draws the wallpaper.
+//! On macOS it sets the desktop picture through System Events instead.
 
 use std::path::{Path, PathBuf};
+#[cfg(not(target_os = "macos"))]
 use std::process::Command;
 
+#[cfg(not(target_os = "macos"))]
 fn tool() -> &'static str {
     static TOOL: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
     TOOL.get_or_init(|| {
@@ -18,7 +21,18 @@ fn tool() -> &'static str {
     })
 }
 
+/// Shows `image` on every screen and points `link` at it.
+#[cfg(target_os = "macos")]
+pub fn apply(image: &Path, link: Option<&Path>) -> Result<(), String> {
+    soroi_desktop_mac::set_wallpaper(image).map_err(|e| format!("cannot set the desktop picture: {e}"))?;
+    if let Some(link) = link {
+        relink(link, image).map_err(|e| format!("cannot update {}: {e}", link.display()))?;
+    }
+    Ok(())
+}
+
 /// Shows `image` on every output and points `link` at it.
+#[cfg(not(target_os = "macos"))]
 pub fn apply(image: &Path, link: Option<&Path>) -> Result<(), String> {
     let out = Command::new(tool())
         .arg("img")
@@ -46,7 +60,24 @@ fn relink(link: &Path, target: &Path) -> std::io::Result<()> {
     std::fs::rename(tmp, link)
 }
 
+/// The picture each screen shows now. System Events gives them as one comma-separated line.
+#[cfg(target_os = "macos")]
+pub fn query() -> Vec<PathBuf> {
+    let script = "tell application \"System Events\" to get picture of every desktop";
+    let Ok(text) = soroi_desktop_mac::osascript(script) else {
+        return Vec::new();
+    };
+    text.split(", ").map(str::trim).filter(|p| p.starts_with('/')).map(PathBuf::from).collect()
+}
+
+/// macOS always draws the desktop picture itself.
+#[cfg(target_os = "macos")]
+pub fn running() -> bool {
+    true
+}
+
 /// The image each output shows now. Outputs that show a color are left out.
+#[cfg(not(target_os = "macos"))]
 pub fn query() -> Vec<PathBuf> {
     let Ok(out) = Command::new(tool()).arg("query").output() else {
         return Vec::new();
@@ -54,6 +85,7 @@ pub fn query() -> Vec<PathBuf> {
     parse_query(&String::from_utf8_lossy(&out.stdout))
 }
 
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 fn parse_query(text: &str) -> Vec<PathBuf> {
     text.lines()
         .filter_map(|l| l.split_once("currently displaying: image: "))
@@ -62,6 +94,7 @@ fn parse_query(text: &str) -> Vec<PathBuf> {
 }
 
 /// True when awww-daemon answers.
+#[cfg(not(target_os = "macos"))]
 pub fn running() -> bool {
     Command::new(tool())
         .arg("query")

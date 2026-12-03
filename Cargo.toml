@@ -9,6 +9,7 @@ repository = "https://github.com/soroistack/soroi-desktop"
 
 [workspace.dependencies]
 soroi-desktop-keys = { path = "crates/keys" }
+soroi-desktop-mac = { path = "crates/mac" }
 soroi-desktop-theme = { path = "crates/theme" }
 dirs = "7.0.0"
 eframe = { version = "0.37.0", default-features = false, features = ["clipboard", "default_fonts", "glow", "wayland", "x11"] }
