@@ -13,6 +13,11 @@ pub fn devices(raws: &[Raw], cpu: &Cpu) -> Vec<Device> {
     for r in raws {
         out.extend(device(r));
     }
+    finish(out)
+}
+
+/// Adds the location and child rows, fills the search text and sorts the list. The macOS scan uses it too.
+pub fn finish(mut out: Vec<Device>) -> Vec<Device> {
     let titles: HashMap<String, (String, String)> = out.iter().map(|d| (d.key.clone(), (d.title.clone(), d.bus.clone()))).collect();
     let mut children: HashMap<String, Vec<Row>> = HashMap::new();
     for d in &out {
@@ -54,7 +59,7 @@ fn rank(d: &Device) -> u8 {
     }
 }
 
-fn processor(c: &Cpu) -> Device {
+pub fn processor(c: &Cpu) -> Device {
     let title = c
         .model
         .replace("(R)", "")
@@ -76,7 +81,10 @@ fn processor(c: &Cpu) -> Device {
         None => c.cores.to_string(),
     };
     let mut rows = vec![Row::text("Model", c.model.clone()), Row::text("Cores", cores), Row::text("Threads", c.threads.to_string())];
-    rows.push(Row::text("Clock now", format!("{} on average", format::ghz(c.mhz))));
+    // Apple chips report no clock speed.
+    if c.mhz > 0.0 {
+        rows.push(Row::text("Clock now", format!("{} on average", format::ghz(c.mhz))));
+    }
     if c.max_mhz > 0.0 {
         rows.push(Row::text("Top clock", format::ghz(c.max_mhz)));
     }
@@ -109,7 +117,7 @@ fn processor(c: &Cpu) -> Device {
         driver: None,
         status: Status::Ok,
         summary: format!("{} cores, {} threads", c.cores, c.threads),
-        value: format::ghz(c.mhz),
+        value: if c.mhz > 0.0 { format::ghz(c.mhz) } else { format!("{:.0}%", c.load * 100.0) },
         ids: String::new(),
         parent: None,
         sections: vec![Section::new("Processor", rows), Section::new("Features", more)],

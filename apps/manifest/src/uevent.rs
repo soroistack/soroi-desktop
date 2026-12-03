@@ -1,4 +1,5 @@
 //! Listens for kernel uevents, so a plugged device shows at once instead of on the next tick.
+#![cfg_attr(target_os = "macos", allow(dead_code, unused_imports))]
 
 use std::sync::mpsc::Sender;
 
@@ -6,6 +7,12 @@ use crate::poller::Cmd;
 
 /// Sends `Cmd::Uevent` for every device the kernel adds, removes or changes. Returns false when the
 /// socket cannot open; the poller then only rescans on its timer.
+#[cfg(not(target_os = "linux"))]
+pub fn listen(_tx: Sender<Cmd>) -> bool {
+    false
+}
+
+#[cfg(target_os = "linux")]
 pub fn listen(tx: Sender<Cmd>) -> bool {
     // SAFETY: plain socket calls on a socket this function owns. The address is a zeroed sockaddr_nl.
     let fd = unsafe { libc::socket(libc::AF_NETLINK, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, libc::NETLINK_KOBJECT_UEVENT) };

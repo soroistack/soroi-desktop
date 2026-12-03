@@ -241,6 +241,11 @@ impl App {
     }
 
     pub fn open_pairing(&mut self, ctx: &egui::Context) {
+        // macOS pairs only in its own Bluetooth settings.
+        if cfg!(target_os = "macos") && !self.demo {
+            let _ = std::process::Command::new("open").arg("x-apple.systempreferences:com.apple.BluetoothSettings").spawn();
+            return;
+        }
         if self.pairing.is_none() {
             self.pairing = Some(pairing::Session::start(ctx.clone(), self.demo));
             self.pair_pin.clear();

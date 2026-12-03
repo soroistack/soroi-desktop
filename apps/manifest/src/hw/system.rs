@@ -1,4 +1,5 @@
 //! The processor and the machine. They have no single sysfs device, so they come from procfs and DMI.
+#![cfg_attr(target_os = "macos", allow(dead_code, unused_imports))]
 
 use std::collections::HashSet;
 use std::path::Path;

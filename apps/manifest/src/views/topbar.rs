@@ -24,7 +24,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                 sub.push(format!("{missing} without a driver"));
             }
             if !s.machine.kernel.is_empty() {
-                sub.push(format!("Linux {}", s.machine.kernel));
+                let os = if cfg!(target_os = "macos") { "macOS" } else { "Linux" };
+                sub.push(format!("{os} {}", s.machine.kernel));
             }
             (s.machine.hostname.clone(), sub.join(" · "))
         }

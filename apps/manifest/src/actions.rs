@@ -1,4 +1,5 @@
 //! Runs device actions in a thread. They shell out to udisksctl, rfkill, bluetoothctl and xdg-open.
+#![cfg_attr(target_os = "macos", allow(dead_code, unused_imports))]
 
 use std::process::Command;
 use std::sync::mpsc::Sender;
@@ -80,6 +81,12 @@ fn fail_title(a: &Action) -> String {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn run(a: &Action) -> Result<String, String> {
+    crate::hw::mac::live::act(a)
+}
+
+#[cfg(not(target_os = "macos"))]
 fn run(a: &Action) -> Result<String, String> {
     match a {
         Action::Eject { disk, .. } => {
