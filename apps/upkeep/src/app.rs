@@ -443,23 +443,18 @@ impl App {
                 if let Some(code) = end {
                     let what = job.noun();
                     let ok = code == Some(0);
-                    if upgrade::auth_failed(code) {
+                    if !ok && self.log.as_ref().is_some_and(|l| upgrade::no_agent(&l.lines)) {
+                        let job = (**job).clone();
                         self.log = None;
-                        self.toast(false, &format!("{what} not started"), "The password dialog was closed");
-                    } else if ok {
-                        self.log = None;
-                        self.toast(true, &format!("{what} finished"), "Checking again");
-                    } else {
-                        let detail = code.map_or("It was stopped".to_string(), |c| format!("Exit code {c}. The log shows why"));
-                        if let Some(log) = &mut self.log {
-                            log.ok = Some(false);
-                            log.title = format!("{what} failed");
+                        self.run = Run::Idle;
+                        self.start_job(ctx, job);
+                        if let Run::Terminal { terminal, .. } = &self.run {
+                            let detail = format!("No password helper runs on this desktop. It runs in {terminal} instead");
+                            self.toast(false, &format!("{what} moved to the terminal"), &detail);
                         }
-                        self.toast(false, &format!("{what} failed"), &detail);
+                    } else {
+                        self.finish_background(ctx, code, what);
                     }
-                    self.run = Run::Idle;
-                    self.browse.refresh(ctx);
-                    self.check(ctx);
                 }
             }
             Run::Idle => {
@@ -750,6 +745,26 @@ impl App {
             Job::Update(u) => browse::update_background(u, self.helper()),
             Job::Install(_) | Job::Remove(_) => None,
         }
+    }
+
+    fn finish_background(&mut self, ctx: &egui::Context, code: Option<i32>, what: &str) {
+        if upgrade::auth_failed(code) {
+            self.log = None;
+            self.toast(false, &format!("{what} not started"), "The password dialog was closed");
+        } else if code == Some(0) {
+            self.log = None;
+            self.toast(true, &format!("{what} finished"), "Checking again");
+        } else {
+            let detail = code.map_or("It was stopped".to_string(), |c| format!("Exit code {c}. The log shows why"));
+            if let Some(log) = &mut self.log {
+                log.ok = Some(false);
+                log.title = format!("{what} failed");
+            }
+            self.toast(false, &format!("{what} failed"), &detail);
+        }
+        self.run = Run::Idle;
+        self.browse.refresh(ctx);
+        self.check(ctx);
     }
 
     fn start_background(&mut self, ctx: &egui::Context, job: Job, cmd: &str) {

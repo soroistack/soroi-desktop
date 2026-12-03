@@ -136,9 +136,24 @@ pub fn auth_failed(code: Option<i32>) -> bool {
     matches!(code, Some(126 | 127))
 }
 
+/// pkexec prints one of these when no polkit agent runs, so no password dialog can open.
+/// yay and paru then exit 1, so the exit code alone does not tell.
+pub fn no_agent(lines: &[String]) -> bool {
+    lines.iter().any(|l| {
+        l.contains("No authentication agent found") || l.contains("Error creating textual authentication agent")
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_missing_polkit_agent() {
+        let tty = "Error creating textual authentication agent: Error opening current controlling terminal";
+        assert!(no_agent(&["==> Finished making: x".into(), tty.into()]));
+        assert!(!no_agent(&["error: failed to commit transaction".into()]));
+    }
 
     #[test]
     fn strips_colors() {
