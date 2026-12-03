@@ -249,6 +249,32 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       },
     ],
   },
+  sheets: {
+    file: "~/.config/soroi-sheets/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      {
+        key: "server",
+        default: "https://sheets.soroi.dev",
+        meaning: "The Soroi server that Connect uses. Set it in Settings before you connect.",
+      },
+    ],
+    files: [
+      {
+        paths: ["~/.local/share/soroi-sheets/books/"],
+        holds: "One JSON file per sheet, with its tabs, cells and column widths.",
+      },
+      {
+        paths: ["~/.local/share/soroi-sheets/deleted", "~/.local/share/soroi-sheets/synced-with"],
+        holds: "The sync state: synced sheets you deleted here, and the server they synced with. Empty until you connect Soroi.",
+      },
+      {
+        paths: ["~/.config/soroi-sheets/account"],
+        holds: "The Soroi server and API token, after you connect. Only you can read it.",
+      },
+    ],
+  },
   burrow: {
     file: "~/.config/burrow/settings",
     writes: true,

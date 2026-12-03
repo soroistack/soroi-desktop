@@ -1,0 +1,64 @@
+# Sheets
+
+Spreadsheets on this computer: sheets with tabs, cells with a value or a formula, bold, column
+widths, CSV in and out. Every sheet is saved on this computer first, with no account. Connect
+Soroi in Settings to use the same sheets in the web app at [sheets.soroi.dev](https://sheets.soroi.dev)
+and on your other computers.
+
+![A sheet](docs/sheet.png)
+
+- **Formulas**: `SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `COUNTA`, `IF`, `IFERROR`, `AND`, `OR`,
+  `NOT`, `ROUND`, `INT`, `ABS`, `SQRT`, `MOD`, `POWER`, `CONCAT`, `CONCATENATE`, `LEN`, `UPPER`,
+  `LOWER`, `TRIM`, `LEFT`, `RIGHT`, `SUMIF` and `COUNTIF`, with `+ - * / ^ & %` and comparisons.
+  References work across tabs: `=Prices!B2`, `='Trip costs'!A1:A9`.
+- **Click to add a reference**: while you type a formula, a click on a cell after an operator or
+  `(` adds its address. A second click replaces it.
+- **References keep pointing at the same cells** when you insert or delete rows and columns or
+  rename a tab.
+- **CSV**: open CSV, TSV and semicolon files (drop them on the window, or Ctrl+O) as a new sheet.
+  Save the open tab as CSV.
+- **Sync**: off until you connect. Sheets syncs whole sheets every minute and a few seconds after
+  you type. A sheet changed here and on the web keeps both: the copy from this computer gets
+  "(this computer)" in its title.
+
+The same formula engine runs in the web app. Both pass the cases in
+`src/formula/cases.json`, a copy of the web app's file.
+
+![The list of sheets](docs/list.png)
+
+## Use
+
+```
+soroi-sheets                    # the list of sheets
+soroi-sheets bank.csv           # open a CSV file as a new sheet
+soroi-sheets --book "Budget"    # open a sheet by its title or id
+```
+
+| Key                       | Does                                      |
+| ------------------------- | ----------------------------------------- |
+| Arrows, Tab, Enter        | Move. Shift selects, Ctrl jumps to the end of a block |
+| Typing                    | Replaces the cell. Enter or F2 edits it   |
+| Esc                       | Cancels the edit                          |
+| Delete                    | Clears the selection                      |
+| Ctrl+C, Ctrl+X, Ctrl+V    | Copy, cut and paste. Formulas move along  |
+| Ctrl+D, Ctrl+R            | Fill down, fill right                     |
+| Ctrl+B                    | Bold                                      |
+| Ctrl+Z, Ctrl+Y            | Undo, redo                                |
+| Ctrl+N, Ctrl+O            | New sheet, open a CSV file                |
+
+Double-click a tab to rename it. Right-click it to move or delete it.
+
+## Files
+
+- `~/.local/share/soroi-sheets/books/<id>.json`: one file per sheet.
+- `~/.local/share/soroi-sheets/deleted` and `synced-with`: the sync state.
+- `~/.config/soroi-sheets/settings`: `theme` and `server`.
+- `~/.config/soroi-sheets/account`: the Soroi server and API token, readable only by you.
+
+## Develop
+
+```
+cargo run -p soroi-sheets -- --demo              # made-up sheets kept in memory, for screenshots
+scripts/shot.sh docs/sheet.png --demo            # screenshot on a hidden Hyprland output
+cargo test -p soroi-sheets
+```

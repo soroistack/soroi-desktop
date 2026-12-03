@@ -29,6 +29,7 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Standby](apps/standby)         | Power and idle: profiles, charge limit, idle timers and lid       |
 | [Viewfinder](apps/viewfinder)   | Screenshots and recordings: select an area, mark it up or trim it |
 | [Notes](apps/soroi-notes)       | Notes on this computer: pages, page links and images, Soroi sync  |
+| [Sheets](apps/soroi-sheets)     | Spreadsheets on this computer: tabs, formulas, CSV, Soroi sync    |
 | [soroi-setup](apps/soroi-setup) | First-run setup: apps, desktop shortcuts and autostart, a theme   |
 
 Every app runs on Linux and macOS. On macOS the system tools drive the macOS parts: Core Audio,

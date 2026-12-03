@@ -10,6 +10,7 @@ import lookoutIcon from "~/assets/icons/lookout.svg";
 import manifestIcon from "~/assets/icons/manifest.svg";
 import mooringsIcon from "~/assets/icons/moorings.svg";
 import notesIcon from "~/assets/icons/notes.svg";
+import sheetsIcon from "~/assets/icons/sheets.svg";
 import pinholeIcon from "~/assets/icons/pinhole.svg";
 import skylineIcon from "~/assets/icons/skyline.svg";
 import standbyIcon from "~/assets/icons/standby.svg";
@@ -29,6 +30,7 @@ import lookoutShot from "~/assets/screenshots/lookout.png";
 import manifestShot from "~/assets/screenshots/manifest.png";
 import mooringsShot from "~/assets/screenshots/moorings.png";
 import notesShot from "~/assets/screenshots/notes.png";
+import sheetsShot from "~/assets/screenshots/sheets.png";
 import pinholeShot from "~/assets/screenshots/pinhole.png";
 import skylineShot from "~/assets/screenshots/skyline.png";
 import standbyShot from "~/assets/screenshots/standby.png";
@@ -404,6 +406,30 @@ export const APPS: DesktopApp[] = [
     systems: "Linux and macOS",
     dir: "soroi-notes",
     install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-notes`,
+  },
+  {
+    id: "sheets",
+    name: "Sheets",
+    job: "Spreadsheet",
+    group: "both",
+    summary:
+      "Sheets with tabs and formulas, saved on your computer with no account. Open a CSV file from your bank or from Excel and start counting. Connect Soroi in Settings if you want the same sheets on the web and on your other computers.",
+    facts: [
+      ["Formulas", "SUM, AVERAGE, IF, SUMIF, ROUND and 22 more, with references to other tabs. Click a cell while you type a formula to add its address."],
+      ["Keyboard", "Arrows, Shift and Ctrl move and select like other spreadsheets. Ctrl+D fills down, and copy and paste keep the formulas."],
+      ["CSV", "Opens CSV, TSV and semicolon files from any program, and saves a tab as CSV."],
+      ["Sync", "Off until you connect. A sheet changed in two places keeps both copies, so nothing is lost."],
+    ],
+    icon: sheetsIcon,
+    shot: {
+      src: sheetsShot,
+      alt: "Sheets: a team budget with four quarters, the totals row selected and its SUM formula in the formula bar",
+      width: 1600,
+      height: 1058,
+    },
+    systems: "Linux and macOS",
+    dir: "soroi-sheets",
+    install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-sheets`,
   },
   {
     id: "burrow",
