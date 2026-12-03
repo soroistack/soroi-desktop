@@ -296,8 +296,12 @@ impl App {
             app.import_csv(p);
         } else if !opts.list {
             let wanted = opts.book.as_deref().and_then(|b| app.books.iter().find(|w| w.title == b || w.id == b));
-            if let Some(id) = wanted.or(app.books.first().filter(|_| demo)).map(|w| w.id.clone()) {
+            // Opens on the newest sheet, ready to type. A first start gets an empty sheet, unless
+            // sync will bring the sheets from Soroi.
+            if let Some(id) = wanted.or(app.books.first()).map(|w| w.id.clone()) {
                 app.open(&id);
+            } else if app.account.is_none() {
+                app.new_book();
             }
         }
         if let (Some(v), Some(s)) = (&mut app.view, &opts.select) {
