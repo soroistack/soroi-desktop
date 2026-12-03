@@ -1,5 +1,5 @@
 //! Starts each stage as its own process. Hyprland gets window rules per stage:
-//! the overlay is fullscreen without the open animation, the editor and trimmer float.
+//! the overlay floats fullscreen without the open animation, the editor and trimmer float.
 
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -36,7 +36,8 @@ pub fn launch(opts: &Options) -> Result<(), String> {
             return Ok(());
         }
         // Without the animation, the frozen picture lines up with the real screen at once.
-        return hypr::exec_with_rules(&argv, "fullscreen = true, no_anim = true");
+        // A tiled overlay takes half of a window's tile, and the window jumps back when the overlay closes.
+        return hypr::exec_with_rules(&argv, "float = true, fullscreen = true, no_anim = true");
     }
     crate::features::select::run(Options {
         cmd: crate::cli::Cmd::Select,
