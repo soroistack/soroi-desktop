@@ -2,6 +2,10 @@ mod auth;
 mod clock;
 mod field;
 mod layout;
+#[cfg(not(target_os = "macos"))]
+mod lock;
+#[cfg(target_os = "macos")]
+#[path = "lock_mac.rs"]
 mod lock;
 mod password;
 mod render;
@@ -16,7 +20,8 @@ use settings::Settings;
 const HELP: &str = "latch: lock the Wayland session until you type your password.
 
 Usage:
-  latch                       lock now (the compositor must support ext-session-lock-v1)
+  latch                       lock now (the compositor must support ext-session-lock-v1;
+                              on macOS Latch covers every screen and turns off app switching)
   latch --preview FILE.png    draw one lock frame to a PNG, without locking
         [--size 2560x1440] [--scale 1] [--state idle|typing|checking|failed|caps]
   latch --version
@@ -27,7 +32,8 @@ Settings live in ~/.config/latch/settings, one `key = value` per line:
   theme = rose-pine                   or rose-pine-moon, catppuccin-mocha, tokyo-night, nord, system, ...
   clock_font = sans-serif:semibold    fontconfig patterns; empty: the bundled Geist
   quote_font = sans-serif
-  pam_service = latch                 default: latch, hyprlock, swaylock or login, the first in /etc/pam.d";
+  pam_service = latch                 default: latch, hyprlock, swaylock, screensaver or login,
+                                      the first in /etc/pam.d";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

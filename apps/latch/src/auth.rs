@@ -36,12 +36,19 @@ struct PamConv {
 
 const PAM_SUCCESS: c_int = 0;
 const PAM_BUF_ERR: c_int = 5;
+#[cfg(not(target_os = "macos"))]
 const PAM_CONV_ERR: c_int = 19;
+/// macOS uses OpenPAM. Its error codes and credential flags differ from Linux-PAM.
+#[cfg(target_os = "macos")]
+const PAM_CONV_ERR: c_int = 6;
 const PAM_PROMPT_ECHO_OFF: c_int = 1;
 const PAM_PROMPT_ECHO_ON: c_int = 2;
 const PAM_ERROR_MSG: c_int = 3;
 const PAM_TEXT_INFO: c_int = 4;
+#[cfg(not(target_os = "macos"))]
 const PAM_REFRESH_CRED: c_int = 0x0010;
+#[cfg(target_os = "macos")]
+const PAM_REFRESH_CRED: c_int = 0x0008;
 
 type StartFn = unsafe extern "C" fn(*const c_char, *const c_char, *const PamConv, *mut *mut c_void) -> c_int;
 type StartConfdirFn =
@@ -64,7 +71,7 @@ fn pam() -> Option<&'static Pam> {
 }
 
 unsafe fn load() -> Option<Pam> {
-    let lib = ["libpam.so.0", "libpam.so"]
+    let lib = ["libpam.so.0", "libpam.so", "/usr/lib/libpam.2.dylib"]
         .into_iter()
         .map(|n| CString::new(n).expect("no nul"))
         .map(|n| unsafe { libc::dlopen(n.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL) })
@@ -201,11 +208,11 @@ unsafe fn free_responses(out: *mut PamResponse, filled: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
+    #[cfg(target_os = "linux")]
     /// A throwaway PAM config, so the tests never touch the real login stack or its failed-login count.
     /// pam_exec hands the password to a script that accepts only "hunter2".
-    fn confdir(name: &str) -> (PathBuf, CString) {
+    fn confdir(name: &str) -> (std::path::PathBuf, CString) {
         let dir = std::env::temp_dir().join(format!("latch-pam-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let script = dir.join("check.sh");
@@ -223,6 +230,7 @@ mod tests {
         (dir, c)
     }
 
+    #[cfg(target_os = "linux")]
     fn try_password(name: &str, text: &str) -> Outcome {
         let (dir, c) = confdir(name);
         let mut p = Password::new();
@@ -232,11 +240,14 @@ mod tests {
         out
     }
 
+    // pam_start_confdir and pam_exec are Linux-PAM only.
+    #[cfg(target_os = "linux")]
     #[test]
     fn right_password_passes() {
         assert!(try_password("ok", "hunter2").ok);
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn wrong_password_fails() {
         assert!(!try_password("bad", "hunter3").ok);

@@ -71,7 +71,8 @@ impl Settings {
         if !self.pam_service.is_empty() {
             return self.pam_service.clone();
         }
-        ["latch", "hyprlock", "swaylock"]
+        // macOS ships a screensaver stack that checks the account password.
+        ["latch", "hyprlock", "swaylock", "screensaver"]
             .into_iter()
             .find(|s| Path::new("/etc/pam.d").join(s).exists())
             .unwrap_or("login")

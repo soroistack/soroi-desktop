@@ -103,6 +103,7 @@ pub fn fade(pixmap: &mut Pixmap, alpha: f32) {
     }
 }
 
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 /// Premultiplied RGBA to the little-endian ARGB8888 that wl_shm takes, which is B, G, R, A in memory.
 pub fn to_argb(src: &[u8], dst: &mut [u8]) {
     for (s, d) in src.as_chunks::<4>().0.iter().zip(dst.as_chunks_mut::<4>().0) {
@@ -113,6 +114,7 @@ pub fn to_argb(src: &[u8], dst: &mut [u8]) {
     }
 }
 
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 /// Source-over of a premultiplied RGBA pixmap onto a wl_shm ARGB8888 buffer (B, G, R, A in memory).
 pub fn over_argb(dst: &mut [u8], w: usize, h: usize, src: &Pixmap, x: i32, y: i32) {
     let (sw, sh) = (src.width() as i32, src.height() as i32);
