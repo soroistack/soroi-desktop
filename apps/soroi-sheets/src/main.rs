@@ -19,9 +19,9 @@ use eframe::egui;
 const USAGE: &str = "usage: soroi-sheets [file.csv] [--book <title or id>] [--demo] [--theme <name>] [--list]
 
   file.csv  Opens the file as a new sheet. CSV, TSV and semicolon files work.
-  --book    Opens the sheet with this title or id. Without it, Sheets opens on the list.
+  --book    Opens the sheet with this title or id. Without it, Sheets opens the newest sheet.
   --demo    Shows made-up sheets kept in memory, for screenshots. Nothing is saved.
-  --list    Opens on the list of sheets, also with --demo.
+  --list    Opens on the list of sheets.
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
 

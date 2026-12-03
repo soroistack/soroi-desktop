@@ -29,7 +29,8 @@ The same formula engine runs in the web app. Both pass the cases in
 ## Use
 
 ```
-soroi-sheets                    # the list of sheets
+soroi-sheets                    # the newest sheet, or a new one on the first start
+soroi-sheets --list             # the list of sheets
 soroi-sheets bank.csv           # open a CSV file as a new sheet
 soroi-sheets --book "Budget"    # open a sheet by its title or id
 ```
