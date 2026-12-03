@@ -1,4 +1,5 @@
 //! Jobs that change the machine. They run on a thread and send one Outcome back.
+#![cfg_attr(target_os = "macos", allow(dead_code, unused_imports))]
 
 use std::process::Command;
 use std::sync::mpsc::Sender;
@@ -46,6 +47,7 @@ pub fn spawn(ctx: egui::Context, tx: Sender<Outcome>, job: Job, demo: Option<dem
 }
 
 /// Runs the root helper through pkexec, which shows the polkit password prompt.
+#[cfg(not(target_os = "macos"))]
 fn as_root(r: &Request) -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let out = Command::new("pkexec").arg(exe).arg("--apply-system").args(r.to_args()).output().map_err(|e| format!("pkexec: {e}"))?;
@@ -61,6 +63,26 @@ fn as_root(r: &Request) -> Result<String, String> {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn run(job: Job) -> Outcome {
+    use crate::sys::mac;
+    match job {
+        Job::Apply { draft, .. } => match mac::apply(&draft) {
+            Ok(()) => Outcome::ok("Applied", ""),
+            Err(e) => Outcome::fail("Nothing changed", e),
+        },
+        Job::Now(p) => {
+            let on_ac = !soroi_desktop_mac::run("pmset", &["-g", "batt"]).unwrap_or_default().contains("'Battery Power'");
+            match mac::now(p, on_ac) {
+                Ok(()) => Outcome::ok(p.label(), "Until you plug in or unplug"),
+                Err(e) => Outcome::fail("Profile not changed", e),
+            }
+        }
+        Job::FullCharge(_) => Outcome::fail("Charge limit still on", "macOS manages charging itself"),
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
 fn run(job: Job) -> Outcome {
     match job {
         Job::Apply { draft, live, battery, tlp } => {

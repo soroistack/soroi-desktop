@@ -1,3 +1,5 @@
+#![cfg_attr(target_os = "macos", allow(dead_code, unused_imports))]
+
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::Duration;
@@ -33,11 +35,19 @@ pub enum Cmd {
     Refresh,
 }
 
+#[cfg(not(target_os = "macos"))]
 fn hypridle_running() -> bool {
     Command::new("pgrep").args(["-x", "hypridle"]).stdout(Stdio::null()).status().is_ok_and(|s| s.success())
 }
 
+/// macOS: `pmset` and `ioreg` are quick, so every read is a full one.
+#[cfg(target_os = "macos")]
+fn read(_slow: Option<&Snapshot>) -> Snapshot {
+    crate::sys::mac::read()
+}
+
 /// Reads everything. `slow` is the last full read; the D-Bus and process checks come from it between full reads.
+#[cfg(not(target_os = "macos"))]
 fn read(slow: Option<&Snapshot>) -> Snapshot {
     let (battery, on_ac) = battery::scan();
     let tlp = tlp::read(battery.as_ref().map(|b| b.name.as_str()));

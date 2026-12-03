@@ -212,6 +212,7 @@ impl Config {
         self.profile_ac != o.profile_ac || self.profile_bat != o.profile_bat || self.limit != o.limit || self.lid != o.lid
     }
 
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub fn idle_differs(&self, o: &Config) -> bool {
         self.idle != o.idle
     }

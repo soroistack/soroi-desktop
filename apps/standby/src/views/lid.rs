@@ -11,6 +11,10 @@ type Field = fn(&mut Lid) -> &mut String;
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let Some(snap) = app.snap.clone() else { return };
+    // macOS always sleeps when the lid closes, unless a screen, keyboard and power are plugged in.
+    if cfg!(target_os = "macos") {
+        return;
+    }
     card(ui, t, Icon::Laptop, "Closing the lid", "What systemd-logind does", |ui| {
         if snap.logind.lid.is_none() {
             note(ui, t, "Cannot read logind over D-Bus. Showing its defaults.", Some(t.gold));

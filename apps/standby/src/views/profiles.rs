@@ -9,10 +9,15 @@ use crate::theme::parts::Icon;
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let Some(snap) = app.snap.clone() else { return };
     let sub = match &snap.platform_profile {
+        _ if cfg!(target_os = "macos") => "Low Power Mode, set apart for battery and charger".to_string(),
         Some(p) => format!("TLP picks one when you plug in or unplug · firmware: {p}"),
         None => "TLP picks one when you plug in or unplug".to_string(),
     };
     card(ui, t, Icon::Bolt, "Power profile", &sub, |ui| {
+        if !snap.tlp.installed && cfg!(target_os = "macos") {
+            note(ui, t, "This Mac has no Low Power Mode.", Some(t.gold));
+            return;
+        }
         if !snap.tlp.installed {
             let install = if std::path::Path::new("/usr/bin/apt-get").exists() { "sudo apt install tlp" } else { "pacman -S tlp" };
             note(ui, t, &format!("Install TLP ({install}) and enable tlp.service to switch power profiles."), Some(t.gold));

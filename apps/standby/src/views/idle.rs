@@ -24,7 +24,9 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     card(ui, t, Icon::Moon, "When idle", "Timers since the last key press or mouse move", |ui| {
         header(ui, t, snap.on_ac);
         let live = app.live().map(|c| c.idle).unwrap_or_default();
-        for step in Step::ALL {
+        // macOS has timers for the screen and for sleep only.
+        let steps: &[Step] = if cfg!(target_os = "macos") { &[Step::ScreenOff, Step::Suspend] } else { &Step::ALL };
+        for &step in steps {
             let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::hover());
             let text_w = r.width() - 2.0 * COL - GAP - 8.0;
             clipped(ui, pos2(r.min.x, r.center().y - 8.0), step.label(), W::Medium, 13.0, t.text, text_w);
@@ -44,6 +46,10 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                     app.draft.idle.set(step, src, step_preset(secs, dir));
                 }
             }
+        }
+        if cfg!(target_os = "macos") {
+            note(ui, t, "Saved with pmset. Applying asks for your password. Timers round up to whole minutes.", None);
+            return;
         }
         let path = hypridle::path();
         let home = dirs::home_dir().map(|h| h.to_string_lossy().to_string()).unwrap_or_default();

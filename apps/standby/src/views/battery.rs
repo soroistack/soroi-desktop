@@ -75,7 +75,12 @@ fn charge(ui: &mut Ui, t: &Theme, b: &Battery, limit: Option<Limit>, on_ac: Opti
 fn limit(ui: &mut Ui, t: &Theme, app: &mut App, b: &Battery, tlp: bool) {
     label(ui, t, "Charge limit", Some("Stopping early keeps the battery healthy"));
     let Some(range) = b.range else {
-        note(ui, t, "This battery has no charge limit control.", None);
+        let text = if cfg!(target_os = "macos") {
+            "macOS manages the charge itself. Turn on Optimized Charging in System Settings > Battery."
+        } else {
+            "This battery has no charge limit control."
+        };
+        note(ui, t, text, None);
         return;
     };
     if !tlp {
