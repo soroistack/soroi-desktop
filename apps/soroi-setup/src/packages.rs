@@ -17,6 +17,46 @@ pub fn installed(bin: &str) -> bool {
     dirs.iter().any(|d| d.join(bin).is_file())
 }
 
+/// The full path of a program on PATH, in ~/.local/bin or in Homebrew's bin folder.
+pub fn which(bin: &str) -> Option<PathBuf> {
+    let mut dirs: Vec<PathBuf> =
+        std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default();
+    if let Some(home) = dirs::home_dir() {
+        dirs.push(home.join(".local/bin"));
+    }
+    dirs.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
+    dirs.into_iter().map(|d| d.join(bin)).find(|p| p.is_file())
+}
+
+/// The Homebrew tap that holds the Soroi Desktop formulae.
+pub const TAP: &str = "soroistack/soroi-desktop";
+const TAP_URL: &str = "https://github.com/soroistack/soroi-desktop";
+
+pub fn brew_formula(app: &App) -> String {
+    format!("{TAP}/{}", app.name)
+}
+
+/// Taps the Soroi repository once, then installs the formulae. brew needs no sudo.
+pub fn install_brew(formulae: &[String], reinstall: bool) -> Result<(), String> {
+    let brew = which("brew").ok_or("installing on macOS needs Homebrew, from https://brew.sh")?;
+    let tapped = Command::new(&brew)
+        .arg("tap")
+        .output()
+        .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).lines().any(|l| l.trim() == TAP));
+    if !tapped {
+        let status = Command::new(&brew).args(["tap", TAP, TAP_URL]).status().map_err(|e| format!("brew tap: {e}"))?;
+        if !status.success() {
+            return Err(format!("brew tap {TAP} failed ({status})"));
+        }
+    }
+    let status = Command::new(&brew)
+        .arg(if reinstall { "reinstall" } else { "install" })
+        .args(formulae)
+        .status()
+        .map_err(|e| format!("cannot run brew: {e}"))?;
+    if status.success() { Ok(()) } else { Err(format!("brew install failed ({status})")) }
+}
+
 /// The first AUR helper on PATH.
 pub fn helper() -> Option<&'static str> {
     ["paru", "yay"].into_iter().find(|h| installed(h))

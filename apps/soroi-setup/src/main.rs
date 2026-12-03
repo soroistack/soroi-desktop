@@ -13,7 +13,7 @@ Sets up Soroi Desktop in three steps: installs the apps, adds their autostart, s
 window rules to your desktop, and sets one theme in every app. Without options it asks which
 desktop, apps and theme, shows the plan and asks before it changes anything.
 
-  --desktop <name> hyprland, sway, i3, niri, gnome, kde or other. Default: the one it detects
+  --desktop <name> hyprland, sway, i3, niri, gnome, kde, other or macos. Default: the one it detects
   --apps <a,b>     Set up these apps, for example --apps lookout,beacon,latch
   --all            Set up every app that fits the desktop
   --theme <name>   system, rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
@@ -32,8 +32,9 @@ desktop, apps and theme, shows the plan and asks before it changes anything.
 
 Hyprland, Sway, i3 and niri: writes a soroi file next to the main config and includes it, once.
 GNOME: shortcuts in gsettings. GNOME, KDE and others: autostart files in ~/.config/autostart.
+macOS: installs with Homebrew and adds LaunchAgents in ~/Library/LaunchAgents.
 It skips a shortcut your config has already, and a program your session starts already.
-Theme: sets theme=<name> in ~/.config/<app>/settings.";
+Theme: sets theme=<name> in ~/.config/<app>/settings (on macOS ~/Library/Application Support/<app>/settings).";
 
 #[derive(Default)]
 pub struct Options {

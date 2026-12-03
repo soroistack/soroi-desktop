@@ -1,10 +1,11 @@
 //! The desktop step: detects the desktop and writes its autostart, binds and window rules.
 //! Tiling compositors get one Soroi file that their main config includes. GNOME gets gsettings
-//! shortcuts. GNOME, KDE and the rest get XDG autostart files.
+//! shortcuts. GNOME, KDE and the rest get XDG autostart files. macOS gets LaunchAgents.
 
 mod autostart;
 mod gnome;
 mod hyprland;
+mod macos;
 mod niri;
 mod sway;
 
@@ -24,11 +25,20 @@ pub enum Desktop {
     Gnome,
     Kde,
     Other,
+    MacOs,
 }
 
 impl Desktop {
-    pub const ALL: [Desktop; 7] =
-        [Desktop::Hyprland, Desktop::Sway, Desktop::I3, Desktop::Niri, Desktop::Gnome, Desktop::Kde, Desktop::Other];
+    pub const ALL: [Desktop; 8] = [
+        Desktop::Hyprland,
+        Desktop::Sway,
+        Desktop::I3,
+        Desktop::Niri,
+        Desktop::Gnome,
+        Desktop::Kde,
+        Desktop::Other,
+        Desktop::MacOs,
+    ];
 
     pub fn key(self) -> &'static str {
         match self {
@@ -39,6 +49,7 @@ impl Desktop {
             Desktop::Gnome => "gnome",
             Desktop::Kde => "kde",
             Desktop::Other => "other",
+            Desktop::MacOs => "macos",
         }
     }
 
@@ -51,6 +62,7 @@ impl Desktop {
             Desktop::Gnome => "GNOME",
             Desktop::Kde => "KDE Plasma",
             Desktop::Other => "Other",
+            Desktop::MacOs => "macOS",
         }
     }
 
@@ -63,6 +75,7 @@ impl Desktop {
             Desktop::Gnome => "keyboard shortcuts in GNOME settings, autostart files",
             Desktop::Kde => "autostart files; you add the shortcuts in System Settings",
             Desktop::Other => "autostart files; you add the shortcuts in your desktop's settings",
+            Desktop::MacOs => "LaunchAgents for the background apps; you add the shortcuts in System Settings",
         }
     }
 
@@ -81,6 +94,8 @@ pub struct Env {
     /// Debian, Ubuntu and their relatives. Setup installs the .deb packages there.
     pub apt: bool,
     pub wayland: bool,
+    /// Setup installs with Homebrew there, and every app runs.
+    pub mac: bool,
 }
 
 impl Env {
@@ -88,13 +103,16 @@ impl Env {
         let wayland = std::env::var("XDG_SESSION_TYPE").is_ok_and(|t| t == "wayland")
             || std::env::var_os("WAYLAND_DISPLAY").is_some();
         let arch = packages::installed("pacman");
-        Env { arch, apt: !arch && packages::apt(), wayland }
+        Env { arch, apt: !arch && packages::apt(), wayland, mac: cfg!(target_os = "macos") }
     }
 }
 
 pub fn supports(runs: Runs, d: Desktop, env: &Env) -> bool {
+    if d == Desktop::MacOs {
+        return runs != Runs::Linux;
+    }
     match runs {
-        Runs::Anywhere => true,
+        Runs::Anywhere | Runs::Linux => true,
         Runs::Packages => env.arch || env.apt,
         Runs::Wlroots => match d {
             Desktop::Hyprland | Desktop::Sway | Desktop::Niri => true,
@@ -111,11 +129,15 @@ pub fn needs(runs: Runs) -> &'static str {
         Runs::Packages => "needs pacman or apt (Arch, Debian, Ubuntu)",
         Runs::Wlroots => "needs a wlroots compositor like Hyprland, Sway or niri",
         Runs::Hyprland => "needs Hyprland",
+        Runs::Linux => "needs Linux",
     }
 }
 
 /// The desktop of this session, and how setup found it. Outside a session it looks at config files.
 pub fn detect() -> (Desktop, &'static str) {
+    if cfg!(target_os = "macos") {
+        return (Desktop::MacOs, "this system");
+    }
     let var = |k: &str| std::env::var_os(k).is_some();
     if var("HYPRLAND_INSTANCE_SIGNATURE") {
         return (Desktop::Hyprland, "this session");
@@ -209,6 +231,7 @@ fn configured(d: Desktop) -> Existing {
         Desktop::Niri => niri::existing(),
         Desktop::Gnome => gnome::existing(),
         Desktop::Kde | Desktop::Other => autostart::existing(),
+        Desktop::MacOs => macos::existing(),
     }
 }
 
@@ -230,6 +253,7 @@ pub fn plan(apps: &[&'static App], d: Desktop, env: &Env, ex: &Existing) -> Plan
     let by_hand = match d {
         Desktop::Kde => Some("add it in System Settings, Keyboard, Shortcuts"),
         Desktop::Other => Some("add it in your desktop's keyboard settings"),
+        Desktop::MacOs => Some("add it in System Settings, Keyboard, Keyboard Shortcuts"),
         _ => None,
     };
     for &app in apps {
@@ -244,7 +268,7 @@ pub fn plan(apps: &[&'static App], d: Desktop, env: &Env, ex: &Existing) -> Plan
                 Wire::Start { cmd, .. } if ex.has_start(cmd) => Some("your config starts it already"),
                 Wire::Bind { .. } if by_hand.is_some() => by_hand,
                 Wire::Bind { keys, .. } if ex.has_bind(keys) => Some("the key is bound already"),
-                Wire::Rule { .. } if matches!(d, Desktop::Gnome | Desktop::Kde | Desktop::Other) => {
+                Wire::Rule { .. } if matches!(d, Desktop::Gnome | Desktop::Kde | Desktop::Other | Desktop::MacOs) => {
                     Some("this desktop takes no window rules from setup")
                 }
                 Wire::Rule { app, rule } if ex.rules.contains(&rule_id(d, app, rule)) => {
@@ -288,6 +312,7 @@ pub fn preview(p: &Plan) -> Vec<(String, String)> {
             v
         }
         Desktop::Kde | Desktop::Other => autostart::preview(p),
+        Desktop::MacOs => macos::preview(p),
     }
 }
 
@@ -303,16 +328,20 @@ pub fn write(p: &Plan) -> Result<Vec<String>, String> {
             Ok(done)
         }
         Desktop::Kde | Desktop::Other => autostart::write(p),
+        Desktop::MacOs => macos::write(p),
     }
 }
 
 pub fn remove(d: Desktop) -> Result<Vec<String>, String> {
+    if d == Desktop::MacOs {
+        return macos::remove();
+    }
     let mut done = match d {
         Desktop::Hyprland => hyprland::remove()?,
         Desktop::Sway | Desktop::I3 => sway::remove(d == Desktop::I3)?,
         Desktop::Niri => niri::remove()?,
         Desktop::Gnome => gnome::remove()?,
-        Desktop::Kde | Desktop::Other => Vec::new(),
+        Desktop::Kde | Desktop::Other | Desktop::MacOs => Vec::new(),
     };
     done.extend(autostart::remove()?);
     Ok(done)
@@ -487,7 +516,7 @@ mod tests {
     }
 
     fn wayland() -> Env {
-        Env { arch: true, apt: false, wayland: true }
+        Env { arch: true, apt: false, wayland: true, mac: false }
     }
 
     #[test]
@@ -539,13 +568,13 @@ mod tests {
 
     #[test]
     fn apps_fit_their_desktops() {
-        let x11 = Env { arch: false, apt: false, wayland: false };
+        let x11 = Env { arch: false, apt: false, wayland: false, mac: false };
         assert!(supports(Runs::Wlroots, Desktop::Niri, &x11));
         assert!(!supports(Runs::Wlroots, Desktop::I3, &x11));
         assert!(!supports(Runs::Wlroots, Desktop::Other, &x11));
         assert!(supports(Runs::Wlroots, Desktop::Other, &wayland()));
         assert!(!supports(Runs::Packages, Desktop::Hyprland, &x11));
-        assert!(supports(Runs::Packages, Desktop::Gnome, &Env { arch: false, apt: true, wayland: true }));
+        assert!(supports(Runs::Packages, Desktop::Gnome, &Env { arch: false, apt: true, wayland: true, mac: false }));
         assert_eq!(Desktop::from_key("Plasma"), Some(Desktop::Kde));
         assert_eq!(Desktop::from_key("GNOME"), Some(Desktop::Gnome));
     }

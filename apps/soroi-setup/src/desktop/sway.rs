@@ -176,7 +176,7 @@ mod tests {
     fn renders_sway_and_i3() {
         let apps: Vec<_> =
             ["beacon", "backdrop", "latch", "dayglass"].iter().map(|n| catalog::find(n).unwrap()).collect();
-        let env = Env { arch: true, apt: false, wayland: true };
+        let env = Env { arch: true, apt: false, wayland: true, mac: false };
         let sway = render(&plan(&apps, Desktop::Sway, &env, &Existing::default()), false);
         assert!(sway.contains("\nexec beacon --clipboard-watch\nexec awww-daemon\nexec backdrop --daemon\n"));
         assert!(sway.contains("bindsym Mod4+space exec beacon\n"));

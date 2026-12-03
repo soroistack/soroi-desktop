@@ -16,6 +16,7 @@ pub fn list() {
     for app in APPS {
         let state = if packages::installed(app.name) { term::green("installed") } else { term::dim("not installed") };
         let pkg = match (app.packaged, packages::apt()) {
+            _ if cfg!(target_os = "macos") => packages::brew_formula(app),
             (false, _) => "no package yet".into(),
             (true, true) => app.deb_package(),
             (true, false) => app.package(),
@@ -132,6 +133,7 @@ fn pick_theme() -> Option<&'static str> {
 struct Install {
     aur: Vec<String>,
     apt: Vec<String>,
+    brew: Vec<String>,
     source: Vec<&'static App>,
     /// Apps setup cannot install, with the reason.
     missing: Vec<(&'static App, &'static str)>,
@@ -150,6 +152,10 @@ fn plan_install(o: &Options, apps: &[&'static App], source: Option<&Path>, env: 
     }
     if env.apt {
         plan_debs(&mut ins, wanted);
+        return ins;
+    }
+    if env.mac {
+        ins.brew = wanted.iter().map(|a| packages::brew_formula(a)).collect();
         return ins;
     }
     if !env.arch {
@@ -254,6 +260,9 @@ pub fn run(mut o: Options) -> Result<(), String> {
         let files: Vec<&str> = ins.apt.iter().map(String::as_str).collect();
         println!("  Install   {} {}", files.join(" "), term::dim("with apt, from the Soroi apt repository"));
     }
+    if !ins.brew.is_empty() {
+        println!("  Install   {} {}", ins.brew.join(" "), term::dim("with Homebrew"));
+    }
     if !ins.source.is_empty() {
         let dir = source.as_deref().map(tilde).unwrap_or_default();
         println!("  Build     {} {}", names(&ins.source), term::dim(&format!("from {dir}")));
@@ -294,7 +303,12 @@ pub fn run(mut o: Options) -> Result<(), String> {
         return Ok(());
     }
     let wires = dplan.as_ref().is_some_and(|p| !p.keep.is_empty());
-    let work = !ins.aur.is_empty() || !ins.apt.is_empty() || !ins.source.is_empty() || wires || !themed.is_empty();
+    let work = !ins.aur.is_empty()
+        || !ins.apt.is_empty()
+        || !ins.brew.is_empty()
+        || !ins.source.is_empty()
+        || wires
+        || !themed.is_empty();
     if !work {
         println!("\nNothing to do.");
         return Ok(());
@@ -312,6 +326,10 @@ pub fn run(mut o: Options) -> Result<(), String> {
     if !ins.apt.is_empty() {
         println!("\n{}", term::bold("Installing"));
         packages::install_apt(&ins.apt, o.yes, o.reinstall)?;
+    }
+    if !ins.brew.is_empty() {
+        println!("\n{}", term::bold("Installing"));
+        packages::install_brew(&ins.brew, o.reinstall)?;
     }
     if let (Some(dir), false) = (&source, ins.source.is_empty()) {
         println!("\n{}", term::bold("Building"));

@@ -141,7 +141,7 @@ mod tests {
     #[test]
     fn renders_starts_binds_and_rules() {
         let apps: Vec<_> = ["beacon", "backdrop", "dayglass"].iter().map(|n| catalog::find(n).unwrap()).collect();
-        let env = Env { arch: true, apt: false, wayland: true };
+        let env = Env { arch: true, apt: false, wayland: true, mac: false };
         let p = plan(&apps, Desktop::Hyprland, &env, &Existing::default());
         let lua = render(&p);
         assert!(lua.contains("  hl.exec_cmd(\"awww-daemon\")\n  hl.exec_cmd(\"backdrop --daemon\")"));

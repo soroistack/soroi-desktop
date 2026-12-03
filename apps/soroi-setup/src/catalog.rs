@@ -9,6 +9,8 @@ pub enum Runs {
     /// Wayland compositors with the wlroots protocols: layer shell, session lock, screencopy, data control.
     Wlroots,
     Hyprland,
+    /// Linux only, for a helper that macOS does not need.
+    Linux,
 }
 
 /// A window rule. Each desktop writes it in its own syntax.
@@ -143,7 +145,7 @@ pub const APPS: &[App] = &[
         about: "Wallpapers that change with the time of day",
         packaged: true,
         runs: Runs::Wlroots,
-        wire: &[start("awww-daemon"), start("backdrop --daemon")],
+        wire: &[Wire::Start { cmd: "awww-daemon", on: Runs::Linux, replaces: &[] }, start("backdrop --daemon")],
         note: None,
     },
     App {
