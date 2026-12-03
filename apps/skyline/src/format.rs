@@ -117,6 +117,17 @@ pub fn tooltip(model: &Model, target: &Target) -> Option<Vec<String>> {
     Some(lines)
 }
 
+/// A bad format string in the settings falls back to hours and minutes instead of a panic.
+pub fn clock_text(fmt: &str) -> String {
+    use std::fmt::Write as _;
+    let now = chrono::Local::now();
+    let mut s = String::new();
+    if write!(s, "{}", now.format(fmt)).is_err() {
+        s = now.format("%H:%M").to_string();
+    }
+    s
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,3 +1,10 @@
+// The Wayland bar, the tray and the Hyprland readers are Linux-only. The Linux build checks them.
+#![cfg_attr(target_os = "macos", allow(dead_code))]
+
+#[cfg(not(target_os = "macos"))]
+mod bar;
+#[cfg(target_os = "macos")]
+#[path = "bar_mac.rs"]
 mod bar;
 mod demo;
 mod format;
@@ -5,6 +12,7 @@ mod model;
 mod render;
 mod settings;
 mod sources;
+#[cfg(not(target_os = "macos"))]
 mod tray;
 
 use std::process::exit;
@@ -14,7 +22,7 @@ use render::{Hover, Painter, Target};
 use settings::{Module, Settings};
 use tiny_skia::Pixmap;
 
-const HELP: &str = "skyline: a status bar for Hyprland and other wlroots compositors.
+const HELP: &str = "skyline: a status bar for Hyprland, other wlroots compositors and macOS.
 
 Usage:
   skyline                      show the bar on every output (or the ones in the settings)
@@ -53,6 +61,7 @@ fn main() {
         println!("skyline {}", env!("CARGO_PKG_VERSION"));
         return;
     }
+    #[cfg(not(target_os = "macos"))]
     if has("--tray") {
         if let Err(e) = tray::dump() {
             eprintln!("skyline: tray: {e}");

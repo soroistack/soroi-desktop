@@ -19,7 +19,14 @@ libc.workspace = true
 png.workspace = true
 resvg = { version = "0.50.0", default-features = false }
 serde_json.workspace = true
-smithay-client-toolkit = "0.20.0"
 tiny-skia = "0.12.0"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+smithay-client-toolkit = "0.20.0"
 wayland-client = "0.31.15"
 zbus = { version = "5.19.0", default-features = false, features = ["blocking-api", "async-io"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+soroi-desktop-mac.workspace = true
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSRunningApplication"] }

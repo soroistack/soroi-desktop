@@ -3,7 +3,9 @@
 pub mod agenda;
 pub mod audio;
 pub mod hypr;
+pub mod mac;
 pub mod net;
+#[cfg(not(target_os = "macos"))]
 pub mod notify;
 pub mod system;
 pub mod updates;
@@ -11,12 +13,14 @@ pub mod updates;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 
-use smithay_client_toolkit::reexports::calloop::channel::Sender;
-
 use crate::model::Update;
 use crate::settings::{Module, Settings};
 
-pub type Tx = Sender<Update>;
+#[cfg(not(target_os = "macos"))]
+pub type Tx = smithay_client_toolkit::reexports::calloop::channel::Sender<Update>;
+/// The macOS bar reads updates on each frame, so a plain channel is enough.
+#[cfg(target_os = "macos")]
+pub type Tx = mpsc::Sender<Update>;
 
 /// Senders that make a slow source check again at once.
 pub struct Refresh {
@@ -24,6 +28,38 @@ pub struct Refresh {
     pub agenda: mpsc::Sender<()>,
 }
 
+/// macOS has no Hyprland, no tray bus and no sysfs. The macOS readers stand in for the rest.
+#[cfg(target_os = "macos")]
+pub fn start(settings: &Settings, tx: &Tx) -> Refresh {
+    let (up_tx, up_rx) = mpsc::channel();
+    let (ag_tx, ag_rx) = mpsc::channel();
+    let spawn = |name: &str, f: Box<dyn FnOnce() + Send>| {
+        let _ = std::thread::Builder::new().name(format!("skyline-{name}")).spawn(f);
+    };
+    let t = tx.clone();
+    if settings.shows(Module::Network) {
+        spawn("net", Box::new(move || mac::net(t)));
+    }
+    let t = tx.clone();
+    if settings.shows(Module::Volume) {
+        spawn("audio", Box::new(move || mac::volume(t)));
+    }
+    let t = tx.clone();
+    if settings.shows(Module::Notifications) {
+        spawn("notify", Box::new(move || mac::notify(t)));
+    }
+    let t = tx.clone();
+    if settings.shows(Module::Updates) {
+        spawn("updates", Box::new(move || mac::updates(t, up_rx)));
+    }
+    let t = tx.clone();
+    if settings.shows(Module::Calendar) {
+        spawn("agenda", Box::new(move || agenda::run(t, ag_rx)));
+    }
+    Refresh { updates: up_tx, agenda: ag_tx }
+}
+
+#[cfg(not(target_os = "macos"))]
 pub fn start(settings: &Settings, tx: &Tx) -> Refresh {
     let spawn = |name: &str, f: Box<dyn FnOnce() + Send>| {
         let _ = std::thread::Builder::new().name(format!("skyline-{name}")).spawn(f);

@@ -212,6 +212,14 @@ fn parse_section(v: &str) -> Vec<Group> {
         .collect()
 }
 
+/// How `skyline` runs, from the command line.
+pub struct Options {
+    /// Only these outputs. Empty means the settings decide.
+    pub outputs: Vec<String>,
+    /// Fixed sample data and no sources, for screenshots.
+    pub demo: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

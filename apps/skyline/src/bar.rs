@@ -1,7 +1,6 @@
 //! The Wayland side: one layer-shell bar per output, and one xdg popup at a time for a tooltip or a
 //! tray menu. Sources and a clock timer feed the model; any change redraws the bars.
 
-use std::fmt::Write as _;
 use std::os::unix::process::CommandExt;
 use std::time::{Duration, SystemTime};
 
@@ -54,12 +53,8 @@ const TOOLTIP_DELAY: Duration = Duration::from_millis(550);
 /// Pixels of touchpad scroll that make one step.
 const SCROLL_STEP: f64 = 18.0;
 
-pub struct Options {
-    /// Only these outputs. Empty means the settings decide.
-    pub outputs: Vec<String>,
-    /// Fixed sample data and no sources, for screenshots.
-    pub demo: bool,
-}
+pub use crate::format::clock_text;
+pub use crate::settings::Options;
 
 struct Bar {
     output: wl_output::WlOutput,
@@ -204,15 +199,6 @@ fn until_next_second() -> Duration {
     Duration::from_millis((1000 - ms) as u64 + 3)
 }
 
-/// A bad format string in the settings falls back to hours and minutes instead of a panic.
-pub fn clock_text(fmt: &str) -> String {
-    let now = chrono::Local::now();
-    let mut s = String::new();
-    if write!(s, "{}", now.format(fmt)).is_err() {
-        s = now.format("%H:%M").to_string();
-    }
-    s
-}
 
 impl Skyline {
     fn wants(&self, name: &str) -> bool {
