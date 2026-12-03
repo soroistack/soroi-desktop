@@ -24,7 +24,8 @@ fn tool() -> &'static str {
 /// Shows `image` on every screen and points `link` at it.
 #[cfg(target_os = "macos")]
 pub fn apply(image: &Path, link: Option<&Path>) -> Result<(), String> {
-    soroi_desktop_mac::set_wallpaper(image).map_err(|e| format!("cannot set the desktop picture: {e}"))?;
+    soroi_desktop_mac::set_wallpaper(image)
+        .map_err(|e| format!("cannot set the desktop picture: {e}"))?;
     if let Some(link) = link {
         relink(link, image).map_err(|e| format!("cannot update {}: {e}", link.display()))?;
     }
@@ -67,7 +68,11 @@ pub fn query() -> Vec<PathBuf> {
     let Ok(text) = soroi_desktop_mac::osascript(script) else {
         return Vec::new();
     };
-    text.split(", ").map(str::trim).filter(|p| p.starts_with('/')).map(PathBuf::from).collect()
+    text.split(", ")
+        .map(str::trim)
+        .filter(|p| p.starts_with('/'))
+        .map(PathBuf::from)
+        .collect()
 }
 
 /// macOS always draws the desktop picture itself.

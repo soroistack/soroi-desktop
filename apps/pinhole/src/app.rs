@@ -517,7 +517,11 @@ fn move_to_trash(path: &Path, name: &str) -> Result<(), String> {
 
 #[cfg(not(target_os = "macos"))]
 fn move_to_trash(path: &Path, name: &str) -> Result<(), String> {
-    match std::process::Command::new("gio").arg("trash").arg(path).output() {
+    match std::process::Command::new("gio")
+        .arg("trash")
+        .arg(path)
+        .output()
+    {
         Ok(out) if out.status.success() => Ok(()),
         Ok(out) => {
             let err = String::from_utf8_lossy(&out.stderr).trim().to_string();

@@ -79,15 +79,7 @@ pub fn items() -> Vec<Item> {
             Accent::Iris,
             Run::AskClaude(String::new()),
         ),
-        command(
-            "system:lock",
-            "Lock Screen",
-            "",
-            &["lock"],
-            Icon::Lock,
-            Accent::Pine,
-            p.lock,
-        ),
+        command("system:lock", "Lock Screen", "", &["lock"], Icon::Lock, Accent::Pine, p.lock),
         command("system:suspend", "Suspend", "", &["sleep"], Icon::Moon, Accent::Foam, p.suspend),
         command(
             "system:reboot",
@@ -96,12 +88,7 @@ pub fn items() -> Vec<Item> {
             &["reboot"],
             Icon::Restart,
             Accent::Gold,
-            confirm(
-                "Restart the computer?",
-                "Open apps close. Unsaved work is lost.",
-                "Restart",
-                p.reboot,
-            ),
+            confirm("Restart the computer?", "Open apps close. Unsaved work is lost.", "Restart", p.reboot),
         ),
         command(
             "system:shutdown",
@@ -110,12 +97,7 @@ pub fn items() -> Vec<Item> {
             &["power off", "poweroff", "turn off"],
             Icon::Power,
             Accent::Love,
-            confirm(
-                "Shut down the computer?",
-                "Open apps close. Unsaved work is lost.",
-                "Shut Down",
-                p.shutdown,
-            ),
+            confirm("Shut down the computer?", "Open apps close. Unsaved work is lost.", "Shut Down", p.shutdown),
         ),
         command(
             "system:logout",

@@ -71,9 +71,7 @@ fn result(r: Result<(), String>, title: &str, detail: &str) -> Outcome {
 fn run(a: Action) -> Outcome {
     match a {
         Action::Open(url) => result(detached(OPENER, &[&url], None), "Opened", &url),
-        Action::Folder(dir) => {
-            result(detached(OPENER, &[&dir.display().to_string()], None), "Opened", &tilde(&dir))
-        }
+        Action::Folder(dir) => result(detached(OPENER, &[&dir.display().to_string()], None), "Opened", &tilde(&dir)),
         Action::Terminal(dir) => result(terminal(&dir), "Terminal opened", &tilde(&dir)),
         Action::Stop { name, container: Some(id), force, .. } => {
             let out = Command::new("docker").args([if force { "kill" } else { "stop" }, &id]).output();
@@ -156,11 +154,8 @@ fn detached(bin: &str, args: &[&str], dir: Option<&Path>) -> Result<(), String> 
 #[cfg(target_os = "macos")]
 fn terminal(dir: &Path) -> Result<(), String> {
     let apps = ["Ghostty", "iTerm", "WezTerm", "kitty", "Alacritty"];
-    let app = apps
-        .iter()
-        .find(|a| Path::new(&format!("/Applications/{a}.app")).exists())
-        .copied()
-        .unwrap_or("Terminal");
+    let app =
+        apps.iter().find(|a| Path::new(&format!("/Applications/{a}.app")).exists()).copied().unwrap_or("Terminal");
     detached("open", &["-a", app, &dir.display().to_string()], None)
 }
 

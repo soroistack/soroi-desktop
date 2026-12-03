@@ -7,9 +7,9 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, ColorImage, PointerButton, TextureHandle, TextureOptions, pos2, vec2};
 
+pub use crate::format::clock_text;
 use crate::model::{Model, Update};
 use crate::render::{Hit, Hover, Painter, Target};
-pub use crate::format::clock_text;
 pub use crate::settings::Options;
 use crate::settings::{Button, Module, Settings};
 use crate::sources::{self, Refresh, mac};
@@ -101,7 +101,8 @@ impl eframe::App for Bar {
         self.hover = pointer.and_then(|p| at(&self.hits, p.x - rect.min.x));
         let key = (self.model.clone(), self.hover.clone(), width, (scale * 100.0) as u32);
         if self.drawn.as_ref() != Some(&key) {
-            let (pm, hits) = self.painter.bar(&self.model, &self.settings, "macos", width, scale, &Hover(self.hover.clone()));
+            let (pm, hits) =
+                self.painter.bar(&self.model, &self.settings, "macos", width, scale, &Hover(self.hover.clone()));
             let img = ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data());
             match &mut self.tex {
                 Some(t) => t.set(img, TextureOptions::LINEAR),
@@ -112,11 +113,20 @@ impl eframe::App for Bar {
         }
         let resp = ui.allocate_rect(rect, egui::Sense::click());
         if let Some(t) = &self.tex {
-            ui.painter().image(t.id(), rect, egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), egui::Color32::WHITE);
+            ui.painter().image(
+                t.id(),
+                rect,
+                egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                egui::Color32::WHITE,
+            );
         }
         if let Some(p) = pointer {
             let x = p.x - rect.min.x;
-            for (btn, b) in [(PointerButton::Primary, Button::Left), (PointerButton::Secondary, Button::Right), (PointerButton::Middle, Button::Middle)] {
+            for (btn, b) in [
+                (PointerButton::Primary, Button::Left),
+                (PointerButton::Secondary, Button::Right),
+                (PointerButton::Middle, Button::Middle),
+            ] {
                 if ctx.input(|i| i.pointer.button_clicked(btn))
                     && let Some(t) = at(&self.hits, x)
                 {

@@ -4,8 +4,8 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use super::procs::Info;
 use super::macparse::{parse_lsof, parse_procargs};
+use super::procs::Info;
 use super::sockets::Socket;
 
 /// lsof gives no socket inode, so each `(ip, port)` gets a number, and its owners are kept here

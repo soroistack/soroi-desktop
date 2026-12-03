@@ -240,7 +240,14 @@ impl App {
         let dir = self
             .view_set()
             .map_or(self.settings.library.clone(), |s| s.path.clone());
-        if let Err(e) = std::process::Command::new(if cfg!(target_os = "macos") { "open" } else { "xdg-open" }).arg(&dir).spawn() {
+        if let Err(e) = std::process::Command::new(if cfg!(target_os = "macos") {
+            "open"
+        } else {
+            "xdg-open"
+        })
+        .arg(&dir)
+        .spawn()
+        {
             self.say(&format!("Cannot open {}: {e}", dir.display()), true);
         }
     }

@@ -14,7 +14,8 @@ pub fn parse_route(text: &str) -> Option<(String, String)> {
 pub fn parse_netstat(text: &str, iface: &str) -> Option<(u64, u64)> {
     text.lines().find_map(|l| {
         let f: Vec<&str> = l.split_whitespace().collect();
-        (f.len() == 11 && f[0] == iface && f[2].starts_with("<Link#")).then(|| Some((f[6].parse().ok()?, f[9].parse().ok()?)))?
+        (f.len() == 11 && f[0] == iface && f[2].starts_with("<Link#"))
+            .then(|| Some((f[6].parse().ok()?, f[9].parse().ok()?)))?
     })
 }
 
@@ -97,7 +98,14 @@ mod live {
             let net = match parse_route(&run("route", &["-n", "get", "default"])) {
                 None => {
                     prev = None;
-                    Net { link: Link::Disconnected, device: String::new(), address: String::new(), gateway: String::new(), down: 0.0, up: 0.0 }
+                    Net {
+                        link: Link::Disconnected,
+                        device: String::new(),
+                        address: String::new(),
+                        gateway: String::new(),
+                        down: 0.0,
+                        up: 0.0,
+                    }
                 }
                 Some((dev, gateway)) => {
                     let address = run("ipconfig", &["getifaddr", &dev]).trim().to_string();
@@ -113,7 +121,8 @@ mod live {
                     prev = Some((dev.clone(), now, rx, tx_b));
                     let link = if wifi.as_deref() == Some(dev.as_str()) {
                         // macOS gives tools no signal level without location access, so the icon shows full.
-                        let ssid = parse_ssid(&run("ipconfig", &["getsummary", &dev])).unwrap_or_else(|| "Wi-Fi".into());
+                        let ssid =
+                            parse_ssid(&run("ipconfig", &["getsummary", &dev])).unwrap_or_else(|| "Wi-Fi".into());
                         Link::Wifi { ssid, signal: 100 }
                     } else if address.is_empty() {
                         Link::NoAddress
@@ -204,9 +213,18 @@ mod live {
 
     /// Homebrew formulae and casks with a newer version. Counted as one number, like the repositories on Linux.
     fn brew_outdated() -> Option<Updates> {
-        let brew = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"].into_iter().find(|p| std::path::Path::new(p).is_file())?;
-        let out = std::process::Command::new(brew).args(["outdated", "--quiet"]).env("HOMEBREW_NO_AUTO_UPDATE", "1").output().ok()?;
-        out.status.success().then(|| Updates { repo: String::from_utf8_lossy(&out.stdout).lines().filter(|l| !l.trim().is_empty()).count() as u32, aur: 0 })
+        let brew = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]
+            .into_iter()
+            .find(|p| std::path::Path::new(p).is_file())?;
+        let out = std::process::Command::new(brew)
+            .args(["outdated", "--quiet"])
+            .env("HOMEBREW_NO_AUTO_UPDATE", "1")
+            .output()
+            .ok()?;
+        out.status.success().then(|| Updates {
+            repo: String::from_utf8_lossy(&out.stdout).lines().filter(|l| !l.trim().is_empty()).count() as u32,
+            aur: 0,
+        })
     }
 
     pub fn updates(tx: Tx, again: Receiver<()>) {
@@ -228,7 +246,10 @@ mod tests {
 
     #[test]
     fn reads_route_and_netstat() {
-        assert_eq!(parse_route("   route to: default\n  gateway: 192.168.1.1\n  interface: en0\n"), Some(("en0".into(), "192.168.1.1".into())));
+        assert_eq!(
+            parse_route("   route to: default\n  gateway: 192.168.1.1\n  interface: en0\n"),
+            Some(("en0".into(), "192.168.1.1".into()))
+        );
         let ns = "Name Mtu Network Address Ipkts Ierrs Ibytes Opkts Oerrs Obytes Coll\n\
                   en0 1500 <Link#11> aa:bb:cc:dd:ee:ff 100 0 5000 80 0 3000 0\n\
                   en0 1500 192.168.1 192.168.1.5 100 - 5000 80 - 3000 -\n";

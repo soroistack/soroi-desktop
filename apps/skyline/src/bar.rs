@@ -199,7 +199,6 @@ fn until_next_second() -> Duration {
     Duration::from_millis((1000 - ms) as u64 + 3)
 }
 
-
 impl Skyline {
     fn wants(&self, name: &str) -> bool {
         self.only.is_empty() || self.only.iter().any(|o| o == name)

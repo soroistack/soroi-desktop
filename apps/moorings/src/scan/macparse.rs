@@ -20,7 +20,11 @@ pub fn parse_lsof(text: &str) -> (Vec<Socket>, HashMap<u64, Vec<i32>>) {
                 let Some((ip, port)) = val.rsplit_once(':') else { continue };
                 let Ok(port) = port.parse::<u16>() else { continue };
                 let ip = ip.trim_start_matches('[').trim_end_matches(']');
-                let ip: IpAddr = if ip == "*" { IpAddr::from([0, 0, 0, 0]) } else { ip.parse().unwrap_or(IpAddr::from([0, 0, 0, 0])) };
+                let ip: IpAddr = if ip == "*" {
+                    IpAddr::from([0, 0, 0, 0])
+                } else {
+                    ip.parse().unwrap_or(IpAddr::from([0, 0, 0, 0]))
+                };
                 let inode = match socks.iter().find(|s| s.ip == ip && s.port == port) {
                     Some(s) => s.inode,
                     None => {

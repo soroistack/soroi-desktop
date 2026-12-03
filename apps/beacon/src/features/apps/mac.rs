@@ -58,8 +58,11 @@ pub fn icon_png(bundle: &Path, px: u32) -> Option<PathBuf> {
     let fresh = |o: &Path| Some(o.metadata().ok()?.modified().ok()? >= src.metadata().ok()?.modified().ok()?);
     if fresh(&out) != Some(true) {
         let px = px.to_string();
-        soroi_desktop_mac::run("sips", &["-s", "format", "png", "-Z", &px, &src.to_string_lossy(), "--out", &out.to_string_lossy()])
-            .ok()?;
+        soroi_desktop_mac::run(
+            "sips",
+            &["-s", "format", "png", "-Z", &px, &src.to_string_lossy(), "--out", &out.to_string_lossy()],
+        )
+        .ok()?;
     }
     out.is_file().then_some(out)
 }
@@ -73,6 +76,9 @@ mod tests {
         assert_eq!(exec_quote("/Applications/A \"B\".app"), "\"/Applications/A \\\"B\\\".app\"");
         let e = entry(Path::new("/Applications/Visual Studio Code.app")).unwrap();
         assert_eq!(e.name, "Visual Studio Code");
-        assert_eq!(super::super::exec::argv(&e.exec, &e.name, "", ""), ["open", "-a", "/Applications/Visual Studio Code.app"]);
+        assert_eq!(
+            super::super::exec::argv(&e.exec, &e.name, "", ""),
+            ["open", "-a", "/Applications/Visual Studio Code.app"]
+        );
     }
 }

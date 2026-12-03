@@ -51,7 +51,10 @@ pub fn launch(opts: &Options) -> Result<(), String> {
 /// macOS selects with its own screencapture: drag an area, or press Space and click a window.
 /// The capture then opens in the editor. Esc in screencapture leaves no file, and nothing opens.
 pub fn capture_mac(opts: &Options) -> Result<(), String> {
-    let file = crate::platform::paths::runtime().join(format!("{}-capture.png", crate::platform::paths::timestamp()));
+    let file = crate::platform::paths::runtime().join(format!(
+        "{}-capture.png",
+        crate::platform::paths::timestamp()
+    ));
     if crate::platform::dry() {
         eprintln!("dry: screencapture -i -x {}", file.display());
         return Ok(());
