@@ -187,7 +187,7 @@ fn cards(ui: &mut Ui, t: &Theme, app: &mut App) {
             corner: if attention > 0 { format!("{attention} flagged") } else { String::new() },
             value: r.pkgs.len().to_string(),
             value_color: t.text,
-            sub: if pm::apt() { format!("{} updates · {new} new", r.pkgs.len() - new) } else { format!("{repo} repo · {aur} AUR · {new} new") },
+            sub: if !pm::aur() { format!("{} updates · {new} new", r.pkgs.len() - new) } else { format!("{repo} repo · {aur} AUR · {new} new") },
             level: 0.0,
             level_color: t.foam,
         },
@@ -225,6 +225,7 @@ fn cards(ui: &mut Ui, t: &Theme, app: &mut App) {
             };
             (v, date::day(when), days)
         }
+        None if pm::brew() => ("unknown".into(), "Homebrew keeps no upgrade history".into(), 0),
         None if pm::apt() => ("unknown".into(), "No full upgrade in apt's history".into(), 0),
         None => ("unknown".into(), "No full upgrade in pacman.log".into(), 0),
     };
@@ -247,7 +248,9 @@ fn cards(ui: &mut Ui, t: &Theme, app: &mut App) {
             level_color: age_c,
         },
     );
-    let hover = if pm::apt() {
+    let hover = if pm::brew() {
+        "Homebrew keeps no history of upgrades, so Upkeep cannot tell when the last one ran."
+    } else if pm::apt() {
         "The last full system upgrade that changed packages, from /var/log/apt/history.log.\n\
          The longer the gap, the more changes come at once."
     } else {
@@ -413,7 +416,9 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
             }
             (Run::Checking { step, .. }, _) => {
                 let s = format!("{step}…");
-                let sub = if pm::apt() {
+                let sub = if pm::brew() {
+                    "Homebrew updates its lists. No package changes."
+                } else if pm::apt() {
                     "Package lists are fetched into a private folder. The system stays as it is."
                 } else {
                     "Pacman lists are fetched into a temporary folder. The system stays as it is."
@@ -426,7 +431,11 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     };
     if report.pkgs.is_empty() {
         let when = date::clock(report.checked);
-        let what = if pm::apt() { "the repos" } else { "the repos and the AUR" };
+        let what = match pm::get() {
+            pm::Backend::Brew => "Homebrew",
+            pm::Backend::Apt => "the repos",
+            pm::Backend::Pacman => "the repos and the AUR",
+        };
         empty(ui, t, body, "Everything is up to date", &format!("Checked {what} at {when}."));
         return;
     }

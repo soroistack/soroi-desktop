@@ -76,7 +76,7 @@ fn print_check(demo: bool) -> i32 {
     };
     let aur = r.count(check::Pkg::is_aur);
     let new = r.count(|p| p.old.is_none());
-    if pm::apt() {
+    if !pm::aur() {
         println!(
             "{}: {} packages ({new} new, {} removed), download {}, {} on disk",
             pm::os().name,

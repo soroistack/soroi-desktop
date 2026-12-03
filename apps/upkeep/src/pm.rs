@@ -1,4 +1,4 @@
-//! The package manager of this machine: pacman on Arch, apt on Debian and Ubuntu.
+//! The package manager of this machine: pacman on Arch, apt on Debian and Ubuntu, Homebrew on macOS.
 
 use std::sync::OnceLock;
 
@@ -8,13 +8,17 @@ use crate::check::system;
 pub enum Backend {
     Pacman,
     Apt,
+    Brew,
 }
 
 static BACKEND: OnceLock<Backend> = OnceLock::new();
 static OS: OnceLock<Os> = OnceLock::new();
 
-/// Pacman wins when both exist: an Arch machine with apt installed is still Arch.
+/// macOS always uses Homebrew. On Linux, pacman wins when both exist: an Arch machine with apt installed is still Arch.
 pub fn detect() -> Backend {
+    if cfg!(target_os = "macos") {
+        return Backend::Brew;
+    }
     if !system::has("pacman") && system::has("apt-get") && system::has("dpkg-query") { Backend::Apt } else { Backend::Pacman }
 }
 
@@ -31,11 +35,26 @@ pub fn apt() -> bool {
     get() == Backend::Apt
 }
 
+pub fn brew() -> bool {
+    get() == Backend::Brew
+}
+
+/// Only Arch has the AUR, and only pacman wants full upgrades.
+pub fn aur() -> bool {
+    get() == Backend::Pacman
+}
+
+/// The `brew` program. Apps started outside a shell may lack Homebrew's folder in PATH.
+pub fn brew_bin() -> &'static str {
+    ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"].into_iter().find(|p| std::path::Path::new(p).is_file()).unwrap_or("brew")
+}
+
 /// The tool name at the start of a sentence: `Pacman lists…`, `apt lists…`.
 pub fn title() -> &'static str {
     match get() {
         Backend::Pacman => "Pacman",
         Backend::Apt => "apt",
+        Backend::Brew => "Homebrew",
     }
 }
 
@@ -43,6 +62,7 @@ pub fn name() -> &'static str {
     match get() {
         Backend::Pacman => "pacman",
         Backend::Apt => "apt",
+        Backend::Brew => "brew",
     }
 }
 
@@ -60,6 +80,11 @@ pub fn os() -> &'static Os {
     OS.get_or_init(|| match get() {
         Backend::Pacman => Os { name: "Arch Linux".into(), ubuntu: false, codename: String::new() },
         Backend::Apt => parse_os_release(&std::fs::read_to_string("/etc/os-release").unwrap_or_default()),
+        Backend::Brew => {
+            let out = std::process::Command::new("sw_vers").arg("-productVersion").output();
+            let v = out.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+            Os { name: if v.is_empty() { "macOS".into() } else { format!("macOS {v}") }, ubuntu: false, codename: String::new() }
+        }
     })
 }
 
@@ -97,6 +122,7 @@ pub fn page(name: &str) -> String {
         (Backend::Pacman, _) => format!("https://archlinux.org/packages/?q={name}"),
         (Backend::Apt, true) => format!("https://packages.ubuntu.com/search?keywords={name}"),
         (Backend::Apt, false) => format!("https://packages.debian.org/search?keywords={name}"),
+        (Backend::Brew, _) => format!("https://formulae.brew.sh/formula/{name}"),
     }
 }
 

@@ -86,7 +86,11 @@ fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
 }
 
 fn search_what() -> &'static str {
-    if pm::apt() { "Search the repos" } else { "Search the repos and the AUR" }
+    match pm::get() {
+        pm::Backend::Brew => "Search Homebrew",
+        pm::Backend::Apt => "Search the repos",
+        pm::Backend::Pacman => "Search the repos and the AUR",
+    }
 }
 
 /// Left x and width of each column: dot, package, repo, version, votes or size, description.
@@ -111,7 +115,7 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect, acts: &mut Vec<Act>)
     let head = Rect::from_min_size(rect.min, vec2(rect.width(), HEAD_H));
     let (xs, ws) = layout(rect);
     let installed_scope = app.browse.scope == Scope::Installed;
-    let num_title = match (installed_scope, pm::apt()) {
+    let num_title = match (installed_scope, !pm::aur()) {
         (true, _) => "Size",
         (false, true) => "",
         (false, false) => "Votes",
@@ -135,7 +139,11 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect, acts: &mut Vec<Act>)
         match (&b.installed, &b.installed_error) {
             (None, Some(e)) => return empty(ui, t, body, "Cannot read the installed packages", e),
             (None, None) => {
-                let from = if pm::apt() { "From the dpkg database." } else { "From the pacman database." };
+                let from = match pm::get() {
+                    pm::Backend::Brew => "From Homebrew.",
+                    pm::Backend::Apt => "From the dpkg database.",
+                    pm::Backend::Pacman => "From the pacman database.",
+                };
                 return empty(ui, t, body, "Reading the installed packages…", from);
             }
             _ => {}
@@ -145,7 +153,11 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect, acts: &mut Vec<Act>)
     }
     if b.table.rows.is_empty() {
         if b.searching {
-            let what = if pm::apt() { "The package lists." } else { "The package database and the AUR." };
+            let what = match pm::get() {
+                pm::Backend::Brew => "Homebrew's formulae and casks.",
+                pm::Backend::Apt => "The package lists.",
+                pm::Backend::Pacman => "The package database and the AUR.",
+            };
             return empty(ui, t, body, "Searching…", what);
         }
         let head = if installed_scope {
@@ -330,13 +342,19 @@ fn helper_name(h: Helper) -> &'static str {
         Helper::Paru => "paru",
         Helper::Pacman => "makepkg",
         Helper::Apt { .. } => "apt",
+        Helper::Brew => "brew",
     }
 }
 
 fn overview(ui: &mut Ui, t: &Theme, app: &App) {
     let b = &app.browse;
     let sub = if b.scope == Scope::Installed {
-        format!("Everything {} installed. Select a package to remove it.", if pm::apt() { "dpkg" } else { "pacman" })
+        let by = match pm::get() {
+            pm::Backend::Brew => "Homebrew",
+            pm::Backend::Apt => "dpkg",
+            pm::Backend::Pacman => "pacman",
+        };
+        format!("Everything {by} installed. Select a package to remove it.")
     } else {
         format!("{}. Select a package to install or remove it.", search_what())
     };
@@ -347,14 +365,23 @@ fn overview(ui: &mut Ui, t: &Theme, app: &App) {
     if let Some(list) = &b.installed {
         section(ui, t, "This machine");
         let by_you = list.iter().filter(|f| f.explicit).count();
-        let foreign = list.iter().filter(|f| f.is_aur()).count();
+        let foreign = list.iter().filter(|f| if pm::brew() { f.repo == "cask" } else { f.is_aur() }).count();
         fact(ui, t, "Installed", &format::count(list.len(), "package", "packages"));
         fact(ui, t, "By you", &by_you.to_string());
-        fact(ui, t, if pm::apt() { "From no repo" } else { "AUR and local" }, &foreign.to_string());
+        let label = match pm::get() {
+            pm::Backend::Brew => "Apps (casks)",
+            pm::Backend::Apt => "From no repo",
+            pm::Backend::Pacman => "AUR and local",
+        };
+        fact(ui, t, label, &foreign.to_string());
     }
     section(ui, t, "How it works");
     let term = app.terminal.as_ref().map_or("a terminal", |x| x.name.as_str());
-    let text = if pm::apt() {
+    let text = if pm::brew() {
+        "Install, Update and Remove run Homebrew in the background, and the log shows what it does. \
+         Apps are casks, everything else is a formula. Search uses the lists from the last check."
+            .to_string()
+    } else if pm::apt() {
         format!(
             "Install, Update and Remove open {term}. apt shows every change there and asks before it starts. \
              Search uses the package lists from the last apt update. Install updates them first."

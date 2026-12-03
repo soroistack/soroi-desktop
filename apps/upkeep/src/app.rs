@@ -743,6 +743,9 @@ impl App {
         match job {
             Job::Upgrade => self.helper().background_upgrade(),
             Job::Update(u) => browse::update_background(u, self.helper()),
+            // Homebrew asks no questions and needs no password, so it never needs the terminal.
+            Job::Install(f) if self.helper() == check::Helper::Brew => browse::install_command(f, check::Helper::Brew),
+            Job::Remove(f) if self.helper() == check::Helper::Brew => browse::remove_command(f, check::Helper::Brew),
             Job::Install(_) | Job::Remove(_) => None,
         }
     }
@@ -874,6 +877,7 @@ impl App {
                 ui.spacing_mut().item_spacing.y = 6.0;
                 ui.label(egui::RichText::new(&c.title).font(theme::font(W::SemiBold, 16.0)).color(t.text));
                 let body = match (&bg, &self.terminal) {
+                    (Some(_), _) if pm::brew() => "Runs in the background. The log shows what Homebrew does.".to_string(),
                     (Some(_), _) => format!(
                         "Runs in the background and takes the default answer to every question {} asks. \
                          Your desktop asks for the password. To answer the questions yourself, use the terminal.",

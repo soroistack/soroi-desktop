@@ -1,8 +1,9 @@
 //! Finds the pending upgrade without touching the system: a temporary sync database, the AUR and the news on Arch,
-//! private package lists and a simulated upgrade on Debian and Ubuntu.
+//! private package lists and a simulated upgrade on Debian and Ubuntu, `brew outdated` on macOS.
 
 pub mod apt;
 pub mod aur;
+pub mod brew;
 pub mod news;
 pub mod pacman;
 pub mod system;
@@ -152,11 +153,15 @@ pub enum Helper {
     Pacman,
     /// `sudo` when it is installed, else `su`.
     Apt { sudo: bool },
+    /// Homebrew runs as the person and needs no root.
+    Brew,
 }
 
 impl Helper {
     pub fn detect() -> Helper {
-        if pm::apt() {
+        if pm::brew() {
+            Helper::Brew
+        } else if pm::apt() {
             Helper::Apt { sudo: system::has("sudo") }
         } else if system::has("yay") {
             Helper::Yay
@@ -175,11 +180,15 @@ impl Helper {
             // The system lists can be days old, so apt updates them before it upgrades.
             Helper::Apt { sudo: true } => "sudo apt update && sudo apt full-upgrade",
             Helper::Apt { sudo: false } => "su -c 'apt update && apt full-upgrade'",
+            Helper::Brew => "brew update && brew upgrade",
         }
     }
 
     /// The upgrade without a terminal: no questions, and root through pkexec. `None` without pkexec.
     pub fn background_upgrade(self) -> Option<String> {
+        if self == Helper::Brew {
+            return Some("brew upgrade".into());
+        }
         if !system::has("pkexec") {
             return None;
         }
@@ -188,6 +197,7 @@ impl Helper {
             Helper::Paru => format!("paru -Syu {PARU_QUIET}"),
             Helper::Pacman => "pkexec pacman -Syu --noconfirm --color never".into(),
             Helper::Apt { .. } => apt_background("full-upgrade"),
+            Helper::Brew => unreachable!("handled above"),
         })
     }
 }
@@ -311,6 +321,9 @@ fn step(send: &impl Fn(Msg), s: &str) {
 }
 
 fn run(send: &impl Fn(Msg)) -> Result<Report, String> {
+    if pm::brew() {
+        return run_brew(send);
+    }
     if pm::apt() {
         return run_apt(send);
     }
@@ -409,6 +422,31 @@ fn run_apt(send: &impl Fn(Msg)) -> Result<Report, String> {
     r.pacnew = system::leftover_files(&["dpkg-dist", "dpkg-old", "ucf-dist", "ucf-old"]);
     r.pending_reboot = apt::pending_reboot();
     r.disk = system::disk("/var/cache/apt/archives").or_else(|| system::disk("/"));
+    r.pkgs = plan.pkgs;
+    r.checked = date::now();
+    risk::assess(&mut r, &HashSet::new());
+    Ok(r)
+}
+
+fn run_brew(send: &impl Fn(Msg)) -> Result<Report, String> {
+    if pm::brew_bin() == "brew" && !system::has("brew") {
+        return Err("Homebrew is not installed. Upkeep checks Homebrew packages on macOS: see https://brew.sh.".into());
+    }
+    let mut r = Report::empty(Helper::Brew);
+    step(send, "Updating the Homebrew lists");
+    brew::refresh(&mut r.problems);
+
+    step(send, "Planning the upgrade");
+    let mut plan = brew::plan()?;
+    r.held = plan.held;
+
+    step(send, "Reading package details");
+    brew::details(&mut plan.pkgs);
+
+    step(send, "Looking for macOS updates");
+    r.notes = brew::macos_updates();
+    let prefix = if std::path::Path::new("/opt/homebrew").is_dir() { "/opt/homebrew" } else { "/usr/local" };
+    r.disk = system::disk(prefix).or_else(|| system::disk("/"));
     r.pkgs = plan.pkgs;
     r.checked = date::now();
     risk::assess(&mut r, &HashSet::new());

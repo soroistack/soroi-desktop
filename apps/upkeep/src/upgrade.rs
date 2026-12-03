@@ -1,4 +1,6 @@
 //! Runs pacman in a terminal: the upgrade, an install or a removal. Pacman asks questions there, so the person answers them, not Upkeep.
+//! On macOS Homebrew asks nothing, so every job runs in the background and the terminal code stays unused.
+#![cfg_attr(target_os = "macos", allow(dead_code, unused_imports))]
 
 use std::path::Path;
 use std::process::Command;
@@ -32,7 +34,14 @@ fn args_for(name: &str) -> Option<Vec<&'static str>> {
 const KNOWN: [&str; 12] =
     ["kitty", "foot", "alacritty", "ghostty", "wezterm", "konsole", "gnome-terminal", "xfce4-terminal", "tilix", "terminator", "urxvt", "xterm"];
 
+/// macOS: every Homebrew job runs in the background, so Upkeep opens no terminal.
+#[cfg(target_os = "macos")]
+pub fn find() -> Option<Terminal> {
+    None
+}
+
 /// `$TERMINAL` first, then the common terminals in order.
+#[cfg(not(target_os = "macos"))]
 pub fn find() -> Option<Terminal> {
     if let Ok(t) = std::env::var("TERMINAL") {
         let prog = t.split_whitespace().next().unwrap_or_default().to_string();
@@ -90,6 +99,7 @@ pub fn run_background(cmd: &str, ctx: egui::Context) -> Result<Receiver<Out>, St
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .env("LC_ALL", "C")
+        .envs(mac_env())
         .spawn()
         .map_err(|e| format!("cannot run sh: {e}"))?;
     let out = child.stdout.take().ok_or("no output pipe")?;
@@ -109,6 +119,21 @@ pub fn run_background(cmd: &str, ctx: egui::Context) -> Result<Receiver<Out>, St
         ctx.request_repaint();
     });
     Ok(rx)
+}
+
+/// macOS: an app started from Finder or the Dock gets a short PATH without Homebrew's folder,
+/// and Homebrew must not update its lists in the middle of a job. Linux keeps its environment.
+fn mac_env() -> Vec<(String, String)> {
+    if !cfg!(target_os = "macos") {
+        return Vec::new();
+    }
+    let path = std::env::var("PATH").unwrap_or_default();
+    let mut dirs = vec!["/opt/homebrew/bin", "/usr/local/bin"];
+    dirs.extend(path.split(':').filter(|d| !d.is_empty()));
+    dirs.dedup();
+    let mut env = vec![("PATH".to_string(), dirs.join(":"))];
+    env.extend(crate::check::brew::ENV.iter().map(|(k, v)| (k.to_string(), v.to_string())));
+    env
 }
 
 fn strip_ansi(s: &str) -> String {

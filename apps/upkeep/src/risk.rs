@@ -107,7 +107,8 @@ fn is_fix(n: &News) -> bool {
 pub fn assess(r: &mut Report, foreign: &HashSet<String>) {
     let now = r.checked;
     let since = r.last_upgrade.unwrap_or(now - 30 * DAY);
-    let mut global: Vec<Note> = Vec::new();
+    // The check can bring its own global notes, like pending macOS updates.
+    let mut global: Vec<Note> = std::mem::take(&mut r.notes);
     let apt = pm::apt();
 
     if let Some(e) = &r.plan_error {
@@ -163,18 +164,21 @@ pub fn assess(r: &mut Report, foreign: &HashSet<String>) {
     for p in r.pkgs.iter_mut() {
         let upgrade = p.old.is_some();
         let name = p.name.as_str();
-        if is_kernel(name) && (upgrade || debian_kernel(name)) {
+        // Homebrew has formulae named bash or coreutils, but they are not the system's own.
+        let linux = !pm::brew();
+        if linux && is_kernel(name) && (upgrade || debian_kernel(name)) {
             reboot.push(p.name.clone());
             p.notes.push(Note::new(Level::Caution, "reboot", "New kernel. Restart after the upgrade. Until then, new USB, network or VPN modules may fail to load."));
-        } else if upgrade && CORE.contains(&name) {
+        } else if linux && upgrade && CORE.contains(&name) {
             reboot.push(p.name.clone());
             p.notes.push(Note::new(Level::Caution, "reboot", "Core system part. Running programs keep the old copy until you restart."));
         }
-        if upgrade && SESSION.contains(&name) {
+        if linux && upgrade && SESSION.contains(&name) {
             relog.push(p.name.clone());
             p.notes.push(Note::new(Level::Caution, "log out", "Graphics or desktop part. Log out and in to use the new version."));
         }
         match name {
+            _ if !linux => {}
             "grub" if upgrade => p.notes.push(Note::new(
                 Level::Caution,
                 "bootloader",
@@ -320,7 +324,9 @@ pub fn assess(r: &mut Report, foreign: &HashSet<String>) {
         }
     }
     if !r.held.is_empty() {
-        let text = if apt {
+        let text = if pm::brew() {
+            format!("brew pin keeps {} at the installed version. brew upgrade skips it.", list(&r.held, 3))
+        } else if apt {
             format!("apt-mark hold keeps {} at the installed version. Check that the rest still works with it.", list(&r.held, 3))
         } else {
             format!(

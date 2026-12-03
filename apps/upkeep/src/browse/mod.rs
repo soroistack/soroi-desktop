@@ -2,6 +2,7 @@
 
 pub mod apt;
 pub mod aur;
+pub mod brew;
 pub mod repo;
 
 use std::cmp::{Ordering, Reverse};
@@ -46,7 +47,7 @@ impl Scope {
 
     /// The tabs this machine shows. Without the AUR, every search result is from a repo.
     pub fn tabs() -> &'static [Scope] {
-        if pm::apt() { &[Scope::All, Scope::Installed] } else { &Scope::ALL }
+        if pm::aur() { &Scope::ALL } else { &[Scope::All, Scope::Installed] }
     }
 
     pub fn label(self) -> &'static str {
@@ -121,6 +122,7 @@ impl Found {
     pub fn page(&self) -> Option<String> {
         match self.repo.as_str() {
             "local" => None,
+            "cask" => Some(format!("https://formulae.brew.sh/cask/{}", self.name)),
             "aur" => Some(format!("https://aur.archlinux.org/packages/{}", self.name)),
             _ => Some(pm::page(&self.name)),
         }
@@ -145,6 +147,10 @@ pub struct Details {
 
 fn details(f: &Found) -> Details {
     let mut d = Details::default();
+    if pm::brew() {
+        brew::details(f, &mut d);
+        return d;
+    }
     if pm::apt() {
         if f.repo != "local" {
             apt::sync_details(f, &mut d);
@@ -289,7 +295,11 @@ impl Browse {
         self.loading_installed = true;
         let (tx, ctx) = (self.tx.clone(), ctx.clone());
         std::thread::spawn(move || {
-            let _ = tx.send(Msg::Installed(if pm::apt() { apt::installed() } else { repo::installed() }));
+            let _ = tx.send(Msg::Installed(match pm::get() {
+                pm::Backend::Brew => brew::installed(),
+                pm::Backend::Apt => apt::installed(),
+                pm::Backend::Pacman => repo::installed(),
+            }));
             ctx.request_repaint();
         });
     }
@@ -403,6 +413,13 @@ fn matches_all(f: &Found, words: &[String]) -> bool {
 fn search(q: &str) -> (Vec<Found>, Vec<String>) {
     let words = words(q);
     let mut problems = Vec::new();
+    if pm::brew() {
+        let found = brew::search(&words).unwrap_or_else(|e| {
+            problems.push(format!("The Homebrew search failed: {e}"));
+            Vec::new()
+        });
+        return (found, problems);
+    }
     if pm::apt() {
         let found = apt::search(&words).unwrap_or_else(|e| {
             problems.push(format!("The repo search failed: {e}"));
@@ -470,6 +487,9 @@ pub fn install_command(f: &Found, helper: Helper) -> Option<String> {
     if !safe_name(&f.name) || !safe_name(&f.repo) || f.repo == "local" {
         return None;
     }
+    if helper == Helper::Brew {
+        return Some(format!("brew install {}{}", cask_flag(&f.repo), f.name));
+    }
     if let Helper::Apt { sudo } = helper {
         // The system lists can be old, and the repos delete old files, so apt updates the lists first.
         let name = apt::bare(&f.name);
@@ -485,7 +505,7 @@ pub fn install_command(f: &Found, helper: Helper) -> Option<String> {
     Some(match helper {
         Helper::Yay => format!("yay -S --aur {}", f.name),
         Helper::Paru => format!("paru -S --aur {}", f.name),
-        Helper::Pacman | Helper::Apt { .. } => {
+        Helper::Pacman | Helper::Apt { .. } | Helper::Brew => {
             let base = f.base();
             if !safe_name(base) {
                 return None;
@@ -501,6 +521,7 @@ pub fn remove_command(f: &Found, helper: Helper) -> Option<String> {
         return None;
     }
     Some(match helper {
+        Helper::Brew => format!("brew uninstall {}{}", cask_flag(&f.repo), f.name),
         Helper::Apt { sudo: true } => format!("sudo apt remove --autoremove {}", f.name),
         Helper::Apt { sudo: false } => format!("su -c 'apt remove --autoremove {}'", f.name),
         _ => format!("sudo pacman -Rs {}", f.name),
@@ -563,6 +584,9 @@ pub fn update_command(u: &Update, helper: Helper) -> Option<String> {
     if !safe_name(&u.name) || !safe_name(&u.repo) || !safe_name(&u.base) {
         return None;
     }
+    if helper == Helper::Brew {
+        return Some(format!("brew upgrade {}{}", cask_flag(&u.repo), u.name));
+    }
     if let Helper::Apt { sudo } = helper {
         let name = apt::bare(&u.name);
         return Some(if sudo {
@@ -578,7 +602,7 @@ pub fn update_command(u: &Update, helper: Helper) -> Option<String> {
     Some(match helper {
         Helper::Yay => format!("yay -S --aur --needed {}", u.name),
         Helper::Paru => format!("paru -S --aur --needed {}", u.name),
-        Helper::Pacman | Helper::Apt { .. } => {
+        Helper::Pacman | Helper::Apt { .. } | Helper::Brew => {
             format!("cd \"$(mktemp -d)\" && git clone https://aur.archlinux.org/{0}.git && cd {0} && makepkg -si", u.base)
         }
     })
@@ -586,7 +610,11 @@ pub fn update_command(u: &Update, helper: Helper) -> Option<String> {
 
 /// `update_command` without a terminal. `None` without pkexec, or for an AUR package without yay or paru.
 pub fn update_background(u: &Update, helper: Helper) -> Option<String> {
-    update_command(u, helper)?;
+    let cmd = update_command(u, helper)?;
+    // Homebrew needs no root and asks no questions, so its command runs as it is.
+    if helper == Helper::Brew {
+        return Some(cmd);
+    }
     if !crate::check::system::has("pkexec") {
         return None;
     }
@@ -603,11 +631,16 @@ pub fn update_background(u: &Update, helper: Helper) -> Option<String> {
     }
 }
 
+/// Homebrew needs `--cask` for apps.
+fn cask_flag(repo: &str) -> &'static str {
+    if repo == "cask" { "--cask " } else { "" }
+}
+
 /// What to know before one package updates alone. `pending` is the number of packages in the whole upgrade.
 pub fn update_notes(u: &Update, pending: usize) -> Vec<Note> {
     let mut v: Vec<Note> = u.notes.iter().filter(|n| n.level != Level::Routine).cloned().collect();
     let others = pending.saturating_sub(1);
-    if pm::apt() || others == 0 {
+    if !pm::aur() || others == 0 {
         return v;
     }
     if u.aur {
@@ -652,7 +685,7 @@ pub fn install_notes(f: &Found, pending: usize) -> Vec<Note> {
         v.push(Note::new(Level::Caution, "AUR", "AUR packages are made by users, not by Arch. Read the PKGBUILD before it builds."));
     }
     // Debian supports installing with updates pending. Arch does not.
-    if pending > 0 && !pm::apt() {
+    if pending > 0 && pm::aur() {
         v.push(Note::new(
             Level::Caution,
             "updates wait",
@@ -668,14 +701,20 @@ pub fn install_notes(f: &Found, pending: usize) -> Vec<Note> {
 /// What to know before a removal. Without details, only the name rule applies.
 pub fn remove_notes(f: &Found, d: Option<&Details>) -> Vec<Note> {
     let mut v = Vec::new();
-    let core: &[&str] = if pm::apt() { &DEB_CORE } else { &CORE };
+    let core: &[&str] = match pm::get() {
+        pm::Backend::Apt => &DEB_CORE,
+        pm::Backend::Pacman => &CORE,
+        pm::Backend::Brew => &[],
+    };
     if core.contains(&apt::bare(&f.name)) {
         let text = format!("The system needs this package to boot, log in or run {}.", pm::name());
         v.push(Note::new(Level::Attention, "system", text));
     }
     if let Some(d) = d {
         if !d.required_by.is_empty() {
-            let text = if pm::apt() {
+            let text = if pm::brew() {
+                format!("Required by {}. Homebrew stops and removes nothing.", names(&d.required_by, 5))
+            } else if pm::apt() {
                 format!("Required by {}. apt removes them too.", names(&d.required_by, 5))
             } else {
                 format!("Required by {}. Pacman stops and removes nothing.", names(&d.required_by, 5))
@@ -784,7 +823,9 @@ mod tests {
         // The core list follows this machine's package manager, so the test runs on Arch and Debian.
         let libc = if pm::apt() { "libc6" } else { "glibc" };
         let notes = remove_notes(&Found::new(libc, "core", "2-1"), Some(&d));
-        assert_eq!(notes.iter().map(|n| n.tag.as_str()).collect::<Vec<_>>(), ["system", "required"]);
-        assert!(notes[1].text.starts_with("Required by a, b."));
+        let tags: Vec<&str> = notes.iter().map(|n| n.tag.as_str()).collect();
+        // Homebrew has no system packages.
+        assert_eq!(tags, if pm::brew() { vec!["required"] } else { vec!["system", "required"] });
+        assert!(notes.last().unwrap().text.starts_with("Required by a, b."));
     }
 }

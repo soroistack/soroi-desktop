@@ -17,7 +17,7 @@ impl Tab {
 
     /// The tabs this machine shows. apt has no AUR.
     pub fn tabs() -> &'static [Tab] {
-        if pm::apt() { &[Tab::All, Tab::Attention, Tab::Caution, Tab::New] } else { &Tab::ALL }
+        if !pm::aur() { &[Tab::All, Tab::Attention, Tab::Caution, Tab::New] } else { &Tab::ALL }
     }
 
     pub fn label(self) -> &'static str {
