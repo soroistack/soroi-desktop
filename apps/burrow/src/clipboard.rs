@@ -1,5 +1,7 @@
 //! The clipboard for copied files. A copy offers the files themselves, and one image also its pixels.
 //! It offers no text, so apps paste the file and not its path.
+//! On macOS the general pasteboard holds file URLs, see `mac` below. It needs no helper process.
+#![cfg_attr(target_os = "macos", allow(dead_code, unused_imports))]
 
 use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Cursor, Read, Write};
@@ -13,6 +15,7 @@ use std::time::Duration;
 use eframe::egui;
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 use image::{DynamicImage, ImageDecoder, ImageReader};
+#[cfg(target_os = "linux")]
 use wl_clipboard_rs::{copy, paste};
 
 use crate::fs::{from_uri, uri};
@@ -23,7 +26,25 @@ const KDE_CUT: &str = "application/x-kde-cutselection";
 const URI_LIST: &str = "text/uri-list";
 const MAX_IMAGE_BYTES: u64 = 80 << 20;
 
+/// Puts files on the macOS pasteboard. A single image also goes as PNG pixels.
+#[cfg(target_os = "macos")]
+pub fn offer(ctx: &egui::Context, paths: &[PathBuf], cut: bool) -> Receiver<Result<(), String>> {
+    let (tx, rx) = mpsc::channel();
+    let paths = paths.to_vec();
+    let ctx = ctx.clone();
+    std::thread::spawn(move || {
+        let png = match (paths.as_slice(), cut) {
+            ([one], false) => image_offers(one).into_iter().find(|(m, _)| m == "image/png").map(|(_, d)| d),
+            _ => None,
+        };
+        let _ = tx.send(mac::write(&paths, png.as_deref(), cut));
+        ctx.request_repaint();
+    });
+    rx
+}
+
 /// Puts files on the clipboard. A helper process holds them, so they stay after Burrow closes.
+#[cfg(not(target_os = "macos"))]
 /// The answer comes when the clipboard is set, or when the desktop does not let the helper set it.
 pub fn offer(ctx: &egui::Context, paths: &[PathBuf], cut: bool) -> Receiver<Result<(), String>> {
     let (tx, rx) = mpsc::channel();
@@ -75,7 +96,14 @@ fn start_helper(input: &[u8], cut: bool) -> std::io::Result<(std::process::Child
     Ok((child, answer))
 }
 
+/// macOS keeps the pasteboard itself, so it needs no helper process.
+#[cfg(target_os = "macos")]
+pub fn serve(_kind: Option<&str>) -> Result<(), String> {
+    Err("macOS needs no clipboard helper".into())
+}
+
 /// The helper process: sets the clipboard, then serves it until something else is copied.
+#[cfg(not(target_os = "macos"))]
 pub fn serve(kind: Option<&str>) -> Result<(), String> {
     let mut input = Vec::new();
     std::io::stdin().read_to_end(&mut input).map_err(|e| e.to_string())?;
@@ -175,6 +203,13 @@ pub fn files() -> Option<Files> {
     (!paths.is_empty()).then_some(Files { paths, cut: f.cut })
 }
 
+#[cfg(target_os = "macos")]
+fn read() -> Option<Files> {
+    let (paths, cut) = mac::read()?;
+    Some(Files { paths, cut })
+}
+
+#[cfg(not(target_os = "macos"))]
 fn read() -> Option<Files> {
     let types = paste::get_mime_types(paste::ClipboardType::Regular, paste::Seat::Unspecified).ok()?;
     if types.contains(GNOME) {
@@ -187,6 +222,7 @@ fn read() -> Option<Files> {
     Some(Files { paths: parse_uris(&contents(URI_LIST)?), cut })
 }
 
+#[cfg(not(target_os = "macos"))]
 fn contents(mime: &str) -> Option<String> {
     let (mut pipe, _) = paste::get_contents(paste::ClipboardType::Regular, paste::Seat::Unspecified, paste::MimeType::Specific(mime)).ok()?;
     let mut s = Vec::new();
@@ -201,6 +237,67 @@ fn parse_gnome(s: &str) -> Option<Files> {
 
 fn parse_uris(s: &str) -> Vec<PathBuf> {
     s.lines().filter_map(from_uri).collect()
+}
+
+#[cfg(target_os = "macos")]
+mod mac {
+    use std::path::PathBuf;
+
+    use objc2::rc::Retained;
+    use objc2::runtime::ProtocolObject;
+    use objc2_app_kit::{NSPasteboard, NSPasteboardItem, NSPasteboardTypeFileURL, NSPasteboardTypePNG, NSPasteboardWriting};
+    use objc2_foundation::{NSArray, NSData, NSString};
+
+    use crate::fs::{from_uri, uri};
+
+    /// Finder has no "cut" for files, so Burrow marks its own cut with a private type.
+    const CUT: &str = "dev.soroi.burrow.cut";
+
+    pub fn write(paths: &[PathBuf], png: Option<&[u8]>, cut: bool) -> Result<(), String> {
+        // SAFETY: the pasteboard type names are immutable statics in AppKit.
+        let (file_url, png_type) = unsafe { (NSPasteboardTypeFileURL, NSPasteboardTypePNG) };
+        let cut_type = NSString::from_str(CUT);
+        let items: Vec<Retained<ProtocolObject<dyn NSPasteboardWriting>>> = paths
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let item = NSPasteboardItem::new();
+                item.setString_forType(&NSString::from_str(&uri(p)), file_url);
+                if i == 0 {
+                    if let Some(png) = png {
+                        item.setData_forType(&NSData::with_bytes(png), png_type);
+                    }
+                    if cut {
+                        item.setString_forType(&NSString::from_str("1"), &cut_type);
+                    }
+                }
+                ProtocolObject::from_retained(item)
+            })
+            .collect();
+        let pb = NSPasteboard::generalPasteboard();
+        pb.clearContents();
+        if pb.writeObjects(&NSArray::from_retained_slice(&items)) {
+            Ok(())
+        } else {
+            Err("macOS did not take the files".into())
+        }
+    }
+
+    pub fn read() -> Option<(Vec<PathBuf>, bool)> {
+        // SAFETY: see `write`.
+        let file_url = unsafe { NSPasteboardTypeFileURL };
+        let cut_type = NSString::from_str(CUT);
+        let items = NSPasteboard::generalPasteboard().pasteboardItems()?;
+        let mut paths = Vec::new();
+        let mut cut = false;
+        for item in items.iter() {
+            if let Some(u) = item.stringForType(file_url).and_then(|u| from_uri(&u.to_string())) {
+                paths.push(u);
+            }
+            cut |= item.stringForType(&cut_type).is_some();
+        }
+        Some((paths, cut))
+    }
 }
 
 #[cfg(test)]

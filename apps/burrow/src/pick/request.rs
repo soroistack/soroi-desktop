@@ -78,6 +78,7 @@ fn strings(v: &Value) -> Vec<String> {
 }
 
 impl Request {
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn to_json(&self) -> String {
         json!({
             "mode": self.mode.key(),
@@ -124,11 +125,13 @@ pub struct Answer {
 }
 
 impl Answer {
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn to_json(&self) -> String {
         json!({ "uris": self.uris, "filter": self.filter, "choices": self.choices }).to_string()
     }
 
     /// `None` when the picker closed without an answer.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn from_json(s: &str) -> Option<Answer> {
         let v: Value = serde_json::from_str(s.trim()).ok()?;
         let pair = |x: &Value| (x[0].as_str().unwrap_or_default().to_string(), x[1].as_str().unwrap_or_default().to_string());

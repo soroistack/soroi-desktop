@@ -101,9 +101,35 @@ fn bookmarks() -> Vec<Place> {
         .collect()
 }
 
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 const REAL_FS: [&str; 12] = ["ext4", "ext3", "btrfs", "xfs", "f2fs", "zfs", "vfat", "exfat", "ntfs", "ntfs3", "fuseblk", "bcachefs"];
 
+/// The system drive and every volume in `/Volumes` that is mounted on its own device.
+#[cfg(target_os = "macos")]
+pub fn drives() -> Vec<Drive> {
+    use std::os::unix::fs::MetadataExt;
+    let root_dev = std::fs::metadata("/").map(|m| m.dev()).unwrap_or(0);
+    let mut out = Vec::new();
+    if let Some((total, free)) = statvfs(Path::new("/")) {
+        out.push(Drive { label: "System".into(), mount: "/".into(), total, free });
+    }
+    let Ok(rd) = std::fs::read_dir("/Volumes") else { return out };
+    let mut vols: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
+    vols.sort();
+    for v in vols {
+        let Ok(m) = std::fs::metadata(&v) else { continue };
+        if !m.is_dir() || m.dev() == root_dev {
+            continue;
+        }
+        let Some((total, free)) = statvfs(&v) else { continue };
+        let label = v.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        out.push(Drive { label, mount: v, total, free });
+    }
+    out
+}
+
 /// Mounted drives the user can browse. Boot partitions are left out. A device mounted twice, like btrfs subvolumes, shows once.
+#[cfg(not(target_os = "macos"))]
 pub fn drives() -> Vec<Drive> {
     let text = std::fs::read_to_string("/proc/self/mounts").unwrap_or_default();
     let mut seen = Vec::new();
@@ -128,6 +154,7 @@ pub fn drives() -> Vec<Drive> {
 }
 
 /// /proc/mounts writes spaces and tabs as octal escapes: `\040`.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 fn unescape(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());

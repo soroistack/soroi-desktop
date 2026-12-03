@@ -1,7 +1,17 @@
 //! Picker mode: Burrow as the window that opens when another app asks for a file or a place to save one.
 
 pub mod filter;
+#[cfg(target_os = "linux")]
 pub mod parent;
+/// Only Wayland lets a picker float over another app's window.
+#[cfg(not(target_os = "linux"))]
+pub mod parent {
+    pub struct Parent;
+
+    pub fn attach(_: &eframe::CreationContext<'_>, _: &str) -> Option<Parent> {
+        None
+    }
+}
 pub mod request;
 
 use std::io::{Read, Write};

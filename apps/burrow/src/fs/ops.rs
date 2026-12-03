@@ -251,23 +251,43 @@ fn detach(mut cmd: Command) -> Result<(), String> {
 
 /// Opens a file in its default app.
 pub fn open(path: &Path) -> Result<(), String> {
-    let mut cmd = Command::new("xdg-open");
+    let mut cmd = Command::new(if cfg!(target_os = "macos") { "open" } else { "xdg-open" });
     cmd.arg(path);
     detach(cmd)
 }
 
+/// The terminal app to open. Terminal ships with every Mac.
+#[cfg(target_os = "macos")]
+pub fn terminal() -> Option<String> {
+    let apps = ["Ghostty", "iTerm", "WezTerm", "kitty", "Alacritty"];
+    let found = apps.iter().find(|a| Path::new(&format!("/Applications/{a}.app")).exists());
+    Some(found.map_or("Terminal", |a| a).to_string())
+}
+
+#[cfg(target_os = "macos")]
+pub fn open_terminal(dir: &Path) -> Result<String, String> {
+    let term = terminal().unwrap_or_default();
+    let mut cmd = Command::new("open");
+    cmd.args(["-a", &term]).arg(dir);
+    detach(cmd)?;
+    Ok(term)
+}
+
 /// The terminal to open: `$TERMINAL` first, then common ones in order.
+#[cfg(not(target_os = "macos"))]
 pub fn terminal() -> Option<String> {
     let env = std::env::var("TERMINAL").ok().filter(|t| !t.is_empty());
     let known = ["kitty", "foot", "alacritty", "wezterm", "ghostty", "gnome-terminal", "konsole", "xfce4-terminal", "xterm"];
     env.into_iter().chain(known.iter().map(|s| s.to_string())).find(|t| on_path(t))
 }
 
+#[cfg(not(target_os = "macos"))]
 fn on_path(bin: &str) -> bool {
     let Some(paths) = std::env::var_os("PATH") else { return false };
     std::env::split_paths(&paths).any(|d| d.join(bin).is_file())
 }
 
+#[cfg(not(target_os = "macos"))]
 pub fn open_terminal(dir: &Path) -> Result<String, String> {
     let term = terminal().ok_or("No terminal found. Set $TERMINAL.")?;
     let mut cmd = Command::new(&term);

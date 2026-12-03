@@ -249,7 +249,7 @@ impl App {
         let (home, trash, places) = if opts.demo {
             match crate::demo::build() {
                 Ok((home, trash_root)) => {
-                    let trash = Trash { root: trash_root };
+                    let trash = Trash { root: trash_root, finder: false };
                     let places = places::demo(&home, &trash.files());
                     (home, trash, places)
                 }
@@ -260,7 +260,7 @@ impl App {
             }
         } else {
             let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"));
-            let trash = Trash::home().unwrap_or(Trash { root: home.join(".local/share/Trash") });
+            let trash = Trash::home().unwrap_or(Trash { root: home.join(".local/share/Trash"), finder: false });
             let places = places::load(&home, &trash.files());
             (home, trash, places)
         };

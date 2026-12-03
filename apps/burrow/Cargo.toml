@@ -10,6 +10,7 @@ keywords = ["file-manager", "file-browser", "linux", "egui"]
 categories = ["filesystem", "gui"]
 
 [dependencies]
+soroi-desktop-mac.workspace = true
 soroi-desktop-theme.workspace = true
 dirs.workspace = true
 eframe.workspace = true
@@ -22,7 +23,14 @@ memmap2 = "0.9.12"
 rustc-hash = "2.1.3"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
 raw-window-handle = "0.6.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
 wayland-client = { version = "0.31.15", features = ["system"] }
 wayland-protocols = { version = "0.32.13", features = ["client", "unstable"] }
 wl-clipboard-rs = "0.9.5"
 zbus = { version = "5.19.0", default-features = false, features = ["blocking-api", "async-io"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSPasteboard", "NSPasteboardItem"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSString"] }

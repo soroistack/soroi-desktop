@@ -1,5 +1,7 @@
 //! The freedesktop.org trash in the home folder: `files/` holds the items, `info/` where each came from.
 //! Other file managers and `gio trash` read and write the same folders.
+//! On macOS the home trash is `~/.Trash`, and Finder moves items in and out, so "Put Back" works.
+//! Burrow then keeps its own record of where each item came from, for undo and restore.
 
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -12,6 +14,8 @@ use crate::date;
 #[derive(Clone, Debug)]
 pub struct Trash {
     pub root: PathBuf,
+    /// The macOS home trash: Finder moves the items, `root` only holds the records.
+    pub finder: bool,
 }
 
 /// One item moved to the trash. `stored` is `None` when `gio` moved it to another drive's trash.
@@ -22,11 +26,20 @@ pub struct Trashed {
 }
 
 impl Trash {
+    #[cfg(not(target_os = "macos"))]
     pub fn home() -> Option<Trash> {
-        Some(Trash { root: dirs::data_dir()?.join("Trash") })
+        Some(Trash { root: dirs::data_dir()?.join("Trash"), finder: false })
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn home() -> Option<Trash> {
+        Some(Trash { root: dirs::data_dir()?.join("burrow/trash"), finder: true })
     }
 
     pub fn files(&self) -> PathBuf {
+        if self.finder {
+            return dirs::home_dir().unwrap_or_default().join(".Trash");
+        }
         self.root.join("files")
     }
 
@@ -40,6 +53,9 @@ impl Trash {
 
     /// Moves `path` to the trash. Items on other drives go through `gio trash`, which knows their trash folders.
     pub fn put(&self, path: &Path) -> Result<Trashed, String> {
+        if self.finder {
+            return self.finder_put(path);
+        }
         std::fs::create_dir_all(self.files()).map_err(|e| e.to_string())?;
         std::fs::create_dir_all(self.root.join("info")).map_err(|e| e.to_string())?;
         let same_drive = match (std::fs::symlink_metadata(path), std::fs::metadata(&self.root)) {
@@ -92,6 +108,11 @@ impl Trash {
         if let Some(parent) = to.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
+        if self.finder {
+            finder_restore(name, &to)?;
+            let _ = std::fs::remove_file(self.info(name));
+            return Ok(to);
+        }
         std::fs::rename(self.files().join(name), &to).map_err(|e| e.to_string())?;
         let _ = std::fs::remove_file(self.info(name));
         Ok(to)
@@ -99,6 +120,12 @@ impl Trash {
 
     /// Deletes everything in the home trash. Returns the number of items.
     pub fn empty(&self) -> Result<usize, String> {
+        if self.finder {
+            let n = finder("count items of trash")?.trim().parse().unwrap_or(0);
+            finder("empty trash")?;
+            let _ = std::fs::remove_dir_all(self.root.join("info"));
+            return Ok(n);
+        }
         let rd = match std::fs::read_dir(self.files()) {
             Ok(rd) => rd,
             Err(_) => return Ok(0),
@@ -113,6 +140,47 @@ impl Trash {
         }
         Ok(n)
     }
+}
+
+impl Trash {
+    /// Finder picks the name in the trash and returns it, so the record matches the item.
+    fn finder_put(&self, path: &Path) -> Result<Trashed, String> {
+        std::fs::create_dir_all(self.root.join("info")).map_err(|e| e.to_string())?;
+        let p = soroi_desktop_mac::applescript_string(&path.to_string_lossy());
+        let name = finder(&format!("set t to delete (POSIX file {p} as alias)\nreturn name of t"))?;
+        let name = name.trim().to_string();
+        if name.is_empty() {
+            return Ok(Trashed { from: path.to_path_buf(), stored: None });
+        }
+        let record = format!(
+            "[Trash Info]\nPath={}\nDeletionDate={}\n",
+            percent_encode(&path.to_string_lossy()),
+            date::iso_local(date::now())
+        );
+        let _ = std::fs::write(self.info(&name), record);
+        Ok(Trashed { from: path.to_path_buf(), stored: Some(name) })
+    }
+}
+
+/// Moves an item out of the trash with Finder, then gives it its old name back.
+fn finder_restore(name: &str, to: &Path) -> Result<(), String> {
+    let dir = to.parent().ok_or("No folder to restore to")?;
+    let script = format!(
+        "move (item {} of trash) to (POSIX file {} as alias)",
+        soroi_desktop_mac::applescript_string(name),
+        soroi_desktop_mac::applescript_string(&dir.to_string_lossy())
+    );
+    finder(&script)?;
+    let landed = dir.join(name);
+    if landed != to {
+        std::fs::rename(&landed, to).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Runs AppleScript inside `tell application "Finder"`.
+fn finder(script: &str) -> Result<String, String> {
+    soroi_desktop_mac::run("osascript", &["-e", "tell application \"Finder\"", "-e", script, "-e", "end tell"])
 }
 
 /// `report.pdf` becomes `report.2.pdf`, like GLib names duplicates.
@@ -158,7 +226,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("burrow-trash-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("home")).unwrap();
-        let trash = Trash { root: dir.join("Trash") };
+        let trash = Trash { root: dir.join("Trash"), finder: false };
         let file = dir.join("home/a b.txt");
         std::fs::write(&file, "x").unwrap();
         let t = trash.put(&file).unwrap();

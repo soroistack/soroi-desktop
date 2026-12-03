@@ -6,7 +6,28 @@ mod format;
 mod fs;
 mod pick;
 mod places;
+#[cfg(target_os = "linux")]
 mod portal;
+/// The file chooser portal is a freedesktop.org service. Other systems keep their own dialogs.
+#[cfg(not(target_os = "linux"))]
+mod portal {
+    pub const SERVE: &str = "--portal";
+    pub const PICK: &str = "--pick";
+
+    pub fn serve() -> Result<(), String> {
+        Err("the file chooser portal runs on Linux only".into())
+    }
+
+    pub mod install {
+        pub fn install() -> Result<(), String> {
+            super::serve()
+        }
+
+        pub fn remove() -> Result<(), String> {
+            super::serve()
+        }
+    }
+}
 mod preview;
 mod search;
 mod settings;
