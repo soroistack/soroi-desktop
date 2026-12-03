@@ -1,0 +1,20 @@
+[package]
+name = "soroi-sheets"
+version = "0.1.0"
+edition.workspace = true
+description = "Sheets: spreadsheets with formulas and tabs on this computer, with optional Soroi sync"
+license.workspace = true
+repository.workspace = true
+homepage = "https://sheets.soroi.dev"
+readme = "README.md"
+keywords = ["spreadsheet", "csv", "soroi", "gui", "egui"]
+categories = ["gui", "office"]
+
+[dependencies]
+soroi-desktop-theme.workspace = true
+dirs.workspace = true
+eframe.workspace = true
+libc.workspace = true
+png.workspace = true
+serde_json.workspace = true
+ureq = "3.5.2"

@@ -1,0 +1,80 @@
+mod account;
+mod api;
+mod app;
+mod csv;
+mod demo;
+mod files;
+mod formula;
+mod model;
+mod sel;
+mod settings;
+mod signin;
+mod store;
+mod sync;
+mod theme;
+mod views;
+
+use eframe::egui;
+
+const USAGE: &str = "usage: soroi-sheets [file.csv] [--book <title or id>] [--demo] [--theme <name>] [--list]
+
+  file.csv  Opens the file as a new sheet. CSV, TSV and semicolon files work.
+  --book    Opens the sheet with this title or id. Without it, Sheets opens on the list.
+  --demo    Shows made-up sheets kept in memory, for screenshots. Nothing is saved.
+  --list    Opens on the list of sheets, also with --demo.
+  --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
+            catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
+
+Sheets are saved in ~/.local/share/soroi-sheets. Connect Soroi in Settings to sync them with
+the web app at sheets.soroi.dev.
+
+Keys: arrows move, Shift selects, Ctrl+arrow jumps, Enter or F2 edits, typing replaces, Tab,
+Delete clears, Ctrl+B bold, Ctrl+D fill down, Ctrl+R fill right, Ctrl+Z undo, Ctrl+Y redo,
+Ctrl+C/X/V copy, cut and paste, Ctrl+N new sheet, Ctrl+O open a CSV file.";
+
+fn main() -> Result<(), String> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.first().map(String::as_str) {
+        Some("-h" | "--help") => {
+            println!("{USAGE}");
+            return Ok(());
+        }
+        Some("-V" | "--version") => {
+            println!("soroi-sheets {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        _ => {}
+    }
+    let opts = app::Options::parse(&args).unwrap_or_else(|e| {
+        eprintln!("soroi-sheets: {e}\n\n{USAGE}");
+        std::process::exit(2);
+    });
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("Sheets")
+        .with_app_id("soroi-sheets")
+        .with_inner_size([1360.0, 860.0])
+        .with_min_inner_size([640.0, 420.0])
+        .with_drag_and_drop(true);
+    // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
+    if let Some(icon) = icon() {
+        viewport = viewport.with_icon(icon);
+    }
+    let mut native = eframe::NativeOptions { viewport, ..Default::default() };
+    if opts.screenshot.is_some() {
+        // Without vsync the app renders on a hidden workspace too.
+        native.glow_options.vsync = false;
+    }
+    eframe::run_native("Sheets", native, Box::new(move |cc| Ok(Box::new(app::App::new(cc, opts))))).map_err(|e| e.to_string())
+}
+
+fn icon() -> Option<egui::IconData> {
+    let decoder = png::Decoder::new(std::io::Cursor::new(include_bytes!("../assets/icons/soroi-sheets-256.png")));
+    let mut reader = decoder.read_info().ok()?;
+    let mut buf = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut buf).ok()?;
+    if info.color_type != png::ColorType::Rgba || info.bit_depth != png::BitDepth::Eight {
+        return None;
+    }
+    buf.truncate(info.buffer_size());
+    Some(egui::IconData { rgba: buf, width: info.width, height: info.height })
+}

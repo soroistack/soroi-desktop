@@ -4283,6 +4283,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "soroi-sheets"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "eframe",
+ "libc",
+ "png",
+ "serde_json",
+ "soroi-desktop-theme",
+ "ureq",
+]
+
+[[package]]
 name = "spki"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

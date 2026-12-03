@@ -1,0 +1,350 @@
+{
+  "about": "Formula cases for Soroi Sheets. The web app (apps/sheets) and desktop soroi-sheets both run this file. Keep the two copies the same.",
+  "books": [
+    {
+      "name": "literals",
+      "tabs": {
+        "Sheet1": {
+          "A1": "12",
+          "A2": "-3.5",
+          "A3": "15%",
+          "A4": "true",
+          "A5": "'007",
+          "A6": "hello",
+          "A7": "1e3",
+          "A8": " 42 "
+        }
+      },
+      "expect": {
+        "A1": "12",
+        "A2": "-3.5",
+        "A3": "0.15",
+        "A4": "TRUE",
+        "A5": "007",
+        "A6": "hello",
+        "A7": "1000",
+        "A8": "42",
+        "B1": ""
+      }
+    },
+    {
+      "name": "arithmetic",
+      "tabs": {
+        "Sheet1": {
+          "A1": "=1+2*3",
+          "A2": "=(1+2)*3",
+          "A3": "=-2^2",
+          "A4": "=2^3^2",
+          "A5": "=0.1+0.2",
+          "A6": "=1/0",
+          "A7": "=10/4",
+          "A8": "=50%",
+          "A9": "=\"3\"+4",
+          "A10": "=\"x\"+1",
+          "A11": "=1/3",
+          "A12": "=2/3*1000000",
+          "A13": "=10^20",
+          "A14": "=1/10^10",
+          "A15": "=0^-1",
+          "A16": "=-A1",
+          "A17": "=B99+1",
+          "A18": "=TRUE+1"
+        }
+      },
+      "expect": {
+        "A1": "7",
+        "A2": "9",
+        "A3": "4",
+        "A4": "64",
+        "A5": "0.3",
+        "A6": "#DIV/0!",
+        "A7": "2.5",
+        "A8": "0.5",
+        "A9": "7",
+        "A10": "#VALUE!",
+        "A11": "0.333333333333",
+        "A12": "666666.666667",
+        "A13": "1E+20",
+        "A14": "1E-10",
+        "A15": "#DIV/0!",
+        "A16": "-7",
+        "A17": "1",
+        "A18": "2"
+      }
+    },
+    {
+      "name": "text and comparison",
+      "tabs": {
+        "Sheet1": {
+          "A1": "Tere",
+          "A2": "=A1&\" \"&\"maailm\"",
+          "A3": "=A1=\"tere\"",
+          "A4": "=1<2",
+          "A5": "=\"b\">\"a\"",
+          "A6": "=1<\"a\"",
+          "A7": "=B1=0",
+          "A8": "=3<>3",
+          "A9": "=1.5&\"x\"",
+          "A10": "=TRUE&\"\""
+        }
+      },
+      "expect": {
+        "A2": "Tere maailm",
+        "A3": "TRUE",
+        "A4": "TRUE",
+        "A5": "TRUE",
+        "A6": "TRUE",
+        "A7": "TRUE",
+        "A8": "FALSE",
+        "A9": "1.5x",
+        "A10": "TRUE"
+      }
+    },
+    {
+      "name": "aggregates",
+      "tabs": {
+        "Sheet1": {
+          "A1": "1",
+          "A2": "2",
+          "A3": "three",
+          "A4": "4",
+          "A6": "TRUE",
+          "B1": "=SUM(A1:A6)",
+          "B2": "=AVERAGE(A1:A6)",
+          "B3": "=MIN(A1:A6)",
+          "B4": "=MAX(A1:A6)",
+          "B5": "=COUNT(A1:A6)",
+          "B6": "=COUNTA(A1:A6)",
+          "B7": "=SUM(A1,A2,10)",
+          "B8": "=SUM(A3)",
+          "B9": "=SUM(\"x\")",
+          "B10": "=AVERAGE(C1:C5)",
+          "B11": "=SUM(A:A)",
+          "B12": "=MAX(C1:C3)",
+          "B13": "=SUM()",
+          "B14": "=SUM(A1:A2, 5)"
+        }
+      },
+      "expect": {
+        "B1": "7",
+        "B2": "2.33333333333",
+        "B3": "1",
+        "B4": "4",
+        "B5": "3",
+        "B6": "5",
+        "B7": "13",
+        "B8": "0",
+        "B9": "#VALUE!",
+        "B10": "#DIV/0!",
+        "B11": "7",
+        "B12": "0",
+        "B13": "#N/A",
+        "B14": "8"
+      }
+    },
+    {
+      "name": "logic and math",
+      "tabs": {
+        "Sheet1": {
+          "A1": "5",
+          "B1": "=IF(A1>3,\"big\",\"small\")",
+          "B2": "=IF(A1>9,\"big\")",
+          "B3": "=IFERROR(1/0,\"none\")",
+          "B4": "=AND(TRUE,A1>1)",
+          "B5": "=OR(FALSE,A1>9)",
+          "B6": "=NOT(A1=5)",
+          "B7": "=ROUND(1.005,2)",
+          "B8": "=ROUND(-2.5)",
+          "B9": "=ROUND(1234.5678,-2)",
+          "B10": "=INT(-1.5)",
+          "B11": "=ABS(-3)",
+          "B12": "=SQRT(16)",
+          "B13": "=SQRT(-1)",
+          "B14": "=MOD(-7,3)",
+          "B15": "=POWER(2,10)",
+          "B16": "=MOD(1,0)",
+          "B17": "=IF(\"maybe\",1,2)",
+          "B18": "=IF(1/0>1,1,2)"
+        }
+      },
+      "expect": {
+        "B1": "big",
+        "B2": "FALSE",
+        "B3": "none",
+        "B4": "TRUE",
+        "B5": "FALSE",
+        "B6": "FALSE",
+        "B7": "1.01",
+        "B8": "-3",
+        "B9": "1200",
+        "B10": "-2",
+        "B11": "3",
+        "B12": "4",
+        "B13": "#NUM!",
+        "B14": "2",
+        "B15": "1024",
+        "B16": "#DIV/0!",
+        "B17": "#VALUE!",
+        "B18": "#DIV/0!"
+      }
+    },
+    {
+      "name": "text functions",
+      "tabs": {
+        "Sheet1": {
+          "A1": "  Soroi   Sheets ",
+          "B1": "=TRIM(A1)",
+          "B2": "=LEN(\"äöü\")",
+          "B3": "=UPPER(\"abc\")",
+          "B4": "=LOWER(\"ABC\")",
+          "B5": "=LEFT(\"Sheets\",3)",
+          "B6": "=RIGHT(\"Sheets\")",
+          "B7": "=CONCAT(\"a\",1,TRUE)",
+          "B8": "=CONCATENATE(B3,B4)",
+          "B9": "=LEFT(\"abc\",-1)"
+        }
+      },
+      "expect": {
+        "B1": "Soroi Sheets",
+        "B2": "3",
+        "B3": "ABC",
+        "B4": "abc",
+        "B5": "She",
+        "B6": "s",
+        "B7": "a1TRUE",
+        "B8": "ABCabc",
+        "B9": "#VALUE!"
+      }
+    },
+    {
+      "name": "conditional",
+      "tabs": {
+        "Sheet1": {
+          "A1": "rent",
+          "A2": "food",
+          "A3": "rent",
+          "A4": "fun",
+          "B1": "500",
+          "B2": "120",
+          "B3": "480",
+          "B4": "60",
+          "C1": "=SUMIF(A1:A4,\"rent\",B1:B4)",
+          "C2": "=COUNTIF(B1:B4,\">100\")",
+          "C3": "=SUMIF(B1:B4,\"<=120\")",
+          "C4": "=COUNTIF(A1:A4,\"<>rent\")",
+          "C5": "=COUNTIF(B1:B4,120)",
+          "C6": "=COUNTIF(A1:A4,\"RENT\")"
+        }
+      },
+      "expect": {
+        "C1": "980",
+        "C2": "3",
+        "C3": "180",
+        "C4": "2",
+        "C5": "1",
+        "C6": "2"
+      }
+    },
+    {
+      "name": "tabs and errors",
+      "tabs": {
+        "Sheet1": {
+          "A1": "=Data!B2*2",
+          "A2": "='My costs'!A1+1",
+          "A3": "=Missing!A1",
+          "A4": "=SUM(Data!B1:B3)",
+          "A5": "=A6",
+          "A6": "=A5",
+          "A7": "=NOPE(1)",
+          "A8": "=foo",
+          "A9": "=1+",
+          "A10": "=\"open",
+          "A11": "=A1:A2",
+          "A12": "=#REF!+1",
+          "A13": "=A12",
+          "A14": "=sum(1;2)",
+          "A15": "=A15"
+        },
+        "Data": { "B1": "1", "B2": "21", "B3": "3" },
+        "My costs": { "A1": "9" }
+      },
+      "expect": {
+        "A1": "42",
+        "A2": "10",
+        "A3": "#REF!",
+        "A4": "25",
+        "A5": "#CYCLE!",
+        "A6": "#CYCLE!",
+        "A7": "#NAME?",
+        "A8": "#NAME?",
+        "A9": "#ERROR!",
+        "A10": "#ERROR!",
+        "A11": "#VALUE!",
+        "A12": "#REF!",
+        "A13": "#REF!",
+        "A14": "3",
+        "A15": "#CYCLE!"
+      }
+    }
+  ],
+  "shift": [
+    { "input": "=A1+B2", "rows": 1, "cols": 1, "out": "=B2+C3" },
+    { "input": "=$A$1+A$1+$A1", "rows": 2, "cols": 2, "out": "=$A$1+C$1+$A3" },
+    { "input": "=SUM(A1:A3)", "rows": 0, "cols": 1, "out": "=SUM(B1:B3)" },
+    { "input": "=A1", "rows": -1, "cols": 0, "out": "=#REF!" },
+    {
+      "input": "=Data!A1 + 'My costs'!B2",
+      "rows": 1,
+      "cols": 0,
+      "out": "=Data!A2 + 'My costs'!B3"
+    },
+    { "input": "=SUM(A:A)", "rows": 5, "cols": 1, "out": "=SUM(B:B)" },
+    { "input": "plain text", "rows": 1, "cols": 1, "out": "plain text" },
+    { "input": "=\"A1\"&A1", "rows": 1, "cols": 0, "out": "=\"A1\"&A2" }
+  ],
+  "edits": [
+    { "input": "=A5", "axis": "row", "at": 2, "count": 1, "out": "=A6" },
+    { "input": "=A1", "axis": "row", "at": 2, "count": 1, "out": "=A1" },
+    {
+      "input": "=SUM(A1:A10)",
+      "axis": "row",
+      "at": 4,
+      "count": 2,
+      "out": "=SUM(A1:A12)"
+    },
+    { "input": "=A3", "axis": "row", "at": 2, "count": -1, "out": "=#REF!" },
+    {
+      "input": "=SUM(A1:A10)",
+      "axis": "row",
+      "at": 2,
+      "count": -3,
+      "out": "=SUM(A1:A7)"
+    },
+    {
+      "input": "=C1+$D$1",
+      "axis": "col",
+      "at": 1,
+      "count": 1,
+      "out": "=D1+$E$1"
+    },
+    {
+      "input": "=SUM(B:D)",
+      "axis": "col",
+      "at": 0,
+      "count": -1,
+      "out": "=SUM(A:C)"
+    }
+  ],
+  "numbers": [
+    [0, "0"],
+    [1, "1"],
+    [-1.25, "-1.25"],
+    [123456789012, "123456789012"],
+    [1234567890123456, "1.23456789012E+15"],
+    [0.000001, "0.000001"],
+    [1e-10, "1E-10"],
+    [3.14159265358979, "3.14159265359"],
+    [100, "100"],
+    [0.30000000000000004, "0.3"]
+  ]
+}

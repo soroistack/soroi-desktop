@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Sheets
+GenericName=Spreadsheet
+Comment=Spreadsheets with formulas and tabs, saved on this computer. Syncs with Soroi if you connect it
+Exec=soroi-sheets %f
+Icon=soroi-sheets
+Terminal=false
+Categories=Office;Spreadsheet;
+MimeType=text/csv;text/tab-separated-values;
+Keywords=spreadsheet;sheets;csv;table;formulas;budget;soroi;
+StartupWMClass=soroi-sheets
