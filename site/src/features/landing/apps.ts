@@ -2,6 +2,7 @@ import backdropIcon from "~/assets/icons/backdrop.svg";
 import beaconIcon from "~/assets/icons/beacon.svg";
 import burrowIcon from "~/assets/icons/burrow.svg";
 import dayglassIcon from "~/assets/icons/dayglass.svg";
+import dispatchIcon from "~/assets/icons/dispatch.svg";
 import earshotIcon from "~/assets/icons/earshot.svg";
 import gangwayIcon from "~/assets/icons/gangway.svg";
 import headroomIcon from "~/assets/icons/headroom.svg";
@@ -24,6 +25,7 @@ import viewfinderIcon from "~/assets/icons/viewfinder.svg";
 import beaconShot from "~/assets/screenshots/beacon.png";
 import burrowShot from "~/assets/screenshots/burrow.png";
 import dayglassShot from "~/assets/screenshots/dayglass.png";
+import dispatchShot from "~/assets/screenshots/dispatch.png";
 import earshotShot from "~/assets/screenshots/earshot.png";
 import gangwayShot from "~/assets/screenshots/gangway.png";
 import headroomShot from "~/assets/screenshots/headroom.png";
@@ -62,7 +64,7 @@ export const GROUPS: { id: GroupId; title: string; platforms: string; note: stri
     id: "system",
     title: "System tools",
     platforms: "Linux and macOS",
-    note: "Tools for the parts of Linux that usually need a terminal: networks, sound, screens, devices, dev servers, SSH hosts, notifications, disks and updates.",
+    note: "Tools for the parts of Linux that usually need a terminal: networks, sound, screens, devices, dev servers, SSH hosts, Claude Code tasks, notifications, disks and updates.",
   },
   {
     id: "desktop",
@@ -302,6 +304,29 @@ export const APPS: DesktopApp[] = [
       height: 1057,
     },
     systems: "Linux and macOS",
+  },
+  {
+    id: "dispatch",
+    name: "Dispatch",
+    job: "Claude Code board",
+    group: "system",
+    summary:
+      "Claude Code tasks on a small kanban board instead of a pile of chats. Each card moves by itself from Working to Needs you or Done, and says in one line what it needs from you. Runs on your own Claude Code login, so your subscription pays.",
+    facts: [
+      ["Needs you", "A permission, a question or a failure, each in one line. Answer a permission with y, a or d right on the board."],
+      ["Keyboard", "n makes a task, Tab jumps to the next card that needs you, Enter opens it, Esc goes back. No mouse needed."],
+      ["Local", "Tasks stay on this computer, with no account. After a restart a task goes on in its own Claude Code session."],
+    ],
+    icon: dispatchIcon,
+    shot: {
+      src: dispatchShot,
+      alt: "Dispatch: four columns Todo, Working, Needs you and Done, with five cards waiting for the user: a failed build, a question about an icon color and a Bash permission",
+      width: 1600,
+      height: 1000,
+    },
+    systems: "Linux and macOS",
+    dir: "soroi-dispatch",
+    install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-dispatch`,
   },
   {
     id: "tidings",

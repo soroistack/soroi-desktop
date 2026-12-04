@@ -1,0 +1,296 @@
+use std::path::PathBuf;
+
+use serde_json::Value;
+
+use crate::format;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Column {
+    Todo,
+    Working,
+    NeedsYou,
+    Done,
+}
+
+impl Column {
+    pub const ALL: [Column; 4] = [Column::Todo, Column::Working, Column::NeedsYou, Column::Done];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Column::Todo => "todo",
+            Column::Working => "working",
+            Column::NeedsYou => "needs-you",
+            Column::Done => "done",
+        }
+    }
+
+    pub fn from_key(s: &str) -> Option<Column> {
+        Column::ALL.into_iter().find(|c| c.key() == s)
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Column::Todo => "Todo",
+            Column::Working => "Working",
+            Column::NeedsYou => "Needs you",
+            Column::Done => "Done",
+        }
+    }
+
+    pub fn index(self) -> usize {
+        Column::ALL.iter().position(|c| *c == self).unwrap_or(0)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    You,
+    Claude,
+    Tool,
+    Error,
+    Note,
+}
+
+impl Kind {
+    pub fn key(self) -> &'static str {
+        match self {
+            Kind::You => "you",
+            Kind::Claude => "claude",
+            Kind::Tool => "tool",
+            Kind::Error => "error",
+            Kind::Note => "note",
+        }
+    }
+
+    pub fn from_key(s: &str) -> Option<Kind> {
+        [Kind::You, Kind::Claude, Kind::Tool, Kind::Error, Kind::Note].into_iter().find(|k| k.key() == s)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Entry {
+    pub kind: Kind,
+    pub text: String,
+}
+
+/// A permission question from Claude that waits for the user.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ask {
+    pub request_id: String,
+    pub tool: String,
+    /// One line: the command, the file or the URL.
+    pub summary: String,
+    pub input: Value,
+    /// Rules Claude Code offers for "always allow".
+    pub suggestions: Value,
+}
+
+/// Why a card is in "Needs you". It picks the card's color.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Need {
+    None,
+    Ask,
+    Question,
+    Failed,
+}
+
+impl Need {
+    pub fn key(self) -> &'static str {
+        match self {
+            Need::None => "none",
+            Need::Ask => "ask",
+            Need::Question => "question",
+            Need::Failed => "failed",
+        }
+    }
+
+    pub fn from_key(s: &str) -> Need {
+        [Need::Ask, Need::Question, Need::Failed].into_iter().find(|n| n.key() == s).unwrap_or(Need::None)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Task {
+    pub id: u64,
+    pub title: String,
+    pub cwd: PathBuf,
+    /// The first message. A Todo card sends it when it starts.
+    pub prompt: String,
+    /// The Claude Code session, for `--resume`.
+    pub session: Option<String>,
+    pub column: Column,
+    pub need: Need,
+    /// One line under the title: what Claude does now, what it needs, or its result.
+    pub status: String,
+    pub log: Vec<Entry>,
+    pub created: i64,
+    pub updated: i64,
+    pub cost: f64,
+    pub archived: bool,
+    /// Not saved: a permission question lives only as long as its process.
+    pub ask: Option<Ask>,
+}
+
+/// Each entry is cut to this many characters, so the task file stays small.
+const ENTRY_MAX: usize = 6000;
+const LOG_MAX: usize = 600;
+
+impl Task {
+    pub fn new(id: u64, title: &str, cwd: PathBuf, prompt: &str) -> Task {
+        let now = format::now();
+        Task {
+            id,
+            title: title.trim().to_string(),
+            cwd,
+            prompt: prompt.trim().to_string(),
+            session: None,
+            column: Column::Todo,
+            need: Need::None,
+            status: String::new(),
+            log: Vec::new(),
+            created: now,
+            updated: now,
+            cost: 0.0,
+            archived: false,
+            ask: None,
+        }
+    }
+
+    pub fn push(&mut self, kind: Kind, text: &str) {
+        let text = text.trim_end();
+        if text.trim().is_empty() {
+            return;
+        }
+        let text = if text.chars().count() > ENTRY_MAX {
+            format!("{}\u{2026}", text.chars().take(ENTRY_MAX).collect::<String>())
+        } else {
+            text.to_string()
+        };
+        self.log.push(Entry { kind, text });
+        if self.log.len() > LOG_MAX {
+            self.log.drain(..self.log.len() - LOG_MAX);
+        }
+    }
+
+    pub fn set(&mut self, column: Column, need: Need, status: &str) {
+        self.column = column;
+        self.need = need;
+        self.status = format::line(status, 300);
+        self.updated = format::now();
+    }
+
+    /// Moves the card by the last line of Claude's turn.
+    pub fn finish_turn(&mut self, text: &str) {
+        match outcome(text) {
+            Outcome::Done(s) => self.set(Column::Done, Need::None, &s),
+            Outcome::Needs(s) => self.set(Column::NeedsYou, Need::Question, &s),
+            Outcome::Failed(s) => self.set(Column::NeedsYou, Need::Failed, &s),
+            Outcome::Plain(s) => self.set(Column::NeedsYou, Need::Question, &s),
+        }
+    }
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Outcome {
+    Done(String),
+    Needs(String),
+    Failed(String),
+    /// No marker line: Claude stopped and waits for a reply.
+    Plain(String),
+}
+
+/// Claude's text without its last marker line. The task view shows that line in its own box.
+pub fn without_marker(text: &str) -> &str {
+    let t = text.trim_end();
+    let (head, last) = t.rsplit_once('\n').unwrap_or(("", t));
+    if matches!(outcome(last), Outcome::Plain(_)) { t } else { head.trim_end() }
+}
+
+/// Reads the `result:`, `needs input:` or `failed:` line Claude ends its turn with.
+pub fn outcome(text: &str) -> Outcome {
+    let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    for l in lines.iter().rev().take(6) {
+        let clean = l.trim_start_matches(['*', '_', '`', '>', '-', ' ']).replace("**", "");
+        let lower = clean.to_lowercase();
+        for (mark, make) in [
+            ("result:", Outcome::Done as fn(String) -> Outcome),
+            ("needs input:", Outcome::Needs),
+            ("failed:", Outcome::Failed),
+        ] {
+            if let Some(rest) = lower.strip_prefix(mark) {
+                let start = clean.len() - rest.len();
+                return make(clean[start..].trim().to_string());
+            }
+        }
+    }
+    Outcome::Plain(lines.last().map_or_else(|| "Claude stopped. Reply to go on.".into(), |l| l.to_string()))
+}
+
+/// One line for a tool call: the command, the path or the query.
+pub fn tool_summary(tool: &str, input: &Value, cwd: &std::path::Path) -> String {
+    let s = |k: &str| input.get(k).and_then(Value::as_str).map(str::to_string);
+    let path = |k: &str| {
+        s(k).map(|p| {
+            let pb = PathBuf::from(&p);
+            pb.strip_prefix(cwd).map_or_else(|_| format::tilde(&pb), |r| r.display().to_string())
+        })
+    };
+    let v = match tool {
+        "Bash" => s("command"),
+        "Read" | "Write" | "Edit" | "MultiEdit" | "NotebookEdit" => path("file_path").or_else(|| path("notebook_path")),
+        "Glob" | "Grep" => s("pattern"),
+        "WebFetch" => s("url"),
+        "WebSearch" => s("query"),
+        "Task" | "Agent" => s("description"),
+        "TodoWrite" => Some("updates its plan".into()),
+        _ => None,
+    };
+    let v = v.or_else(|| input.as_object().and_then(|o| o.values().find_map(|v| v.as_str().map(str::to_string))));
+    format::line(&v.unwrap_or_default(), 200)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn reads_the_marker_line() {
+        assert_eq!(outcome("Fixed it.\n\nresult: login test is stable"), Outcome::Done("login test is stable".into()));
+        assert_eq!(outcome("**Needs input:** which port?\n"), Outcome::Needs("which port?".into()));
+        assert_eq!(outcome("x\nFAILED: `cargo` is missing"), Outcome::Failed("`cargo` is missing".into()));
+        assert_eq!(outcome("Here is the answer.\nIt is 4."), Outcome::Plain("It is 4.".into()));
+        assert!(matches!(outcome(""), Outcome::Plain(_)));
+        assert_eq!(without_marker("Did it.\n\nresult: ok\n"), "Did it.");
+        assert_eq!(without_marker("result: ok"), "");
+        assert_eq!(without_marker("Just text."), "Just text.");
+    }
+
+    #[test]
+    fn moves_by_the_turn() {
+        let mut t = Task::new(1, "t", PathBuf::from("/tmp"), "p");
+        t.finish_turn("done\nresult: ok");
+        assert_eq!((t.column, t.need, t.status.as_str()), (Column::Done, Need::None, "ok"));
+        t.finish_turn("failed: no network");
+        assert_eq!((t.column, t.need), (Column::NeedsYou, Need::Failed));
+    }
+
+    #[test]
+    fn summarizes_tools() {
+        let cwd = std::path::Path::new("/home/x/app");
+        assert_eq!(tool_summary("Bash", &json!({"command": "pnpm  test\n"}), cwd), "pnpm test");
+        assert_eq!(tool_summary("Edit", &json!({"file_path": "/home/x/app/src/a.rs"}), cwd), "src/a.rs");
+        assert_eq!(tool_summary("mcp__x__y", &json!({"q": "hi"}), cwd), "hi");
+    }
+
+    #[test]
+    fn keeps_the_log_small() {
+        let mut t = Task::new(1, "t", PathBuf::from("/tmp"), "p");
+        for i in 0..LOG_MAX + 5 {
+            t.push(Kind::Note, &i.to_string());
+        }
+        t.push(Kind::Note, "   ");
+        assert_eq!(t.log.len(), LOG_MAX);
+        assert_eq!(t.log[0].text, "5");
+    }
+}
