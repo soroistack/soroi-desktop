@@ -53,7 +53,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
             }
         }
         modal::error(ui, t, f.error.as_deref());
-        let mut keys = vec![("Enter", "Start"), ("Shift Enter", "New line"), ("Ctrl S", "Save to Todo")];
+        let mut keys = vec![("Enter", "Start"), ("Shift Enter", "New line")];
         if accounts.len() > 1 {
             keys.push(("Tab", "Other login"));
         }

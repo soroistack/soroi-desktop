@@ -122,8 +122,9 @@ pub fn parse(text: &str) -> Board {
                     .and_then(Value::as_array)
                     .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
                     .unwrap_or_default(),
-                column: Column::from_key(&s(o, "column")).unwrap_or(Column::Todo),
-                need: Need::from_key(&s(o, "need")),
+                // Older files had a Todo column. Its cards wait in Needs you until you send them.
+                column: Column::from_key(&s(o, "column")).unwrap_or(Column::NeedsYou),
+                need: if s(o, "column") == "todo" { Need::Question } else { Need::from_key(&s(o, "need")) },
                 status: s(o, "status"),
                 log,
                 created: i(o, "created"),

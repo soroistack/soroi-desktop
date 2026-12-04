@@ -100,7 +100,7 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
     let last_height = app.log_view.2;
     let out = area.show(ui, |ui| {
         ui.add_space(6.0);
-        if task.column == Column::Todo && task.log.is_empty() {
+        if !task.started() {
             note(ui, t, "Not started. s sends this to Claude:");
             you(ui, t, &task.prompt);
             return;
@@ -309,7 +309,7 @@ fn reply_box(ui: &mut Ui, t: &Theme, app: &mut App, task: &Task) {
     let focused = ui.memory(|m| m.has_focus(id));
     let hint = match (task.column, task.ask.is_some()) {
         (_, true) => "Tell Claude what to do instead. Enter denies with this.",
-        (Column::Todo, _) => "Or write a different first message. Enter starts.",
+        _ if !task.started() => "Or write a different first message. Enter starts.",
         (Column::Working, _) => "Add something while Claude works. Enter sends.",
         _ => "Reply to Claude. Enter sends, Shift+Enter adds a line.",
     };
@@ -320,8 +320,8 @@ fn reply_box(ui: &mut Ui, t: &Theme, app: &mut App, task: &Task) {
     let edit = TextEdit::multiline(draft)
         .id(id)
         .frame(egui::Frame::NONE)
-        .hint_text(RichText::new(hint).font(font(W::Medium, 15.0)).color(t.muted))
-        .font(font(W::Medium, 15.0))
+        .hint_text(RichText::new(hint).font(font(W::Medium, 17.0)).color(t.muted))
+        .font(font(W::Medium, 17.0))
         .text_color(t.text)
         .desired_width(r.width() - 28.0)
         // One row to start, so the first line never scrolls out of the box.

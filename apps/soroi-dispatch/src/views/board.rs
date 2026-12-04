@@ -19,16 +19,11 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         empty(ui, t, rect);
         return;
     }
-    // Narrow windows get a 2 by 2 grid, very narrow ones one column under the other.
-    let per_row = if rect.width() >= 4.0 * MIN_COL + 3.0 * GAP {
-        4
-    } else if rect.width() >= 2.0 * MIN_COL + GAP {
-        2
-    } else {
-        1
-    };
+    // Narrow windows put the columns one under the other.
+    let n = Column::ALL.len();
+    let per_row = if rect.width() >= n as f32 * MIN_COL + (n - 1) as f32 * GAP { n } else { 1 };
     app.per_row = per_row;
-    let rows = 4 / per_row;
+    let rows = n / per_row;
     let w = (rect.width() - GAP * (per_row - 1) as f32) / per_row as f32;
     let h = (rect.height() - GAP * (rows - 1) as f32) / rows as f32;
     let mut clicked = None;
@@ -133,7 +128,6 @@ fn column_fill(t: &Theme) -> eframe::egui::Color32 {
 
 fn empty_note(c: Column) -> &'static str {
     match c {
-        Column::Todo => "n adds a task",
         Column::Working => "Nothing runs",
         Column::NeedsYou => "Nothing needs you",
         Column::Done => "Finished tasks land here",
@@ -203,11 +197,11 @@ fn card(
     let title = parts::wrapped(&p, &task.title, W::SemiBold, 14.0, t.text, text_w, 2);
     let color = state_color(t, task);
     let (status, sc) = match task.column {
-        Column::Todo => ("s starts it".to_string(), t.muted),
+        _ if !task.started() => ("Not started. s sends it".to_string(), t.muted),
         Column::Working => (task.status.clone(), t.subtle),
         _ => (task.status.clone(), t.readable(color, t.surface)),
     };
-    let dot = task.column != Column::Todo;
+    let dot = task.started();
     let sw = if dot { text_w - 14.0 } else { text_w };
     let status = parts::wrapped(&p, &status, W::Medium, 12.0, sc, sw, 2);
     let ask = selected && task.ask.is_some();

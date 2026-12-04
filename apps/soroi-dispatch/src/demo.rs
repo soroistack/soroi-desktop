@@ -35,20 +35,16 @@ pub fn board() -> Board {
     let mut add = |title: &str, dir: &str, column: Column, need: Need, status: &str, ago: i64| {
         let id = tasks.len() as u64 + 1;
         let mut t = Task::new(id, title, home.join(dir), title);
-        t.session = (column != Column::Todo).then(|| format!("demo-{id}"));
+        t.session = Some(format!("demo-{id}"));
         t.account = if id.is_multiple_of(3) { "claude" } else { "claudep" }.into();
-        if column != Column::Todo {
-            t.model = "claude-opus-5-5".into();
-            t.effort = "high".into();
-        }
+        t.model = "claude-opus-5-5".into();
+        t.effort = "high".into();
         t.set(column, need, status);
         t.created = now - ago - 600;
         t.updated = now - ago;
         t.entered = now - ago;
         tasks.push(t);
     };
-    add("Add CSV export to Sheets", "Code/soroi", Column::Todo, Need::None, "", 0);
-    add("Dark mode for the landing page", "Code/soroi-desktop", Column::Todo, Need::None, "", 0);
     add("Fix the flaky login test", "Code/soroi", Column::Working, Need::None, "Bash pnpm vitest run auth", 20);
     add(
         "Rename Copydeck strings to Translate",
@@ -107,7 +103,7 @@ pub fn board() -> Board {
         86_400,
     );
 
-    let t = &mut tasks[4];
+    let t = &mut tasks[2];
     t.ask = Some(Ask {
         request_id: "demo".into(),
         tool: "Bash".into(),

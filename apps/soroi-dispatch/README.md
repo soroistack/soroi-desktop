@@ -5,7 +5,8 @@ and says in one line what it needs from you. Keyboard only.
 
 ![Dispatch board](docs/board.png)
 
-- **Four columns**: Todo, Working, Needs you and Done. Claude moves the cards. "Needs you" puts
+- **Three columns**: Working, Needs you and Done. A task starts when you write it, like a chat in
+  Claude Code, so there is no Todo. Claude moves the cards. "Needs you" puts
   the card that waited longest on top.
 - **What it needs, in one line**: a permission ("Allow Bash: pnpm test?"), a question, or why
   it failed. Answer a permission on the board with `y`, `a` (always) or `d` (deny), or open the
@@ -38,7 +39,7 @@ and says in one line what it needs from you. Keyboard only.
 | `Enter`               | Open the card                            |
 | `Tab`                 | Next card that needs you                 |
 | `y` `a` `d`           | Allow, always allow or deny a permission |
-| `s`                   | Start a Todo card                        |
+| `k`                   | Stop the Claude Code background job that holds the card's session, go on here |
 | `e`                   | Rename the card                          |
 | `u`                   | Move the card to your other Claude login |
 | `p`                   | Open the card's newest preview           |
@@ -56,10 +57,9 @@ While Claude works, the end of the transcript shows what it does now and for how
 
 The "New task" form asks only for the message. The first line becomes the card title, and the task
 starts in the start folder from Settings. Under the message the form shows your logins; `Tab` or
-a click picks the one that runs the task. `Enter` starts the task, `Shift+Enter` adds a line and
-`Ctrl+S` saves it to Todo.
+a click picks the one that runs the task. `Enter` starts the task and `Shift+Enter` adds a line.
 
-A narrow window shows the board as a 2 by 2 grid, and a very narrow one as one list. Up and
+A narrow window shows the board as one list. Up and
 Down go on into the column below or above. Cards keep their place while Claude works: a column
 changes order only when a card comes in or goes out.
 

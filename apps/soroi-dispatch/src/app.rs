@@ -217,7 +217,7 @@ impl App {
             home,
             limited: HashSet::new(),
             log_view: (0.0, 0.0, 0.0),
-            per_row: 4,
+            per_row: Column::ALL.len(),
             log_scroll: None,
             log_follow: true,
             history_at: None,
@@ -345,11 +345,10 @@ impl App {
     }
 
     /// The cards of one column, top first. The order changes only when a card comes or goes, never
-    /// while Claude works: Todo, Working and Needs you put the oldest on top, Done the newest.
+    /// while Claude works: Working and Needs you put the oldest on top, Done the newest.
     pub fn column(&self, c: Column) -> Vec<&Task> {
         let mut v: Vec<&Task> = self.visible().into_iter().filter(|t| t.column == c).collect();
         match c {
-            Column::Todo => v.sort_by_key(|t| (t.created, t.id)),
             Column::Working | Column::NeedsYou => v.sort_by_key(|t| (t.entered, t.id)),
             Column::Done => v.sort_by_key(|t| (std::cmp::Reverse(t.entered), std::cmp::Reverse(t.id))),
         }
@@ -377,11 +376,11 @@ impl App {
             let r = row as isize + dr;
             if (0..col.len() as isize).contains(&r) {
                 self.selected = Some(col[r as usize].id);
-            } else if self.per_row < 4 {
+            } else if self.per_row < Column::ALL.len() {
                 // A narrow board has columns under each other: go on to the next one down or up.
                 let step = self.per_row.max(1) as isize * dr.signum();
                 let mut c = ci as isize + step;
-                while (0..4).contains(&c) {
+                while (0..Column::ALL.len() as isize).contains(&c) {
                     let next = self.column(Column::ALL[c as usize]);
                     if let Some(t) = if dr > 0 { next.first() } else { next.last() } {
                         self.selected = Some(t.id);
@@ -392,7 +391,7 @@ impl App {
             }
         } else {
             let mut c = ci as isize + dc;
-            while (0..4).contains(&c) {
+            while (0..Column::ALL.len() as isize).contains(&c) {
                 let col = self.column(Column::ALL[c as usize]);
                 if !col.is_empty() {
                     self.selected = Some(col[row.min(col.len() - 1)].id);
@@ -420,8 +419,8 @@ impl App {
         self.new = Some(NewForm { prompt: String::new(), account, error: None, focus: true });
     }
 
-    /// Adds the task from the form. `start` sends it to Claude at once.
-    pub fn submit_new(&mut self, start: bool) {
+    /// Adds the task from the form and sends it to Claude at once, like a new chat in Claude Code.
+    pub fn submit_new(&mut self) {
         let dir = self.settings.folder_path();
         let Some(f) = &mut self.new else { return };
         if f.prompt.trim().is_empty() {
@@ -440,9 +439,7 @@ impl App {
         self.selected = Some(id);
         self.scroll_to_selected = true;
         self.dirty = true;
-        if start {
-            self.start(id);
-        }
+        self.start(id);
     }
 
     pub fn open_rename(&mut self, id: u64) {
@@ -505,7 +502,7 @@ impl App {
     }
 
     pub fn start(&mut self, id: u64) {
-        let Some(t) = self.task(id).filter(|t| t.column == Column::Todo) else { return };
+        let Some(t) = self.task(id).filter(|t| !t.started() && !self.running(t.id)) else { return };
         let prompt = t.prompt.clone();
         if let Some(t) = self.task_mut(id) {
             t.push(Kind::You, &prompt);
@@ -570,10 +567,10 @@ impl App {
             return;
         }
         if let Some(t) = self.task_mut(id) {
-            t.push(Kind::You, &text);
-            if t.column == Column::Todo {
+            if !t.started() {
                 t.prompt = text.clone();
             }
+            t.push(Kind::You, &text);
         }
         if let Some(run) = self.runs.get(&id)
             && run.send(&text)
@@ -647,14 +644,10 @@ impl App {
         if c == Column::Working.index() as isize {
             c += dir;
         }
-        if !(0..4).contains(&c) {
+        if !(0..Column::ALL.len() as isize).contains(&c) {
             return;
         }
         let to = Column::ALL[c as usize];
-        if to == Column::Todo && t.session.is_some() {
-            self.say("This task has started. It cannot go back to Todo.");
-            return;
-        }
         if let Some(t) = self.task_mut(id) {
             let status = if to == Column::Done && t.status.is_empty() { "Marked done" } else { &t.status.clone() };
             let need = if to == Column::NeedsYou { Need::Question } else { Need::None };
@@ -957,15 +950,13 @@ impl App {
         if self.new.is_some() {
             if take(ctx, K::Escape, Modifiers::NONE) {
                 self.new = None;
-            } else if take(ctx, K::S, Modifiers::COMMAND) {
-                self.submit_new(false);
             } else if take(ctx, K::Tab, Modifiers::NONE) || take(ctx, K::Tab, Modifiers::SHIFT) {
                 let names: Vec<String> = self.accounts.iter().map(|a| a.name.clone()).collect();
                 if let Some(f) = &mut self.new {
                     f.account = step(&names, &f.account, 1);
                 }
             } else if take(ctx, K::Enter, Modifiers::NONE) {
-                self.submit_new(true);
+                self.submit_new();
             }
             return;
         }
@@ -1164,7 +1155,7 @@ impl App {
         // A height no transcript has, so the new task's view starts at its end.
         self.log_view.2 = -1.0;
         self.screen = Screen::Task(id);
-        self.focus_reply = self.task(id).is_some_and(|t| t.ask.is_none() && t.column != Column::Todo);
+        self.focus_reply = self.task(id).is_some_and(|t| t.ask.is_none());
     }
 
     fn settings_keys(&mut self, ctx: &egui::Context) {
