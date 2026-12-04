@@ -2,7 +2,7 @@
 //! (features/grid/selection.ts).
 
 use crate::formula::Cell;
-use crate::formula::address::{Area, MAX_COLS, MAX_ROWS};
+use crate::formula::address::{Area, MAX_COLS, MAX_ROWS, cell_name};
 use crate::formula::refs::shift_formula;
 use crate::model::Change;
 
@@ -115,6 +115,48 @@ pub fn paste(target: Area, rows: &[Vec<Option<Cell>>], origin: Option<Pos>) -> V
     out
 }
 
+/// A reference added to the formula by a click, a drag or an arrow key. It starts at byte `at`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Picked {
+    pub at: usize,
+    pub anchor: Pos,
+    pub focus: Pos,
+}
+
+/// "B2", or "B2:D8" with the top left cell first, whatever way the drag went.
+pub fn ref_text(anchor: Pos, focus: Pos) -> String {
+    let a = Selection { anchor, focus }.area();
+    let start = cell_name(a.top, a.left);
+    if a.top == a.bottom && a.left == a.right { start } else { format!("{start}:{}", cell_name(a.bottom, a.right)) }
+}
+
+/// The picked reference while it is still the end of the text.
+pub fn live_pick(text: &str, picked: Option<Picked>) -> Option<Picked> {
+    picked.filter(|p| text.get(p.at..) == Some(ref_text(p.anchor, p.focus).as_str()))
+}
+
+/// Where a picked address goes in the formula being typed, or None when a click ends the edit.
+/// Like other spreadsheets, it goes after an operator, or over a just-picked reference.
+pub fn pick_at(text: &str, picked: Option<Picked>) -> Option<usize> {
+    if !text.starts_with('=') {
+        return None;
+    }
+    if let Some(p) = live_pick(text, picked) {
+        return Some(p.at);
+    }
+    text.trim_end().ends_with(['=', '(', ',', ';', ':', '+', '-', '*', '/', '^', '&', '<', '>']).then_some(text.len())
+}
+
+/// Puts a cell into the formula. With `extend`, the just-picked reference grows into a range that
+/// reaches the cell (a drag or Shift). None when the text has no place for a reference.
+pub fn pick_cell(text: &str, picked: Option<Picked>, pos: Pos, extend: bool) -> Option<(String, Picked)> {
+    let next = match live_pick(text, picked) {
+        Some(live) if extend => Picked { focus: pos, ..live },
+        _ => Picked { at: pick_at(text, picked)?, anchor: pos, focus: pos },
+    };
+    Some((format!("{}{}", &text[..next.at], ref_text(next.anchor, next.focus)), next))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,5 +189,22 @@ mod tests {
         assert_eq!(out[1].cell.input, "=A5+1");
         let one = vec![vec![cell("x")]];
         assert_eq!(paste(Area { top: 0, bottom: 1, left: 0, right: 1 }, &one, None).len(), 4);
+    }
+
+    #[test]
+    fn picks_after_operators_and_grows_ranges() {
+        assert_eq!(pick_at("=", None), Some(1));
+        assert_eq!(pick_at("=A1+ ", None), Some(5));
+        assert_eq!(pick_at("=B2", None), None);
+        assert_eq!(pick_at("12+", None), None);
+        let (text, p) = pick_cell("=SUM(", None, (7, 3), false).unwrap();
+        assert_eq!(text, "=SUM(D8");
+        assert_eq!(pick_at(&text, Some(p)), Some(5));
+        let (text, p) = pick_cell(&text, Some(p), (1, 1), true).unwrap();
+        assert_eq!(text, "=SUM(B2:D8");
+        let (text, _) = pick_cell(&text, Some(p), (0, 0), false).unwrap();
+        assert_eq!(text, "=SUM(A1");
+        assert_eq!(pick_at("=SUM(B2:D8*2", Some(p)), None);
+        assert!(pick_cell("=A1", None, (0, 1), true).is_none());
     }
 }

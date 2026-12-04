@@ -76,23 +76,13 @@ pub struct EditState {
     pub source: Source,
     /// Focus goes to the editor on the next frame, with the text cursor at the end.
     pub fresh: bool,
-    /// Where the reference picked by the last click starts. A next click replaces it.
-    pub picked: Option<usize>,
+    /// The reference added by the last click, drag or arrow key. The next one replaces or extends it.
+    pub picked: Option<sel::Picked>,
 }
 
 impl EditState {
-    /// Where a click on a cell puts its address, or None when the click ends the edit.
-    /// Like other spreadsheets, a click picks only after an operator or a just-picked reference.
     pub fn pick_at(&self) -> Option<usize> {
-        if !self.text.starts_with('=') {
-            return None;
-        }
-        if let Some(at) = self.picked
-            && self.text.get(at..).is_some_and(|s| crate::formula::address::parse_cell_name(s).is_some())
-        {
-            return Some(at);
-        }
-        self.text.trim_end().ends_with(['=', '(', ',', ';', ':', '+', '-', '*', '/', '^', '&', '<', '>']).then_some(self.text.len())
+        sel::pick_at(&self.text, self.picked)
     }
 }
 
@@ -509,12 +499,17 @@ impl App {
     }
 
     /// While a formula is typed, a click on a cell adds its address.
-    pub fn pick_ref(&mut self, pos: Pos) -> bool {
-        let Some(e) = self.view.as_mut().and_then(|v| v.edit.as_mut()) else { return false };
-        let Some(at) = e.pick_at() else { return false };
-        e.text.truncate(at);
-        e.picked = Some(at);
-        e.text.push_str(&crate::formula::address::cell_name(pos.0, pos.1));
+    /// While a formula is typed, a click on another cell adds its address. A drag or Shift makes a range.
+    pub fn pick_ref(&mut self, pos: Pos, extend: bool) -> bool {
+        let Some(v) = self.view.as_mut() else { return false };
+        let anchor = v.sel.anchor;
+        let Some(e) = v.edit.as_mut() else { return false };
+        if !extend && pos == anchor {
+            return false;
+        }
+        let Some((text, picked)) = sel::pick_cell(&e.text, e.picked, pos, extend) else { return false };
+        e.text = text;
+        e.picked = Some(picked);
         true
     }
 
@@ -751,7 +746,7 @@ impl App {
     }
 
     fn grid_keys(&mut self, ctx: &egui::Context) {
-        let press = |k: Key, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
+        let press = |k: Key, m: Modifiers| press_exact(ctx, k, m);
         let Some(v) = &self.view else { return };
         let (anchor, focus) = (v.sel.anchor, v.sel.focus);
         let arrows = [(Key::ArrowUp, -1, 0), (Key::ArrowDown, 1, 0), (Key::ArrowLeft, 0, -1), (Key::ArrowRight, 0, 1)];
@@ -816,9 +811,14 @@ impl App {
     }
 
     fn edit_keys(&mut self, ctx: &egui::Context) {
-        let press = |k: Key, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
+        let press = |k: Key, m: Modifiers| press_exact(ctx, k, m);
         let Some(e) = self.view.as_ref().and_then(|v| v.edit.as_ref()) else { return };
-        let arrows_commit = e.mode == Mode::Type && e.source == Source::Cell && !e.text.starts_with('=');
+        let typing = e.mode == Mode::Type && e.source == Source::Cell;
+        let arrows_commit = typing && !e.text.starts_with('=');
+        // Where a formula has room for a reference, arrows point at cells. Shift makes a range.
+        let arrows_pick = typing && e.pick_at().is_some();
+        let live = sel::live_pick(&e.text, e.picked);
+        let from = live.map_or(self.view.as_ref().map_or((0, 0), |v| v.sel.anchor), |p| p.focus);
         if press(Key::Enter, Modifiers::NONE) {
             self.finish(ctx, Some((1, 0)));
         } else if press(Key::Enter, Modifiers::SHIFT) {
@@ -830,6 +830,22 @@ impl App {
         } else if press(Key::Escape, Modifiers::NONE) {
             self.cancel_edit();
             surrender(ctx);
+        } else if arrows_pick {
+            for (k, dr, dc) in [(Key::ArrowUp, -1, 0), (Key::ArrowDown, 1, 0), (Key::ArrowLeft, 0, -1), (Key::ArrowRight, 0, 1)] {
+                for (m, extend) in [(Modifiers::NONE, false), (Modifiers::SHIFT, live.is_some())] {
+                    if press(k, m) {
+                        let pos = sel::clamp(i64::from(from.0) + dr, i64::from(from.1) + dc);
+                        if let Some(e) = self.view.as_mut().and_then(|v| v.edit.as_mut())
+                            && let Some((text, picked)) = sel::pick_cell(&e.text, e.picked, pos, extend)
+                        {
+                            e.text = text;
+                            e.picked = Some(picked);
+                            e.fresh = true;
+                        }
+                        return;
+                    }
+                }
+            }
         } else if arrows_commit {
             for (k, dr, dc) in [(Key::ArrowUp, -1, 0), (Key::ArrowDown, 1, 0), (Key::ArrowLeft, 0, -1), (Key::ArrowRight, 0, 1)] {
                 if press(k, Modifiers::NONE) {
@@ -1065,6 +1081,21 @@ impl App {
     }
 }
 
+/// Consumes a key press with exactly these modifiers. egui's `consume_key` ignores an extra Shift,
+/// so Tab would also take Shift+Tab.
+fn press_exact(ctx: &egui::Context, key: Key, mods: Modifiers) -> bool {
+    ctx.input_mut(|i| {
+        let mut hit = false;
+        i.events.retain(|e| {
+            let is = !hit
+                && matches!(e, egui::Event::Key { key: k, pressed: true, modifiers, .. } if *k == key && modifiers.matches_exact(mods));
+            hit |= is;
+            !is
+        });
+        hit
+    })
+}
+
 pub fn surrender(ctx: &egui::Context) {
     ctx.memory_mut(|m| {
         m.surrender_focus(Id::unique(CELL_EDIT));
@@ -1131,24 +1162,4 @@ fn save_png(path: &Path, img: &ColorImage) -> Result<(), String> {
     enc.set_depth(png::BitDepth::Eight);
     let mut writer = enc.write_header().map_err(|e| e.to_string())?;
     writer.write_image_data(&bytes).map_err(|e| e.to_string())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn edit(text: &str, picked: Option<usize>) -> EditState {
-        EditState { text: text.into(), mode: Mode::Edit, source: Source::Cell, fresh: false, picked }
-    }
-
-    #[test]
-    fn clicks_pick_after_operators_and_replace_a_picked_ref() {
-        assert_eq!(edit("=", None).pick_at(), Some(1));
-        assert_eq!(edit("=SUM(", None).pick_at(), Some(5));
-        assert_eq!(edit("=A1+ ", None).pick_at(), Some(5));
-        assert_eq!(edit("=B2", Some(1)).pick_at(), Some(1));
-        assert_eq!(edit("=B2", None).pick_at(), None);
-        assert_eq!(edit("=B2*2", Some(1)).pick_at(), None);
-        assert_eq!(edit("12+", None).pick_at(), None);
-    }
 }

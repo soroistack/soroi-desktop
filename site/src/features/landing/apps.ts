@@ -438,7 +438,7 @@ export const APPS: DesktopApp[] = [
     summary:
       "Sheets with tabs and formulas, saved on your computer with no account. Open a CSV file from your bank or from Excel and start counting. Connect Soroi in Settings if you want the same sheets on the web and on your other computers.",
     facts: [
-      ["Formulas", "SUM, AVERAGE, IF, SUMIF, ROUND and 22 more, with references to other tabs. Click a cell while you type a formula to add its address."],
+      ["Formulas", "SUM, AVERAGE, IF, SUMIF, ROUND and 22 more, with references to other tabs. Click or drag across cells while you type a formula to add them."],
       ["Keyboard", "Arrows, Shift and Ctrl move and select like other spreadsheets. Ctrl+D fills down, and copy and paste keep the formulas."],
       ["CSV", "Opens CSV, TSV and semicolon files from any program, and saves a tab as CSV."],
       ["Sync", "Off until you connect. A sheet changed in two places keeps both copies, so nothing is lost."],
