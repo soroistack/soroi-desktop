@@ -41,6 +41,8 @@ pub struct Spec {
     pub resume: Option<String>,
     pub model: String,
     pub permission_mode: String,
+    /// `CLAUDE_CONFIG_DIR`: the Claude Code login and settings to use.
+    pub config_dir: Option<PathBuf>,
     pub message: String,
 }
 
@@ -88,7 +90,11 @@ pub struct Run {
 }
 
 pub fn start(spec: Spec, task: u64, tx: Sender<(u64, Event)>, ctx: egui::Context) -> Result<Run, String> {
-    let mut child = Command::new(&spec.program)
+    let mut cmd = Command::new(&spec.program);
+    if let Some(dir) = &spec.config_dir {
+        cmd.env("CLAUDE_CONFIG_DIR", dir);
+    }
+    let mut child = cmd
         .args(spec.args())
         .current_dir(&spec.cwd)
         // Claude Code refuses to start inside another Claude Code session.
@@ -326,6 +332,7 @@ mod tests {
             resume: Some("s1".into()),
             model: " opus ".into(),
             permission_mode: String::new(),
+            config_dir: None,
             message: "hi".into(),
         };
         let a = spec.args();

@@ -199,6 +199,12 @@ pub enum Outcome {
     Plain(String),
 }
 
+/// A card title from the first message: its first line, cut to fit.
+pub fn title_from(prompt: &str) -> String {
+    let first = prompt.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("New task");
+    format::line(first, 64)
+}
+
 /// Claude's text without its last marker line. The task view shows that line in its own box.
 pub fn without_marker(text: &str) -> &str {
     let t = text.trim_end();
@@ -264,6 +270,7 @@ mod tests {
         assert_eq!(without_marker("Did it.\n\nresult: ok\n"), "Did it.");
         assert_eq!(without_marker("result: ok"), "");
         assert_eq!(without_marker("Just text."), "Just text.");
+        assert_eq!(title_from("\n  Fix the login test\nmore"), "Fix the login test");
     }
 
     #[test]

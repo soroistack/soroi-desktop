@@ -1,5 +1,8 @@
 pub mod board;
+pub mod modal;
 pub mod new;
+pub mod rename;
+pub mod settings;
 pub mod task;
 
 use eframe::egui::{Align2, Color32, Rect, Sense, Ui, UiBuilder, pos2, vec2};
@@ -40,7 +43,7 @@ fn topbar(ui: &mut Ui, t: &Theme, app: &App) {
         sub.push_str(&format!(" \u{00b7} {needs} need{} you", if needs == 1 { "s" } else { "" }));
     }
     parts::text(&p, pos2(name.max.x + 10.0, name.bottom() - 1.0), Align2::LEFT_BOTTOM, &sub, W::Medium, 12.0, t.muted);
-    if let Some((five, seven)) = app.limit {
+    if let Some((five, seven)) = app.limit.filter(|_| r.width() > 760.0) {
         let mut x = r.max.x;
         for (label, v) in [("7 d", seven), ("5 h", five)] {
             let c = if v >= 0.95 {
@@ -86,7 +89,13 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             if ask {
                 v.extend([("y", "Allow"), ("a", "Always"), ("d", "Deny")]);
             }
-            v.extend([("s", "Start"), ("x", "Stop or archive"), ("Shift \u{2190}\u{2192}", "Move"), ("t", "Theme")]);
+            v.extend([
+                ("s", "Start"),
+                ("e", "Rename"),
+                ("x", "Stop or archive"),
+                ("Shift \u{2190}\u{2192}", "Move"),
+                (",", "Settings"),
+            ]);
             v
         }
         Screen::Task(_) => {
@@ -94,7 +103,7 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             if ask {
                 v.extend([("y", "Allow"), ("a", "Always"), ("d", "Deny")]);
             }
-            v.extend([("x", "Stop or archive")]);
+            v.extend([("e", "Rename"), ("x", "Stop or archive"), (",", "Settings")]);
             v
         }
     };
@@ -102,7 +111,7 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
     parts::hints(&clip, t, pos2(r.min.x, y), &items);
 }
 
-/// The color of a card's state: its left bar and its status line.
+/// The color of a card's state: its status dot and status line.
 pub fn state_color(t: &Theme, task: &crate::model::Task) -> Color32 {
     use crate::model::Need;
     match (task.column, task.need) {

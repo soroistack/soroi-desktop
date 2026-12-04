@@ -6,7 +6,7 @@ use eframe::egui::{self, Event, Key as K, Margin, Modifiers, Ui};
 
 use crate::claude::{self, Answer, Run, Spec};
 use crate::model::{Column, Kind, Need, Task};
-use crate::settings::Settings;
+use crate::settings::{MODES, Settings};
 use crate::store::{self, Board};
 use crate::theme::{self, Choice, Palette, Theme};
 use crate::{demo, format, views};
@@ -44,21 +44,38 @@ pub enum Screen {
     Task(u64),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Field {
-    Title,
-    Folder,
-    Prompt,
+pub struct NewForm {
+    pub prompt: String,
+    pub error: Option<String>,
+    pub focus: bool,
 }
 
-pub struct NewForm {
+pub struct Rename {
+    pub id: u64,
     pub title: String,
+    pub focus: bool,
+}
+
+/// The settings view while it is open. Rows: folder, Claude config folder, permission mode, model, program, theme.
+pub struct SettingsForm {
     pub folder: String,
-    pub prompt: String,
-    pub focus: Option<Field>,
+    pub config_dir: String,
+    pub mode: String,
+    pub model: String,
+    pub claude: String,
+    pub theme: Choice,
+    pub row: usize,
+    /// Puts the cursor in the row's field on the next frame.
+    pub focus: bool,
     pub error: Option<String>,
-    /// Which recent folder Up and Down picked.
-    pick: usize,
+}
+
+pub const MODE_ROW: usize = 2;
+pub const THEME_ROW: usize = 5;
+pub const SETTINGS_ROWS: usize = 6;
+
+pub fn themes() -> Vec<Choice> {
+    std::iter::once(Choice::System).chain(Palette::ALL.map(Choice::Fixed)).collect()
 }
 
 pub struct App {
@@ -70,6 +87,8 @@ pub struct App {
     pub selected: Option<u64>,
     pub screen: Screen,
     pub new: Option<NewForm>,
+    pub rename: Option<Rename>,
+    pub settings_form: Option<SettingsForm>,
     /// Unsent replies per task.
     pub drafts: HashMap<u64, String>,
     pub focus_reply: bool,
@@ -112,6 +131,8 @@ impl App {
             selected: None,
             screen: Screen::Board,
             new: None,
+            rename: None,
+            settings_form: None,
             drafts: HashMap::new(),
             focus_reply: false,
             blur_reply: false,
@@ -137,27 +158,14 @@ impl App {
         app
     }
 
+    /// The open Settings view previews its theme before it is saved.
     pub fn palette(&self, ctx: &egui::Context) -> Palette {
-        match self.settings.theme {
+        match self.settings_form.as_ref().map_or(self.settings.theme, |f| f.theme) {
             Choice::Fixed(p) => p,
             Choice::System => self.system_palette.unwrap_or_else(|| match ctx.system_theme() {
                 Some(egui::Theme::Light) => Palette::RosePineDawn,
                 _ => Palette::RosePine,
             }),
-        }
-    }
-
-    fn cycle_theme(&mut self) {
-        let all: Vec<Choice> = std::iter::once(Choice::System).chain(Palette::ALL.map(Choice::Fixed)).collect();
-        let i = all.iter().position(|c| *c == self.settings.theme).unwrap_or(0);
-        self.settings.theme = all[(i + 1) % all.len()];
-        let name = match self.settings.theme {
-            Choice::System => "System".to_string(),
-            Choice::Fixed(p) => p.label().to_string(),
-        };
-        self.say(&format!("Theme: {name}"));
-        if !self.demo {
-            self.settings.save();
         }
     }
 
@@ -239,44 +247,23 @@ impl App {
     }
 
     pub fn open_new(&mut self) {
-        let folder = self.board.folders.first().cloned().unwrap_or_else(|| {
-            if self.settings.folder.is_empty() {
-                std::env::current_dir().map(|d| format::tilde(&d)).unwrap_or_else(|_| "~".into())
-            } else {
-                self.settings.folder.clone()
-            }
-        });
-        self.new = Some(NewForm {
-            title: String::new(),
-            folder,
-            prompt: String::new(),
-            focus: Some(Field::Title),
-            error: None,
-            pick: 0,
-        });
+        self.new = Some(NewForm { prompt: String::new(), error: None, focus: true });
     }
 
     /// Adds the task from the form. `start` sends it to Claude at once.
     pub fn submit_new(&mut self, start: bool) {
+        let dir = self.settings.folder_path();
         let Some(f) = &mut self.new else { return };
-        let dir = format::expand(&f.folder);
-        if !dir.is_dir() {
-            f.error = Some(format!("{} is not a folder", f.folder.trim()));
-            f.focus = Some(Field::Folder);
-            return;
-        }
         if f.prompt.trim().is_empty() {
             f.error = Some("Write what Claude should do".into());
-            f.focus = Some(Field::Prompt);
             return;
         }
-        let title = if f.title.trim().is_empty() { format::line(&f.prompt, 60) } else { f.title.clone() };
+        if !dir.is_dir() {
+            f.error = Some(format!("The start folder {} is missing. Change it in Settings.", format::tilde(&dir)));
+            return;
+        }
         let id = self.board.tasks.iter().map(|t| t.id).max().unwrap_or(0) + 1;
-        let task = Task::new(id, &title, dir.clone(), &f.prompt);
-        let label = format::tilde(&dir);
-        self.board.folders.retain(|x| x != &label);
-        self.board.folders.insert(0, label);
-        self.board.folders.truncate(12);
+        let task = Task::new(id, &crate::model::title_from(&f.prompt), dir, &f.prompt);
         self.board.tasks.push(task);
         self.new = None;
         self.selected = Some(id);
@@ -285,6 +272,59 @@ impl App {
         if start {
             self.start(id);
         }
+    }
+
+    pub fn open_rename(&mut self, id: u64) {
+        if let Some(t) = self.task(id) {
+            self.rename = Some(Rename { id, title: t.title.clone(), focus: true });
+        }
+    }
+
+    pub fn submit_rename(&mut self) {
+        let Some(r) = self.rename.take() else { return };
+        let title = r.title.trim().to_string();
+        if !title.is_empty()
+            && let Some(t) = self.task_mut(r.id)
+        {
+            t.title = title;
+        }
+    }
+
+    pub fn open_settings(&mut self) {
+        let s = &self.settings;
+        self.settings_form = Some(SettingsForm {
+            folder: s.folder.clone(),
+            config_dir: s.config_dir.clone(),
+            mode: s.permission_mode.clone(),
+            model: s.model.clone(),
+            claude: s.claude.clone(),
+            theme: s.theme,
+            row: 0,
+            focus: true,
+            error: None,
+        });
+    }
+
+    pub fn submit_settings(&mut self) {
+        let Some(f) = &mut self.settings_form else { return };
+        for (label, v) in [("start folder", &f.folder), ("Claude config folder", &f.config_dir)] {
+            if !v.trim().is_empty() && !format::expand(v).is_dir() {
+                f.error = Some(format!("The {label} {} does not exist", v.trim()));
+                return;
+            }
+        }
+        let s = &mut self.settings;
+        s.folder = f.folder.trim().to_string();
+        s.config_dir = f.config_dir.trim().to_string();
+        s.permission_mode = f.mode.trim().to_string();
+        s.model = f.model.trim().to_string();
+        s.claude = f.claude.trim().to_string();
+        s.theme = f.theme;
+        self.settings_form = None;
+        if !self.demo {
+            self.settings.save();
+        }
+        self.say("Settings saved. New turns use them.");
     }
 
     pub fn start(&mut self, id: u64) {
@@ -304,6 +344,7 @@ impl App {
             resume: t.session.clone(),
             model: self.settings.model.clone(),
             permission_mode: self.settings.permission_mode.clone(),
+            config_dir: self.settings.config_path(),
             message,
         };
         if self.demo {
@@ -462,7 +503,14 @@ impl App {
                 t.status = format::line(&format!("{name} {summary}"), 300);
                 t.updated = format::now();
             }
-            E::ToolError(s) => t.push(Kind::Error, &s),
+            E::ToolError(s) => {
+                // A denial or a stop comes back as a tool error. The note before it already says so.
+                let echo = s.starts_with("The user doesn't want to proceed")
+                    || t.log.last().is_some_and(|e| e.kind == Kind::Note && e.text.ends_with(&s));
+                if !echo && !stopping {
+                    t.push(Kind::Error, &s);
+                }
+            }
             E::Ask(a) => {
                 self.blur_reply = self.screen == Screen::Task(id);
                 let Some(t) = self.board.tasks.iter_mut().find(|t| t.id == id) else { return };
@@ -481,7 +529,6 @@ impl App {
                 } else {
                     t.finish_turn(&text);
                 }
-                self.stopping.remove(&id);
             }
             E::Limit { five_hour, seven_day } => self.limit = Some((five_hour, seven_day)),
             E::Exit { ok, detail } => {
@@ -495,7 +542,7 @@ impl App {
                         t.push(Kind::Error, &why);
                         t.set(Column::NeedsYou, Need::Failed, &why);
                     }
-                } else if !ok && !detail.is_empty() {
+                } else if !ok && !detail.is_empty() && !stopping {
                     t.push(Kind::Error, &detail);
                 }
                 self.runs.remove(&id);
@@ -516,8 +563,26 @@ impl App {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
+        if self.settings_form.is_some() {
+            self.settings_keys(ctx);
+            return;
+        }
+        if self.rename.is_some() {
+            if take(ctx, K::Escape, Modifiers::NONE) {
+                self.rename = None;
+            } else if take(ctx, K::Enter, Modifiers::NONE) {
+                self.submit_rename();
+            }
+            return;
+        }
         if self.new.is_some() {
-            self.form_keys(ctx);
+            if take(ctx, K::Escape, Modifiers::NONE) {
+                self.new = None;
+            } else if take(ctx, K::S, Modifiers::COMMAND) {
+                self.submit_new(false);
+            } else if take(ctx, K::Enter, Modifiers::NONE) {
+                self.submit_new(true);
+            }
             return;
         }
         let typing = ctx.memory(|m| m.focused().is_some());
@@ -551,6 +616,12 @@ impl App {
             if take(ctx, K::S, Modifiers::NONE) {
                 self.start(id);
             }
+            if take(ctx, K::E, Modifiers::NONE) {
+                self.open_rename(id);
+            }
+            if take(ctx, K::Comma, Modifiers::NONE) {
+                self.open_settings();
+            }
             for k in [K::R, K::I, K::Enter] {
                 if take(ctx, k, Modifiers::NONE) {
                     self.focus_reply = true;
@@ -565,8 +636,8 @@ impl App {
         if take(ctx, K::N, Modifiers::NONE) {
             self.open_new();
         }
-        if take(ctx, K::T, Modifiers::NONE) {
-            self.cycle_theme();
+        if take(ctx, K::Comma, Modifiers::NONE) {
+            self.open_settings();
         }
         if take(ctx, K::Tab, Modifiers::NONE) {
             match self.next_needing_you() {
@@ -594,6 +665,9 @@ impl App {
             }
             if take(ctx, K::X, Modifiers::NONE) {
                 self.stop_or_archive(id);
+            }
+            if take(ctx, K::E, Modifiers::NONE) {
+                self.open_rename(id);
             }
             if self.task(id).is_some_and(|t| t.ask.is_some()) {
                 self.answer_keys(ctx, id);
@@ -635,47 +709,59 @@ impl App {
         self.focus_reply = self.task(id).is_some_and(|t| t.ask.is_none() && t.column != Column::Todo);
     }
 
-    fn form_keys(&mut self, ctx: &egui::Context) {
-        let Some(f) = &mut self.new else { return };
+    fn settings_keys(&mut self, ctx: &egui::Context) {
         if take(ctx, K::Escape, Modifiers::NONE) {
-            self.new = None;
+            self.settings_form = None;
             return;
         }
-        if take(ctx, K::S, Modifiers::COMMAND) {
-            self.submit_new(false);
+        if take(ctx, K::Enter, Modifiers::NONE) {
+            self.submit_settings();
             return;
         }
-        let order = [Field::Title, Field::Folder, Field::Prompt];
-        let at = |_: &NewForm| {
-            let id = ctx.memory(|m| m.focused());
-            order.iter().position(|x| Some(views::new::field_id(*x)) == id).unwrap_or(0)
+        let Some(f) = &mut self.settings_form else { return };
+        let focused = ctx.memory(|m| m.focused());
+        if let Some(row) = (0..SETTINGS_ROWS).find(|r| Some(views::settings::field_id(*r)) == focused) {
+            f.row = row;
+        }
+        let step = if take(ctx, K::Tab, Modifiers::SHIFT) || take(ctx, K::ArrowUp, Modifiers::NONE) {
+            Some(SETTINGS_ROWS - 1)
+        } else if take(ctx, K::Tab, Modifiers::NONE) || take(ctx, K::ArrowDown, Modifiers::NONE) {
+            Some(1)
+        } else {
+            None
         };
-        if take(ctx, K::Tab, Modifiers::SHIFT) {
-            f.focus = Some(order[(at(f) + 2) % 3]);
-        } else if take(ctx, K::Tab, Modifiers::NONE) {
-            f.focus = Some(order[(at(f) + 1) % 3]);
+        if let Some(st) = step {
+            f.row = (f.row + st) % SETTINGS_ROWS;
+            f.focus = true;
         }
-        let current = order[at(f)];
-        if current == Field::Folder && !self.board.folders.is_empty() {
-            let n = self.board.folders.len();
-            let step = if take(ctx, K::ArrowDown, Modifiers::NONE) {
+        if f.row == MODE_ROW {
+            let dir = if take(ctx, K::ArrowRight, Modifiers::NONE) || take(ctx, K::Space, Modifiers::NONE) {
                 Some(1)
-            } else if take(ctx, K::ArrowUp, Modifiers::NONE) {
-                Some(n - 1)
+            } else if take(ctx, K::ArrowLeft, Modifiers::NONE) {
+                Some(MODES.len() - 1)
             } else {
                 None
             };
-            if let Some(s) = step {
-                f.pick = (f.pick + s) % n;
-                f.folder = self.board.folders[f.pick].clone();
+            if let Some(d) = dir {
+                let i = MODES.iter().position(|m| *m == f.mode).map_or(0, |i| (i + d) % MODES.len());
+                f.mode = MODES[i].to_string();
             }
+            drop_text(ctx);
         }
-        if take(ctx, K::Enter, Modifiers::NONE) {
-            if current == Field::Prompt {
-                self.submit_new(true);
+        if f.row == THEME_ROW {
+            let all = themes();
+            let dir = if take(ctx, K::ArrowRight, Modifiers::NONE) || take(ctx, K::Space, Modifiers::NONE) {
+                Some(1)
+            } else if take(ctx, K::ArrowLeft, Modifiers::NONE) {
+                Some(all.len() - 1)
             } else {
-                f.focus = Some(order[at(f) + 1]);
+                None
+            };
+            if let Some(d) = dir {
+                let i = all.iter().position(|c| *c == f.theme).unwrap_or(0);
+                f.theme = all[(i + d) % all.len()];
             }
+            drop_text(ctx);
         }
     }
 
@@ -783,6 +869,12 @@ impl eframe::App for App {
         );
         if self.new.is_some() {
             views::new::show(&ctx, &t, self);
+        }
+        if self.rename.is_some() {
+            views::rename::show(&ctx, &t, self);
+        }
+        if self.settings_form.is_some() {
+            views::settings::show(&ctx, &t, self);
         }
         self.show_toast(&ctx, &t);
     }

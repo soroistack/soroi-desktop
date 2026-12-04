@@ -49,6 +49,7 @@ fn header(ui: &Ui, t: &Theme, task: &Task, running: bool, r: Rect) {
     let y = r.min.y + title.size().y + 14.0;
     parts::folder(p, pos2(r.min.x + 6.0, y), 12.0, t.muted);
     let folder = format::tilde(&task.cwd);
+    let p = &p.with_clip_rect(Rect::from_min_max(pos2(r.min.x, y - 10.0), pos2(r.max.x, y + 10.0)));
     let fr = parts::text(p, pos2(r.min.x + 18.0, y), Align2::LEFT_CENTER, &folder, W::MonoMedium, 11.0, t.muted);
     if let Some(s) = &task.session {
         let short: String = s.chars().take(8).collect();
@@ -72,7 +73,8 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task) {
         }
         let mut prev: Option<Kind> = None;
         for e in &task.log {
-            let tight = matches!((prev, e.kind), (Some(Kind::Tool | Kind::Error), Kind::Tool | Kind::Error));
+            let small = |k: Kind| matches!(k, Kind::Tool | Kind::Error | Kind::Note);
+            let tight = prev.is_some_and(small) && small(e.kind);
             ui.add_space(if tight { 2.0 } else { 12.0 });
             match e.kind {
                 Kind::You => you(ui, t, &e.text),

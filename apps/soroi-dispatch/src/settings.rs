@@ -1,28 +1,36 @@
 use std::path::PathBuf;
 
+use crate::format::expand;
 use crate::theme::Choice;
+
+/// The modes `claude --permission-mode` takes. The settings view steps through them.
+pub const MODES: [&str; 6] = ["auto", "acceptEdits", "manual", "plan", "dontAsk", "bypassPermissions"];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub theme: Choice,
-    /// The Claude Code program. Empty: `claude` on PATH.
-    pub claude: String,
+    /// The folder every new task starts in. Empty: the home folder.
+    pub folder: String,
+    /// `CLAUDE_CONFIG_DIR` for Claude Code: which login, settings and sessions it uses.
+    /// Empty: the variable Dispatch got, else Claude Code's own default (~/.claude).
+    pub config_dir: String,
+    /// `--permission-mode`. `auto` works like Claude Code in auto mode.
+    pub permission_mode: String,
     /// `--model`. Empty: Claude Code's own default.
     pub model: String,
-    /// `--permission-mode`. Empty: Claude Code's own default.
-    pub permission_mode: String,
-    /// The folder a new task starts in when no task was made yet.
-    pub folder: String,
+    /// The Claude Code program. Empty: `claude` on PATH.
+    pub claude: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Settings {
             theme: Choice::System,
-            claude: String::new(),
-            model: String::new(),
-            permission_mode: String::new(),
             folder: String::new(),
+            config_dir: String::new(),
+            permission_mode: "auto".into(),
+            model: String::new(),
+            claude: String::new(),
         }
     }
 }
@@ -47,10 +55,11 @@ impl Settings {
             let v = v.trim().to_string();
             match k.trim() {
                 "theme" => s.theme = Choice::from_key(&v).unwrap_or(s.theme),
-                "claude" => s.claude = v,
-                "model" => s.model = v,
-                "permission_mode" => s.permission_mode = v,
                 "folder" => s.folder = v,
+                "config_dir" => s.config_dir = v,
+                "permission_mode" => s.permission_mode = v,
+                "model" => s.model = v,
+                "claude" => s.claude = v,
                 _ => {}
             }
         }
@@ -59,12 +68,13 @@ impl Settings {
 
     fn serialize(&self) -> String {
         format!(
-            "theme={}\nclaude={}\nmodel={}\npermission_mode={}\nfolder={}\n",
+            "theme={}\nfolder={}\nconfig_dir={}\npermission_mode={}\nmodel={}\nclaude={}\n",
             self.theme.key(),
-            self.claude,
-            self.model,
+            self.folder,
+            self.config_dir,
             self.permission_mode,
-            self.folder
+            self.model,
+            self.claude
         )
     }
 
@@ -82,11 +92,15 @@ impl Settings {
     }
 
     pub fn program(&self) -> String {
-        if self.claude.trim().is_empty() {
-            "claude".into()
-        } else {
-            crate::format::expand(&self.claude).display().to_string()
-        }
+        if self.claude.trim().is_empty() { "claude".into() } else { expand(&self.claude).display().to_string() }
+    }
+
+    pub fn folder_path(&self) -> PathBuf {
+        if self.folder.trim().is_empty() { dirs::home_dir().unwrap_or_default() } else { expand(&self.folder) }
+    }
+
+    pub fn config_path(&self) -> Option<PathBuf> {
+        (!self.config_dir.trim().is_empty()).then(|| expand(&self.config_dir))
     }
 }
 
@@ -99,13 +113,16 @@ mod tests {
     fn settings_round_trip() {
         let s = Settings {
             theme: Choice::Fixed(Palette::Nord),
-            claude: "~/.local/bin/claude".into(),
-            model: "opus".into(),
-            permission_mode: "acceptEdits".into(),
             folder: "~/Code".into(),
+            config_dir: "~/.claude-personal".into(),
+            permission_mode: "acceptEdits".into(),
+            model: "opus".into(),
+            claude: "~/.local/bin/claude".into(),
         };
         assert_eq!(Settings::parse(&s.serialize()), s);
         assert_eq!(Settings::parse("theme=neon\nfoo=bar"), Settings::default());
         assert_eq!(Settings::default().program(), "claude");
+        assert_eq!(Settings::default().permission_mode, "auto");
+        assert_eq!(Settings::default().config_path(), None);
     }
 }
