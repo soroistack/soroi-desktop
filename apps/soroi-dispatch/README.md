@@ -10,7 +10,8 @@ and says in one line what it needs from you. Keyboard only.
 - **What it needs, in one line**: a permission ("Allow Bash: pnpm test?"), a question, or why
   it failed. Answer a permission on the board with `y`, `a` (always) or `d` (deny), or open the
   card and type what Claude should do instead.
-- **Your titles**: you name each task when you make it. No random chat titles.
+- **Clean titles**: the first line of your message becomes the card title, and `e` renames it. No
+  random chat titles.
 - **Like Claude Code, in a window**: the task view shows the transcript, the tools Claude uses and
   a reply box. `Enter` sends, `Shift+Enter` adds a line.
 - **Your subscription**: Dispatch runs the `claude` program, so it uses your own Claude Code
