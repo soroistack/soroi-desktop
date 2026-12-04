@@ -2,7 +2,7 @@
 # Builds manifest from the Soroi Desktop monorepo. Updated by .github/workflows/release.yml.
 pkgname=soroi-manifest
 _app=manifest
-pkgver=0.1.1
+pkgver=0.2.0
 pkgrel=1
 pkgdesc="A clean device manager: every piece of hardware, its driver and live state, with Rosé Pine themes"
 arch=('x86_64' 'aarch64')
