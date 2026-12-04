@@ -103,14 +103,7 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task) {
                     }
                     super::markdown::show(ui, t, text, BODY, t.text);
                 }
-                Kind::Tool => {
-                    let (name, rest) = e.text.split_once("  ").unwrap_or((&e.text, ""));
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
-                        ui.label(RichText::new(name).font(font(W::MonoMedium, SMALL)).color(t.subtle));
-                        ui.label(RichText::new(rest).font(font(W::Mono, SMALL)).color(t.muted));
-                    });
-                }
+                Kind::Tool => tool(ui, t, &e.text),
                 Kind::Error => {
                     ui.label(RichText::new(&e.text).font(font(W::Mono, SMALL)).color(t.readable(t.love, t.base)));
                 }
@@ -124,6 +117,25 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task) {
         }
         ui.add_space(8.0);
     });
+}
+
+/// A tool call in a code box: the tool's name, then its command or path.
+fn tool(ui: &mut Ui, t: &Theme, text: &str) {
+    let (name, rest) = text.split_once("  ").unwrap_or((text, ""));
+    egui::Frame::NONE
+        .fill(t.surface)
+        .stroke(Stroke::new(1.0, t.hl_low))
+        .corner_radius(8)
+        .inner_margin(Margin::symmetric(12, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let mut job = egui::text::LayoutJob::default();
+            let mono = |w, c| egui::TextFormat::simple(font(w, SMALL), c);
+            job.append(name, 0.0, mono(W::MonoMedium, t.readable(t.iris, t.surface)));
+            job.append(rest, SMALL * 0.6 * 2.0, mono(W::Mono, t.text));
+            job.wrap.max_width = ui.available_width();
+            ui.label(job);
+        });
 }
 
 fn you(ui: &mut Ui, t: &Theme, text: &str) {
