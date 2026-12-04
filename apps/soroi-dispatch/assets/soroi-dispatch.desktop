@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Dispatch
+GenericName=Claude Code Board
+Comment=A keyboard-only board for Claude Code tasks
+Exec=soroi-dispatch
+Icon=soroi-dispatch
+Terminal=false
+Categories=Development;
+Keywords=claude;agent;kanban;board;tasks;ai;code;
+StartupWMClass=soroi-dispatch

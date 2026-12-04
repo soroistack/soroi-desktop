@@ -4256,6 +4256,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "soroi-dispatch"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "eframe",
+ "libc",
+ "png",
+ "serde_json",
+ "soroi-desktop-theme",
+]
+
+[[package]]
 name = "soroi-notes"
 version = "0.2.1"
 dependencies = [

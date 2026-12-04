@@ -1,0 +1,219 @@
+use eframe::egui::{
+    self, Align2, CornerRadius, Id, Key, KeyboardShortcut, Margin, Modifiers, Rect, RichText, ScrollArea, Sense,
+    Stroke, StrokeKind, TextEdit, Ui, UiBuilder, pos2, vec2,
+};
+
+use super::state_color;
+use crate::app::App;
+use crate::format;
+use crate::model::{Column, Kind, Task};
+use crate::theme::parts;
+use crate::theme::{Theme, W, font};
+
+const MAX_W: f32 = 860.0;
+
+pub fn reply_id(id: u64) -> Id {
+    Id::unique(("dispatch-reply", id))
+}
+
+pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, id: u64) {
+    let Some(task) = app.task(id).cloned() else { return };
+    let full = ui.available_rect_before_wrap();
+    ui.allocate_rect(full, Sense::hover());
+    let w = full.width().min(MAX_W);
+    let rect = Rect::from_min_size(pos2(full.center().x - w / 2.0, full.min.y), vec2(w, full.height()));
+
+    let head = Rect::from_min_size(rect.min, vec2(w, 58.0));
+    header(ui, t, &task, app.running(id), head);
+
+    let bottom_h = if task.ask.is_some() { 250.0 } else { 96.0 };
+    let log = Rect::from_min_max(pos2(rect.min.x, head.max.y + 8.0), pos2(rect.max.x, rect.max.y - bottom_h - 10.0));
+    ui.scope_builder(UiBuilder::new().max_rect(log), |ui| transcript(ui, t, &task));
+
+    let bottom = Rect::from_min_max(pos2(rect.min.x, rect.max.y - bottom_h), rect.max);
+    ui.scope_builder(UiBuilder::new().max_rect(bottom), |ui| {
+        ui.spacing_mut().item_spacing.y = 10.0;
+        if task.ask.is_some() {
+            ask_panel(ui, t, &task);
+        }
+        reply_box(ui, t, app, &task);
+    });
+}
+
+fn header(ui: &Ui, t: &Theme, task: &Task, running: bool, r: Rect) {
+    let p = ui.painter();
+    let title = parts::wrapped(p, &task.title, W::Bold, 20.0, t.text, r.width() - 140.0, 1);
+    p.galley(r.min, title.clone(), t.text);
+    let label = if running && task.column == Column::Working { "Working" } else { task.column.label() };
+    parts::tag(p, t, pos2(r.max.x - 2.0 - tag_w(p, label), r.min.y + 13.0), label, state_color(t, task));
+    let y = r.min.y + title.size().y + 14.0;
+    parts::folder(p, pos2(r.min.x + 6.0, y), 12.0, t.muted);
+    let folder = format::tilde(&task.cwd);
+    let fr = parts::text(p, pos2(r.min.x + 18.0, y), Align2::LEFT_CENTER, &folder, W::MonoMedium, 11.0, t.muted);
+    if let Some(s) = &task.session {
+        let short: String = s.chars().take(8).collect();
+        let at = pos2(fr.max.x + 14.0, y);
+        parts::text(p, at, Align2::LEFT_CENTER, &format!("session {short}"), W::MonoMedium, 11.0, t.muted);
+    }
+    p.line_segment([pos2(r.min.x, r.max.y), pos2(r.max.x, r.max.y)], (1.0, t.hl_low));
+}
+
+fn tag_w(p: &eframe::egui::Painter, s: &str) -> f32 {
+    parts::text_size(p, s, W::SemiBold, 11.0).x + 16.0
+}
+
+fn transcript(ui: &mut Ui, t: &Theme, task: &Task) {
+    ScrollArea::vertical().id_salt(("log", task.id)).auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
+        ui.add_space(6.0);
+        if task.column == Column::Todo && task.log.is_empty() {
+            note(ui, t, "Not started. s sends this to Claude:");
+            you(ui, t, &task.prompt);
+            return;
+        }
+        let mut prev: Option<Kind> = None;
+        for e in &task.log {
+            let tight = matches!((prev, e.kind), (Some(Kind::Tool | Kind::Error), Kind::Tool | Kind::Error));
+            ui.add_space(if tight { 2.0 } else { 12.0 });
+            match e.kind {
+                Kind::You => you(ui, t, &e.text),
+                Kind::Claude => {
+                    let text = crate::model::without_marker(&e.text);
+                    if text.is_empty() {
+                        continue;
+                    }
+                    ui.label(RichText::new(text).font(font(W::Regular, 14.0)).color(t.text));
+                }
+                Kind::Tool => {
+                    let (name, rest) = e.text.split_once("  ").unwrap_or((&e.text, ""));
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        ui.label(RichText::new(name).font(font(W::MonoMedium, 12.0)).color(t.subtle));
+                        ui.label(RichText::new(rest).font(font(W::Mono, 12.0)).color(t.muted));
+                    });
+                }
+                Kind::Error => {
+                    ui.label(RichText::new(&e.text).font(font(W::Mono, 12.0)).color(t.readable(t.love, t.base)));
+                }
+                Kind::Note => note(ui, t, &e.text),
+            }
+            prev = Some(e.kind);
+        }
+        if task.column != Column::Working && !task.status.is_empty() && task.ask.is_none() {
+            ui.add_space(14.0);
+            outcome(ui, t, task);
+        }
+        ui.add_space(8.0);
+    });
+}
+
+fn you(ui: &mut Ui, t: &Theme, text: &str) {
+    let resp = egui::Frame::NONE
+        .fill(Theme::tint(t.iris, 0.08))
+        .corner_radius(8)
+        .inner_margin(Margin { left: 16, right: 12, top: 9, bottom: 9 })
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new(text).font(font(W::Medium, 14.0)).color(t.text));
+        });
+    let r = resp.response.rect;
+    let bar = Rect::from_min_size(r.min + vec2(0.0, 6.0), vec2(3.0, r.height() - 12.0));
+    ui.painter().rect_filled(bar, CornerRadius::same(2), t.iris);
+}
+
+fn note(ui: &mut Ui, t: &Theme, text: &str) {
+    ui.label(RichText::new(text).font(font(W::Medium, 12.0)).color(t.muted));
+}
+
+/// The card's line, repeated under the transcript, so the user sees why the card is where it is.
+fn outcome(ui: &mut Ui, t: &Theme, task: &Task) {
+    let c = state_color(t, task);
+    let label = match (task.column, task.need) {
+        (Column::Done, _) => "Result",
+        (_, crate::model::Need::Failed) => "Failed",
+        _ => "Needs you",
+    };
+    egui::Frame::NONE
+        .fill(Theme::tint(c, 0.10))
+        .stroke(Stroke::new(1.0, Theme::tint(c, 0.35)))
+        .corner_radius(8)
+        .inner_margin(Margin::symmetric(12, 9))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(label).font(font(W::SemiBold, 13.0)).color(t.readable(c, t.base)));
+                ui.label(RichText::new(&task.status).font(font(W::Medium, 13.0)).color(t.text));
+            });
+        });
+}
+
+fn ask_panel(ui: &mut Ui, t: &Theme, task: &Task) {
+    let Some(ask) = &task.ask else { return };
+    egui::Frame::NONE
+        .fill(Theme::tint(t.gold, 0.10))
+        .stroke(Stroke::new(1.0, Theme::tint(t.gold, 0.45)))
+        .corner_radius(10)
+        .inner_margin(Margin::same(14))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 8.0;
+            let head = format!("Claude wants to use {}", ask.tool);
+            ui.label(RichText::new(head).font(font(W::SemiBold, 14.0)).color(t.text));
+            egui::Frame::NONE.fill(t.base).corner_radius(6).inner_margin(Margin::symmetric(10, 7)).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let s = if ask.summary.is_empty() { ask.input.to_string() } else { ask.summary.clone() };
+                ui.label(RichText::new(format::line(&s, 400)).font(font(W::Mono, 12.5)).color(t.text));
+            });
+            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
+            let p = ui.painter();
+            let x = parts::hints(p, t, r.left_center(), &[("y", "Allow"), ("a", "Always allow"), ("d", "Deny")]);
+            parts::text(
+                p,
+                pos2(x, r.center().y),
+                Align2::LEFT_CENTER,
+                "or type what to do instead",
+                W::Medium,
+                12.0,
+                t.muted,
+            );
+        });
+}
+
+fn reply_box(ui: &mut Ui, t: &Theme, app: &mut App, task: &Task) {
+    let id = reply_id(task.id);
+    if std::mem::take(&mut app.focus_reply) {
+        ui.memory_mut(|m| m.request_focus(id));
+    }
+    let focused = ui.memory(|m| m.has_focus(id));
+    let hint = match (task.column, task.ask.is_some()) {
+        (_, true) => "Tell Claude what to do instead. Enter denies with this.",
+        (Column::Todo, _) => "Or write a different first message. Enter starts.",
+        (Column::Working, _) => "Add something while Claude works. Enter sends.",
+        _ => "Reply to Claude. Enter sends, Shift+Enter adds a line.",
+    };
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 84.0), Sense::hover());
+    let stroke = if focused { Stroke::new(1.5, t.iris) } else { Stroke::new(1.0, t.hl_med) };
+    ui.painter().rect(r, CornerRadius::same(10), t.surface, stroke, StrokeKind::Inside);
+    let draft = app.drafts.entry(task.id).or_default();
+    let edit = TextEdit::multiline(draft)
+        .id(id)
+        .frame(egui::Frame::NONE)
+        .hint_text(RichText::new(hint).font(font(W::Medium, 13.5)).color(t.muted))
+        .font(font(W::Medium, 13.5))
+        .text_color(t.text)
+        .desired_width(r.width() - 28.0)
+        .return_key(KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter));
+    let inner = Rect::from_min_max(r.min + vec2(14.0, 10.0), r.max - vec2(14.0, 8.0));
+    ui.scope_builder(UiBuilder::new().max_rect(inner), |ui| {
+        ScrollArea::vertical().id_salt(("reply", task.id)).auto_shrink([false, false]).stick_to_bottom(true).show(
+            ui,
+            |ui| {
+                ui.add(edit);
+            },
+        );
+    });
+    if !focused {
+        let p = ui.painter();
+        let k = parts::kbd_size(p, "r");
+        parts::kbd(p, t, pos2(r.max.x - 12.0 - k.x, r.max.y - 16.0), "r");
+    }
+}

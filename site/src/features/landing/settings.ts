@@ -163,6 +163,31 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       { paths: ["~/.local/state/gangway/history"], holds: "When you last connected to each host, one line per host." },
     ],
   },
+  dispatch: {
+    file: "~/.config/soroi-dispatch/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      { key: "claude", default: "", meaning: "The Claude Code program. Empty: `claude` on your PATH." },
+      { key: "model", default: "", meaning: "The model for new turns, like `opus` or `sonnet`. Empty: Claude Code's own default." },
+      {
+        key: "permission_mode",
+        default: "",
+        meaning: "Claude Code's permission mode, like `acceptEdits`. Empty: the mode from your Claude Code settings.",
+      },
+      { key: "folder", default: "", meaning: "The folder of the first task. Later tasks start in the last folder you used." },
+    ],
+    files: [
+      {
+        paths: ["~/.local/share/soroi-dispatch/tasks.json"],
+        holds: "The board: each task with its title, folder, column, Claude Code session and transcript.",
+      },
+      {
+        paths: ["~/.claude/"],
+        holds: "Read by Claude Code, not by Dispatch: your login, settings and sessions. Dispatch runs `claude` and never reads them.",
+      },
+    ],
+  },
   tidings: {
     file: "~/.config/tidings/settings",
     writes: true,
