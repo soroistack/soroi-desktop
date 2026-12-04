@@ -9,18 +9,18 @@ class Burrow < Formula
   on_macos do
     on_arm do
       url "https://github.com/soroistack/soroi-desktop/releases/download/burrow-v0.3.0/burrow-v0.3.0-aarch64-apple-darwin.tar.gz"
-      sha256 "5eb92e98b37e793e109a44303dd31774c4473acb30d72fc7d40816232c74dad1"
+      sha256 "2297550f042730a201a5c5d245ee4d80f2c40d9e931850a337fc3272cfc82821"
     end
     on_intel do
       url "https://github.com/soroistack/soroi-desktop/releases/download/burrow-v0.3.0/burrow-v0.3.0-x86_64-apple-darwin.tar.gz"
-      sha256 "db9fbae7207d497b1c65dcd444ceabbe45ec4d0f00579a44e5be446069eea133"
+      sha256 "4161d51b91490da27ae37ba0dacef8319f5761e32f8034a530bd3c5f19f072dd"
     end
   end
 
   on_linux do
     on_intel do
       url "https://github.com/soroistack/soroi-desktop/releases/download/burrow-v0.3.0/burrow-v0.3.0-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "9820be006e9bcec4b95219ecd22f668b36d0d2d06b963c395236ceb46dd54c51"
+      sha256 "88ef015e3bc82e29159aa726b6b3cdfc3db8be5985e3ed8f9da17d9582de411b"
     end
   end
 
