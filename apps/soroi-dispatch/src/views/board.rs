@@ -27,6 +27,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     } else {
         1
     };
+    app.per_row = per_row;
     let rows = 4 / per_row;
     let w = (rect.width() - GAP * (per_row - 1) as f32) / per_row as f32;
     let h = (rect.height() - GAP * (rows - 1) as f32) / rows as f32;
@@ -251,8 +252,16 @@ fn card(
         );
         right = fr.min.x - 8.0;
     }
+    // The ticket id Claude found for the task, like KAA-50. Only a hint: it may live in any tracker.
+    let mut left = x;
+    if !task.ticket.is_empty() {
+        let c = t.readable(t.foam, fill);
+        let tr = parts::text(&p, pos2(x, y + 7.0), Align2::LEFT_CENTER, &task.ticket, W::MonoMedium, 11.0, c);
+        left = tr.max.x + 10.0;
+    }
     // Tasks in the start folder from Settings show no folder. Others show its name, cut before the age.
-    if task.cwd != start {
+    if task.cwd != start && left < right - 30.0 {
+        let x = left;
         parts::folder(&p, pos2(x + 6.0, y + 7.0), 12.0, t.muted);
         let clip = Rect::from_min_max(pos2(x + 17.0, r.min.y), pos2(right, r.max.y));
         let folder = format::folder_name(&task.cwd);

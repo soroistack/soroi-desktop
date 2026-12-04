@@ -1,0 +1,207 @@
+//! `soroi-dispatch --runner <dir>`: runs one turn of Claude Code apart from the window, so the
+//! turn goes on when Dispatch closes. The window starts it and talks to it through files in `dir`:
+//!
+//! - `spec.json`: the program, folder, arguments, login and first message.
+//! - `in`: a named pipe. Each line goes to Claude Code's stdin.
+//! - `out.jsonl`: every line Claude Code writes, then one `dispatch_exit` line.
+//! - `runner.pid`, `claude.pid`: for the window to see if the turn still runs and to stop it.
+
+use std::fs::{File, OpenOptions};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::io::AsRawFd;
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+/// How long Claude Code waits for another message after its last result when no window answers.
+const IDLE: Duration = Duration::from_secs(3);
+
+pub fn main(dir: &Path) -> i32 {
+    let _ = std::fs::write(dir.join("runner.pid"), std::process::id().to_string());
+    let Ok(mut out) = OpenOptions::new().create(true).append(true).open(dir.join("out.jsonl")) else { return 1 };
+    let mut finish = |ok: bool, detail: &str| {
+        let line = json!({ "type": "dispatch_exit", "ok": ok, "detail": detail });
+        let _ = out.write_all(format!("{line}\n").as_bytes());
+        let _ = std::fs::remove_file(dir.join("in"));
+    };
+    let spec: Value = std::fs::read_to_string(dir.join("spec.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default();
+    let s = |k: &str| spec.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+    let program = s("program");
+    let args: Vec<String> = spec
+        .get("args")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
+        .unwrap_or_default();
+
+    let mut cmd = Command::new(&program);
+    match s("config_dir").as_str() {
+        "" => cmd.env_remove("CLAUDE_CONFIG_DIR"),
+        d => cmd.env("CLAUDE_CONFIG_DIR", d),
+    };
+    let err = File::create(dir.join("err.txt")).map(Stdio::from).unwrap_or_else(|_| Stdio::null());
+    // Claude Code prefers an API key over the subscription login. Dispatch runs on the subscription only.
+    cmd.env_remove("ANTHROPIC_API_KEY")
+        .env_remove("ANTHROPIC_AUTH_TOKEN")
+        // Claude Code refuses to start inside another Claude Code session.
+        .env_remove("CLAUDECODE")
+        .env_remove("CLAUDE_CODE_ENTRYPOINT")
+        .args(&args)
+        .current_dir(s("cwd"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(err)
+        // Its own process group, so Stop also ends the commands Claude started.
+        .process_group(0);
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => {
+            finish(false, &format!("cannot start {program}: {e}"));
+            return 1;
+        }
+    };
+    let _ = std::fs::write(dir.join("claude.pid"), child.id().to_string());
+    let stdin = Arc::new(Mutex::new(child.stdin.take()));
+    let open = Arc::new(AtomicUsize::new(0));
+    let idle = Arc::new(Mutex::new(None::<Instant>));
+    let send = |line: &str| {
+        let Ok(mut slot) = stdin.lock() else { return };
+        if let Some(w) = slot.as_mut()
+            && writeln!(w, "{line}").and_then(|_| w.flush()).is_err()
+        {
+            *slot = None;
+        }
+    };
+    if let Some(first) = spec.get("message") {
+        open.fetch_add(1, Ordering::SeqCst);
+        send(&first.to_string());
+    }
+
+    let done = Arc::new(AtomicBool::new(false));
+    let stdout = child.stdout.take();
+    let reader = {
+        let (open, idle, done) = (open.clone(), idle.clone(), done.clone());
+        let mut out = OpenOptions::new().append(true).open(dir.join("out.jsonl")).ok();
+        std::thread::spawn(move || {
+            for line in stdout.into_iter().flat_map(|s| BufReader::new(s).lines()) {
+                let Ok(line) = line else { break };
+                if let Some(o) = out.as_mut() {
+                    let _ = o.write_all(format!("{line}\n").as_bytes());
+                }
+                let result = serde_json::from_str::<Value>(&line)
+                    .is_ok_and(|v| v.get("type").and_then(Value::as_str) == Some("result"));
+                if result && open.fetch_sub(1, Ordering::SeqCst) <= 1 {
+                    open.store(0, Ordering::SeqCst);
+                    *idle.lock().unwrap() = Some(Instant::now());
+                }
+            }
+            done.store(true, Ordering::SeqCst);
+        })
+    };
+
+    // Read and write, so the pipe never reads as closed while no window has it open.
+    let pipe = OpenOptions::new().read(true).write(true).custom_flags(libc::O_NONBLOCK).open(dir.join("in"));
+    let mut buf = Vec::new();
+    while !done.load(Ordering::SeqCst) {
+        if let Ok(p) = &pipe {
+            let mut fds = libc::pollfd { fd: p.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+            // SAFETY: poll reads one pollfd that lives on this stack frame.
+            unsafe { libc::poll(&mut fds, 1, 200) };
+            let mut chunk = [0u8; 65536];
+            while let Ok(n) = (&*p).read(&mut chunk) {
+                if n == 0 {
+                    break;
+                }
+                buf.extend_from_slice(&chunk[..n]);
+            }
+        } else {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        while let Some(i) = buf.iter().position(|b| *b == b'\n') {
+            let line: Vec<u8> = buf.drain(..=i).collect();
+            let line = String::from_utf8_lossy(&line).trim().to_string();
+            let kind = serde_json::from_str::<Value>(&line)
+                .ok()
+                .and_then(|v| v.get("type").and_then(Value::as_str).map(str::to_string));
+            match kind.as_deref() {
+                // The window saw the last result: Claude Code may end the turn.
+                Some("dispatch_close") => *stdin.lock().unwrap() = None,
+                Some("user") => {
+                    open.fetch_add(1, Ordering::SeqCst);
+                    *idle.lock().unwrap() = None;
+                    send(&line);
+                }
+                Some(_) => send(&line),
+                None => {}
+            }
+        }
+        // Without a window nobody sends dispatch_close, so the turn ends by itself.
+        let quiet = idle.lock().unwrap().is_some_and(|at| at.elapsed() > IDLE);
+        if quiet && open.load(Ordering::SeqCst) == 0 {
+            *stdin.lock().unwrap() = None;
+        }
+    }
+    let _ = reader.join();
+    let status = child.wait();
+    let ok = status.as_ref().is_ok_and(|s| s.success());
+    let detail = if ok {
+        String::new()
+    } else {
+        let err = std::fs::read_to_string(dir.join("err.txt")).unwrap_or_default();
+        let last = err.lines().map(str::trim).rfind(|l| !l.is_empty()).map(|l| crate::format::line(l, 240));
+        last.unwrap_or_else(|| match &status {
+            Ok(s) => format!("Claude Code ended with {s}"),
+            Err(e) => e.to_string(),
+        })
+    };
+    finish(ok, &detail);
+    0
+}
+
+/// Starts a runner in its own session, so closing the window does not end it.
+pub fn spawn(dir: &Path) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let mut cmd = Command::new(exe);
+    cmd.arg("--runner").arg(dir).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    // SAFETY: setsid only changes the session of the new child before exec.
+    unsafe {
+        cmd.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
+    }
+    let mut child = cmd.spawn().map_err(|e| format!("cannot start the Dispatch runner: {e}"))?;
+    // Reaps the runner when it ends while the window is open.
+    std::thread::spawn(move || child.wait());
+    Ok(())
+}
+
+/// Where the runners of all tasks keep their files.
+pub fn runs_dir() -> Option<PathBuf> {
+    Some(dirs::data_dir()?.join("soroi-dispatch").join("runs"))
+}
+
+/// True while the process in `dir/<file>` runs.
+pub fn alive(dir: &Path, file: &str) -> bool {
+    let pid: i32 = std::fs::read_to_string(dir.join(file)).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0);
+    // SAFETY: kill with signal 0 only checks that the process exists.
+    pid > 0 && unsafe { libc::kill(pid, 0) } == 0
+}
+
+pub fn mkfifo(path: &Path) -> Result<(), String> {
+    let c = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).map_err(|e| e.to_string())?;
+    // SAFETY: mkfifo reads the C string we own.
+    if unsafe { libc::mkfifo(c.as_ptr(), 0o600) } == 0 {
+        Ok(())
+    } else {
+        Err(format!("cannot make {}: {}", path.display(), std::io::Error::last_os_error()))
+    }
+}

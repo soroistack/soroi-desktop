@@ -1,11 +1,13 @@
-//! Runs Claude Code for one turn of a task: `claude -p` with stream-json in and out.
-//! Permission questions come as `control_request` lines on stdout. The app answers them on stdin.
+//! Runs Claude Code for one turn of a task: `claude -p` with stream-json in and out, through a
+//! runner process (see runner.rs). Permission questions come as `control_request` lines on stdout.
+//! The app answers them on stdin.
 
-use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::process::CommandExt;
+use std::fs::OpenOptions;
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
-use std::process::{ChildStdin, Command, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
@@ -13,6 +15,7 @@ use eframe::egui;
 use serde_json::{Value, json};
 
 use crate::model::{Ask, tool_summary};
+use crate::runner;
 
 /// Tells Claude how to end a turn, so the app can move the card.
 pub const SYSTEM: &str = "You work inside Dispatch, a kanban board for Claude Code tasks. \
@@ -26,7 +29,12 @@ When the user can look at what you made (a page, a UI change, a picture, a docum
 for each thing to look at, at most 3, just before the last line:\n\
 preview: <URL or absolute file path>\n\
 Give the URL of a running dev server or of the deployed page when there is one. For a small visual \
-change, you can also save a PNG screenshot and give its path.";
+change, you can also save a PNG screenshot and give its path. Point only at what already exists: \
+a preview line never needs an extra tool, skill or review step. Leave it out when there is nothing \
+to look at.\n\
+When you learn that the task belongs to an issue or ticket (from the user, a branch name, a commit, \
+Linear, GitHub or any other tracker), add one line with its id, like the id people say aloud:\n\
+ticket: <id, like KAA-50 or #123>";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
@@ -60,6 +68,8 @@ pub enum Event {
         ok: bool,
         detail: String,
     },
+    /// The window has read the runner's output up to here, in bytes.
+    Read(u64),
 }
 
 pub struct Spec {
@@ -119,114 +129,128 @@ pub enum Answer {
     Deny(String),
 }
 
+/// One turn, run by a `soroi-dispatch --runner` process that outlives the window.
 pub struct Run {
-    pid: i32,
-    stdin: Arc<Mutex<Option<ChildStdin>>>,
-    /// User messages sent that have no result yet. At zero the app closes stdin and Claude exits.
+    pub dir: PathBuf,
+    /// User messages sent that have no result yet. At zero the window lets Claude Code end the turn.
     open: Arc<AtomicUsize>,
+    /// The turn takes no more input. Then the app starts a new run with `--resume`.
+    closed: Arc<AtomicBool>,
+    write_lock: Arc<Mutex<()>>,
 }
 
+fn user_message(text: &str) -> Value {
+    json!({
+        "type": "user",
+        "message": { "role": "user", "content": text },
+        "parent_tool_use_id": null,
+        "session_id": "",
+    })
+}
+
+/// Starts a turn in a runner of its own. Its events come on `tx` like a running process's.
 pub fn start(spec: Spec, task: u64, tx: Sender<(u64, Event)>, ctx: egui::Context) -> Result<Run, String> {
-    let mut cmd = Command::new(&spec.program);
-    match &spec.config_dir {
-        Some(dir) => cmd.env("CLAUDE_CONFIG_DIR", dir),
-        None => cmd.env_remove("CLAUDE_CONFIG_DIR"),
-    };
-    // Claude Code prefers an API key over the subscription login. Dispatch runs on the subscription only.
-    cmd.env_remove("ANTHROPIC_API_KEY").env_remove("ANTHROPIC_AUTH_TOKEN");
-    let mut child = cmd
-        .args(spec.args())
-        .current_dir(&spec.cwd)
-        // Claude Code refuses to start inside another Claude Code session.
-        .env_remove("CLAUDECODE")
-        .env_remove("CLAUDE_CODE_ENTRYPOINT")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        // Its own process group, so Stop also ends the commands Claude started.
-        .process_group(0)
-        .spawn()
-        .map_err(|e| format!("cannot start {}: {e}", spec.program))?;
-    let stdout = child.stdout.take().ok_or("no stdout")?;
-    let mut stderr = child.stderr.take().ok_or("no stderr")?;
-    let run = Run {
-        pid: child.id() as i32,
-        stdin: Arc::new(Mutex::new(child.stdin.take())),
-        open: Arc::new(AtomicUsize::new(0)),
-    };
-    run.send(&spec.message);
-
-    let err_text = Arc::new(Mutex::new(String::new()));
-    let err_slot = err_text.clone();
-    std::thread::spawn(move || {
-        let mut s = String::new();
-        let _ = stderr.read_to_string(&mut s);
-        if let Ok(mut slot) = err_slot.lock() {
-            *slot = s;
-        }
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let dir = runner::runs_dir().ok_or("no data folder")?.join(format!("{task}-{stamp}"));
+    std::fs::create_dir_all(&dir).map_err(|e| format!("cannot make {}: {e}", dir.display()))?;
+    let file = json!({
+        "program": spec.program,
+        "cwd": spec.cwd,
+        "args": spec.args(),
+        "config_dir": spec.config_dir.as_ref().map(|d| d.display().to_string()).unwrap_or_default(),
+        "message": user_message(&spec.message),
     });
+    std::fs::write(dir.join("spec.json"), file.to_string()).map_err(|e| e.to_string())?;
+    runner::mkfifo(&dir.join("in"))?;
+    std::fs::File::create(dir.join("out.jsonl")).map_err(|e| e.to_string())?;
+    runner::spawn(&dir)?;
+    Ok(attach(dir, task, 0, spec.cwd, tx, ctx))
+}
 
-    let stdin = run.stdin.clone();
-    let open = run.open.clone();
-    let cwd = spec.cwd.clone();
+/// Follows a runner's output from `offset` on. Dispatch calls it again after a restart.
+pub fn attach(dir: PathBuf, task: u64, offset: u64, cwd: PathBuf, tx: Sender<(u64, Event)>, ctx: egui::Context) -> Run {
+    let run = Run {
+        dir: dir.clone(),
+        open: Arc::new(AtomicUsize::new(1)),
+        closed: Arc::new(AtomicBool::new(false)),
+        write_lock: Arc::new(Mutex::new(())),
+    };
+    let (open, closed, lock) = (run.open.clone(), run.closed.clone(), run.write_lock.clone());
     std::thread::spawn(move || {
         let send = |e: Event| {
             let _ = tx.send((task, e));
             ctx.request_repaint();
         };
-        for line in BufReader::new(stdout).lines() {
-            let Ok(line) = line else { break };
-            let Ok(v) = serde_json::from_str::<Value>(&line) else { continue };
-            for e in parse(&v, &cwd) {
-                if matches!(e, Event::Result { .. }) && open.fetch_sub(1, Ordering::SeqCst) <= 1 {
-                    open.store(0, Ordering::SeqCst);
-                    if let Ok(mut s) = stdin.lock() {
-                        *s = None;
-                    }
+        let Ok(mut file) = std::fs::File::open(dir.join("out.jsonl")) else {
+            send(Event::Exit { ok: false, detail: "The turn's output file is gone".into() });
+            return;
+        };
+        let _ = file.seek(SeekFrom::Start(offset));
+        let (mut pos, mut buf, mut chunk) = (offset, Vec::new(), vec![0u8; 65536]);
+        let mut gone = 0;
+        loop {
+            let n = file.read(&mut chunk).unwrap_or(0);
+            if n == 0 {
+                // A runner that ended without its exit line was killed.
+                gone = if runner::alive(&dir, "runner.pid") { 0 } else { gone + 1 };
+                if gone > 3 {
+                    send(Event::Exit { ok: false, detail: "The Dispatch runner stopped".into() });
+                    return;
                 }
-                send(e);
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                continue;
+            }
+            buf.extend_from_slice(&chunk[..n]);
+            while let Some(i) = buf.iter().position(|b| *b == b'\n') {
+                let line: Vec<u8> = buf.drain(..=i).collect();
+                pos += line.len() as u64;
+                let Ok(v) = serde_json::from_slice::<Value>(&line) else { continue };
+                if v.get("type").and_then(Value::as_str) == Some("dispatch_exit") {
+                    send(Event::Read(pos));
+                    let ok = v.get("ok").and_then(Value::as_bool).unwrap_or(false);
+                    let detail = v.get("detail").and_then(Value::as_str).unwrap_or_default().to_string();
+                    send(Event::Exit { ok, detail });
+                    return;
+                }
+                for e in parse(&v, &cwd) {
+                    if matches!(e, Event::Result { .. }) && open.fetch_sub(1, Ordering::SeqCst) <= 1 {
+                        open.store(0, Ordering::SeqCst);
+                        let _held = lock.lock();
+                        closed.store(true, Ordering::SeqCst);
+                        let _ = write_pipe(&dir, &json!({ "type": "dispatch_close" }));
+                    }
+                    send(e);
+                }
+                send(Event::Read(pos));
             }
         }
-        let status = child.wait();
-        // The stderr thread ends with the process. Give it a moment to store the text.
-        std::thread::sleep(std::time::Duration::from_millis(50));
-        let err = err_text.lock().map(|s| s.clone()).unwrap_or_default();
-        let ok = status.as_ref().is_ok_and(|s| s.success());
-        let detail = match status {
-            Ok(_) if ok => String::new(),
-            Ok(s) => last_line(&err).unwrap_or_else(|| format!("Claude Code ended with {s}")),
-            Err(e) => e.to_string(),
-        };
-        send(Event::Exit { ok, detail });
     });
-    Ok(run)
+    run
 }
 
-fn last_line(s: &str) -> Option<String> {
-    s.lines().map(str::trim).rfind(|l| !l.is_empty()).map(|l| crate::format::line(l, 240))
+/// Writes one line to the runner's pipe. Fails when the runner is gone.
+fn write_pipe(dir: &Path, v: &Value) -> bool {
+    let Ok(f) = OpenOptions::new().write(true).custom_flags(libc::O_NONBLOCK).open(dir.join("in")) else {
+        return false;
+    };
+    // SAFETY: fcntl changes the flags of a file descriptor we own, so the write below blocks until done.
+    unsafe {
+        let fd = f.as_raw_fd();
+        libc::fcntl(fd, libc::F_SETFL, libc::fcntl(fd, libc::F_GETFL) & !libc::O_NONBLOCK);
+    }
+    (&f).write_all(format!("{v}\n").as_bytes()).is_ok()
 }
 
 impl Run {
     fn write(&self, v: Value) -> bool {
-        let Ok(mut slot) = self.stdin.lock() else { return false };
-        let Some(w) = slot.as_mut() else { return false };
-        let ok = writeln!(w, "{v}").and_then(|_| w.flush()).is_ok();
-        if !ok {
-            *slot = None;
-        }
-        ok
+        let _held = self.write_lock.lock();
+        !self.closed.load(Ordering::SeqCst) && write_pipe(&self.dir, &v)
     }
 
     /// False when this turn already ended. Then the app starts a new run with `--resume`.
     pub fn send(&self, text: &str) -> bool {
-        let msg = json!({
-            "type": "user",
-            "message": { "role": "user", "content": text },
-            "parent_tool_use_id": null,
-            "session_id": "",
-        });
         self.open.fetch_add(1, Ordering::SeqCst);
-        let ok = self.write(msg);
+        let ok = self.write(user_message(text));
         if !ok {
             self.open.fetch_sub(1, Ordering::SeqCst);
         }
@@ -250,13 +274,20 @@ impl Run {
     /// Stops the turn like Esc in Claude Code. The session stays and can go on.
     pub fn interrupt(&self) -> bool {
         let id = format!("dispatch-{}", crate::format::now());
-        self.write(json!({ "type": "control_request", "request_id": id, "request": { "subtype": "interrupt" } }))
+        write_pipe(
+            &self.dir,
+            &json!({ "type": "control_request", "request_id": id, "request": { "subtype": "interrupt" } }),
+        )
     }
 
     pub fn kill(&self) {
-        // SAFETY: kill(2) with a negative pid signals the process group made by process_group(0).
-        unsafe {
-            libc::kill(-self.pid, libc::SIGTERM);
+        let pid: i32 =
+            std::fs::read_to_string(self.dir.join("claude.pid")).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0);
+        if pid > 0 {
+            // SAFETY: kill(2) with a negative pid signals the process group the runner made.
+            unsafe {
+                libc::kill(-pid, libc::SIGTERM);
+            }
         }
     }
 }

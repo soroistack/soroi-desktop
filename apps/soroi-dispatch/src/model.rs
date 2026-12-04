@@ -126,6 +126,12 @@ pub struct Task {
     pub effort: String,
     /// Links and files Claude gave to look at, newest last.
     pub previews: Vec<String>,
+    /// The issue or ticket id Claude says this task belongs to, like `KAA-50`. Empty: none.
+    pub ticket: String,
+    /// The folder of the runner of the turn that runs now. Empty: no turn runs.
+    pub run: String,
+    /// How far the window has read the runner's output, so a restart goes on from there.
+    pub run_offset: u64,
     pub column: Column,
     pub need: Need,
     /// One line under the title: what Claude does now, what it needs, or its result.
@@ -133,6 +139,9 @@ pub struct Task {
     pub log: Vec<Entry>,
     pub created: i64,
     pub updated: i64,
+    /// When the card came into its column. The board sorts by it, so cards keep their place
+    /// while Claude works on them.
+    pub entered: i64,
     pub cost: f64,
     pub archived: bool,
     /// Not saved: a permission question lives only as long as its process.
@@ -156,12 +165,16 @@ impl Task {
             model: String::new(),
             effort: String::new(),
             previews: Vec::new(),
+            ticket: String::new(),
+            run: String::new(),
+            run_offset: 0,
             column: Column::Todo,
             need: Need::None,
             status: String::new(),
             log: Vec::new(),
             created: now,
             updated: now,
+            entered: now,
             cost: 0.0,
             archived: false,
             ask: None,
@@ -185,6 +198,9 @@ impl Task {
     }
 
     pub fn set(&mut self, column: Column, need: Need, status: &str) {
+        if self.column != column {
+            self.entered = format::now();
+        }
         self.column = column;
         self.need = need;
         self.status = format::line(status, 300);
@@ -222,14 +238,39 @@ pub fn without_marker(text: &str) -> String {
     let t = text.trim_end();
     let (head, last) = t.rsplit_once('\n').unwrap_or(("", t));
     let body = if matches!(outcome(last), Outcome::Plain(_)) { t } else { head.trim_end() };
-    body.lines().filter(|l| preview_of(l).is_none()).collect::<Vec<_>>().join("\n").trim_end().to_string()
+    body.lines()
+        .filter(|l| preview_of(l).is_none() && ticket_of(l).is_none())
+        .collect::<Vec<_>>()
+        .join("\n")
+        .trim_end()
+        .to_string()
+}
+
+/// The value of a `name:` line, without Markdown around it.
+fn tagged(line: &str, name: &str) -> Option<String> {
+    let clean = line.trim().trim_start_matches(['*', '_', '>', '-', ' ']).replace("**", "");
+    let n = name.len();
+    let rest = clean.get(..n).filter(|p| p.eq_ignore_ascii_case(name)).map(|_| clean[n..].to_string())?;
+    let v = rest.trim().trim_matches(['`', '<', '>', '*', '_', ' ']).to_string();
+    (!v.is_empty()).then_some(v)
+}
+
+/// The id of a `ticket:` line, like `KAA-50`. Only its first word, so a title after it stays out.
+fn ticket_of(line: &str) -> Option<String> {
+    let v = tagged(line, "ticket:")?;
+    let id: String = v.split_whitespace().next()?.trim_matches(['`', ',', '.', '(', ')']).chars().take(24).collect();
+    (!id.is_empty()).then_some(id)
+}
+
+/// The last `ticket:` id in Claude's text.
+pub fn ticket(text: &str) -> Option<String> {
+    text.lines().filter_map(ticket_of).next_back()
 }
 
 /// The link or file of a `preview:` line, without Markdown around it.
 fn preview_of(line: &str) -> Option<String> {
-    let clean = line.trim().trim_start_matches(['*', '_', '>', '-', ' ']).replace("**", "");
-    let rest = clean.get(..8).filter(|p| p.eq_ignore_ascii_case("preview:")).map(|_| &clean[8..])?;
-    let v = rest.trim().trim_matches(['`', '<', '>', '*', '_', ' ']);
+    let v = tagged(line, "preview:")?;
+    let v = v.as_str();
     // A Markdown link [text](url) gives its url.
     let v = v.rsplit_once("](").map_or(v, |(_, u)| u.trim_end_matches(')'));
     (!v.is_empty()).then(|| v.to_string())
@@ -302,6 +343,10 @@ mod tests {
         assert_eq!(previews(text), vec!["http://localhost:5173/x", "/tmp/a.png"]);
         assert_eq!(without_marker(text), "Done.");
         assert_eq!(previews("preview: [page](https://a.dev/p)"), vec!["https://a.dev/p"]);
+        let text = "Fixed.\n**Ticket:** `KAA-50` Dispatch\nresult: done";
+        assert_eq!(ticket(text).as_deref(), Some("KAA-50"));
+        assert_eq!(without_marker(text), "Fixed.");
+        assert_eq!(ticket("No ticket here."), None);
         assert_eq!(title_from("\n  Fix the login test\nmore"), "Fix the login test");
         assert_eq!(title_from("Make **bold** `code` work"), "Make bold code work");
     }

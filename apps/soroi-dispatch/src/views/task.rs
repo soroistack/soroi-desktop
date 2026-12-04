@@ -58,6 +58,10 @@ fn header(ui: &Ui, t: &Theme, task: &Task, running: bool, login: &str, r: Rect) 
     let p = &p.with_clip_rect(Rect::from_min_max(pos2(r.min.x, y - 10.0), pos2(r.max.x, y + 10.0)));
     let fr = parts::text(p, pos2(r.min.x + 18.0, y), Align2::LEFT_CENTER, &folder, W::MonoMedium, 11.0, t.muted);
     let mut x = fr.max.x + 14.0;
+    if !task.ticket.is_empty() {
+        let tr = parts::text(p, pos2(x, y), Align2::LEFT_CENTER, &task.ticket, W::MonoMedium, 11.0, t.foam);
+        x = tr.max.x + 14.0;
+    }
     if let Some(s) = &task.session {
         let short: String = s.chars().take(8).collect();
         let sr =
