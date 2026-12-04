@@ -1026,7 +1026,7 @@ impl App {
         if typing {
             return;
         }
-        if take(ctx, K::N, Modifiers::NONE) {
+        if take(ctx, K::C, Modifiers::NONE) {
             self.open_new();
         }
         if take(ctx, K::Comma, Modifiers::NONE) {
