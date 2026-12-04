@@ -181,7 +181,6 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
     let ask = app.selected.and_then(|id| app.task(id)).is_some_and(|t| t.ask.is_some());
     let preview = app.selected.and_then(|id| app.task(id)).is_some_and(|t| !t.previews.is_empty());
     let held = app.selected.and_then(|id| app.task(id)).is_some_and(|t| !t.job.is_empty());
-    let review = app.selected.and_then(|id| app.task(id)).is_some_and(|t| t.need == crate::model::Need::Review);
     let done = app.selected.and_then(|id| app.task(id)).is_none_or(|t| t.column == Column::Done);
     let items: Vec<(&str, &str)> = match app.screen {
         Screen::Board => {
@@ -191,9 +190,6 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             }
             if preview {
                 v.push(("p", "Preview"));
-            }
-            if review {
-                v.push(("m", "Mark done"));
             }
             if held {
                 v.insert(0, ("k", "Stop the background job, go on here"));

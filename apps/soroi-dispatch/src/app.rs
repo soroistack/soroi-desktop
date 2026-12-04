@@ -1065,9 +1065,6 @@ impl App {
             if take(ctx, K::X, Modifiers::NONE) {
                 self.stop_or_archive(id);
             }
-            if take(ctx, K::M, Modifiers::NONE) {
-                self.mark_done(id);
-            }
             if take(ctx, K::K, Modifiers::NONE) {
                 self.take_over(id);
             }
