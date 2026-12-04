@@ -283,9 +283,10 @@ impl Theme {
         love: hex(0xbf616a),
         gold: hex(0xebcb8b),
         rose: hex(0xd08770),
-        pine: hex(0x5e81ac),
-        foam: hex(0x88c0d0),
-        iris: hex(0xb48ead),
+        pine: hex(0x81a1c1),
+        foam: hex(0x8fbcbb),
+        // Nord's own main accent is frost (nord8). Its purple (nord15) is too gray for buttons and selection.
+        iris: hex(0x88c0d0),
         hl_low: hex(0x353b49),
         hl_med: hex(0x4c566a),
         hl_high: hex(0x5a657c),
@@ -314,13 +315,16 @@ impl Theme {
         c.gamma_multiply(alpha)
     }
 
-    /// `c`, mixed toward the text color until it reads on `bg`. Pine on a dark card is too dark otherwise.
+    /// `c`, made lighter (dark themes) or darker (light themes) until it reads on `bg`.
+    /// It changes only OKLab lightness, so the hue and saturation stay. Mixing toward the text color washed accents out.
     pub fn readable(&self, c: Color32, bg: Color32) -> Color32 {
+        let (l, a, b) = to_oklab(c);
+        let step = if self.dark { 0.02 } else { -0.02 };
         let mut out = c;
-        let mut k = 0.0;
-        while contrast(out, bg) < 3.5 && k < 1.0 {
-            k += 0.1;
-            out = c.lerp_to_gamma(self.text, k);
+        let mut i = 0;
+        while contrast(out, bg) < 3.5 && i < 50 {
+            i += 1;
+            out = from_oklab((l + step * i as f32).clamp(0.0, 1.0), a, b);
         }
         out
     }
@@ -484,6 +488,41 @@ fn luminance(c: Color32) -> f32 {
         if s <= 0.04045 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
     };
     0.2126 * ch(c.r()) + 0.7152 * ch(c.g()) + 0.0722 * ch(c.b())
+}
+
+fn to_linear(v: u8) -> f32 {
+    let s = v as f32 / 255.0;
+    if s <= 0.04045 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
+}
+
+fn to_srgb(v: f32) -> u8 {
+    let v = v.clamp(0.0, 1.0);
+    let s = if v <= 0.0031308 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
+    (s * 255.0).round() as u8
+}
+
+fn to_oklab(c: Color32) -> (f32, f32, f32) {
+    let (r, g, b) = (to_linear(c.r()), to_linear(c.g()), to_linear(c.b()));
+    let l = (0.41222147 * r + 0.53633254 * g + 0.05144599 * b).cbrt();
+    let m = (0.2119035 * r + 0.6806995 * g + 0.10739696 * b).cbrt();
+    let s = (0.08830246 * r + 0.28171884 * g + 0.6299787 * b).cbrt();
+    (
+        0.21045426 * l + 0.7936178 * m - 0.00407205 * s,
+        1.9779985 * l - 2.4285922 * m + 0.4505937 * s,
+        0.02590404 * l + 0.78277177 * m - 0.80867577 * s,
+    )
+}
+
+/// Out-of-gamut results are clipped per channel.
+fn from_oklab(l: f32, a: f32, b: f32) -> Color32 {
+    let l_ = (l + 0.39633778 * a + 0.21580376 * b).powi(3);
+    let m_ = (l - 0.105561346 * a - 0.06385417 * b).powi(3);
+    let s_ = (l - 0.08948418 * a - 1.2914855 * b).powi(3);
+    Color32::from_rgb(
+        to_srgb(4.0767417 * l_ - 3.3077116 * m_ + 0.23096994 * s_),
+        to_srgb(-1.268438 * l_ + 2.6097574 * m_ - 0.34131938 * s_),
+        to_srgb(-0.0041960863 * l_ - 0.7034186 * m_ + 1.7076147 * s_),
+    )
 }
 
 /// WCAG contrast ratio of two opaque colors, from 1 to 21.

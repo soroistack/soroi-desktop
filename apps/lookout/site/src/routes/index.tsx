@@ -59,7 +59,7 @@ const THEMES = [
   { name: "Catppuccin Latte", colors: ["#e6e9ef", "#8839ef", "#179299", "#d20f39", "#df8e1d"] },
   { name: "Tokyo Night", colors: ["#16161e", "#bb9af7", "#7dcfff", "#f7768e", "#e0af68"] },
   { name: "Gruvbox Dark", colors: ["#1d2021", "#d3869b", "#8ec07c", "#fb4934", "#fabd2f"] },
-  { name: "Nord", colors: ["#2e3440", "#b48ead", "#88c0d0", "#bf616a", "#ebcb8b"] },
+  { name: "Nord", colors: ["#2e3440", "#88c0d0", "#8fbcbb", "#bf616a", "#ebcb8b"] },
   { name: "Dracula", colors: ["#21222c", "#bd93f9", "#8be9fd", "#ff5555", "#f1fa8c"] },
 ];
 
