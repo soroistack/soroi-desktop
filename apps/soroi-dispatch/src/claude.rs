@@ -24,7 +24,9 @@ End every turn with exactly one last line in one of these forms:\n\
 result: <one short line: what is done>\n\
 needs input: <one short line: the decision, answer or action you need from the user>\n\
 failed: <one short line: why the task cannot be done>\n\
-Ask questions with a needs input line, not with a tool.\n\
+Ask questions with a needs input line, not with a tool. The user reads a result line as \
+ready for a check and marks the task done only when all of it is ready, so name what is \
+still open (like the release) in the result line.\n\
 When the user can look at what you made (a page, a UI change, a picture, a document), add one line \
 for each thing to look at, at most 3, just before the last line:\n\
 preview: <URL or absolute file path>\n\

@@ -92,6 +92,8 @@ pub enum Need {
     Ask,
     Question,
     Failed,
+    /// Claude says it finished. You check it and mark the task done when all of it is ready.
+    Review,
 }
 
 impl Need {
@@ -101,11 +103,12 @@ impl Need {
             Need::Ask => "ask",
             Need::Question => "question",
             Need::Failed => "failed",
+            Need::Review => "review",
         }
     }
 
     pub fn from_key(s: &str) -> Need {
-        [Need::Ask, Need::Question, Need::Failed].into_iter().find(|n| n.key() == s).unwrap_or(Need::None)
+        [Need::Ask, Need::Question, Need::Failed, Need::Review].into_iter().find(|n| n.key() == s).unwrap_or(Need::None)
     }
 }
 
@@ -210,7 +213,8 @@ impl Task {
     /// Moves the card by the last line of Claude's turn.
     pub fn finish_turn(&mut self, text: &str) {
         match outcome(text) {
-            Outcome::Done(s) => self.set(Column::Done, Need::None, &s),
+            // Only you move a task to Done: Claude's "done" may be one step of a bigger task.
+            Outcome::Done(s) => self.set(Column::NeedsYou, Need::Review, &s),
             Outcome::Needs(s) => self.set(Column::NeedsYou, Need::Question, &s),
             Outcome::Failed(s) => self.set(Column::NeedsYou, Need::Failed, &s),
             Outcome::Plain(s) => self.set(Column::NeedsYou, Need::Question, &s),
@@ -355,7 +359,7 @@ mod tests {
     fn moves_by_the_turn() {
         let mut t = Task::new(1, "t", PathBuf::from("/tmp"), "p");
         t.finish_turn("done\nresult: ok");
-        assert_eq!((t.column, t.need, t.status.as_str()), (Column::Done, Need::None, "ok"));
+        assert_eq!((t.column, t.need, t.status.as_str()), (Column::NeedsYou, Need::Review, "ok"));
         t.finish_turn("failed: no network");
         assert_eq!((t.column, t.need), (Column::NeedsYou, Need::Failed));
     }

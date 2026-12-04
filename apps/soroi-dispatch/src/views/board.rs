@@ -240,6 +240,18 @@ fn card(
         let lr = parts::text(&p, pos2(right, y + 7.0), Align2::RIGHT_CENTER, name, W::MonoMedium, 11.0, t.subtle);
         right = lr.min.x - 8.0;
     }
+    if task.column == Column::NeedsYou && task.need == Need::Review {
+        let fr = parts::text(
+            &p,
+            pos2(right, y + 7.0),
+            Align2::RIGHT_CENTER,
+            "check",
+            W::SemiBold,
+            11.0,
+            t.readable(t.foam, fill),
+        );
+        right = fr.min.x - 8.0;
+    }
     if task.need == Need::Failed {
         let fr = parts::text(
             &p,
