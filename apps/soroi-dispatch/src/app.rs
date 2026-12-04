@@ -637,29 +637,6 @@ impl App {
             .or_else(|| self.visible().into_iter().find(|t| t.id != id).map(|t| t.id))
     }
 
-    /// Moves a card that does not run by hand. Working is skipped: only Claude puts cards there.
-    fn shift(&mut self, id: u64, dir: isize) {
-        if self.running(id) {
-            self.say("This task runs. Stop it first with x.");
-            return;
-        }
-        let Some(t) = self.task(id) else { return };
-        let mut c = t.column.index() as isize + dir;
-        if c == Column::Working.index() as isize {
-            c += dir;
-        }
-        if !(0..Column::ALL.len() as isize).contains(&c) {
-            return;
-        }
-        let to = Column::ALL[c as usize];
-        if let Some(t) = self.task_mut(id) {
-            let status = if to == Column::Done && t.status.is_empty() { "Marked done" } else { &t.status.clone() };
-            let need = if to == Column::NeedsYou { Need::Question } else { Need::None };
-            t.set(to, need, status);
-        }
-        self.scroll_to_selected = true;
-    }
-
     /// Stops the Claude Code background job that holds the task's session, then sends your last
     /// message again here. Only on your key press: the job may still be doing something.
     pub fn take_over(&mut self, id: u64) {
@@ -831,6 +808,8 @@ impl App {
             let name = self.task(id).map(|t| self.account_of(t).shown().to_string()).unwrap_or_default();
             format!("{name} reached its usage limit. u moves the task to another login.")
         });
+        // A message you sent while Claude worked gets its own result after this one.
+        let busy = self.runs.get(&id).is_some_and(|r| r.busy());
         let Some(t) = self.task_mut(id) else { return };
         match e {
             E::Session(s) => t.session = Some(s),
@@ -886,6 +865,10 @@ impl App {
                     t.set(Column::NeedsYou, Need::Failed, &why);
                 } else if error && text.trim().is_empty() {
                     t.set(Column::NeedsYou, Need::Failed, "Claude Code reported an error. Reply to try again.");
+                } else if busy {
+                    // Claude goes on with your next message, so the card stays in Working.
+                    t.status = format::line(crate::model::outcome(&text).text(), 300);
+                    t.updated = format::now();
                 } else {
                     t.finish_turn(&text);
                 }
@@ -1048,10 +1031,8 @@ impl App {
             }
         }
         if let Some(id) = self.selected {
-            for (k, d) in [(K::ArrowLeft, -1), (K::H, -1), (K::ArrowRight, 1), (K::L, 1)] {
-                if take(ctx, k, Modifiers::SHIFT) {
-                    self.shift(id, d);
-                }
+            if take(ctx, K::Enter, Modifiers::COMMAND) {
+                self.mark_done(id);
             }
             if take(ctx, K::Enter, Modifiers::NONE) || take(ctx, K::O, Modifiers::NONE) {
                 self.open(id);
