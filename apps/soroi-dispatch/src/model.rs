@@ -43,6 +43,8 @@ pub enum Kind {
     Tool,
     Error,
     Note,
+    /// Where a turn left the card: `<column>\t<need>\t<status>`. It stays at that point of the chat.
+    Outcome,
 }
 
 impl Kind {
@@ -53,11 +55,12 @@ impl Kind {
             Kind::Tool => "tool",
             Kind::Error => "error",
             Kind::Note => "note",
+            Kind::Outcome => "outcome",
         }
     }
 
     pub fn from_key(s: &str) -> Option<Kind> {
-        [Kind::You, Kind::Claude, Kind::Tool, Kind::Error, Kind::Note].into_iter().find(|k| k.key() == s)
+        [Kind::You, Kind::Claude, Kind::Tool, Kind::Error, Kind::Note, Kind::Outcome].into_iter().find(|k| k.key() == s)
     }
 }
 
@@ -211,6 +214,13 @@ impl Task {
         self.need = need;
         self.status = format::line(status, 300);
         self.updated = format::now();
+        // A permission question has its own box, which goes away once you answer it.
+        if column != Column::Working && need != Need::Ask {
+            let line = format!("{}\t{}\t{}", column.key(), need.key(), self.status);
+            if self.log.last().is_none_or(|e| e.kind != Kind::Outcome || e.text != line) {
+                self.push(Kind::Outcome, &line);
+            }
+        }
     }
 
     /// Moves the card by the last line of Claude's turn.
@@ -268,6 +278,44 @@ fn tagged(line: &str, name: &str) -> Option<String> {
     let rest = clean.get(..n).filter(|p| p.eq_ignore_ascii_case(name)).map(|_| clean[n..].to_string())?;
     let v = rest.trim().trim_matches(['`', '<', '>', '*', '_', ' ']).to_string();
     (!v.is_empty()).then_some(v)
+}
+
+/// A pasted image goes in the message as a line of its own: `[image: /path/1.png]`.
+pub fn image_line(path: &std::path::Path) -> String {
+    format!("[image: {}]", path.display())
+}
+
+/// The message text without its image lines, and the image files in order.
+pub fn split_images(text: &str) -> (String, Vec<PathBuf>) {
+    let mut paths = Vec::new();
+    let mut rest = Vec::new();
+    for line in text.lines() {
+        match line.trim().strip_prefix("[image: ").and_then(|l| l.strip_suffix(']')) {
+            Some(p) => paths.push(PathBuf::from(p)),
+            None => rest.push(line),
+        }
+    }
+    (rest.join("\n").trim_end().to_string(), paths)
+}
+
+pub fn base64(bytes: &[u8]) -> String {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for c in bytes.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        for i in 0..4 {
+            out.push(if i <= c.len() { A[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+        }
+    }
+    out
+}
+
+/// Reads a `Kind::Outcome` entry back.
+pub fn outcome_entry(text: &str) -> (Column, Need, &str) {
+    let mut it = text.splitn(3, '\t');
+    let column = it.next().and_then(Column::from_key).unwrap_or(Column::NeedsYou);
+    let need = Need::from_key(it.next().unwrap_or_default());
+    (column, need, it.next().unwrap_or_default())
 }
 
 /// The job id in Claude Code's "That session is running in the background (67d8f101)" error.
@@ -372,6 +420,9 @@ mod tests {
         let err = "Error: That session is running in the background (67d8f101). Run `claude attach 67d8f101`";
         assert_eq!(background_job(err).as_deref(), Some("67d8f101"));
         assert_eq!(background_job("Error: other"), None);
+        let (text, imgs) = split_images("look at [Image #1]\n[image: /tmp/a 1.png]");
+        assert_eq!((text.as_str(), imgs), ("look at [Image #1]", vec![PathBuf::from("/tmp/a 1.png")]));
+        assert_eq!((base64(b"Man"), base64(b"Ma"), base64(b"M")), ("TWFu".into(), "TWE=".into(), "TQ==".into()));
         assert_eq!(title_from("\n  Fix the login test\nmore"), "Fix the login test");
         assert_eq!(title_from("Make **bold** `code` work"), "Make bold code work");
     }

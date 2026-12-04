@@ -148,10 +148,29 @@ impl Run {
     }
 }
 
+/// Pasted images go to Claude as image blocks next to the text, like a paste in Claude Code.
 fn user_message(text: &str) -> Value {
+    let (rest, paths) = crate::model::split_images(text);
+    let content = if paths.is_empty() {
+        json!(text)
+    } else {
+        let mut blocks: Vec<Value> = paths
+            .iter()
+            .filter_map(|p| std::fs::read(p).ok())
+            .map(|b| {
+                json!({ "type": "image", "source": {
+                    "type": "base64", "media_type": "image/png", "data": crate::model::base64(&b),
+                }})
+            })
+            .collect();
+        if !rest.is_empty() {
+            blocks.push(json!({ "type": "text", "text": rest }));
+        }
+        json!(blocks)
+    };
     json!({
         "type": "user",
-        "message": { "role": "user", "content": text },
+        "message": { "role": "user", "content": content },
         "parent_tool_use_id": null,
         "session_id": "",
     })

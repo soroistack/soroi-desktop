@@ -133,6 +133,8 @@ pub struct App {
     pub log_follow: bool,
     /// Which sent message the reply box shows while you go through them with Up and Down.
     history_at: Option<(u64, usize)>,
+    /// Images pasted into a task's reply box, in paste order. `[Image #N]` in the draft names one.
+    pasted: HashMap<u64, Vec<std::path::PathBuf>>,
     /// When the inbox folder was last read.
     inbox_at: Option<Instant>,
     /// Preview pictures by file path. None: the file is not a PNG Dispatch can show.
@@ -221,6 +223,7 @@ impl App {
             log_scroll: None,
             log_follow: true,
             history_at: None,
+            pasted: HashMap::new(),
             inbox_at: None,
             previews: HashMap::new(),
             usage_rx,
@@ -561,7 +564,7 @@ impl App {
 
     /// Sends the reply. With a permission question open, the reply denies it and tells Claude what to do instead.
     pub fn reply(&mut self, id: u64) {
-        let text = self.drafts.get(&id).map(|s| s.trim().to_string()).unwrap_or_default();
+        let mut text = self.drafts.get(&id).map(|s| s.trim().to_string()).unwrap_or_default();
         if text.is_empty() {
             return;
         }
@@ -569,6 +572,13 @@ impl App {
         if self.task(id).is_some_and(|t| t.ask.is_some()) {
             self.answer(id, Answer::Deny(text));
             return;
+        }
+        // An image goes along only while its `[Image #N]` tag is still in the text.
+        for (i, p) in self.pasted.remove(&id).unwrap_or_default().iter().enumerate() {
+            if text.contains(&format!("[Image #{}]", i + 1)) {
+                text.push('\n');
+                text.push_str(&crate::model::image_line(p));
+            }
         }
         if let Some(t) = self.task_mut(id) {
             if !t.started() {
@@ -957,6 +967,7 @@ impl App {
                 self.scroll_to_selected = true;
                 return;
             }
+            self.paste_images(ctx, id);
             // Tab has no job here. egui moves focus on Tab before this runs, so give the box its focus back.
             if take(ctx, K::Tab, Modifiers::NONE) || take(ctx, K::Tab, Modifiers::SHIFT) {
                 self.focus_reply = true;
@@ -1223,6 +1234,49 @@ fn held_by(job: &str) -> String {
     format!(
         "This session still runs as Claude Code background job {job}. k (Ctrl K in the task) stops that job and goes on here."
     )
+}
+
+impl App {
+    /// Saves each image pasted into the reply box and puts its `[Image #N]` tag in the draft.
+    fn paste_images(&mut self, ctx: &egui::Context, id: u64) {
+        let images: Vec<_> = ctx.input(|i| {
+            i.events
+                .iter()
+                .filter_map(|e| if let egui::Event::PasteImage(img) = e { Some(img.clone()) } else { None })
+                .collect()
+        });
+        for img in images {
+            let dir = dirs::cache_dir().unwrap_or_default().join("soroi-dispatch").join("pasted").join(id.to_string());
+            let path = dir.join(format!(
+                "{}.png",
+                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis())
+            ));
+            if let Err(e) = std::fs::create_dir_all(&dir).map_err(|e| e.to_string()).and_then(|_| save_png(&path, &img))
+            {
+                self.say(&format!("Could not keep the image: {e}"));
+                continue;
+            }
+            let list = self.pasted.entry(id).or_default();
+            list.push(path);
+            let tag = format!("[Image #{}]", list.len());
+            let draft = self.drafts.entry(id).or_default();
+            if !draft.is_empty() && !draft.ends_with([' ', '\n']) {
+                draft.push(' ');
+            }
+            draft.push_str(&tag);
+            draft.push(' ');
+            self.focus_reply = true;
+        }
+    }
+}
+
+fn save_png(path: &std::path::Path, img: &egui::ColorImage) -> Result<(), String> {
+    let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
+    let mut enc = png::Encoder::new(std::io::BufWriter::new(file), img.size[0] as u32, img.size[1] as u32);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    let rgba: Vec<u8> = img.pixels.iter().flat_map(|c| c.to_srgba_unmultiplied()).collect();
+    enc.write_header().and_then(|mut w| w.write_image_data(&rgba)).map_err(|e| e.to_string())
 }
 
 /// Where Claude saves preview screenshots for one task.

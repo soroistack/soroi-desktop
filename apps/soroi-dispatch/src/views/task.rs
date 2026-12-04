@@ -102,7 +102,7 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
         ui.add_space(6.0);
         if !task.started() {
             note(ui, t, "Not started. s sends this to Claude:");
-            you(ui, t, &task.prompt);
+            you(ui, t, app, &task.prompt);
             return;
         }
         let mut prev: Option<Kind> = None;
@@ -111,29 +111,36 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
             let tight = prev.is_some_and(small) && small(e.kind);
             ui.add_space(if tight { 2.0 } else { 12.0 });
             match e.kind {
-                Kind::You => you(ui, t, &e.text),
+                Kind::You => you(ui, t, app, &e.text),
                 Kind::Claude => {
                     let text = crate::model::without_marker(&e.text);
                     if text.is_empty() {
                         continue;
                     }
                     super::markdown::show(ui, t, &text, BODY, t.text);
+                    let shots = crate::model::previews(&e.text);
+                    if !shots.is_empty() {
+                        ui.add_space(10.0);
+                        previews(ui, t, &shots, app);
+                    }
                 }
                 Kind::Tool => tool(ui, t, &e.text),
                 Kind::Error => {
                     ui.label(RichText::new(&e.text).font(font(W::Mono, SMALL)).color(t.readable(t.love, t.base)));
                 }
                 Kind::Note => note(ui, t, &e.text),
+                Kind::Outcome => {
+                    let (column, need, status) = crate::model::outcome_entry(&e.text);
+                    outcome(ui, t, column, need, status);
+                }
             }
             prev = Some(e.kind);
         }
-        if !task.previews.is_empty() {
+        // Chats from before outcome entries: show where the card is now at the end.
+        let pinned = task.log.iter().any(|e| e.kind == Kind::Outcome);
+        if !pinned && task.column != Column::Working && !task.status.is_empty() && task.ask.is_none() {
             ui.add_space(14.0);
-            previews(ui, t, task, app);
-        }
-        if task.column != Column::Working && !task.status.is_empty() && task.ask.is_none() {
-            ui.add_space(14.0);
-            outcome(ui, t, task);
+            outcome(ui, t, task.column, task.need, &task.status);
         }
         if app.running(task.id) && task.ask.is_none() {
             ui.add_space(14.0);
@@ -174,7 +181,7 @@ fn working(ui: &mut Ui, t: &Theme, task: &Task) {
 }
 
 /// What Claude gave to look at: PNG files as pictures, the rest as links. A click opens it.
-fn previews(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
+fn previews(ui: &mut Ui, t: &Theme, shots: &[String], app: &mut App) {
     egui::Frame::NONE
         .fill(t.surface)
         .stroke(Stroke::new(1.0, t.hl_low))
@@ -187,7 +194,7 @@ fn previews(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
                 ui.label(RichText::new("Preview").font(font(W::SemiBold, 13.0)).color(t.text));
                 ui.label(RichText::new("Ctrl O opens the newest").font(font(W::Medium, 12.0)).color(t.muted));
             });
-            for p in task.previews.iter().rev() {
+            for p in shots {
                 if let Some(tex) = app.preview_image(ui.ctx(), p) {
                     let size = tex.size_vec2();
                     let scale = (ui.available_width() / size.x).min(320.0 / size.y).min(1.0);
@@ -228,14 +235,32 @@ fn tool(ui: &mut Ui, t: &Theme, text: &str) {
         });
 }
 
-fn you(ui: &mut Ui, t: &Theme, text: &str) {
+fn you(ui: &mut Ui, t: &Theme, app: &mut App, text: &str) {
+    let (text, images) = crate::model::split_images(text);
     let resp = egui::Frame::NONE
         .fill(Theme::tint(t.iris, 0.08))
         .corner_radius(8)
         .inner_margin(Margin { left: 16, right: 12, top: 9, bottom: 9 })
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new(text).font(font(W::MonoMedium, BODY)).color(t.text));
+            if !text.is_empty() {
+                super::markdown::linked(ui, t, &text, BODY, t.text, false);
+            }
+            ui.horizontal_wrapped(|ui| {
+                for p in &images {
+                    let Some(tex) = app.preview_image(ui.ctx(), &p.to_string_lossy()) else {
+                        ui.label(RichText::new("Image is gone").font(font(W::Medium, 12.0)).color(t.muted));
+                        continue;
+                    };
+                    let size = tex.size_vec2();
+                    let scale = (240.0 / size.x).min(160.0 / size.y).min(1.0);
+                    let img = egui::Image::new(&tex).fit_to_exact_size(size * scale).corner_radius(6);
+                    let resp = ui.add(img.sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand);
+                    if resp.clicked() {
+                        super::markdown::open(&p.to_string_lossy());
+                    }
+                }
+            });
         });
     let r = resp.response.rect;
     let bar = Rect::from_min_size(r.min + vec2(0.0, 6.0), vec2(3.0, r.height() - 12.0));
@@ -246,10 +271,10 @@ fn note(ui: &mut Ui, t: &Theme, text: &str) {
     ui.label(RichText::new(text).font(font(W::Medium, 12.0)).color(t.muted));
 }
 
-/// The card's line, repeated under the transcript, so the user sees why the card is where it is.
-fn outcome(ui: &mut Ui, t: &Theme, task: &Task) {
-    let c = state_color(t, task);
-    let label = match (task.column, task.need) {
+/// Where a turn left the card. It stays at that point of the chat; new messages come below it.
+fn outcome(ui: &mut Ui, t: &Theme, column: Column, need: crate::model::Need, status: &str) {
+    let c = super::color_of(t, column, need);
+    let label = match (column, need) {
         (Column::Done, _) => "Done",
         (_, crate::model::Need::Failed) => "Failed",
         (_, crate::model::Need::Review) => "Check",
@@ -264,7 +289,7 @@ fn outcome(ui: &mut Ui, t: &Theme, task: &Task) {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(label).font(font(W::SemiBold, 13.0)).color(t.readable(c, t.base)));
-                ui.label(RichText::new(&task.status).font(font(W::Medium, 13.0)).color(t.text));
+                super::markdown::linked(ui, t, status, 13.0, t.text, true);
             });
         });
 }
