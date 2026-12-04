@@ -1036,6 +1036,8 @@ impl App {
     pub fn open(&mut self, id: u64) {
         self.selected = Some(id);
         (self.log_follow, self.log_scroll) = (true, None);
+        // A height no transcript has, so the new task's view starts at its end.
+        self.log_view.2 = -1.0;
         self.screen = Screen::Task(id);
         self.focus_reply = self.task(id).is_some_and(|t| t.ask.is_none() && t.column != Column::Todo);
     }

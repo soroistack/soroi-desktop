@@ -123,7 +123,7 @@ pub fn board() -> Board {
         (Kind::Tool, "Grep  eframe"),
         (
             Kind::Claude,
-            "## Plan\n\nThe workspace pins `eframe 0.36.1` in the root **Cargo.toml**. All apps take it from there, so one update moves every app. The [egui changelog](https://github.com/emilk/egui/blob/main/CHANGELOG.md) lists two breaking changes:\n\n- `Context::style` is now *read only*\n- `Frame::none()` became `Frame::NONE`\n\n| App | Uses style | Uses Frame |\n|---|---|---|\n| Gangway | yes | 4 |\n| Burrow | no | 11 |\n\nI'll update the lock file first, then build Gangway to see what breaks:\n\n```sh\ncargo update -p eframe\ncargo build -p soroi-gangway\n```",
+            "## Plan\n\nThe workspace pins `eframe 0.36.1` in the root **Cargo.toml**. All apps take it from there, so one update moves every app. The [egui changelog](https://github.com/emilk/egui/blob/main/CHANGELOG.md) lists two breaking changes:\n\n- `Context::style` is now *read only*\n- `Frame::none()` became `Frame::NONE`\n\n| App | Uses style | Uses Frame | Note |\n|---|---|---|---|\n| Gangway | yes | 4 | The host list reads `ctx.style()` in three places and sets spacing there, so each one needs `ctx.style_mut()` or a local copy of the style. |\n| Burrow | no | 11 | Only `Frame::none()` calls, a plain rename. |\n\nI'll update the lock file first, then build Gangway to see what breaks:\n\n```sh\ncargo update -p eframe\ncargo build -p soroi-gangway\n```",
         ),
         (Kind::Tool, "Bash  cargo update -p eframe"),
     ] {

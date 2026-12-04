@@ -27,7 +27,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, id: u64) {
     let login = app.account_of(&task).shown().to_string();
     header(ui, t, &task, app.running(id), &login, head);
 
-    let bottom_h = if task.ask.is_some() { 250.0 } else { 96.0 };
+    let bottom_h = if task.ask.is_some() { 258.0 } else { 104.0 };
     let log = Rect::from_min_max(pos2(rect.min.x, head.max.y + 8.0), pos2(rect.max.x, rect.max.y - bottom_h - 10.0));
     ui.scope_builder(UiBuilder::new().max_rect(log), |ui| transcript(ui, t, &task, app));
 
@@ -141,8 +141,9 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
         }
         ui.add_space(8.0);
         // New text while you are at the end: show it. Without new text, your own scrolling stays.
+        // No animation: mid-way the view is not at the end yet, which would turn following off.
         if follow && (ui.min_rect().height() - last_height).abs() > 0.5 {
-            ui.scroll_to_cursor(Some(egui::Align::BOTTOM));
+            ui.scroll_to_cursor_animation(Some(egui::Align::BOTTOM), egui::style::ScrollAnimation::none());
         }
     });
     let offset = out.state.clamped_offset().y;
@@ -155,17 +156,18 @@ fn working(ui: &mut Ui, t: &Theme, task: &Task) {
     let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 24.0), Sense::hover());
     let p = ui.painter().with_clip_rect(r);
     let time = ui.input(|i| i.time) as f32;
-    let dot = pos2(r.min.x + 6.0, r.center().y);
+    // The ring grows to 10.5 px around the dot; this keeps it inside the transcript.
+    let dot = pos2(r.min.x + 12.0, r.center().y);
     p.circle_filled(dot, 3.5, t.iris);
     super::board::working(&p, time, dot, Rect::NOTHING, t.iris);
     // Three dots that fill up in turn, so the row moves even while a tool runs long.
     let dots = ".".repeat(1 + (time * 2.5) as usize % 3);
     let label = format!("Working{dots}");
-    parts::text(&p, pos2(r.min.x + 20.0, r.center().y), Align2::LEFT_CENTER, &label, W::SemiBold, 13.0, t.text);
+    parts::text(&p, pos2(r.min.x + 28.0, r.center().y), Align2::LEFT_CENTER, &label, W::SemiBold, 13.0, t.text);
     let secs = (format::now() - task.entered).max(0);
     let took = if secs < 60 { format!("{secs}s") } else { format!("{}m {}s", secs / 60, secs % 60) };
     let what = if task.status.is_empty() { took } else { format!("{took}  \u{00b7}  {}", task.status) };
-    let x = r.min.x + 20.0 + parts::text_size(&p, "Working...", W::SemiBold, 13.0).x + 10.0;
+    let x = r.min.x + 28.0 + parts::text_size(&p, "Working...", W::SemiBold, 13.0).x + 10.0;
     let wr = Rect::from_min_max(pos2(x, r.min.y), pos2(r.max.x - 110.0, r.max.y));
     parts::text(&p.with_clip_rect(wr), pos2(x, r.center().y), Align2::LEFT_CENTER, &what, W::Medium, 12.0, t.muted);
     parts::hints(&p, t, pos2(r.max.x - 100.0, r.center().y), &[("Ctrl D", "Stop")]);
@@ -310,17 +312,19 @@ fn reply_box(ui: &mut Ui, t: &Theme, app: &mut App, task: &Task) {
         (Column::Working, _) => "Add something while Claude works. Enter sends.",
         _ => "Reply to Claude. Enter sends, Shift+Enter adds a line.",
     };
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 84.0), Sense::hover());
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 92.0), Sense::hover());
     let stroke = if focused { Stroke::new(1.5, t.iris) } else { Stroke::new(1.0, t.hl_med) };
     ui.painter().rect(r, CornerRadius::same(10), t.surface, stroke, StrokeKind::Inside);
     let draft = app.drafts.entry(task.id).or_default();
     let edit = TextEdit::multiline(draft)
         .id(id)
         .frame(egui::Frame::NONE)
-        .hint_text(RichText::new(hint).font(font(W::Medium, 13.5)).color(t.muted))
-        .font(font(W::Medium, 13.5))
+        .hint_text(RichText::new(hint).font(font(W::Medium, 15.0)).color(t.muted))
+        .font(font(W::Medium, 15.0))
         .text_color(t.text)
         .desired_width(r.width() - 28.0)
+        // One row to start, so the first line never scrolls out of the box.
+        .desired_rows(1)
         .return_key(KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter));
     let inner = Rect::from_min_max(r.min + vec2(14.0, 10.0), r.max - vec2(14.0, 8.0));
     ui.scope_builder(UiBuilder::new().max_rect(inner), |ui| {

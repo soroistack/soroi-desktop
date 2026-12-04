@@ -8,7 +8,7 @@ use eframe::egui::text::{LayoutJob, TextFormat};
 use eframe::egui::text_selection::LabelSelectionState;
 use eframe::egui::{
     self, Color32, CornerRadius, CursorIcon, FontData, FontFamily, FontId, FontInsert, FontPriority, InsertFontFamily,
-    Label, Margin, Rect, ScrollArea, Sense, Stroke, Ui, vec2,
+    Label, Margin, Rect, Sense, Stroke, Ui, vec2,
 };
 
 use crate::theme::{Theme, W, font};
@@ -148,36 +148,90 @@ fn code_block(ui: &mut Ui, t: &Theme, code: &str, size: f32) {
 }
 
 /// Tables line up because the font is monospace: each column is as wide as its widest cell.
+/// A table that fits the width, like Claude Code in a terminal: columns keep their natural width
+/// while they fit, the widest ones shrink when they do not, and long cells wrap. Nothing scrolls
+/// sideways.
 fn table(ui: &mut Ui, t: &Theme, rows: &[&str], size: f32, color: Color32) {
     let cells = |r: &str| -> Vec<String> {
         let r = r.trim().trim_start_matches('|').trim_end_matches('|');
-        r.split('|').map(|c| c.trim().replace("**", "").replace('`', "")).collect()
+        r.split('|').map(|c| c.trim().to_string()).collect()
     };
     let is_sep = |r: &str| r.chars().all(|c| matches!(c, '|' | '-' | ':' | ' '));
     let body: Vec<Vec<String>> = rows.iter().filter(|r| !is_sep(r)).map(|r| cells(r)).collect();
     let n = body.iter().map(Vec::len).max().unwrap_or(0);
-    let widths: Vec<usize> =
-        (0..n).map(|i| body.iter().map(|r| r.get(i).map_or(0, |c| c.chars().count())).max().unwrap_or(0)).collect();
-    let mut job = LayoutJob::default();
+    if n == 0 {
+        return;
+    }
+    let job_of = |text: &str, head: bool| {
+        let (mut job, mut links) = (LayoutJob::default(), Vec::new());
+        inline(&mut job, &mut links, text, size, if head { t.text } else { color }, t, head);
+        (job, links)
+    };
+    const GAP: f32 = 24.0;
+    let natural: Vec<f32> = (0..n)
+        .map(|i| {
+            let w = |r: &Vec<String>, ri: usize| {
+                let (job, _) = job_of(r.get(i).map_or("", String::as_str), ri == 0);
+                ui.painter().layout_job(job).size().x
+            };
+            body.iter().enumerate().map(|(ri, r)| w(r, ri)).fold(0.0, f32::max).ceil()
+        })
+        .collect();
+    let widths = fit(&natural, ui.available_width() - GAP * (n - 1) as f32);
+    let p = ui.painter().clone();
     for (ri, r) in body.iter().enumerate() {
-        for (ci, w) in widths.iter().enumerate() {
-            let cell = r.get(ci).map_or("", String::as_str);
-            let pad = w - cell.chars().count();
-            let f = if ri == 0 { bold(size) } else { font(W::MonoMedium, size) };
-            let c = if ri == 0 { t.text } else { color };
-            let mut format = TextFormat::simple(f, c);
-            if ri == 0 {
-                format.underline = Stroke::new(1.0, t.hl_high);
+        let top = ui.cursor().min.y;
+        let row = ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = GAP;
+            for (ci, w) in widths.iter().enumerate() {
+                let (job, links) = job_of(r.get(ci).map_or("", String::as_str), ri == 0);
+                ui.allocate_ui_with_layout(vec2(*w, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                    ui.set_width(*w);
+                    paint(ui, job, &links, color, true);
+                });
             }
-            job.append(cell, 0.0, format);
-            let sep = if ci + 1 == widths.len() { String::new() } else { format!("{}  \u{2502}  ", " ".repeat(pad)) };
-            job.append(&sep, 0.0, TextFormat::simple(font(W::MonoMedium, size), t.hl_high));
+        });
+        let rr = row.response.rect;
+        let mut x = rr.min.x;
+        for w in &widths[..n - 1] {
+            x += w + GAP / 2.0;
+            p.vline(x, top..=rr.max.y + 3.0, Stroke::new(1.0, t.hl_med));
+            x += GAP / 2.0;
         }
-        if ri + 1 < body.len() {
-            job.append("\n", 0.0, TextFormat::simple(font(W::MonoMedium, size), color));
+        if ri == 0 {
+            p.hline(rr.min.x..=rr.max.x, rr.max.y + 3.0, Stroke::new(1.0, t.hl_high));
+        }
+        ui.add_space(6.0);
+    }
+}
+
+/// Column widths for `avail`: every column gets its natural width when all fit. Else the narrow
+/// ones keep theirs and the rest share what is left equally.
+fn fit(natural: &[f32], avail: f32) -> Vec<f32> {
+    if natural.iter().sum::<f32>() <= avail {
+        return natural.to_vec();
+    }
+    let mut out = vec![0.0; natural.len()];
+    let mut open: Vec<usize> = (0..natural.len()).collect();
+    let mut left = avail.max(0.0);
+    loop {
+        let share = left / open.len().max(1) as f32;
+        let (small, big): (Vec<usize>, Vec<usize>) = open.iter().partition(|i| natural[**i] <= share);
+        if small.is_empty() {
+            for i in &big {
+                out[*i] = share.max(40.0);
+            }
+            return out;
+        }
+        for i in small {
+            out[i] = natural[i];
+            left -= natural[i];
+        }
+        open = big;
+        if open.is_empty() {
+            return out;
         }
     }
-    ScrollArea::horizontal().id_salt(ui.next_auto_id()).show(ui, |ui| paint(ui, job, &[], color, false));
 }
 
 /// One paragraph of inline Markdown.
@@ -189,7 +243,7 @@ fn rich(ui: &mut Ui, t: &Theme, text: &str, size: f32, color: Color32) {
 }
 
 /// Lays the job out as a selectable label. A click on a link opens it.
-/// `wrap`: break lines at the available width. Off for tables, which scroll sideways instead.
+/// `wrap`: break lines at the available width.
 fn paint(ui: &mut Ui, job: LayoutJob, links: &[(Range<usize>, String)], color: Color32, wrap: bool) {
     let label = Label::new(job).sense(Sense::click());
     let label = if wrap { label.wrap() } else { label.extend() };
@@ -392,6 +446,12 @@ mod tests {
         );
         assert_eq!(kinds("2 * 3 * 4 and *this*"), vec![(0, "2 * 3 * 4 and ".into()), (2, "this".into())]);
         assert_eq!(spans("[a](https://u)")[0].2.as_deref(), Some("https://u"));
+    }
+
+    #[test]
+    fn fits_table_columns() {
+        assert_eq!(fit(&[50.0, 80.0], 300.0), vec![50.0, 80.0]);
+        assert_eq!(fit(&[50.0, 400.0, 300.0], 450.0), vec![50.0, 200.0, 200.0]);
     }
 
     #[test]
