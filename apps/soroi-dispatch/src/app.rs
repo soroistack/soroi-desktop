@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
@@ -63,6 +63,8 @@ pub struct Rename {
 pub struct SettingsForm {
     pub folder: String,
     pub account: String,
+    /// Your names for the logins, by login name.
+    pub names: BTreeMap<String, String>,
     pub mode: String,
     pub model: String,
     pub effort: String,
@@ -76,16 +78,17 @@ pub struct SettingsForm {
 
 pub const FOLDER_ROW: usize = 0;
 pub const ACCOUNT_ROW: usize = 1;
-pub const MODE_ROW: usize = 2;
-pub const MODEL_ROW: usize = 3;
-pub const EFFORT_ROW: usize = 4;
-pub const PROGRAM_ROW: usize = 5;
-pub const THEME_ROW: usize = 6;
-pub const SETTINGS_ROWS: usize = 7;
+pub const NAME_ROW: usize = 2;
+pub const MODE_ROW: usize = 3;
+pub const MODEL_ROW: usize = 4;
+pub const EFFORT_ROW: usize = 5;
+pub const PROGRAM_ROW: usize = 6;
+pub const THEME_ROW: usize = 7;
+pub const SETTINGS_ROWS: usize = 8;
 
 /// Rows picked with Left and Right. The others are text fields.
 pub fn is_picker(row: usize) -> bool {
-    !matches!(row, FOLDER_ROW | PROGRAM_ROW)
+    !matches!(row, FOLDER_ROW | NAME_ROW | PROGRAM_ROW)
 }
 
 /// The value after `cur` in `list`, `d` steps on, wrapping. A value not in the list goes to the first.
@@ -152,7 +155,10 @@ impl App {
             settings.theme = c;
         }
         let home = dirs::home_dir().unwrap_or_default();
-        let accounts = if opts.demo { demo::accounts() } else { accounts::find(&settings.accounts, &home) };
+        let mut accounts = if opts.demo { demo::accounts() } else { accounts::find(&settings.accounts, &home) };
+        if !opts.demo {
+            accounts::apply_names(&mut accounts, &settings.names);
+        }
         // Older settings files named the login by its folder.
         if settings.account.is_empty() && !settings.config_dir.is_empty() {
             let dir = format::expand(&settings.config_dir);
@@ -287,15 +293,15 @@ impl App {
             self.demo || session.as_deref().is_none_or(|s| accounts::carry_session(s, &from, &to, &self.home));
         let Some(t) = self.task_mut(id) else { return };
         t.account = to.name.clone();
-        t.push(Kind::Note, &format!("Moved to {}", to.name));
+        t.push(Kind::Note, &format!("Moved to {}", to.shown()));
         if !carried {
             t.session = None;
             t.push(Kind::Note, "The session file is gone, so the next turn starts a new session");
         }
         if t.need == Need::Failed && t.status.contains("usage limit") {
-            t.set(Column::NeedsYou, Need::Question, &format!("Moved to {}. Reply to go on.", to.name));
+            t.set(Column::NeedsYou, Need::Question, &format!("Moved to {}. Reply to go on.", to.shown()));
         }
-        self.say(&format!("Runs on {} now", to.name));
+        self.say(&format!("Runs on {} now", to.shown()));
     }
 
     pub fn task(&self, id: u64) -> Option<&Task> {
@@ -418,6 +424,7 @@ impl App {
         self.settings_form = Some(SettingsForm {
             folder: s.folder.clone(),
             account: self.default_account().name.clone(),
+            names: self.accounts.iter().map(|a| (a.name.clone(), a.label.clone())).collect(),
             mode: s.permission_mode.clone(),
             model: s.model.clone(),
             effort: s.effort.clone(),
@@ -438,6 +445,10 @@ impl App {
         let s = &mut self.settings;
         s.folder = f.folder.trim().to_string();
         s.account = f.account.clone();
+        for a in &mut self.accounts {
+            a.label = f.names.get(&a.name).map(|l| l.trim().to_string()).unwrap_or_default();
+        }
+        s.names = accounts::names_setting(&self.accounts);
         s.config_dir.clear();
         s.permission_mode = f.mode.trim().to_string();
         s.model = f.model.trim().to_string();
@@ -657,7 +668,7 @@ impl App {
             return;
         }
         let limited = self.limited.contains(&id).then(|| {
-            let name = self.task(id).map(|t| self.account_of(t).name.clone()).unwrap_or_default();
+            let name = self.task(id).map(|t| self.account_of(t).shown().to_string()).unwrap_or_default();
             format!("{name} reached its usage limit. u moves the task to another login.")
         });
         let Some(t) = self.task_mut(id) else { return };

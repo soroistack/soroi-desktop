@@ -25,7 +25,11 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
             let mut x = lr.max.x + 10.0;
             for a in &accounts {
                 let on = a.name == f.account;
-                let label = if on && !a.email.is_empty() { format!("{}  {}", a.name, a.email) } else { a.name.clone() };
+                let label = if on && !a.email.is_empty() {
+                    format!("{}  {}", a.shown(), a.email)
+                } else {
+                    a.shown().to_string()
+                };
                 let w = parts::text_size(&p, &label, W::MonoMedium, 12.0).x + 20.0;
                 let r = egui::Rect::from_min_size(pos2(x, row.min.y + 2.0), vec2(w, 26.0));
                 let resp = ui.interact(r, Id::unique(("new-login", &a.name)), Sense::click());

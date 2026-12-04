@@ -81,7 +81,8 @@ Dispatch runs on your Claude subscription. It removes `ANTHROPIC_API_KEY` and
 
 It finds your logins by itself: plain `claude`, every shell alias that sets `CLAUDE_CONFIG_DIR`
 (`alias claudep='CLAUDE_CONFIG_DIR=$HOME/.claude-personal claude'` gives `claudep`), and other
-`~/.claude-*` folders with a login. Each task remembers its login. `u` moves a task to the next
+`~/.claude-*` folders with a login. Settings gives each login a name of your own, like Work or
+Personal, and the cards and the top bar show that name. Each task remembers its login. `u` moves a task to the next
 one; its session goes along, so the next reply goes on where it stopped. Dispatch never switches
 logins by itself.
 
@@ -101,6 +102,7 @@ per line:
 | `folder`          |          | The start folder of new tasks. Empty: your home folder.                                  |
 | `account`         |          | The login new tasks use, by name, like `claudep`. Empty: the first one found.            |
 | `accounts`        |          | Your logins as `name:dir` pairs, like `work:, me:~/.claude-me`. Empty: found by itself.  |
+| `names`           |          | Your own names for the logins as `name:label` pairs, like `claude:Work`. Settings sets it. |
 | `permission_mode` | `auto`   | `--permission-mode`: `auto`, `acceptEdits`, `manual`, `plan`, `dontAsk` or `bypassPermissions`. |
 | `model`           |          | `--model` for each turn, like `opus`. Empty: Claude Code's default.                      |
 | `effort`          |          | `--effort`: `low`, `medium`, `high`, `xhigh` or `max`. Empty: the login's own setting.   |

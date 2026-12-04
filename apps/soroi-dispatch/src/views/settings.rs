@@ -1,7 +1,9 @@
 use eframe::egui::{self, Align2, Id, Rect, Ui, pos2};
 
 use super::modal;
-use crate::app::{ACCOUNT_ROW, App, EFFORT_ROW, FOLDER_ROW, MODE_ROW, MODEL_ROW, PROGRAM_ROW, THEME_ROW, is_picker};
+use crate::app::{
+    ACCOUNT_ROW, App, EFFORT_ROW, FOLDER_ROW, MODE_ROW, MODEL_ROW, NAME_ROW, PROGRAM_ROW, THEME_ROW, is_picker,
+};
 use crate::theme::parts;
 use crate::theme::{Choice, Theme, W};
 
@@ -64,17 +66,25 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
 
         modal::label(ui, t, "Claude login for new tasks  \u{00b7}  u moves a task to another one");
         let a = accounts.iter().find(|a| a.name == f.account).or(accounts.first());
+        // Where Dispatch found the login: plain claude, a shell alias or a ~/.claude-* folder.
         let note = a.map_or(String::new(), |a| {
-            let dir = a.dir.as_deref().map_or("plain claude".to_string(), crate::format::tilde);
-            if a.email.is_empty() {
-                format!("not logged in  \u{00b7}  {dir}")
-            } else {
-                format!("{}  \u{00b7}  {dir}", a.email)
-            }
+            let found = match &a.dir {
+                None => "plain claude".to_string(),
+                Some(d) => format!("{} = {}", a.name, crate::format::tilde(d)),
+            };
+            let who = if a.email.is_empty() { "not logged in" } else { a.email.as_str() };
+            format!("{who}  \u{00b7}  {found}")
         });
-        if picker(ui, t, f.row == ACCOUNT_ROW, &f.account, true, &note) {
+        let name = f.names.get(&f.account).map(|n| n.trim()).filter(|n| !n.is_empty()).unwrap_or(&f.account);
+        if picker(ui, t, f.row == ACCOUNT_ROW, name, true, &note) {
             clicked = Some(ACCOUNT_ROW);
         }
+        gap(ui);
+
+        modal::label(ui, t, &format!("Name for {}  \u{00b7}  shown on cards and in the top bar", f.account));
+        let hint = format!("Like Work or Personal. Empty: {}", f.account);
+        let label = f.names.entry(f.account.clone()).or_default();
+        modal::line(ui, t, field_id(NAME_ROW), label, &hint, false, at(NAME_ROW));
         gap(ui);
 
         modal::label(ui, t, "Permission mode");

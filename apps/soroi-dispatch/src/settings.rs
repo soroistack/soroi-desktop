@@ -19,6 +19,8 @@ pub struct Settings {
     pub account: String,
     /// `name:dir` pairs, comma separated. Empty: Dispatch finds the logins itself.
     pub accounts: String,
+    /// `name:label` pairs, comma separated: the names you gave your logins, like `claude:Work`.
+    pub names: String,
     /// Read from older settings files only. Picks `account` by its folder.
     pub config_dir: String,
     /// `--permission-mode`. `auto` works like Claude Code in auto mode.
@@ -38,6 +40,7 @@ impl Default for Settings {
             folder: String::new(),
             account: String::new(),
             accounts: String::new(),
+            names: String::new(),
             config_dir: String::new(),
             permission_mode: "auto".into(),
             model: String::new(),
@@ -70,6 +73,7 @@ impl Settings {
                 "folder" => s.folder = v,
                 "account" => s.account = v,
                 "accounts" => s.accounts = v,
+                "names" => s.names = v,
                 "config_dir" => s.config_dir = v,
                 "permission_mode" => s.permission_mode = v,
                 "model" => s.model = v,
@@ -83,11 +87,12 @@ impl Settings {
 
     fn serialize(&self) -> String {
         format!(
-            "theme={}\nfolder={}\naccount={}\naccounts={}\npermission_mode={}\nmodel={}\neffort={}\nclaude={}\n",
+            "theme={}\nfolder={}\naccount={}\naccounts={}\nnames={}\npermission_mode={}\nmodel={}\neffort={}\nclaude={}\n",
             self.theme.key(),
             self.folder,
             self.account,
             self.accounts,
+            self.names,
             self.permission_mode,
             self.model,
             self.effort,
@@ -129,6 +134,7 @@ mod tests {
             folder: "~/Code".into(),
             account: "claudep".into(),
             accounts: "claude:, claudep:~/.claude-personal".into(),
+            names: "claude:Work,claudep:Personal".into(),
             config_dir: String::new(),
             permission_mode: "acceptEdits".into(),
             model: "opus".into(),

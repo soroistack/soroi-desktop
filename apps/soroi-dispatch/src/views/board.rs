@@ -165,7 +165,7 @@ fn card_list(ui: &mut Ui, t: &Theme, app: &App, cards: &[&Task]) -> (Option<u64>
     let (mut clicked, mut opened) = (None, None);
     for task in cards {
         let selected = app.selected == Some(task.id);
-        let login = several.then(|| app.account_of(task).name.as_str());
+        let login = several.then(|| app.account_of(task).shown());
         let r = card(ui, t, task, selected, app.running(task.id), &at, login);
         if selected && app.scroll_to_selected {
             r.scroll_to_me(None);
