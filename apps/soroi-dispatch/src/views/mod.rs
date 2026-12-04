@@ -167,14 +167,15 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             v
         }
         Screen::Task(_) => {
-            let mut v = vec![("Esc", "Board"), ("Tab", "Next that needs you"), ("Enter", "Send")];
+            let running = app.selected.is_some_and(|id| app.running(id));
+            let mut v = vec![("Esc", "Board"), ("Enter", "Send"), ("Ctrl D", if running { "Stop" } else { "Archive" })];
             if ask {
                 v.extend([("y", "Allow"), ("a", "Always"), ("d", "Deny")]);
             }
             if preview {
                 v.push(("Ctrl O", "Preview"));
             }
-            v.extend([("PgUp PgDn", "Scroll"), ("Ctrl R", "Rename"), ("Ctrl D", "Stop or archive")]);
+            v.extend([("\u{2191}", "Sent messages"), ("PgUp PgDn", "Scroll"), ("Ctrl R", "Rename")]);
             if app.accounts.len() > 1 {
                 v.push(("Ctrl L", "Other login"));
             }

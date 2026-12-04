@@ -135,6 +135,10 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
             ui.add_space(14.0);
             outcome(ui, t, task);
         }
+        if app.running(task.id) && task.ask.is_none() {
+            ui.add_space(14.0);
+            working(ui, t, task);
+        }
         ui.add_space(8.0);
         // New text while you are at the end: show it. Without new text, your own scrolling stays.
         if follow && (ui.min_rect().height() - last_height).abs() > 0.5 {
@@ -144,6 +148,27 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
     let offset = out.state.clamped_offset().y;
     app.log_view = (offset, out.inner_rect.height(), out.content_size.y);
     app.log_follow = offset >= out.content_size.y - out.inner_rect.height() - 4.0;
+}
+
+/// The live row while Claude works, like Claude Code's: what it does now and for how long.
+fn working(ui: &mut Ui, t: &Theme, task: &Task) {
+    let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 24.0), Sense::hover());
+    let p = ui.painter().with_clip_rect(r);
+    let time = ui.input(|i| i.time) as f32;
+    let dot = pos2(r.min.x + 6.0, r.center().y);
+    p.circle_filled(dot, 3.5, t.iris);
+    super::board::working(&p, time, dot, Rect::NOTHING, t.iris);
+    // Three dots that fill up in turn, so the row moves even while a tool runs long.
+    let dots = ".".repeat(1 + (time * 2.5) as usize % 3);
+    let label = format!("Working{dots}");
+    parts::text(&p, pos2(r.min.x + 20.0, r.center().y), Align2::LEFT_CENTER, &label, W::SemiBold, 13.0, t.text);
+    let secs = (format::now() - task.entered).max(0);
+    let took = if secs < 60 { format!("{secs}s") } else { format!("{}m {}s", secs / 60, secs % 60) };
+    let what = if task.status.is_empty() { took } else { format!("{took}  \u{00b7}  {}", task.status) };
+    let x = r.min.x + 20.0 + parts::text_size(&p, "Working...", W::SemiBold, 13.0).x + 10.0;
+    let wr = Rect::from_min_max(pos2(x, r.min.y), pos2(r.max.x - 110.0, r.max.y));
+    parts::text(&p.with_clip_rect(wr), pos2(x, r.center().y), Align2::LEFT_CENTER, &what, W::Medium, 12.0, t.muted);
+    parts::hints(&p, t, pos2(r.max.x - 100.0, r.center().y), &[("Ctrl D", "Stop")]);
 }
 
 /// What Claude gave to look at: PNG files as pictures, the rest as links. A click opens it.
