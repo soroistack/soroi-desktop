@@ -1,6 +1,6 @@
 use eframe::egui::{
     self, Align2, CornerRadius, Id, Key, KeyboardShortcut, Margin, Modifiers, Rect, RichText, ScrollArea, Sense,
-    Stroke, StrokeKind, TextEdit, Ui, UiBuilder, pos2, vec2,
+    TextEdit, Ui, UiBuilder, pos2, vec2,
 };
 
 use super::state_color;
@@ -197,57 +197,47 @@ fn working(ui: &mut Ui, t: &Theme, task: &Task) {
 
 /// What Claude gave to look at: PNG files as pictures, the rest as links. A click opens it.
 fn previews(ui: &mut Ui, t: &Theme, shots: &[String], app: &mut App) {
-    egui::Frame::NONE
-        .fill(t.surface)
-        .stroke(Stroke::new(1.0, t.hl_low))
-        .corner_radius(10)
-        .inner_margin(Margin::same(12))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 8.0;
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Preview").font(font(W::SemiBold, 13.0)).color(t.text));
-                ui.label(RichText::new("Ctrl O opens the newest").font(font(W::Medium, 12.0)).color(t.muted));
-            });
-            for p in shots {
-                if let Some(tex) = app.preview_image(ui.ctx(), p) {
-                    let size = tex.size_vec2();
-                    let scale = (ui.available_width() / size.x).min(320.0 / size.y).min(1.0);
-                    let img = egui::Image::new(&tex).fit_to_exact_size(size * scale).corner_radius(6);
-                    let resp = ui.add(img.sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand);
-                    if resp.clicked() {
-                        super::markdown::open(p);
-                    }
-                }
-                let shown = if p.starts_with('/') { format::tilde(std::path::Path::new(p)) } else { p.clone() };
-                let link = RichText::new(format!("{shown}  \u{2197}"))
-                    .font(font(W::Mono, SMALL))
-                    .color(t.readable(t.iris, t.surface));
-                let resp = ui.add(egui::Label::new(link).sense(Sense::click()).truncate());
-                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+    egui::Frame::NONE.fill(t.surface).corner_radius(10).inner_margin(Margin::same(12)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.spacing_mut().item_spacing.y = 8.0;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Preview").font(font(W::SemiBold, 13.0)).color(t.text));
+            ui.label(RichText::new("Ctrl O opens the newest").font(font(W::Medium, 12.0)).color(t.muted));
+        });
+        for p in shots {
+            if let Some(tex) = app.preview_image(ui.ctx(), p) {
+                let size = tex.size_vec2();
+                let scale = (ui.available_width() / size.x).min(320.0 / size.y).min(1.0);
+                let img = egui::Image::new(&tex).fit_to_exact_size(size * scale).corner_radius(6);
+                let resp = ui.add(img.sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand);
+                if resp.clicked() {
                     super::markdown::open(p);
                 }
             }
-        });
+            let shown = if p.starts_with('/') { format::tilde(std::path::Path::new(p)) } else { p.clone() };
+            let link = RichText::new(format!("{shown}  \u{2197}"))
+                .font(font(W::Mono, SMALL))
+                .color(t.readable(t.iris, t.surface));
+            let resp = ui.add(egui::Label::new(link).sense(Sense::click()).truncate());
+            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                super::markdown::open(p);
+            }
+        }
+    });
 }
 
 /// A tool call in a code box: the tool's name, then its command or path.
 fn tool(ui: &mut Ui, t: &Theme, text: &str) {
     let (name, rest) = text.split_once("  ").unwrap_or((text, ""));
-    egui::Frame::NONE
-        .fill(t.surface)
-        .stroke(Stroke::new(1.0, t.hl_low))
-        .corner_radius(8)
-        .inner_margin(Margin::symmetric(12, 8))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            let mut job = egui::text::LayoutJob::default();
-            let mono = |w, c| egui::TextFormat::simple(font(w, SMALL), c);
-            job.append(name, 0.0, mono(W::MonoMedium, t.readable(t.iris, t.surface)));
-            job.append(rest, SMALL * 0.6 * 2.0, mono(W::Mono, t.text));
-            job.wrap.max_width = ui.available_width();
-            ui.label(job);
-        });
+    egui::Frame::NONE.fill(t.surface).corner_radius(8).inner_margin(Margin::symmetric(12, 8)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let mut job = egui::text::LayoutJob::default();
+        let mono = |w, c| egui::TextFormat::simple(font(w, SMALL), c);
+        job.append(name, 0.0, mono(W::MonoMedium, t.readable(t.iris, t.surface)));
+        job.append(rest, SMALL * 0.6 * 2.0, mono(W::Mono, t.text));
+        job.wrap.max_width = ui.available_width();
+        ui.label(job);
+    });
 }
 
 fn you(ui: &mut Ui, t: &Theme, app: &mut App, text: &str) -> Rect {
@@ -277,10 +267,7 @@ fn you(ui: &mut Ui, t: &Theme, app: &mut App, text: &str) -> Rect {
                 }
             });
         });
-    let r = resp.response.rect;
-    let bar = Rect::from_min_size(r.min + vec2(0.0, 6.0), vec2(3.0, r.height() - 12.0));
-    ui.painter().rect_filled(bar, CornerRadius::same(2), t.iris);
-    r
+    resp.response.rect
 }
 
 /// Your last message, pinned to the top of the chat once it scrolls out of view, like in Claude
@@ -301,12 +288,7 @@ fn pinned(ui: &mut Ui, t: &Theme, app: &mut App, text: &str, view: Rect, offset:
     let p = ui.ctx().layer_painter(layer).with_clip_rect(view);
     p.rect_filled(Rect::from_min_max(view.min, pos2(view.max.x, r.max.y + 8.0)), CornerRadius::same(0), t.base);
     let fill = Theme::tint(t.iris, if resp.hovered() { 0.16 } else { 0.10 });
-    p.rect(r, CornerRadius::same(8), fill, Stroke::new(1.0, Theme::tint(t.iris, 0.30)), StrokeKind::Inside);
-    p.rect_filled(
-        Rect::from_min_size(r.min + vec2(0.0, 6.0), vec2(3.0, r.height() - 12.0)),
-        CornerRadius::same(2),
-        t.iris,
-    );
+    p.rect_filled(r, CornerRadius::same(8), fill);
     p.galley(r.min + vec2(16.0, 9.0), galley, t.text);
     if resp.clicked() {
         app.log_scroll = Some((offset + at.min.y - view.min.y - 8.0).max(0.0));
@@ -327,50 +309,43 @@ fn outcome(ui: &mut Ui, t: &Theme, column: Column, need: crate::model::Need, sta
         (_, crate::model::Need::Review) => "Check",
         _ => "Needs you",
     };
-    egui::Frame::NONE
-        .fill(Theme::tint(c, 0.10))
-        .stroke(Stroke::new(1.0, Theme::tint(c, 0.35)))
-        .corner_radius(8)
-        .inner_margin(Margin::symmetric(12, 9))
-        .show(ui, |ui| {
+    egui::Frame::NONE.fill(Theme::tint(c, 0.10)).corner_radius(8).inner_margin(Margin::symmetric(12, 9)).show(
+        ui,
+        |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(label).font(font(W::SemiBold, 13.0)).color(t.readable(c, t.base)));
                 super::markdown::linked(ui, t, status, 13.0, t.text, true);
             });
-        });
+        },
+    );
 }
 
 fn ask_panel(ui: &mut Ui, t: &Theme, task: &Task) {
     let Some(ask) = &task.ask else { return };
-    egui::Frame::NONE
-        .fill(Theme::tint(t.gold, 0.10))
-        .stroke(Stroke::new(1.0, Theme::tint(t.gold, 0.45)))
-        .corner_radius(10)
-        .inner_margin(Margin::same(14))
-        .show(ui, |ui| {
+    egui::Frame::NONE.fill(Theme::tint(t.gold, 0.10)).corner_radius(10).inner_margin(Margin::same(14)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.spacing_mut().item_spacing.y = 8.0;
+        let head = format!("Claude wants to use {}", ask.tool);
+        ui.label(RichText::new(head).font(font(W::SemiBold, 14.0)).color(t.text));
+        egui::Frame::NONE.fill(t.base).corner_radius(6).inner_margin(Margin::symmetric(10, 7)).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 8.0;
-            let head = format!("Claude wants to use {}", ask.tool);
-            ui.label(RichText::new(head).font(font(W::SemiBold, 14.0)).color(t.text));
-            egui::Frame::NONE.fill(t.base).corner_radius(6).inner_margin(Margin::symmetric(10, 7)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                let s = if ask.summary.is_empty() { ask.input.to_string() } else { ask.summary.clone() };
-                ui.label(RichText::new(format::line(&s, 400)).font(font(W::Mono, 12.5)).color(t.text));
-            });
-            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
-            let p = ui.painter();
-            let x = parts::hints(p, t, r.left_center(), &[("y", "Allow"), ("a", "Always allow"), ("d", "Deny")]);
-            parts::text(
-                p,
-                pos2(x, r.center().y),
-                Align2::LEFT_CENTER,
-                "or type what to do instead",
-                W::Medium,
-                12.0,
-                t.muted,
-            );
+            let s = if ask.summary.is_empty() { ask.input.to_string() } else { ask.summary.clone() };
+            ui.label(RichText::new(format::line(&s, 400)).font(font(W::Mono, 12.5)).color(t.text));
         });
+        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
+        let p = ui.painter();
+        let x = parts::hints(p, t, r.left_center(), &[("y", "Allow"), ("a", "Always allow"), ("d", "Deny")]);
+        parts::text(
+            p,
+            pos2(x, r.center().y),
+            Align2::LEFT_CENTER,
+            "or type what to do instead",
+            W::Medium,
+            12.0,
+            t.muted,
+        );
+    });
 }
 
 fn reply_box(ui: &mut Ui, t: &Theme, app: &mut App, task: &Task) {
@@ -386,8 +361,8 @@ fn reply_box(ui: &mut Ui, t: &Theme, app: &mut App, task: &Task) {
         _ => "Reply to Claude. Enter sends, Shift+Enter adds a line.",
     };
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 92.0), Sense::hover());
-    let stroke = if focused { Stroke::new(1.5, t.iris) } else { Stroke::new(1.0, t.hl_med) };
-    ui.painter().rect(r, CornerRadius::same(10), t.surface, stroke, StrokeKind::Inside);
+    let fill = if focused { t.surface.lerp_to_gamma(t.iris, 0.08) } else { t.surface };
+    ui.painter().rect_filled(r, CornerRadius::same(10), fill);
     let draft = app.drafts.entry(task.id).or_default();
     let edit = TextEdit::multiline(draft)
         .id(id)

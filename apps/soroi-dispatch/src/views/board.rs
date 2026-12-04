@@ -1,4 +1,4 @@
-use eframe::egui::{Align2, CornerRadius, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2};
+use eframe::egui::{Align2, CornerRadius, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2, vec2};
 
 use super::state_color;
 use crate::app::App;
@@ -209,9 +209,9 @@ fn card(
     let (r, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
     // The highlight fades between cards instead of jumping.
     let on = crate::theme::motion::toggle(ui.ctx(), eframe::egui::Id::unique(("card-on", task.id)), selected);
-    let fill = t.surface.lerp_to_gamma(t.overlay, on);
-    let stroke = Stroke::new(1.0 + 0.5 * on, t.hl_low.lerp_to_gamma(t.iris, on));
-    p.rect(r, CornerRadius::same(10), fill, stroke, StrokeKind::Inside);
+    // No border: the selected card shows by its fill.
+    let fill = t.surface.lerp_to_gamma(t.iris, 0.16 * on);
+    p.rect_filled(r, CornerRadius::same(10), fill);
     let x = r.min.x + PAD;
     let mut y = r.min.y + PAD;
     let mut right = r.max.x - PAD;

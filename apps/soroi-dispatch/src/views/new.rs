@@ -1,4 +1,4 @@
-use eframe::egui::{self, Align2, CornerRadius, Id, Sense, Stroke, StrokeKind, pos2, vec2};
+use eframe::egui::{self, Align2, CornerRadius, Id, Sense, pos2, vec2};
 
 use super::modal;
 use crate::app::App;
@@ -34,8 +34,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
                 let r = egui::Rect::from_min_size(pos2(x, row.min.y + 2.0), vec2(w, 26.0));
                 let resp = ui.interact(r, Id::unique(("new-login", &a.name)), Sense::click());
                 let fill = if on { Theme::tint(t.iris, 0.16) } else { t.surface };
-                let stroke = if on { Stroke::new(1.5, t.iris) } else { Stroke::new(1.0, t.hl_med) };
-                p.rect(r, CornerRadius::same(7), fill, stroke, StrokeKind::Inside);
+                p.rect_filled(r, CornerRadius::same(7), fill);
                 let c = if on { t.text } else { t.subtle };
                 parts::text(
                     &p,

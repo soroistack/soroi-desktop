@@ -7,8 +7,8 @@ use std::sync::Arc;
 use eframe::egui::text::{LayoutJob, TextFormat};
 use eframe::egui::text_selection::LabelSelectionState;
 use eframe::egui::{
-    self, Color32, CornerRadius, CursorIcon, FontData, FontFamily, FontId, FontInsert, FontPriority, InsertFontFamily,
-    Label, Margin, Rect, Sense, Stroke, Ui, vec2,
+    self, Color32, CursorIcon, FontData, FontFamily, FontId, FontInsert, FontPriority, InsertFontFamily, Label, Margin,
+    Sense, Stroke, Ui, vec2,
 };
 
 use crate::theme::{Theme, W, font};
@@ -132,11 +132,10 @@ fn item(ui: &mut Ui, t: &Theme, indent: f32, marker: &str, rest: &str, size: f32
 }
 
 fn quote(ui: &mut Ui, t: &Theme, rest: &str, size: f32) {
-    let resp = egui::Frame::NONE.inner_margin(Margin { left: 14, right: 0, top: 0, bottom: 0 }).show(ui, |ui| {
+    egui::Frame::NONE.fill(t.surface).corner_radius(6).inner_margin(Margin::symmetric(12, 6)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
         rich(ui, t, rest, size, t.subtle);
     });
-    let r = resp.response.rect;
-    ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(3.0, r.height())), CornerRadius::same(2), t.hl_high);
 }
 
 fn code_block(ui: &mut Ui, t: &Theme, code: &str, size: f32) {
