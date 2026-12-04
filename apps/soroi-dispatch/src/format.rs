@@ -86,6 +86,21 @@ pub fn until(at: i64, now: i64) -> String {
     }
 }
 
+/// When a limit window starts over, in local time: `today 18:40`, `tomorrow 06:00` or `Thu 06:00`.
+pub fn day_time(at: i64, now: i64) -> String {
+    if at <= 0 || at <= now {
+        return String::new();
+    }
+    let (a, n) = (crate::usage::local(at), crate::usage::local(now));
+    let days = (a.tm_year - n.tm_year) * 366 + (a.tm_yday - n.tm_yday);
+    let day = match days {
+        0 => "today".to_string(),
+        1 => "tomorrow".to_string(),
+        _ => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][a.tm_wday.clamp(0, 6) as usize].to_string(),
+    };
+    format!("{day} {:02}:{:02}", a.tm_hour, a.tm_min)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -99,6 +114,10 @@ mod tests {
         assert_eq!(until(100 + 5400, 100), "1h 30m");
         assert_eq!(until(100 + 2 * 86400 + 4 * 3600, 100), "2d 4h");
         assert_eq!(until(50, 100), "");
+        let now = 1_764_850_000;
+        assert!(day_time(now + 60, now).starts_with("today "));
+        assert_eq!(day_time(now + 3 * 86400, now).split(' ').next().map(str::len), Some(3));
+        assert_eq!(day_time(now - 1, now), "");
     }
 
     #[test]

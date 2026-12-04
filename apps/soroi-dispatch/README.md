@@ -53,7 +53,9 @@ starts in the start folder from Settings. Under the message the form shows your 
 a click picks the one that runs the task. `Enter` starts the task, `Shift+Enter` adds a line and
 `Ctrl+S` saves it to Todo.
 
-A narrow window shows the board as a 2 by 2 grid, and a very narrow one as one list.
+A narrow window shows the board as a 2 by 2 grid, and a very narrow one as one list. Up and
+Down go on into the column below or above. Cards keep their place while Claude works: a column
+changes order only when a card comes in or goes out.
 
 ## How it works
 
@@ -63,9 +65,16 @@ Dispatch tells Claude to end each turn with one line: `result:`, `needs input:` 
 That line picks the column.
 
 Dispatch also asks Claude to add a `preview: <URL or path>` line when there is something to look
-at: the dev server page, the deployed page, or a PNG screenshot for a small visual change. Each
-task gets its own screenshot folder in `~/.cache/soroi-dispatch/previews/`, and Claude may write
-there.
+at: the dev server page, the deployed page, or a PNG screenshot for a small visual change. It
+points only at what already exists, so it needs no tool or skill of its own. Each task gets its
+own screenshot folder in `~/.cache/soroi-dispatch/previews/`, and Claude may write there.
+
+When Claude finds the issue a task belongs to (a Linear or GitHub id, from your message or a
+branch name), it adds `ticket: KAA-50`, and the card shows the id.
+
+Each turn runs in a small runner process of its own (`soroi-dispatch --runner`), apart from the
+window. Close Dispatch and the turn goes on; the next start shows what happened meanwhile. The
+runner keeps its files in `~/.local/share/soroi-dispatch/runs/` while the turn runs.
 
 The process ends with the turn, so a task that waits for you uses no memory. A reply starts
 `claude --resume <session>`, also after a restart of Dispatch. Stopping a working card stops the
@@ -87,7 +96,7 @@ one; its session goes along, so the next reply goes on where it stopped. Dispatc
 logins by itself.
 
 The top bar shows every login's use like the claude-hud status line: the 5-hour and 7-day window,
-and when the 5-hour window starts over. Dispatch reads it with `claude -p /usage` at start and
+the time left in the 5-hour window and the day and time the 7-day window starts over. Dispatch reads it with `claude -p /usage` at start and
 every 5 minutes. That command sends no prompt and uses none of your limit. The task view shows the login, model and effort of the
 last turn. When a login reaches its limit, the card says so and `u` moves the task.
 

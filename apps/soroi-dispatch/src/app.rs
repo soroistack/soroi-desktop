@@ -129,6 +129,8 @@ pub struct App {
     pub per_row: usize,
     /// A scroll position for the transcript to jump to on the next frame.
     pub log_scroll: Option<f32>,
+    /// The transcript follows new text, because you are at its end.
+    pub log_follow: bool,
     /// Preview pictures by file path. None: the file is not a PNG Dispatch can show.
     previews: HashMap<String, Option<egui::TextureHandle>>,
     /// Usage numbers from `/usage` checks, by login name.
@@ -206,6 +208,7 @@ impl App {
             log_view: (0.0, 0.0, 0.0),
             per_row: 4,
             log_scroll: None,
+            log_follow: true,
             previews: HashMap::new(),
             usage_rx,
             usage_tx,
@@ -1003,6 +1006,7 @@ impl App {
 
     pub fn open(&mut self, id: u64) {
         self.selected = Some(id);
+        (self.log_follow, self.log_scroll) = (true, None);
         self.screen = Screen::Task(id);
         self.focus_reply = self.task(id).is_some_and(|t| t.ask.is_none() && t.column != Column::Todo);
     }

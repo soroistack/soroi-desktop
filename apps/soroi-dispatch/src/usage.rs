@@ -73,7 +73,7 @@ fn when(text: &str, now: i64) -> i64 {
     if t < now - 86_400 { at(today.tm_year + 1) } else { t }
 }
 
-fn local(now: i64) -> libc::tm {
+pub fn local(now: i64) -> libc::tm {
     // SAFETY: localtime_r writes only into the zeroed struct we pass.
     unsafe {
         let mut tm: libc::tm = std::mem::zeroed();

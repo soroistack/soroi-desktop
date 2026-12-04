@@ -91,10 +91,13 @@ const BODY: f32 = 16.0;
 const SMALL: f32 = 13.5;
 
 fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
-    let mut area = ScrollArea::vertical().id_salt(("log", task.id)).auto_shrink([false, false]).stick_to_bottom(true);
+    // Follows the end while you are there. egui's own stick_to_bottom would undo PgUp.
+    let mut area = ScrollArea::vertical().id_salt(("log", task.id)).auto_shrink([false, false]);
     if let Some(to) = app.log_scroll.take() {
         area = area.vertical_scroll_offset(to);
     }
+    let follow = app.log_follow;
+    let last_height = app.log_view.2;
     let out = area.show(ui, |ui| {
         ui.add_space(6.0);
         if task.column == Column::Todo && task.log.is_empty() {
@@ -133,8 +136,14 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
             outcome(ui, t, task);
         }
         ui.add_space(8.0);
+        // New text while you are at the end: show it. Without new text, your own scrolling stays.
+        if follow && (ui.min_rect().height() - last_height).abs() > 0.5 {
+            ui.scroll_to_cursor(Some(egui::Align::BOTTOM));
+        }
     });
-    app.log_view = (out.state.clamped_offset().y, out.inner_rect.height(), out.content_size.y);
+    let offset = out.state.clamped_offset().y;
+    app.log_view = (offset, out.inner_rect.height(), out.content_size.y);
+    app.log_follow = offset >= out.content_size.y - out.inner_rect.height() - 4.0;
 }
 
 /// What Claude gave to look at: PNG files as pictures, the rest as links. A click opens it.
