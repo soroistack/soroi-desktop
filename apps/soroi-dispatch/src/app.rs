@@ -966,7 +966,9 @@ impl App {
         }
         let typing = ctx.memory(|m| m.focused().is_some());
         if let Screen::Task(id) = self.screen {
-            if take(ctx, K::Escape, Modifiers::NONE) {
+            // Left in an empty reply box has nothing to move over, so it goes back like Esc.
+            let empty = self.drafts.get(&id).is_none_or(|d| d.is_empty());
+            if take(ctx, K::Escape, Modifiers::NONE) || (empty && take(ctx, K::ArrowLeft, Modifiers::NONE)) {
                 ctx.memory_mut(|m| m.stop_text_input());
                 self.screen = Screen::Board;
                 self.scroll_to_selected = true;
