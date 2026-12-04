@@ -93,7 +93,7 @@ mod live {
         fn CGConfigureDisplayOrigin(config: Ref, id: Id, x: i32, y: i32) -> i32;
         fn CGConfigureDisplayWithDisplayMode(config: Ref, id: Id, mode: Ref, options: Ref) -> i32;
         fn CGConfigureDisplayMirrorOfDisplay(config: Ref, id: Id, master: Id) -> i32;
-        fn CGCompleteConfiguration(config: Ref, option: u32) -> i32;
+        fn CGCompleteDisplayConfiguration(config: Ref, option: u32) -> i32;
         fn CGCancelDisplayConfiguration(config: Ref) -> i32;
     }
 
@@ -262,7 +262,7 @@ mod live {
                 CGCancelDisplayConfiguration(config);
                 return Err(e);
             }
-            let r = CGCompleteConfiguration(config, option);
+            let r = CGCompleteDisplayConfiguration(config, option);
             if r != 0 {
                 return Err(format!("macOS did not apply the layout ({r})"));
             }
