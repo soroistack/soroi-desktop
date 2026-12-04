@@ -298,7 +298,6 @@ export const APPS: DesktopApp[] = [
       height: 1057,
     },
     systems: "Linux and macOS",
-    install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh gangway`,
   },
   {
     id: "tidings",
