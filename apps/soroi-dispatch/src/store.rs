@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
@@ -7,6 +8,25 @@ use crate::model::{Column, Entry, Kind, Need, Task};
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Board {
     pub tasks: Vec<Task>,
+    /// The last usage seen per account, so the top bar has numbers before the first turn.
+    pub limits: BTreeMap<String, Usage>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Usage {
+    pub five_hour: f32,
+    pub seven_day: f32,
+    /// When each window starts over, in Unix seconds. 0: not known.
+    pub five_reset: i64,
+    pub seven_reset: i64,
+}
+
+impl Usage {
+    /// A window that has reset since Claude Code sent the numbers counts as unused.
+    pub fn now(&self, now: i64) -> (f32, f32) {
+        let fresh = |v: f32, reset: i64| if reset > 0 && now >= reset { 0.0 } else { v };
+        (fresh(self.five_hour, self.five_reset), fresh(self.seven_day, self.seven_reset))
+    }
 }
 
 pub fn path() -> Option<PathBuf> {
@@ -43,13 +63,18 @@ pub fn serialize(b: &Board) -> String {
         .map(|t| {
             json!({
                 "id": t.id, "title": t.title, "cwd": t.cwd.display().to_string(), "prompt": t.prompt,
-                "session": t.session, "column": t.column.key(), "need": t.need.key(), "status": t.status,
+                "session": t.session, "account": t.account, "model": t.model, "effort": t.effort, "column": t.column.key(), "need": t.need.key(), "status": t.status,
                 "created": t.created, "updated": t.updated, "cost": t.cost, "archived": t.archived,
                 "log": t.log.iter().map(|e| json!([e.kind.key(), e.text])).collect::<Vec<_>>(),
             })
         })
         .collect();
-    format!("{:#}\n", json!({ "version": 1, "tasks": tasks }))
+    let limits: serde_json::Map<String, Value> = b
+        .limits
+        .iter()
+        .map(|(k, u)| (k.clone(), json!([u.five_hour, u.seven_day, u.five_reset, u.seven_reset])))
+        .collect();
+    format!("{:#}\n", json!({ "version": 1, "limits": limits, "tasks": tasks }))
 }
 
 /// Skips what it cannot read, so a file from another version still opens.
@@ -80,6 +105,9 @@ pub fn parse(text: &str) -> Board {
                 cwd: PathBuf::from(s(o, "cwd")),
                 prompt: s(o, "prompt"),
                 session: o.get("session").and_then(Value::as_str).map(str::to_string),
+                account: s(o, "account"),
+                model: s(o, "model"),
+                effort: s(o, "effort"),
                 column: Column::from_key(&s(o, "column")).unwrap_or(Column::Todo),
                 need: Need::from_key(&s(o, "need")),
                 status: s(o, "status"),
@@ -92,7 +120,21 @@ pub fn parse(text: &str) -> Board {
             })
         })
         .collect();
-    Board { tasks }
+    let limits = v
+        .get("limits")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(k, a)| {
+            let n = |i: usize| a.get(i).and_then(Value::as_f64);
+            let reset = |i: usize| n(i).unwrap_or(0.0) as i64;
+            Some((
+                k.clone(),
+                Usage { five_hour: n(0)? as f32, seven_day: n(1)? as f32, five_reset: reset(2), seven_reset: reset(3) },
+            ))
+        })
+        .collect();
+    Board { tasks, limits }
 }
 
 #[cfg(test)]
@@ -103,11 +145,18 @@ mod tests {
     fn round_trip() {
         let mut t = Task::new(7, "Fix login", PathBuf::from("/code/app"), "Fix the flaky login test");
         t.session = Some("abc".into());
+        t.account = "claudep".into();
         t.set(Column::NeedsYou, Need::Failed, "pnpm missing");
         t.push(Kind::You, "Fix the flaky login test");
         t.push(Kind::Tool, "Bash  pnpm test");
         t.cost = 0.25;
-        let b = Board { tasks: vec![t] };
+        let b = Board {
+            tasks: vec![t],
+            limits: BTreeMap::from([(
+                "claudep".into(),
+                Usage { five_hour: 0.5, seven_day: 0.25, five_reset: 9, seven_reset: 99 },
+            )]),
+        };
         assert_eq!(parse(&serialize(&b)), b);
         assert_eq!(parse("not json"), Board::default());
         assert_eq!(parse(r#"{"tasks":[{"title":"no id"}]}"#).tasks.len(), 0);

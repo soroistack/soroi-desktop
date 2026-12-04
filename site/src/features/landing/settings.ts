@@ -168,18 +168,26 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     writes: true,
     keys: [
       { key: "theme", default: "system" },
-      { key: "claude", default: "", meaning: "The Claude Code program. Empty: `claude` on your PATH." },
-      { key: "model", default: "", meaning: "The model for new turns, like `opus` or `sonnet`. Empty: Claude Code's own default." },
+      { key: "folder", default: "", meaning: "The start folder of new tasks. Empty: your home folder." },
+      { key: "account", default: "", meaning: "The Claude login new tasks use, by name, like `claudep`. Empty: the first one found." },
+      {
+        key: "accounts",
+        default: "",
+        meaning:
+          "Your Claude logins as `name:dir` pairs, like `work:, me:~/.claude-me`. Empty: Dispatch finds plain `claude`, aliases that set `CLAUDE_CONFIG_DIR` and `~/.claude-*` folders.",
+      },
       {
         key: "permission_mode",
         default: "auto",
         meaning: "Claude Code's permission mode: `auto`, `acceptEdits`, `manual`, `plan`, `dontAsk` or `bypassPermissions`.",
       },
-      { key: "folder", default: "", meaning: "The start folder of new tasks. Empty: your home folder." },
+      { key: "model", default: "", meaning: "The model for new turns, like `opus` or `sonnet`. Empty: Claude Code's own default." },
+      { key: "effort", default: "", meaning: "`low`, `medium`, `high`, `xhigh` or `max`. Empty: the login's own effort setting." },
+      { key: "claude", default: "", meaning: "The Claude Code program. Empty: `claude` on your PATH." },
       {
         key: "config_dir",
         default: "",
-        meaning: "`CLAUDE_CONFIG_DIR` for each turn: which Claude Code login and settings. Empty: `~/.claude`.",
+        meaning: "Read from older settings files only: picks `account` by its folder. Saving Settings drops it.",
       },
     ],
     files: [

@@ -55,9 +55,51 @@ pub fn line(s: &str, max: usize) -> String {
     format!("{}\u{2026}", cut.trim_end())
 }
 
+/// `claude-opus-5-5` gives "Opus 5.5". Other ids come back as they are.
+pub fn model_name(id: &str) -> String {
+    let id = id.split('[').next().unwrap_or(id).trim();
+    let Some(rest) = id.strip_prefix("claude-") else { return id.to_string() };
+    let mut parts = rest.split('-').filter(|p| !(p.len() == 8 && p.chars().all(|c| c.is_ascii_digit())));
+    let Some(family) = parts.next() else { return id.to_string() };
+    let mut name: String = family.chars().take(1).flat_map(char::to_uppercase).chain(family.chars().skip(1)).collect();
+    let version: Vec<&str> = parts.collect();
+    if !version.is_empty() {
+        name.push(' ');
+        name.push_str(&version.join("."));
+    }
+    name
+}
+
+/// Time until `at` (Unix seconds), like "1h 30m" or "2d 4h". Empty when it has passed.
+pub fn until(at: i64, now: i64) -> String {
+    let s = at - now;
+    if at <= 0 || s <= 0 {
+        return String::new();
+    }
+    let (d, h, m) = (s / 86400, s % 86400 / 3600, s % 3600 / 60);
+    if d > 0 {
+        format!("{d}d {h}h")
+    } else if h > 0 {
+        format!("{h}h {m}m")
+    } else {
+        format!("{}m", m.max(1))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_models_and_waits() {
+        assert_eq!(model_name("claude-opus-5-5"), "Opus 5.5");
+        assert_eq!(model_name("claude-haiku-5-5[1m]"), "Haiku 5.5");
+        assert_eq!(model_name("claude-sonnet-4-5-20250929"), "Sonnet 4.5");
+        assert_eq!(model_name("gpt"), "gpt");
+        assert_eq!(until(100 + 5400, 100), "1h 30m");
+        assert_eq!(until(100 + 2 * 86400 + 4 * 3600, 100), "2d 4h");
+        assert_eq!(until(50, 100), "");
+    }
 
     #[test]
     fn helpers() {

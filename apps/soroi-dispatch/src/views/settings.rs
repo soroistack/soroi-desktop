@@ -1,8 +1,7 @@
-use eframe::egui::{self, Align2, Id, pos2};
+use eframe::egui::{self, Align2, Id, Rect, Ui, pos2};
 
 use super::modal;
-use crate::app::{App, MODE_ROW, THEME_ROW, themes};
-use crate::settings::MODES;
+use crate::app::{ACCOUNT_ROW, App, EFFORT_ROW, FOLDER_ROW, MODE_ROW, MODEL_ROW, PROGRAM_ROW, THEME_ROW, is_picker};
 use crate::theme::parts;
 use crate::theme::{Choice, Theme, W};
 
@@ -12,84 +11,120 @@ pub fn field_id(row: usize) -> Id {
 
 fn mode_note(mode: &str) -> &'static str {
     match mode {
-        "auto" => "The same auto mode as in the Claude Code terminal.",
-        "acceptEdits" => "Edits files without asking. Asks before commands.",
-        "manual" => "Asks before every edit and command.",
-        "plan" => "Only reads and plans. Changes nothing.",
-        "dontAsk" => "Never asks. What is not allowed in your settings is denied.",
-        "bypassPermissions" => "Never asks and allows everything.",
-        "" => "Claude Code's own default from its settings.",
-        _ => "A mode Dispatch does not know. Claude Code gets it as it is.",
+        "auto" => "Like auto mode in the Claude Code terminal",
+        "acceptEdits" => "Edits files without asking, asks before commands",
+        "manual" => "Asks before every edit and command",
+        "plan" => "Only reads and plans, changes nothing",
+        "dontAsk" => "Never asks, denies what your settings do not allow",
+        "bypassPermissions" => "Never asks, allows everything",
+        "" => "Claude Code's own default",
+        _ => "Claude Code gets it as it is",
     }
 }
 
-/// A row picked with Left and Right: the value on top, a note below. Returns true when clicked.
-fn picker(ui: &mut eframe::egui::Ui, t: &Theme, on: bool, value: &str, mono: bool, note: &str) -> bool {
-    let (r, resp) = modal::frame(ui, t, 52.0, on);
-    let p = ui.painter().with_clip_rect(r);
+/// A one-line row picked with Left and Right: the value, then a note. Returns true when clicked.
+fn picker(ui: &mut Ui, t: &Theme, on: bool, value: &str, mono: bool, note: &str) -> bool {
+    let (r, resp) = modal::frame(ui, t, 36.0, on);
+    let p = ui.painter().with_clip_rect(r.shrink(1.0));
+    let w = if mono { W::MonoMedium } else { W::SemiBold };
+    let vr = parts::text(&p, pos2(r.min.x + 12.0, r.center().y), Align2::LEFT_CENTER, value, w, 13.0, t.text);
+    let clip = Rect::from_min_max(pos2(vr.max.x + 12.0, r.min.y), pos2(r.max.x - 36.0, r.max.y));
+    let pn = p.with_clip_rect(clip);
+    parts::text(&pn, pos2(vr.max.x + 12.0, r.center().y), Align2::LEFT_CENTER, note, W::Medium, 12.0, t.muted);
+    let arrows = if on { t.subtle } else { t.hl_high };
     parts::text(
         &p,
-        pos2(r.min.x + 12.0, r.min.y + 16.0),
-        Align2::LEFT_CENTER,
-        value,
-        if mono { W::MonoMedium } else { W::SemiBold },
-        13.0,
-        t.text,
+        pos2(r.max.x - 12.0, r.center().y),
+        Align2::RIGHT_CENTER,
+        "\u{2190} \u{2192}",
+        W::Medium,
+        12.0,
+        arrows,
     );
-    parts::text(&p, pos2(r.min.x + 12.0, r.min.y + 36.0), Align2::LEFT_CENTER, note, W::Medium, 12.0, t.muted);
     resp.clicked()
 }
 
 pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
+    let accounts = app.accounts.clone();
     let Some(f) = &mut app.settings_form else { return };
     let focus = std::mem::take(&mut f.focus);
-    if focus && (f.row == MODE_ROW || f.row == THEME_ROW) {
+    if focus && is_picker(f.row) {
         ctx.memory_mut(|m| m.stop_text_input());
     }
     let at = |row: usize| focus && f.row == row;
-    let mut cycle = None;
-    modal::show(ctx, t, "settings", 600.0, |ui| {
+    let mut clicked = None;
+    modal::show(ctx, t, "settings", 620.0, |ui| {
         modal::heading(ui, t, "Settings", "Saved in ~/.config/soroi-dispatch/settings. New turns use them.");
+        let gap = |ui: &mut Ui| ui.add_space(6.0);
+
         modal::label(ui, t, "Start folder for new tasks");
-        modal::line(ui, t, field_id(0), &mut f.folder, "~/Code. Empty: your home folder", true, at(0));
-        ui.add_space(10.0);
-        modal::label(ui, t, "Claude config folder (CLAUDE_CONFIG_DIR): which login and settings");
-        let hint = "~/.claude-personal. Empty: Claude Code's default";
-        modal::line(ui, t, field_id(1), &mut f.config_dir, hint, true, at(1));
-        ui.add_space(10.0);
-        modal::label(ui, t, "Permission mode  \u{00b7}  \u{2190} \u{2192} to change");
-        let name = if f.mode.is_empty() { "default" } else { f.mode.as_str() };
-        if picker(ui, t, f.row == MODE_ROW, name, true, mode_note(&f.mode)) {
-            cycle = Some(MODE_ROW);
+        let hint = "~/Code. Empty: your home folder";
+        modal::line(ui, t, field_id(FOLDER_ROW), &mut f.folder, hint, true, at(FOLDER_ROW));
+        gap(ui);
+
+        modal::label(ui, t, "Claude login for new tasks  \u{00b7}  u moves a task to another one");
+        let a = accounts.iter().find(|a| a.name == f.account).or(accounts.first());
+        let note = a.map_or(String::new(), |a| {
+            let dir = a.dir.as_deref().map_or("plain claude".to_string(), crate::format::tilde);
+            if a.email.is_empty() {
+                format!("not logged in  \u{00b7}  {dir}")
+            } else {
+                format!("{}  \u{00b7}  {dir}", a.email)
+            }
+        });
+        if picker(ui, t, f.row == ACCOUNT_ROW, &f.account, true, &note) {
+            clicked = Some(ACCOUNT_ROW);
         }
-        ui.add_space(10.0);
+        gap(ui);
+
+        modal::label(ui, t, "Permission mode");
+        let mode = if f.mode.is_empty() { "default" } else { f.mode.as_str() };
+        if picker(ui, t, f.row == MODE_ROW, mode, true, mode_note(&f.mode)) {
+            clicked = Some(MODE_ROW);
+        }
+        gap(ui);
+
         modal::label(ui, t, "Model");
-        modal::line(ui, t, field_id(3), &mut f.model, "opus or sonnet. Empty: Claude Code's default", true, at(3));
-        ui.add_space(10.0);
+        let model = if f.model.is_empty() { "default" } else { f.model.as_str() };
+        let note = if f.model.is_empty() { "Claude Code's default for the login" } else { "--model for each turn" };
+        if picker(ui, t, f.row == MODEL_ROW, model, true, note) {
+            clicked = Some(MODEL_ROW);
+        }
+        gap(ui);
+
+        modal::label(ui, t, "Effort");
+        let own = a.map(|a| a.effort.as_str()).filter(|e| !e.is_empty());
+        let effort = if f.effort.is_empty() { "default" } else { f.effort.as_str() };
+        let note = match (f.effort.is_empty(), own) {
+            (true, Some(e)) => format!("the login's own setting: {e}"),
+            (true, None) => "Claude Code's default for the model".to_string(),
+            _ => "--effort for each turn".to_string(),
+        };
+        if picker(ui, t, f.row == EFFORT_ROW, effort, true, &note) {
+            clicked = Some(EFFORT_ROW);
+        }
+        gap(ui);
+
         modal::label(ui, t, "Claude Code program");
-        modal::line(ui, t, field_id(4), &mut f.claude, "Empty: claude on your PATH", true, at(4));
-        ui.add_space(10.0);
-        modal::label(ui, t, "Theme  \u{00b7}  \u{2190} \u{2192} to change");
+        let hint = "Empty: claude on your PATH";
+        modal::line(ui, t, field_id(PROGRAM_ROW), &mut f.claude, hint, true, at(PROGRAM_ROW));
+        gap(ui);
+
+        modal::label(ui, t, "Theme");
         let (name, note) = match f.theme {
-            Choice::System => ("System", "Follows the light or dark setting of your desktop."),
-            Choice::Fixed(p) => (p.label(), "The same in light and dark desktops."),
+            Choice::System => ("System", "follows your desktop's light or dark setting"),
+            Choice::Fixed(p) => (p.label(), "the same in light and dark desktops"),
         };
         if picker(ui, t, f.row == THEME_ROW, name, false, note) {
-            cycle = Some(THEME_ROW);
+            clicked = Some(THEME_ROW);
         }
+
         modal::error(ui, t, f.error.as_deref());
         modal::hints(ui, t, &[("Enter", "Save"), ("Tab", "Next"), ("\u{2190} \u{2192}", "Change"), ("Esc", "Cancel")]);
     });
-    if let Some(row) = cycle {
+    if let Some(row) = clicked {
         f.row = row;
-        if row == MODE_ROW {
-            let i = MODES.iter().position(|m| *m == f.mode).map_or(0, |i| (i + 1) % MODES.len());
-            f.mode = MODES[i].to_string();
-        } else {
-            let all = themes();
-            let i = all.iter().position(|c| *c == f.theme).unwrap_or(0);
-            f.theme = all[(i + 1) % all.len()];
-        }
         ctx.memory_mut(|m| m.stop_text_input());
+        app.cycle_setting(1);
     }
 }

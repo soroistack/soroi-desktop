@@ -12,6 +12,8 @@ and says in one line what it needs from you. Keyboard only.
   card and type what Claude should do instead.
 - **Clean titles**: the first line of your message becomes the card title, and `e` renames it. No
   random chat titles.
+- **Several Claude logins**: each task runs on one of your logins, like `claude` and `claudep`,
+  and the top bar shows the use of each.
 - **Like Claude Code, in a window**: the task view shows the transcript, the tools Claude uses and
   a reply box. `Enter` sends, `Shift+Enter` adds a line.
 - **Your subscription**: Dispatch runs the `claude` program, so it uses your own Claude Code
@@ -32,14 +34,18 @@ and says in one line what it needs from you. Keyboard only.
 | `y` `a` `d`           | Allow, always allow or deny a permission |
 | `s`                   | Start a Todo card                        |
 | `e`                   | Rename the card                          |
+| `u`                   | Move the card to your other Claude login |
 | `x`                   | Stop a running task, or archive the card |
 | `Shift` + arrows      | Move a card to another column            |
 | `,`                   | Settings                                 |
 
-In the task view, `Esc` goes back to the board, `Tab` opens the next card that needs you, and
-`r` puts the cursor in the reply box. The "New task" form asks only for the message: the first
-line becomes the card title (`e` changes it later) and the task starts in the start folder from
-Settings. `Enter` starts the task, `Shift+Enter` adds a line and `Ctrl+S` saves it to Todo.
+The task view keeps the cursor in the reply box, so its actions use `Ctrl` and work while you
+type: `Ctrl+R` renames, `Ctrl+D` stops or archives, `Ctrl+L` moves the task to another login and
+`Ctrl+,` opens Settings. `Esc` goes back to the board and `Tab` opens the next card that needs you.
+
+The "New task" form asks only for the message. The first line becomes the card title, and the task
+starts in the start folder from Settings on the default login. `Enter` starts the task,
+`Shift+Enter` adds a line, `Tab` picks another login and `Ctrl+S` saves it to Todo.
 
 ## How it works
 
@@ -49,25 +55,42 @@ Dispatch tells Claude to end each turn with one line: `result:`, `needs input:` 
 That line picks the column.
 
 The process ends with the turn, so a task that waits for you uses no memory. A reply starts
-`claude --resume <session>`, also after a restart of Dispatch. `x` on a working card stops the
+`claude --resume <session>`, also after a restart of Dispatch. Stopping a working card stops the
 turn like `Esc` in Claude Code; the session stays.
+
+Claude's text shows in Geist Mono, like Claude Code in a terminal, with its Markdown drawn: bold,
+inline code, lists, quotes, tables, code blocks and links you can click.
+
+## Claude logins
+
+Dispatch runs on your Claude subscription. It removes `ANTHROPIC_API_KEY` and
+`ANTHROPIC_AUTH_TOKEN` from each turn, and a card says so if a turn still bills an API key.
+
+It finds your logins by itself: plain `claude`, every shell alias that sets `CLAUDE_CONFIG_DIR`
+(`alias claudep='CLAUDE_CONFIG_DIR=$HOME/.claude-personal claude'` gives `claudep`), and other
+`~/.claude-*` folders with a login. Each task remembers its login. `u` moves a task to the next
+one; its session goes along, so the next reply goes on where it stopped. Dispatch never switches
+logins by itself.
+
+The top bar shows each login's use like the claude-hud status line: the 5-hour and 7-day window,
+and when the 5-hour window starts over. The task view shows the login, model and effort of the
+last turn. When a login reaches its limit, the card says so and `u` moves the task.
 
 ## Settings
 
 `,` opens them in the app. They live in `~/.config/soroi-dispatch/settings`, one `key=value`
 per line:
 
-| Key               | Default  | Meaning                                                                           |
-| ----------------- | -------- | --------------------------------------------------------------------------------- |
-| `theme`           | `system` | The color theme. Change it in Settings (`,`).                                     |
-| `folder`          |          | The start folder of new tasks. Empty: your home folder.                           |
-| `config_dir`      |          | `CLAUDE_CONFIG_DIR` for each turn: which login and settings. Empty: `~/.claude`.  |
+| Key               | Default  | Meaning                                                                                  |
+| ----------------- | -------- | ---------------------------------------------------------------------------------------- |
+| `theme`           | `system` | The color theme.                                                                         |
+| `folder`          |          | The start folder of new tasks. Empty: your home folder.                                  |
+| `account`         |          | The login new tasks use, by name, like `claudep`. Empty: the first one found.            |
+| `accounts`        |          | Your logins as `name:dir` pairs, like `work:, me:~/.claude-me`. Empty: found by itself.  |
 | `permission_mode` | `auto`   | `--permission-mode`: `auto`, `acceptEdits`, `manual`, `plan`, `dontAsk` or `bypassPermissions`. |
-| `model`           |          | `--model` for each turn, like `opus`. Empty: Claude Code's default.               |
-| `claude`          |          | The Claude Code program. Empty: `claude` on your PATH.                            |
-
-Set `config_dir` when you start Claude Code with another `CLAUDE_CONFIG_DIR`. Without it the
-turns use another login, and none of the permissions you already gave.
+| `model`           |          | `--model` for each turn, like `opus`. Empty: Claude Code's default.                      |
+| `effort`          |          | `--effort`: `low`, `medium`, `high`, `xhigh` or `max`. Empty: the login's own setting.   |
+| `claude`          |          | The Claude Code program. Empty: `claude` on your PATH.                                   |
 
 ## Run
 

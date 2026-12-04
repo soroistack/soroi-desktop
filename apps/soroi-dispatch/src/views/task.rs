@@ -24,7 +24,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, id: u64) {
     let rect = Rect::from_min_size(pos2(full.center().x - w / 2.0, full.min.y), vec2(w, full.height()));
 
     let head = Rect::from_min_size(rect.min, vec2(w, 58.0));
-    header(ui, t, &task, app.running(id), head);
+    let login = app.account_of(&task).name.clone();
+    header(ui, t, &task, app.running(id), &login, head);
 
     let bottom_h = if task.ask.is_some() { 250.0 } else { 96.0 };
     let log = Rect::from_min_max(pos2(rect.min.x, head.max.y + 8.0), pos2(rect.max.x, rect.max.y - bottom_h - 10.0));
@@ -40,7 +41,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, id: u64) {
     });
 }
 
-fn header(ui: &Ui, t: &Theme, task: &Task, running: bool, r: Rect) {
+fn header(ui: &Ui, t: &Theme, task: &Task, running: bool, login: &str, r: Rect) {
     let p = ui.painter();
     let title = parts::wrapped(p, &task.title, W::Bold, 20.0, t.text, r.width() - 140.0, 1);
     p.galley(r.min, title.clone(), t.text);
@@ -51,17 +52,34 @@ fn header(ui: &Ui, t: &Theme, task: &Task, running: bool, r: Rect) {
     let folder = format::tilde(&task.cwd);
     let p = &p.with_clip_rect(Rect::from_min_max(pos2(r.min.x, y - 10.0), pos2(r.max.x, y + 10.0)));
     let fr = parts::text(p, pos2(r.min.x + 18.0, y), Align2::LEFT_CENTER, &folder, W::MonoMedium, 11.0, t.muted);
+    let mut x = fr.max.x + 14.0;
     if let Some(s) = &task.session {
         let short: String = s.chars().take(8).collect();
-        let at = pos2(fr.max.x + 14.0, y);
-        parts::text(p, at, Align2::LEFT_CENTER, &format!("session {short}"), W::MonoMedium, 11.0, t.muted);
+        let sr =
+            parts::text(p, pos2(x, y), Align2::LEFT_CENTER, &format!("session {short}"), W::MonoMedium, 11.0, t.muted);
+        x = sr.max.x + 14.0;
     }
+    // The login, model and effort of the last turn, like the Claude Code status line.
+    let mut run = vec![login.to_string()];
+    if !task.model.is_empty() {
+        run.push(format::model_name(&task.model));
+    }
+    if !task.effort.is_empty() {
+        run.push(task.effort.clone());
+    }
+    let run = run.join("  \u{00b7}  ");
+    parts::text(p, pos2(x, y), Align2::LEFT_CENTER, &run, W::MonoMedium, 11.0, t.subtle);
     p.line_segment([pos2(r.min.x, r.max.y), pos2(r.max.x, r.max.y)], (1.0, t.hl_low));
 }
 
 fn tag_w(p: &eframe::egui::Painter, s: &str) -> f32 {
     parts::text_size(p, s, W::SemiBold, 11.0).x + 16.0
 }
+
+/// The transcript's text size: Geist Mono at 16 px, like Claude Code in the user's terminal.
+const BODY: f32 = 16.0;
+/// Tool lines and errors.
+const SMALL: f32 = 13.5;
 
 fn transcript(ui: &mut Ui, t: &Theme, task: &Task) {
     ScrollArea::vertical().id_salt(("log", task.id)).auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
@@ -83,18 +101,18 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task) {
                     if text.is_empty() {
                         continue;
                     }
-                    ui.label(RichText::new(text).font(font(W::Regular, 14.0)).color(t.text));
+                    super::markdown::show(ui, t, text, BODY, t.text);
                 }
                 Kind::Tool => {
                     let (name, rest) = e.text.split_once("  ").unwrap_or((&e.text, ""));
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
-                        ui.label(RichText::new(name).font(font(W::MonoMedium, 12.0)).color(t.subtle));
-                        ui.label(RichText::new(rest).font(font(W::Mono, 12.0)).color(t.muted));
+                        ui.label(RichText::new(name).font(font(W::MonoMedium, SMALL)).color(t.subtle));
+                        ui.label(RichText::new(rest).font(font(W::Mono, SMALL)).color(t.muted));
                     });
                 }
                 Kind::Error => {
-                    ui.label(RichText::new(&e.text).font(font(W::Mono, 12.0)).color(t.readable(t.love, t.base)));
+                    ui.label(RichText::new(&e.text).font(font(W::Mono, SMALL)).color(t.readable(t.love, t.base)));
                 }
                 Kind::Note => note(ui, t, &e.text),
             }
@@ -115,7 +133,7 @@ fn you(ui: &mut Ui, t: &Theme, text: &str) {
         .inner_margin(Margin { left: 16, right: 12, top: 9, bottom: 9 })
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new(text).font(font(W::Medium, 14.0)).color(t.text));
+            ui.label(RichText::new(text).font(font(W::MonoMedium, BODY)).color(t.text));
         });
     let r = resp.response.rect;
     let bar = Rect::from_min_size(r.min + vec2(0.0, 6.0), vec2(3.0, r.height() - 12.0));
