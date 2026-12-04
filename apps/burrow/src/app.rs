@@ -14,6 +14,8 @@ use crate::fs::trash::{Trash, Trashed};
 use crate::fs::{self, Entry, SortKey, Tab};
 use crate::clipboard;
 use crate::format;
+use crate::net::{self, Net};
+use crate::remote;
 use crate::pick::{self, Pick, request::Request};
 use crate::places::{self, Places};
 use crate::search::text::Line;
@@ -39,6 +41,8 @@ pub struct Options {
     pub tab: Option<Tab>,
     pub hidden: bool,
     pub theme_menu: bool,
+    /// Opens the "Connect to server" dialog at start, for screenshots.
+    pub connect: bool,
     pub demo: bool,
     pub search: Option<String>,
     pub scope: Option<Scope>,
@@ -64,6 +68,7 @@ impl Options {
                 crate::portal::PICK => o.pick = Some(pick::read_request(&value()?)?),
                 "--hidden" => o.hidden = true,
                 "--theme-menu" => o.theme_menu = true,
+                "--connect" => o.connect = true,
                 "--demo" => o.demo = true,
                 s if s.starts_with("--") => return Err(format!("unknown argument {a}")),
                 s => o.path = Some(PathBuf::from(s)),
@@ -200,6 +205,8 @@ pub struct App {
     pub settings: Settings,
     pub places: Places,
     places_at: Instant,
+    /// Phones and network shares.
+    pub net: Net,
     pub back: Vec<PathBuf>,
     pub fwd: Vec<PathBuf>,
     pub path_edit: Option<String>,
@@ -297,6 +304,7 @@ impl App {
             settings,
             places,
             places_at: Instant::now(),
+            net: Net::new(opts.demo, opts.connect),
             back: Vec::new(),
             fwd: Vec::new(),
             path_edit: None,
@@ -969,6 +977,56 @@ impl App {
         self.change(|s| s.hidden = !s.hidden);
     }
 
+    /// Handles finished mounts and refreshes of phones and shares.
+    fn poll_net(&mut self, ctx: &egui::Context) {
+        for ev in self.net.poll(ctx) {
+            match ev {
+                net::Event::Mounted { uri, kind, path } => {
+                    if kind == remote::Kind::Share {
+                        self.settings.servers.retain(|s| !remote::same_uri(s, &uri));
+                        self.settings.servers.insert(0, uri);
+                        self.settings.servers.truncate(12);
+                        self.settings.save();
+                    }
+                    self.net.dialog = None;
+                    self.go(ctx, path, true);
+                }
+                net::Event::NeedsLogin { uri } => {
+                    let d = self.net.dialog.get_or_insert_with(net::Connect::default);
+                    if d.user.is_empty() {
+                        d.user = remote::user_of(&uri).or_else(|| std::env::var("USER").ok()).unwrap_or_default();
+                    }
+                    d.address = uri;
+                    d.needs_login = true;
+                    d.error = None;
+                    d.focus = true;
+                }
+                net::Event::Failed(error) => match &mut self.net.dialog {
+                    Some(d) => d.error = Some(error.text()),
+                    None => self.toast(false, "Cannot connect", &error.text()),
+                },
+                net::Event::Unmounted { path } => {
+                    if let Some(p) = path
+                        && self.dir.starts_with(&p)
+                    {
+                        let home = self.home.clone();
+                        self.go(ctx, home, true);
+                    }
+                    self.toast(true, "Disconnected", "");
+                }
+                net::Event::UnmountFailed(e) => self.toast(false, "Cannot disconnect", &e),
+            }
+        }
+    }
+
+    /// Mounts a phone or share from the sidebar, or opens it when it is mounted.
+    pub fn open_remote(&mut self, ctx: &egui::Context, r: &remote::Remote) {
+        match &r.path {
+            Some(p) => self.go(ctx, p.clone(), true),
+            None => self.net.mount(ctx, r.uri.clone(), None),
+        }
+    }
+
     pub fn toast(&mut self, ok: bool, title: &str, detail: &str) {
         self.toast = Some(Toast { ok, title: title.into(), detail: detail.into(), at: Instant::now() });
     }
@@ -1087,6 +1145,7 @@ impl App {
             self.places_at = Instant::now();
             self.places.drives = places::drives();
         }
+        self.poll_net(ctx);
 
         self.poll_search(ctx);
         if self.search.is_none() && self.table.dirty && !self.listing.loading {
@@ -1155,7 +1214,7 @@ impl App {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
-        if self.confirm.is_some() {
+        if self.confirm.is_some() || self.net.dialog.is_some() {
             return;
         }
         let find = Id::unique(FIND_ID);
@@ -1572,6 +1631,7 @@ impl eframe::App for App {
             self.theme_popup(&ctx, &t);
         }
         self.show_confirm(&ctx, &t);
+        views::connect::show(&ctx, &t, self);
         self.show_toast(&ctx, &t);
         self.screenshot(&ctx);
     }

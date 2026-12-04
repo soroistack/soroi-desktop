@@ -9,7 +9,10 @@ arch=('x86_64')
 url="https://github.com/soroistack/soroi-desktop"
 license=('MIT')
 depends=('gcc-libs' 'glibc' 'libglvnd' 'libxkbcommon' 'wayland' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'xdg-utils')
-optdepends=('glib2: move files on other drives to their trash')
+optdepends=('glib2: move files on other drives to their trash'
+            'gvfs: network shares and phones in the sidebar'
+            'gvfs-mtp: Android phones'
+            'gvfs-smb: Windows and NAS shares')
 provides=('soroi-burrow')
 conflicts=('soroi-burrow' 'burrow')
 options=('!debug')

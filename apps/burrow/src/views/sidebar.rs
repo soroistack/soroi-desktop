@@ -5,12 +5,22 @@ use eframe::egui::{Align2, CornerRadius, CursorIcon, Rect, ScrollArea, Sense, Ui
 use super::bar;
 use crate::app::App;
 use crate::format;
+use crate::net::Connect;
 use crate::places::{Drive, Place};
+use crate::remote::{self, Kind, Remote};
 use crate::theme::parts::{self, Icon};
 use crate::theme::{Theme, W};
 
 const ROW_H: f32 = 32.0;
 const DRIVE_H: f32 = 46.0;
+
+enum NetAct {
+    Open(Remote),
+    Eject(Remote),
+    Connect,
+    Forget(String),
+    Install,
+}
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     ui.painter().rect_filled(rect, CornerRadius::same(10), t.surface);
@@ -19,6 +29,12 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     let places = app.places.clone();
     let dir = app.dir.clone();
     let in_trash = app.in_trash();
+    let mut net_act: Option<NetAct> = None;
+    let remotes = app.net.remotes.clone();
+    let gvfs = app.net.available;
+    let busy = app.net.busy().map(str::to_string);
+    let saved: Vec<String> =
+        app.settings.servers.iter().filter(|s| !remotes.iter().any(|r| remote::same_uri(&r.uri, s))).cloned().collect();
     let inner = rect.shrink2(vec2(8.0, 10.0));
     ui.scope_builder(UiBuilder::new().max_rect(inner), |ui| {
         ScrollArea::vertical().id_salt("sidebar").auto_shrink([false, false]).show(ui, |ui| {
@@ -56,6 +72,40 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
                     }
                 }
             }
+            // Phones and shares come from GVfs, which is Linux only.
+            if cfg!(target_os = "linux") {
+                ui.add_space(10.0);
+                head(ui, t, "Network");
+                if !gvfs {
+                    let tip = format!("Phones and network shares need GVfs. Click to copy the command:\n{}", remote::install_command());
+                    if action(ui, t, Icon::Network, "Needs GVfs, click to copy", true).on_hover_text(tip).clicked() {
+                        net_act = Some(NetAct::Install);
+                    }
+                } else {
+                    let saved_rows = saved.iter().map(|uri| Remote { label: remote::label_of(uri), kind: Kind::Share, uri: uri.clone(), path: None });
+                    for r in remotes.iter().cloned().chain(saved_rows) {
+                        let on = !in_trash && r.path.as_ref().is_some_and(|p| dir.starts_with(p));
+                        let connecting = busy.as_deref().is_some_and(|b| remote::same_uri(b, &r.uri));
+                        let (resp, eject) = remote_row(ui, t, &r, on, connecting);
+                        if eject {
+                            net_act = Some(NetAct::Eject(r.clone()));
+                        } else if resp.clicked() {
+                            net_act = Some(NetAct::Open(r.clone()));
+                        }
+                        if r.path.is_none() && r.kind == Kind::Share && saved.iter().any(|s| s == &r.uri) {
+                            resp.context_menu(|ui| {
+                                if parts::menu_item(ui, t, Icon::X, "Forget this server", None, false, 190.0).clicked() {
+                                    net_act = Some(NetAct::Forget(r.uri.clone()));
+                                    ui.close();
+                                }
+                            });
+                        }
+                    }
+                    if action(ui, t, Icon::Plus, "Connect to server…", false).clicked() {
+                        net_act = Some(NetAct::Connect);
+                    }
+                }
+            }
         });
     });
     if let Some(p) = go {
@@ -63,6 +113,21 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     }
     if empty_trash {
         app.ask_empty_trash();
+    }
+    match net_act {
+        Some(NetAct::Open(r)) => app.open_remote(ui.ctx(), &r),
+        Some(NetAct::Eject(r)) => app.net.unmount(ui.ctx(), &r),
+        Some(NetAct::Connect) => app.net.dialog = Some(Connect { focus: true, ..Connect::default() }),
+        Some(NetAct::Forget(uri)) => {
+            app.settings.servers.retain(|s| s != &uri);
+            app.settings.save();
+        }
+        Some(NetAct::Install) => {
+            let cmd = remote::install_command();
+            ui.ctx().copy_text(cmd.to_string());
+            app.toast(true, "Copied the install command", cmd);
+        }
+        None => {}
     }
 }
 
@@ -116,5 +181,50 @@ fn drive(ui: &mut Ui, t: &Theme, d: &Drive, on: bool) -> eframe::egui::Response 
     parts::text(&p.with_clip_rect(clip), pos2(clip.min.x, top), Align2::LEFT_CENTER, &d.label, W::Medium, 13.0, label_c);
     let track = Rect::from_min_max(pos2(r.min.x + 36.0, r.max.y - 13.0), pos2(r.max.x - 10.0, r.max.y - 9.0));
     bar(p, t, track, d.used_frac());
+    resp
+}
+
+/// A phone or share. A mounted one has an eject button; one that is not mounted shows in a softer colour.
+/// Returns the row and whether the eject button was clicked.
+fn remote_row(ui: &mut Ui, t: &Theme, r: &Remote, on: bool, connecting: bool) -> (eframe::egui::Response, bool) {
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::click());
+    let mounted = r.path.is_some();
+    let tip = if mounted { r.uri.clone() } else { format!("{}\nClick to connect", r.uri) };
+    let resp = resp.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(tip);
+    let eject_rect = Rect::from_center_size(pos2(rect.max.x - 16.0, rect.center().y), vec2(24.0, 24.0));
+    let eject = mounted && {
+        let e = ui.interact(eject_rect, ui.scope_id().with(("eject", &r.uri)), Sense::click()).on_hover_text("Disconnect");
+        if e.hovered() {
+            ui.painter().rect_filled(eject_rect, CornerRadius::same(5), t.hl_med);
+        }
+        e.clicked()
+    };
+    row_bg(ui, t, rect, on, resp.hovered());
+    let p = ui.painter();
+    let ic = if r.kind == Kind::Phone { Icon::Phone } else { Icon::Network };
+    let c = if on { t.iris } else if resp.hovered() { t.text } else { t.subtle };
+    parts::icon(p, pos2(rect.min.x + 20.0, rect.center().y), ic, 15.0, c);
+    if mounted {
+        parts::icon(p, eject_rect.center(), Icon::Eject, 13.0, t.muted);
+    }
+    let label_c = if on { t.iris } else if mounted { t.text } else { t.subtle };
+    let right = if mounted { eject_rect.min.x - 4.0 } else { rect.max.x - 6.0 };
+    let clip = Rect::from_min_max(pos2(rect.min.x + 36.0, rect.min.y), pos2(right, rect.max.y));
+    let label = if connecting { format!("{} · connecting…", r.label) } else { r.label.clone() };
+    let w = if on { W::SemiBold } else { W::Medium };
+    parts::text(&p.with_clip_rect(clip), pos2(clip.min.x, rect.center().y), Align2::LEFT_CENTER, &label, w, 13.0, label_c);
+    (resp, eject)
+}
+
+/// A row that does something instead of opening a folder, like "Connect to server".
+fn action(ui: &mut Ui, t: &Theme, ic: Icon, label: &str, warn: bool) -> eframe::egui::Response {
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::click());
+    let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+    row_bg(ui, t, r, false, resp.hovered());
+    let p = ui.painter();
+    let c = if warn { t.gold } else if resp.hovered() { t.text } else { t.muted };
+    parts::icon(p, pos2(r.min.x + 20.0, r.center().y), ic, 15.0, c);
+    let clip = Rect::from_min_max(pos2(r.min.x + 36.0, r.min.y), pos2(r.max.x - 6.0, r.max.y));
+    parts::text(&p.with_clip_rect(clip), pos2(clip.min.x, r.center().y), Align2::LEFT_CENTER, label, W::Medium, 13.0, c);
     resp
 }

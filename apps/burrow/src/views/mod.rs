@@ -1,3 +1,4 @@
+pub mod connect;
 pub mod details;
 pub mod files;
 pub mod pick;

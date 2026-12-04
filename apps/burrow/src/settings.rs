@@ -9,11 +9,13 @@ pub struct Settings {
     pub sort: SortKey,
     pub desc: bool,
     pub hidden: bool,
+    /// Network shares this person connected to, newest first. The sidebar offers them again.
+    pub servers: Vec<String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: Choice::System, sort: SortKey::Name, desc: false, hidden: false }
+        Settings { theme: Choice::System, sort: SortKey::Name, desc: false, hidden: false, servers: Vec::new() }
     }
 }
 
@@ -38,6 +40,7 @@ impl Settings {
                 "sort" => s.sort = SortKey::from_key(v).unwrap_or(s.sort),
                 "desc" => s.desc = v == "true",
                 "hidden" => s.hidden = v == "true",
+                "server" if !v.is_empty() => s.servers.push(v.to_string()),
                 _ => {}
             }
         }
@@ -45,7 +48,11 @@ impl Settings {
     }
 
     fn serialize(&self) -> String {
-        format!("theme={}\nsort={}\ndesc={}\nhidden={}\n", self.theme.key(), self.sort.key(), self.desc, self.hidden)
+        let mut out = format!("theme={}\nsort={}\ndesc={}\nhidden={}\n", self.theme.key(), self.sort.key(), self.desc, self.hidden);
+        for s in &self.servers {
+            out.push_str(&format!("server={s}\n"));
+        }
+        out
     }
 
     pub fn save(&self) {
@@ -69,7 +76,13 @@ mod tests {
 
     #[test]
     fn settings_round_trip() {
-        let s = Settings { theme: Choice::Fixed(Palette::Nord), sort: SortKey::Modified, desc: true, hidden: true };
+        let s = Settings {
+            theme: Choice::Fixed(Palette::Nord),
+            sort: SortKey::Modified,
+            desc: true,
+            hidden: true,
+            servers: vec!["smb://nas/photos/".into(), "sftp://me@host/".into()],
+        };
         assert_eq!(Settings::parse(&s.serialize()), s);
         assert_eq!(Settings::parse("theme=neon\nnonsense"), Settings::default());
     }

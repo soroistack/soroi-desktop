@@ -48,6 +48,9 @@ pub enum Icon {
     Picture,
     Video,
     Undo,
+    Phone,
+    Network,
+    Eject,
 }
 
 /// Paints an icon in a 16 px box scaled to `size`.
@@ -121,6 +124,24 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
             line(&[(4.0, 4.5), (4.8, 13.5), (11.2, 13.5), (12.0, 4.5)]);
             line(&[(6.8, 7.0), (6.8, 11.0)]);
             line(&[(9.2, 7.0), (9.2, 11.0)]);
+        }
+        Icon::Phone => {
+            closed(&[(4.5, 1.5), (11.5, 1.5), (11.5, 14.5), (4.5, 14.5)]);
+            line(&[(7.0, 12.0), (9.0, 12.0)]);
+        }
+        Icon::Network => {
+            closed(&[(5.0, 2.0), (11.0, 2.0), (11.0, 6.5), (5.0, 6.5)]);
+            line(&[(8.0, 6.5), (8.0, 10.0)]);
+            line(&[(3.0, 10.0), (13.0, 10.0)]);
+            line(&[(3.0, 10.0), (3.0, 12.0)]);
+            line(&[(13.0, 10.0), (13.0, 12.0)]);
+            p.circle_filled(pt(3.0, 13.2), 1.2 * k, c);
+            p.circle_filled(pt(13.0, 13.2), 1.2 * k, c);
+            p.circle_filled(pt(8.0, 11.5), 1.2 * k, c);
+        }
+        Icon::Eject => {
+            closed(&[(8.0, 3.0), (13.0, 9.0), (3.0, 9.0)]);
+            line(&[(3.0, 12.5), (13.0, 12.5)]);
         }
         Icon::Plus => {
             line(&[(8.0, 3.0), (8.0, 13.0)]);

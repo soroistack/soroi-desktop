@@ -4,6 +4,7 @@ mod date;
 mod demo;
 mod format;
 mod fs;
+mod net;
 mod pick;
 mod places;
 #[cfg(target_os = "linux")]
@@ -29,6 +30,7 @@ mod portal {
     }
 }
 mod preview;
+mod remote;
 mod search;
 mod settings;
 mod theme;

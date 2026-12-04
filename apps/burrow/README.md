@@ -16,6 +16,11 @@ left, the folder in the middle, a preview and the details of what you select on 
   and `Ctrl+Z` puts it back. Copies never overwrite: a taken name gets ` (copy)`.
 - **Kind tabs.** All, Folders, Images, Documents, Media and Code, with counts. `Tab` steps through them.
 - **Drives.** Mounted drives with free space, and GTK bookmarks from Nautilus and the file chooser.
+- **Phones and network shares.** The Network part of the sidebar lists plugged-in phones and mounted
+  shares. Click one to open it, the eject button disconnects it. "Connect to server" takes an address
+  like `smb://nas/photos` or `sftp://me@example.com` and asks for a login when the server wants one.
+  Servers you used stay in the list (right-click to forget one). This uses GVfs, like Nautilus:
+  `sudo pacman -S gvfs gvfs-mtp gvfs-smb` (Debian and Ubuntu: `sudo apt install gvfs-backends gvfs-fuse`). A phone opens after you unlock it and pick "File transfer".
 - **Themes.** Follows your GTK theme, or pick Rosé Pine, Catppuccin, Tokyo Night, Gruvbox, Nord or Dracula.
 
 ## Keys
