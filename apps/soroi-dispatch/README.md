@@ -19,7 +19,8 @@ and says in one line what it needs from you. Keyboard only.
   a reply box. `Enter` sends, `Shift+Enter` adds a line. `Ctrl+V` with an image on the clipboard adds it as
   `[Image #1]`, and Claude gets the picture with the message, like a paste in Claude Code. Links,
   also ones in backticks, open in the browser on a click. Previews show under the message that gave
-  them, and each "Check" or "Needs you" line stays where that turn ended.
+  them, and each "Check" or "Needs you" line stays where that turn ended. Once your last message scrolls
+  out of view, it stays pinned at the top of the chat, like in Claude Code; a click goes back to it.
 - **Your subscription**: Dispatch runs the `claude` program, so it uses your own Claude Code
   login, settings, CLAUDE.md files, MCP servers and hooks. It needs no API key. The top bar
   shows how much of your 5-hour and 7-day limits you have used.
