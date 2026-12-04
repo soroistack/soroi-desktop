@@ -133,6 +133,8 @@ pub struct App {
     pub log_follow: bool,
     /// Which sent message the reply box shows while you go through them with Up and Down.
     history_at: Option<(u64, usize)>,
+    /// The card last selected in each column, so Left and Right go back to it.
+    last_in: HashMap<Column, u64>,
     /// Images pasted into a task's reply box, in paste order. `[Image #N]` in the draft names one.
     pasted: HashMap<u64, Vec<std::path::PathBuf>>,
     /// When the inbox folder was last read.
@@ -223,6 +225,7 @@ impl App {
             log_scroll: None,
             log_follow: true,
             history_at: None,
+            last_in: HashMap::new(),
             pasted: HashMap::new(),
             inbox_at: None,
             previews: HashMap::new(),
@@ -393,11 +396,17 @@ impl App {
                 }
             }
         } else {
+            if let Some(id) = self.selected {
+                self.last_in.insert(Column::ALL[ci], id);
+            }
             let mut c = ci as isize + dc;
             while (0..Column::ALL.len() as isize).contains(&c) {
-                let col = self.column(Column::ALL[c as usize]);
+                let to = Column::ALL[c as usize];
+                let col = self.column(to);
                 if !col.is_empty() {
-                    self.selected = Some(col[row.min(col.len() - 1)].id);
+                    // Back to the card you left in that column; a new column takes the same row.
+                    let back = self.last_in.get(&to).filter(|id| col.iter().any(|t| t.id == **id));
+                    self.selected = Some(back.copied().unwrap_or(col[row.min(col.len() - 1)].id));
                     break;
                 }
                 c += dc;
