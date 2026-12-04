@@ -15,6 +15,8 @@ pub struct Account {
     pub email: String,
     /// `effortLevel` from the login's settings.json. Empty: Claude Code's default.
     pub effort: String,
+    /// The name you gave the login in Settings, like "Work". Empty: `name`.
+    pub label: String,
 }
 
 impl Account {
@@ -24,7 +26,12 @@ impl Account {
         let v: Value =
             std::fs::read_to_string(settings).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         let effort = v.get("effortLevel").and_then(Value::as_str).unwrap_or_default().to_string();
-        Account { name: name.to_string(), dir, email, effort }
+        Account { name: name.to_string(), dir, email, effort, label: String::new() }
+    }
+
+    /// The name to show: your own name for the login, else the alias or folder name.
+    pub fn shown(&self) -> &str {
+        if self.label.is_empty() { &self.name } else { &self.label }
     }
 
     /// Where Claude Code keeps this login's sessions.
@@ -90,6 +97,30 @@ pub fn find(setting: &str, home: &Path) -> Vec<Account> {
         add(&name, d, &mut out);
     }
     out
+}
+
+/// Puts the names from the `names` setting (`claude:Work,claudep:Personal`) on the logins.
+/// Tasks keep the login's own name, so a new name changes only what you see.
+pub fn apply_names(accounts: &mut [Account], setting: &str) {
+    for a in accounts.iter_mut() {
+        a.label = setting
+            .split(',')
+            .filter_map(|p| p.split_once(':'))
+            .find(|(n, _)| n.trim() == a.name)
+            .map(|(_, l)| l.trim().to_string())
+            .unwrap_or_default();
+    }
+}
+
+/// The `names` setting for these logins: `name:label` for each login with a name of its own.
+pub fn names_setting(accounts: &[Account]) -> String {
+    let clean = |s: &str| s.replace([',', ':'], " ").trim().to_string();
+    accounts
+        .iter()
+        .filter(|a| !a.label.trim().is_empty() && a.label.trim() != a.name)
+        .map(|a| format!("{}:{}", a.name, clean(&a.label)))
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// `alias claudep='CLAUDE_CONFIG_DIR=$HOME/.claude-personal claude'` gives ("claudep", ~/.claude-personal).
@@ -160,11 +191,20 @@ mod tests {
     }
 
     #[test]
+    fn names_logins() {
+        let mut a = find("claude:, claudep:/x", Path::new("/nowhere"));
+        apply_names(&mut a, "claudep:Personal, other:X");
+        assert_eq!((a[0].shown(), a[1].shown()), ("claude", "Personal"));
+        a[0].label = "Work, main".into();
+        assert_eq!(names_setting(&a), "claude:Work  main,claudep:Personal");
+    }
+
+    #[test]
     fn carries_a_session() {
         let root = std::env::temp_dir().join(format!("dispatch-carry-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        let a = Account { name: "a".into(), dir: Some(root.join("a")), email: String::new(), effort: String::new() };
-        let b = Account { name: "b".into(), dir: Some(root.join("b")), email: String::new(), effort: String::new() };
+        let a = Account::new("a", Some(root.join("a")), &root);
+        let b = Account::new("b", Some(root.join("b")), &root);
         std::fs::create_dir_all(root.join("a/projects/-x")).unwrap();
         std::fs::write(root.join("a/projects/-x/s1.jsonl"), "{}").unwrap();
         assert!(carry_session("s1", &a, &b, &root));

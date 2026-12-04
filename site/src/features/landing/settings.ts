@@ -177,6 +177,11 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
           "Your Claude logins as `name:dir` pairs, like `work:, me:~/.claude-me`. Empty: Dispatch finds plain `claude`, aliases that set `CLAUDE_CONFIG_DIR` and `~/.claude-*` folders.",
       },
       {
+        key: "names",
+        default: "",
+        meaning: "Your own names for the logins as `name:label` pairs, like `claude:Work,claudep:Personal`. Settings sets it.",
+      },
+      {
         key: "permission_mode",
         default: "auto",
         meaning: "Claude Code's permission mode: `auto`, `acceptEdits`, `manual`, `plan`, `dontAsk` or `bypassPermissions`.",

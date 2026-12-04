@@ -86,7 +86,7 @@ fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32) {
                 pieces.push(Piece::Gap(22.0));
             }
             if several {
-                pieces.push(Piece::Text(a.name.clone(), W::SemiBold, 12.0, t.subtle));
+                pieces.push(Piece::Text(a.shown().to_string(), W::SemiBold, 12.0, t.subtle));
                 pieces.push(Piece::Gap(10.0));
             }
             let Some(u) = u else {

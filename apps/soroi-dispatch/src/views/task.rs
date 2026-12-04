@@ -24,7 +24,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, id: u64) {
     let rect = Rect::from_min_size(pos2(full.center().x - w / 2.0, full.min.y), vec2(w, full.height()));
 
     let head = Rect::from_min_size(rect.min, vec2(w, 58.0));
-    let login = app.account_of(&task).name.clone();
+    let login = app.account_of(&task).shown().to_string();
     header(ui, t, &task, app.running(id), &login, head);
 
     let bottom_h = if task.ask.is_some() { 250.0 } else { 96.0 };
