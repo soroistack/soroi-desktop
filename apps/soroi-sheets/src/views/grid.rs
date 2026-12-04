@@ -10,7 +10,7 @@ use crate::app::{App, CELL_EDIT, Drag, Mode, Resize, Source};
 use crate::formula::address::{MAX_COLS, MAX_ROWS, col_name, key, key_col};
 use crate::formula::values::{Value, display};
 use crate::model::MIN_COL_W;
-use crate::sel::{Pos, Selection};
+use crate::sel::{self, Pos, Selection};
 use crate::theme::{Theme, W, font};
 
 pub const ROW_H: f32 = 26.0;
@@ -35,7 +35,7 @@ enum Hit {
 enum Act {
     Select(Pos, bool),
     SetSel(Selection),
-    Pick(Pos),
+    Pick(Pos, bool),
     Refocus,
     Commit,
     Edit,
@@ -55,6 +55,41 @@ fn edges(widths: &std::collections::BTreeMap<u32, f32>, count: u32, resize: Opti
     }
     out.push(x);
     out
+}
+
+/// A colored box on every cell or range that the formula being typed points at on this tab.
+/// The reference that a click, drag or arrow key is still changing has a dashed border.
+fn ref_boxes(p: &egui::Painter, t: &Theme, e: &crate::app::EditState, tab_name: &str, rows: u32, cols: u32, cell_rect: &dyn Fn(u32, u32) -> Rect) {
+    let Some(body) = e.text.strip_prefix('=') else { return };
+    // Half-typed text, like an open quote, has no boxes until the next key.
+    let Ok(tokens) = crate::formula::tokens::tokenize(body) else { return };
+    let live_from = sel::live_pick(&e.text, e.picked).map(|pk| e.text[..pk.at].chars().count() - 1);
+    let colors = [t.foam, t.gold, t.rose, t.pine, t.love];
+    let wanted = tab_name.to_lowercase();
+    for (i, tok) in tokens.iter().filter_map(|tk| match &tk.kind { crate::formula::tokens::Kind::Ref(r) => Some((tk.from, r)), _ => None }).enumerate() {
+        let (from, r) = tok;
+        if r.sheet.as_ref().is_some_and(|s| s.to_lowercase() != wanted) {
+            continue;
+        }
+        let end = r.end.unwrap_or(r.start);
+        let (r0, r1) = (r.start.row.unwrap_or(0), end.row.unwrap_or(rows - 1));
+        let (top, bottom) = (r0.min(r1), r0.max(r1).min(rows - 1));
+        let (left, right) = (r.start.col.min(end.col), r.start.col.max(end.col).min(cols - 1));
+        if top >= rows || left >= cols {
+            continue;
+        }
+        let rect = Rect::from_min_max(cell_rect(top, left).min, cell_rect(bottom, right).max);
+        let c = colors[i % colors.len()];
+        p.rect_filled(rect, 0.0, Theme::tint(c, 0.12));
+        let stroke = Stroke::new(2.0, c);
+        if live_from == Some(from) {
+            let r = rect.shrink(1.0);
+            let pts = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
+            p.extend(egui::Shape::dashed_line(&pts, stroke, 5.0, 3.0));
+        } else {
+            p.rect_stroke(rect, 0.0, stroke, StrokeKind::Inside);
+        }
+    }
 }
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
@@ -161,9 +196,11 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                     v.resize = Some(Resize { col: c, start_x: pos.x, start_w: w, width: w });
                 }
                 Hit::Cell(cell) => {
-                    let picks = v.edit.as_ref().is_some_and(|e| e.pick_at().is_some() && cell != v.sel.anchor);
+                    let picks = v.edit.as_ref().is_some_and(|e| {
+                        if shift { sel::live_pick(&e.text, e.picked).is_some() } else { e.pick_at().is_some() && cell != v.sel.anchor }
+                    });
                     if picks {
-                        acts.push(Act::Pick(cell));
+                        acts.push(Act::Pick(cell, shift));
                         v.drag = Some(Drag::Pick);
                     } else {
                         if v.edit.is_some() {
@@ -208,6 +245,14 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         {
             if let Some(r) = &mut v.resize {
                 r.width = (r.start_w + pos.x - r.start_x).max(MIN_COL_W);
+            } else if v.drag == Some(Drag::Pick) {
+                let inside = pos.clamp(cells_clip.min, cells_clip.max - vec2(1.0, 1.0));
+                let local = inside - origin;
+                let cell = ((((local.y - HEAD_H) / ROW_H).floor().max(0.0) as u32).min(rows - 1), col_at(local.x - HEAD_W));
+                let live = v.edit.as_ref().and_then(|e| sel::live_pick(&e.text, e.picked));
+                if live.is_some_and(|p| p.focus != cell) {
+                    acts.push(Act::Pick(cell, true));
+                }
             } else if let Some(d) = v.drag {
                 let inside = pos.clamp(cells_clip.min, cells_clip.max - vec2(1.0, 1.0));
                 let local = inside - origin;
@@ -285,6 +330,10 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             sp.rect_stroke(cell_rect(a.0, a.1), 0.0, Stroke::new(2.0, t.iris), StrokeKind::Inside);
         }
 
+        if let Some(e) = &v.edit {
+            ref_boxes(&p.with_clip_rect(cells_clip), t, e, &tab.name, rows, cols, &cell_rect);
+        }
+
         // Headers on top of the cells.
         let head_bg = t.base;
         let col_band = Rect::from_min_max(pos2(clip.min.x + HEAD_W, clip.min.y), pos2(clip.max.x, clip.min.y + HEAD_H));
@@ -358,8 +407,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                     v.sel = s;
                 }
             }
-            Act::Pick(pos) => {
-                app.pick_ref(pos);
+            Act::Pick(pos, extend) => {
+                app.pick_ref(pos, extend);
             }
             Act::Refocus => {
                 if let Some(e) = app.view.as_mut().and_then(|v| v.edit.as_mut()) {

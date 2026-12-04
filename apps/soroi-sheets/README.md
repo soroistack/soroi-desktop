@@ -11,8 +11,10 @@ and on your other computers.
   `NOT`, `ROUND`, `INT`, `ABS`, `SQRT`, `MOD`, `POWER`, `CONCAT`, `CONCATENATE`, `LEN`, `UPPER`,
   `LOWER`, `TRIM`, `LEFT`, `RIGHT`, `SUMIF` and `COUNTIF`, with `+ - * / ^ & %` and comparisons.
   References work across tabs: `=Prices!B2`, `='Trip costs'!A1:A9`.
-- **Click to add a reference**: while you type a formula, a click on a cell after an operator or
-  `(` adds its address. A second click replaces it.
+- **Point at cells while you type a formula**: after `=`, an operator, `(` or `,`, click a cell to
+  add its address, or drag across cells to add a range like `B2:D8`. Shift-click grows the last
+  reference into a range. The arrow keys point at cells too, and Shift with an arrow grows the range.
+  Every reference in the formula gets a colored box in the grid.
 - **References keep pointing at the same cells** when you insert or delete rows and columns or
   rename a tab.
 - **CSV**: open CSV, TSV and semicolon files (drop them on the window, or Ctrl+O) as a new sheet.
