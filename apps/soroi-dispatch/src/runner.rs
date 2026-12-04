@@ -168,8 +168,7 @@ pub fn main(dir: &Path) -> i32 {
 
 /// Starts a runner in its own session, so closing the window does not end it.
 pub fn spawn(dir: &Path) -> Result<(), String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let mut cmd = Command::new(exe);
+    let mut cmd = Command::new(program());
     cmd.arg("--runner").arg(dir).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     // SAFETY: setsid only changes the session of the new child before exec.
     unsafe {
@@ -182,6 +181,18 @@ pub fn spawn(dir: &Path) -> Result<(), String> {
     // Reaps the runner when it ends while the window is open.
     std::thread::spawn(move || child.wait());
     Ok(())
+}
+
+/// This program's file. An update replaces the file while the window runs, and Linux then
+/// names the old one "<path> (deleted)", so take the new file at the same path.
+fn program() -> PathBuf {
+    let exe = std::env::current_exe().unwrap_or_default();
+    if exe.exists() {
+        return exe;
+    }
+    let path = exe.to_string_lossy();
+    let new = PathBuf::from(path.strip_suffix(" (deleted)").unwrap_or(&path));
+    if new.exists() { new } else { PathBuf::from("soroi-dispatch") }
 }
 
 /// Where the runners of all tasks keep their files.
