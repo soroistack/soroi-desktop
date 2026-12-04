@@ -5,19 +5,18 @@ use serde_json::Value;
 use crate::format;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// A task starts when you write it, like a chat in Claude Code, so there is no Todo column.
 pub enum Column {
-    Todo,
     Working,
     NeedsYou,
     Done,
 }
 
 impl Column {
-    pub const ALL: [Column; 4] = [Column::Todo, Column::Working, Column::NeedsYou, Column::Done];
+    pub const ALL: [Column; 3] = [Column::Working, Column::NeedsYou, Column::Done];
 
     pub fn key(self) -> &'static str {
         match self {
-            Column::Todo => "todo",
             Column::Working => "working",
             Column::NeedsYou => "needs-you",
             Column::Done => "done",
@@ -30,7 +29,6 @@ impl Column {
 
     pub fn label(self) -> &'static str {
         match self {
-            Column::Todo => "Todo",
             Column::Working => "Working",
             Column::NeedsYou => "Needs you",
             Column::Done => "Done",
@@ -117,7 +115,7 @@ pub struct Task {
     pub id: u64,
     pub title: String,
     pub cwd: PathBuf,
-    /// The first message. A Todo card sends it when it starts.
+    /// The first message. A card that has not started sends it when it starts.
     pub prompt: String,
     /// The Claude Code session, for `--resume`.
     pub session: Option<String>,
@@ -159,6 +157,11 @@ const ENTRY_MAX: usize = 6000;
 const LOG_MAX: usize = 600;
 
 impl Task {
+    /// False for a card from an older board that was saved to Todo and never sent.
+    pub fn started(&self) -> bool {
+        self.session.is_some() || self.log.iter().any(|e| e.kind == Kind::You)
+    }
+
     pub fn new(id: u64, title: &str, cwd: PathBuf, prompt: &str) -> Task {
         let now = format::now();
         Task {
@@ -175,8 +178,8 @@ impl Task {
             run: String::new(),
             run_offset: 0,
             job: String::new(),
-            column: Column::Todo,
-            need: Need::None,
+            column: Column::NeedsYou,
+            need: Need::Question,
             status: String::new(),
             log: Vec::new(),
             created: now,

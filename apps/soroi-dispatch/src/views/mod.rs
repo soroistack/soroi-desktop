@@ -59,7 +59,12 @@ enum Piece {
     Text(String, W, f32, Color32),
     Bar(f32, Color32),
     Gap(f32),
+    /// The start and end of one login's box, so logins read as separate groups.
+    Open,
+    Close,
 }
+
+const BOX_PAD: f32 = 10.0;
 
 /// Each login's use, like the claude-hud status line: `name 5h ▬▬▬ 16% 1h 30m  7d ▬▬▬ 45%`.
 /// Drops reset times, then bars, when the bar has no room.
@@ -83,14 +88,18 @@ fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32) {
                 continue;
             }
             if !pieces.is_empty() {
-                pieces.push(Piece::Gap(22.0));
+                pieces.push(Piece::Gap(10.0));
             }
             if several {
-                pieces.push(Piece::Text(a.shown().to_string(), W::SemiBold, 12.0, t.subtle));
-                pieces.push(Piece::Gap(10.0));
+                pieces.push(Piece::Open);
+                pieces.push(Piece::Text(a.shown().to_string(), W::SemiBold, 13.0, t.text));
+                pieces.push(Piece::Gap(12.0));
             }
             let Some(u) = u else {
                 pieces.push(Piece::Text("checking".into(), W::Medium, 11.0, t.muted));
+                if several {
+                    pieces.push(Piece::Close);
+                }
                 continue;
             };
             let (five, seven) = u.now(now);
@@ -113,11 +122,15 @@ fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32) {
                 pieces.push(Piece::Gap(12.0));
             }
             pieces.pop();
+            if several {
+                pieces.push(Piece::Close);
+            }
         }
         let width = |pc: &Piece| match pc {
             Piece::Text(s, w, size, _) => parts::text_size(p, s, *w, *size).x,
             Piece::Bar(..) => 36.0,
             Piece::Gap(g) => *g,
+            Piece::Open | Piece::Close => BOX_PAD,
         };
         let total: f32 = pieces.iter().map(width).sum();
         if pieces.is_empty() || r.max.x - total < left {
@@ -125,6 +138,7 @@ fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32) {
         }
         let mut x = r.max.x - total;
         let y = r.center().y;
+        let mut open = None;
         for pc in &pieces {
             match pc {
                 Piece::Text(s, w, size, c) => {
@@ -137,6 +151,22 @@ fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32) {
                     p.rect_filled(fill, 3, *c);
                 }
                 Piece::Gap(_) => {}
+                Piece::Open => open = Some((x, p.add(eframe::egui::Shape::Noop))),
+                Piece::Close => {
+                    if let Some((x0, idx)) = open.take() {
+                        let b = Rect::from_min_max(pos2(x0, y - 13.0), pos2(x + BOX_PAD, y + 13.0));
+                        p.set(
+                            idx,
+                            eframe::egui::epaint::RectShape::new(
+                                b,
+                                7,
+                                t.surface,
+                                (1.0, t.hl_med),
+                                eframe::egui::StrokeKind::Inside,
+                            ),
+                        );
+                    }
+                }
             }
             x += width(pc);
         }
@@ -168,7 +198,10 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             if held {
                 v.insert(0, ("k", "Stop the background job, go on here"));
             }
-            v.extend([("s", "Start"), ("e", "Rename"), ("x", "Stop or archive"), ("Shift \u{2190}\u{2192}", "Move")]);
+            if app.selected.and_then(|id| app.task(id)).is_some_and(|t| !t.started()) {
+                v.push(("s", "Start"));
+            }
+            v.extend([("e", "Rename"), ("x", "Stop or archive"), ("Shift \u{2190}\u{2192}", "Move")]);
             if app.accounts.len() > 1 {
                 v.push(("u", "Other login"));
             }
@@ -206,7 +239,6 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
 pub fn state_color(t: &Theme, task: &crate::model::Task) -> Color32 {
     use crate::model::Need;
     match (task.column, task.need) {
-        (Column::Todo, _) => t.muted,
         (Column::Working, _) => t.iris,
         (Column::NeedsYou, Need::Failed) => t.love,
         (Column::NeedsYou, Need::Review) => t.foam,
