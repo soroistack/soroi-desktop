@@ -533,6 +533,8 @@ impl App {
         }
         if self.demo {
             if let Some(t) = self.task_mut(id) {
+                // A held session shows the error again, which sets the job again.
+                t.job.clear();
                 t.set(Column::Working, Need::None, "Starting Claude Code");
             }
             return;
@@ -543,6 +545,8 @@ impl App {
                 self.runs.insert(id, run);
                 if let Some(t) = self.task_mut(id) {
                     (t.run, t.run_offset) = (dir, 0);
+                    // A held session shows the error again, which sets the job again.
+                    t.job.clear();
                     t.set(Column::Working, Need::None, "Starting Claude Code");
                 }
             }
