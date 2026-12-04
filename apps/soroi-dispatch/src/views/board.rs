@@ -93,9 +93,12 @@ fn column(ui: &mut Ui, t: &Theme, app: &App, c: Column, rect: Rect) -> (Option<u
             ui.spacing_mut().item_spacing.y = 8.0;
             let now = format::now();
             let start = app.settings.folder_path();
+            let at = At { now, start: &start };
+            let several = app.accounts.len() > 1;
             for task in cards {
                 let selected = app.selected == Some(task.id);
-                let r = card(ui, t, task, selected, app.running(task.id), now, &start);
+                let login = several.then(|| app.account_of(task).name.as_str());
+                let r = card(ui, t, task, selected, app.running(task.id), &at, login);
                 if selected && app.scroll_to_selected {
                     r.scroll_to_me(None);
                 }
@@ -110,15 +113,23 @@ fn column(ui: &mut Ui, t: &Theme, app: &App, c: Column, rect: Rect) -> (Option<u
     (clicked, opened)
 }
 
+/// What every card on the board shares: the time now and the start folder from Settings.
+struct At<'a> {
+    now: i64,
+    start: &'a std::path::Path,
+}
+
+/// `login`: the task's login name, shown when there is more than one.
 fn card(
     ui: &mut Ui,
     t: &Theme,
     task: &Task,
     selected: bool,
     running: bool,
-    now: i64,
-    start: &std::path::Path,
+    at: &At,
+    login: Option<&str>,
 ) -> eframe::egui::Response {
+    let (now, start) = (at.now, at.start);
     let w = ui.available_width();
     let p = ui.painter().clone();
     let text_w = w - PAD * 2.0;
@@ -144,6 +155,10 @@ fn card(
     let age = format::ago(task.updated, now);
     let ar = parts::text(&p, pos2(right, y + 7.0), Align2::RIGHT_CENTER, &age, W::Medium, 11.0, t.muted);
     right = ar.min.x - 8.0;
+    if let Some(name) = login {
+        let lr = parts::text(&p, pos2(right, y + 7.0), Align2::RIGHT_CENTER, name, W::MonoMedium, 11.0, t.subtle);
+        right = lr.min.x - 8.0;
+    }
     if task.need == Need::Failed {
         let fr = parts::text(
             &p,

@@ -2,9 +2,24 @@
 
 use serde_json::json;
 
+use crate::accounts::Account;
 use crate::format;
 use crate::model::{Ask, Column, Kind, Need, Task};
-use crate::store::Board;
+use crate::store::{Board, Usage};
+
+/// Two made-up logins, like plain `claude` and a `claudep` alias.
+pub fn accounts() -> Vec<Account> {
+    let home = dirs::home_dir().unwrap_or_default();
+    vec![
+        Account { name: "claude".into(), dir: None, email: "you@work.example".into(), effort: String::new() },
+        Account {
+            name: "claudep".into(),
+            dir: Some(home.join(".claude-personal")),
+            email: "you@home.example".into(),
+            effort: "high".into(),
+        },
+    ]
+}
 
 pub fn board() -> Board {
     let home = dirs::home_dir().unwrap_or_default();
@@ -14,6 +29,11 @@ pub fn board() -> Board {
         let id = tasks.len() as u64 + 1;
         let mut t = Task::new(id, title, home.join(dir), title);
         t.session = (column != Column::Todo).then(|| format!("demo-{id}"));
+        t.account = if id.is_multiple_of(3) { "claude" } else { "claudep" }.into();
+        if column != Column::Todo {
+            t.model = "claude-opus-5-5".into();
+            t.effort = "high".into();
+        }
         t.set(column, need, status);
         t.created = now - ago - 600;
         t.updated = now - ago;
@@ -95,11 +115,18 @@ pub fn board() -> Board {
         (Kind::Tool, "Grep  eframe"),
         (
             Kind::Claude,
-            "The workspace pins eframe 0.36.1 in the root Cargo.toml. All apps take it from there, so one update moves every app.\n\nI'll update the lock file first, then build Gangway to see what breaks.",
+            "## Plan\n\nThe workspace pins `eframe 0.36.1` in the root **Cargo.toml**. All apps take it from there, so one update moves every app. The [egui changelog](https://github.com/emilk/egui/blob/main/CHANGELOG.md) lists two breaking changes:\n\n- `Context::style` is now *read only*\n- `Frame::none()` became `Frame::NONE`\n\n| App | Uses style | Uses Frame |\n|---|---|---|\n| Gangway | yes | 4 |\n| Burrow | no | 11 |\n\nI'll update the lock file first, then build Gangway to see what breaks:\n\n```sh\ncargo update -p eframe\ncargo build -p soroi-gangway\n```",
         ),
         (Kind::Tool, "Bash  cargo update -p eframe"),
     ] {
         t.push(k, s);
     }
-    Board { tasks }
+    let usage = |five_hour, seven_day, hours: i64| Usage {
+        five_hour,
+        seven_day,
+        five_reset: now + hours * 3600 + 1800,
+        seven_reset: now + 3 * 86400,
+    };
+    let limits = [("claude".to_string(), usage(0.16, 0.45, 1)), ("claudep".to_string(), usage(0.86, 0.61, 3))];
+    Board { tasks, limits: limits.into() }
 }

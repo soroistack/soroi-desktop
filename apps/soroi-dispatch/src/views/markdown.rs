@@ -1,0 +1,406 @@
+//! Claude's Markdown, drawn like Claude Code draws it in a terminal: one monospace font, bold,
+//! inline code, links you can click, lists, quotes, code blocks and tables.
+
+use std::ops::Range;
+use std::sync::Arc;
+
+use eframe::egui::text::{LayoutJob, TextFormat};
+use eframe::egui::text_selection::LabelSelectionState;
+use eframe::egui::{
+    self, Color32, CornerRadius, CursorIcon, FontData, FontFamily, FontId, FontInsert, FontPriority, InsertFontFamily,
+    Label, Margin, Rect, ScrollArea, Sense, Stroke, Ui, vec2,
+};
+
+use crate::theme::{Theme, W, font};
+
+const BOLD: &str = "dispatch-mono-bold";
+
+/// Adds Geist Mono SemiBold for bold text. The theme has only the regular and medium weights.
+pub fn install_font(ctx: &egui::Context) {
+    ctx.add_font(FontInsert {
+        name: BOLD.into(),
+        data: FontData::from_static(include_bytes!("../../assets/fonts/GeistMono-SemiBold.ttf")),
+        families: vec![InsertFontFamily { family: FontFamily::Name(BOLD.into()), priority: FontPriority::Highest }],
+    });
+}
+
+fn bold(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name(BOLD.into()))
+}
+
+/// Draws `text` as Markdown at `size`, in the color `color`.
+pub fn show(ui: &mut Ui, t: &Theme, text: &str, size: f32, color: Color32) {
+    ui.spacing_mut().item_spacing.y = size * 0.5;
+    let lines: Vec<&str> = text.lines().collect();
+    let mut i = 0;
+    let mut para: Vec<&str> = Vec::new();
+    let flush = |ui: &mut Ui, para: &mut Vec<&str>| {
+        if !para.is_empty() {
+            let joined = para.join("\n");
+            rich(ui, t, &joined, size, color);
+            para.clear();
+        }
+    };
+    while i < lines.len() {
+        let line = lines[i];
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("```") {
+            flush(ui, &mut para);
+            let mut code = Vec::new();
+            i += 1;
+            while i < lines.len() && !lines[i].trim_start().starts_with("```") {
+                code.push(lines[i]);
+                i += 1;
+            }
+            code_block(ui, t, &code.join("\n"), size);
+        } else if trimmed.is_empty() {
+            flush(ui, &mut para);
+        } else if trimmed.starts_with('|') {
+            flush(ui, &mut para);
+            let mut rows = Vec::new();
+            while i < lines.len() && lines[i].trim_start().starts_with('|') {
+                rows.push(lines[i].trim());
+                i += 1;
+            }
+            table(ui, t, &rows, size, color);
+            continue;
+        } else if let Some(h) = heading(trimmed) {
+            flush(ui, &mut para);
+            let mut job = LayoutJob::default();
+            let mut links = Vec::new();
+            inline(&mut job, &mut links, h, size, t.text, t, true);
+            paint(ui, job, &links, t.text, true);
+        } else if is_rule(trimmed) {
+            flush(ui, &mut para);
+            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), size * 0.6), Sense::hover());
+            ui.painter().hline(r.x_range(), r.center().y, Stroke::new(1.0, t.hl_med));
+        } else if let Some((marker, rest)) = list_item(trimmed) {
+            flush(ui, &mut para);
+            let indent = (line.len() - trimmed.len()) as f32 / 2.0;
+            item(ui, t, indent, &marker, rest, size, color);
+        } else if let Some(rest) = trimmed.strip_prefix('>') {
+            flush(ui, &mut para);
+            quote(ui, t, rest.trim_start(), size);
+        } else {
+            para.push(line);
+        }
+        i += 1;
+    }
+    flush(ui, &mut para);
+}
+
+fn heading(s: &str) -> Option<&str> {
+    let n = s.chars().take_while(|c| *c == '#').count();
+    (1..=6).contains(&n).then(|| s[n..].strip_prefix(' ')).flatten()
+}
+
+fn is_rule(s: &str) -> bool {
+    let s: String = s.chars().filter(|c| !c.is_whitespace()).collect();
+    s.len() >= 3 && (s.chars().all(|c| c == '-') || s.chars().all(|c| c == '*') || s.chars().all(|c| c == '_'))
+}
+
+/// `- x`, `* x`, `+ x` give a bullet; `1. x` and `1) x` keep their number.
+fn list_item(s: &str) -> Option<(String, &str)> {
+    for b in ["- ", "* ", "+ "] {
+        if let Some(rest) = s.strip_prefix(b) {
+            return Some(("\u{2022}".into(), rest));
+        }
+    }
+    let digits = s.chars().take_while(char::is_ascii_digit).count();
+    if (1..=3).contains(&digits) {
+        let rest = &s[digits..];
+        for sep in [". ", ") "] {
+            if let Some(r) = rest.strip_prefix(sep) {
+                return Some((format!("{}.", &s[..digits]), r));
+            }
+        }
+    }
+    None
+}
+
+fn item(ui: &mut Ui, t: &Theme, indent: f32, marker: &str, rest: &str, size: f32, color: Color32) {
+    let char_w = size * 0.6;
+    let lead = indent * char_w * 2.0 + char_w * (marker.chars().count() as f32 + 1.0);
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.add_space(indent * char_w * 2.0);
+        let (r, _) = ui.allocate_exact_size(vec2(lead - indent * char_w * 2.0, size * 1.3), Sense::hover());
+        let c = if marker == "\u{2022}" { t.muted } else { t.subtle };
+        ui.painter().text(r.left_top(), egui::Align2::LEFT_TOP, marker, font(W::MonoMedium, size), c);
+        ui.vertical(|ui| rich(ui, t, rest, size, color));
+    });
+}
+
+fn quote(ui: &mut Ui, t: &Theme, rest: &str, size: f32) {
+    let resp = egui::Frame::NONE.inner_margin(Margin { left: 14, right: 0, top: 0, bottom: 0 }).show(ui, |ui| {
+        rich(ui, t, rest, size, t.subtle);
+    });
+    let r = resp.response.rect;
+    ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(3.0, r.height())), CornerRadius::same(2), t.hl_high);
+}
+
+fn code_block(ui: &mut Ui, t: &Theme, code: &str, size: f32) {
+    egui::Frame::NONE.fill(t.surface).corner_radius(8).inner_margin(Margin::symmetric(12, 9)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let job = LayoutJob::simple(code.to_string(), font(W::Mono, size - 1.0), t.text, ui.available_width());
+        paint(ui, job, &[], t.text, true);
+    });
+}
+
+/// Tables line up because the font is monospace: each column is as wide as its widest cell.
+fn table(ui: &mut Ui, t: &Theme, rows: &[&str], size: f32, color: Color32) {
+    let cells = |r: &str| -> Vec<String> {
+        let r = r.trim().trim_start_matches('|').trim_end_matches('|');
+        r.split('|').map(|c| c.trim().replace("**", "").replace('`', "")).collect()
+    };
+    let is_sep = |r: &str| r.chars().all(|c| matches!(c, '|' | '-' | ':' | ' '));
+    let body: Vec<Vec<String>> = rows.iter().filter(|r| !is_sep(r)).map(|r| cells(r)).collect();
+    let n = body.iter().map(Vec::len).max().unwrap_or(0);
+    let widths: Vec<usize> =
+        (0..n).map(|i| body.iter().map(|r| r.get(i).map_or(0, |c| c.chars().count())).max().unwrap_or(0)).collect();
+    let mut job = LayoutJob::default();
+    for (ri, r) in body.iter().enumerate() {
+        for (ci, w) in widths.iter().enumerate() {
+            let cell = r.get(ci).map_or("", String::as_str);
+            let pad = w - cell.chars().count();
+            let f = if ri == 0 { bold(size) } else { font(W::MonoMedium, size) };
+            let c = if ri == 0 { t.text } else { color };
+            let mut format = TextFormat::simple(f, c);
+            if ri == 0 {
+                format.underline = Stroke::new(1.0, t.hl_high);
+            }
+            job.append(cell, 0.0, format);
+            let sep = if ci + 1 == widths.len() { String::new() } else { format!("{}  \u{2502}  ", " ".repeat(pad)) };
+            job.append(&sep, 0.0, TextFormat::simple(font(W::MonoMedium, size), t.hl_high));
+        }
+        if ri + 1 < body.len() {
+            job.append("\n", 0.0, TextFormat::simple(font(W::MonoMedium, size), color));
+        }
+    }
+    ScrollArea::horizontal().id_salt(ui.next_auto_id()).show(ui, |ui| paint(ui, job, &[], color, false));
+}
+
+/// One paragraph of inline Markdown.
+fn rich(ui: &mut Ui, t: &Theme, text: &str, size: f32, color: Color32) {
+    let mut job = LayoutJob::default();
+    let mut links = Vec::new();
+    inline(&mut job, &mut links, text, size, color, t, false);
+    paint(ui, job, &links, color, true);
+}
+
+/// Lays the job out as a selectable label. A click on a link opens it.
+/// `wrap`: break lines at the available width. Off for tables, which scroll sideways instead.
+fn paint(ui: &mut Ui, job: LayoutJob, links: &[(Range<usize>, String)], color: Color32, wrap: bool) {
+    let label = Label::new(job).sense(Sense::click());
+    let label = if wrap { label.wrap() } else { label.extend() };
+    let (pos, galley, resp) = label.layout_in_ui(ui);
+    let hit = resp.hover_pos().and_then(|p| link_at(&galley, p - pos, links));
+    LabelSelectionState::label_text_selection(ui, &resp, pos, galley, color, Stroke::NONE);
+    if let Some(url) = hit {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+        if resp.clicked() {
+            open(&url);
+        }
+    }
+}
+
+fn link_at(galley: &Arc<egui::Galley>, at: egui::Vec2, links: &[(Range<usize>, String)]) -> Option<String> {
+    if !galley.rect.expand(2.0).contains(at.to_pos2()) {
+        return None;
+    }
+    let i = galley.cursor_from_pos(at).index.0;
+    links.iter().find(|(r, _)| r.contains(&i)).map(|(_, u)| u.clone())
+}
+
+/// Opens a link in the default browser.
+fn open(url: &str) {
+    let program = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    let _ = std::process::Command::new(program)
+        .arg(url)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Style {
+    Plain,
+    Bold,
+    Italic,
+    Code,
+    Link,
+}
+
+/// Splits inline Markdown into styled runs: `code`, **bold**, *italic*, [text](url) and bare URLs.
+fn spans(s: &str) -> Vec<(Style, String, Option<String>)> {
+    let mut out: Vec<(Style, String, Option<String>)> = Vec::new();
+    let mut plain = String::new();
+    let b = s.as_bytes();
+    let mut i = 0;
+    let push_plain = |plain: &mut String, out: &mut Vec<(Style, String, Option<String>)>| {
+        if !plain.is_empty() {
+            out.push((Style::Plain, std::mem::take(plain), None));
+        }
+    };
+    while i < s.len() {
+        let rest = &s[i..];
+        let prev = s[..i].chars().next_back();
+        let word_start = prev.is_none_or(|c| !c.is_alphanumeric());
+        if rest.starts_with('\\') && rest.len() > 1 {
+            let c = rest[1..].chars().next().unwrap_or('\\');
+            if c.is_ascii_punctuation() {
+                plain.push(c);
+                i += 1 + c.len_utf8();
+                continue;
+            }
+        }
+        if rest.starts_with('`')
+            && let Some(end) = rest[1..].find('`')
+        {
+            push_plain(&mut plain, &mut out);
+            out.push((Style::Code, rest[1..1 + end].to_string(), None));
+            i += end + 2;
+            continue;
+        }
+        if (rest.starts_with("**") || rest.starts_with("__"))
+            && let Some(end) = rest[2..].find(&rest[..2])
+            && end > 0
+        {
+            push_plain(&mut plain, &mut out);
+            out.push((Style::Bold, rest[2..2 + end].to_string(), None));
+            i += end + 4;
+            continue;
+        }
+        if (b[i] == b'*' || (b[i] == b'_' && word_start))
+            && rest.len() > 2
+            && !rest[1..].starts_with(char::is_whitespace)
+            && let Some(end) = rest[1..].find(b[i] as char)
+            && end > 0
+            && !rest[1..1 + end].ends_with(char::is_whitespace)
+            && (b[i] == b'*' || rest[2 + end..].chars().next().is_none_or(|c| !c.is_alphanumeric()))
+        {
+            push_plain(&mut plain, &mut out);
+            out.push((Style::Italic, rest[1..1 + end].to_string(), None));
+            i += end + 2;
+            continue;
+        }
+        if rest.starts_with('[')
+            && let Some(close) = rest.find("](")
+            && let Some(end) = rest[close + 2..].find(')')
+        {
+            let label = &rest[1..close];
+            let url = &rest[close + 2..close + 2 + end];
+            if !label.contains(']') && !url.contains(char::is_whitespace) {
+                push_plain(&mut plain, &mut out);
+                out.push((Style::Link, label.to_string(), Some(url.to_string())));
+                i += close + 3 + end;
+                continue;
+            }
+        }
+        if word_start && (rest.starts_with("https://") || rest.starts_with("http://")) {
+            let mut end = rest.find(|c: char| c.is_whitespace() || c == '<' || c == '>').unwrap_or(rest.len());
+            while end > 0 && rest[..end].ends_with(['.', ',', ';', ':', ')', '!', '?', '\'', '"']) {
+                if rest[..end].ends_with(')') && rest[..end].matches('(').count() >= rest[..end].matches(')').count() {
+                    break;
+                }
+                end -= 1;
+            }
+            push_plain(&mut plain, &mut out);
+            out.push((Style::Link, rest[..end].to_string(), Some(rest[..end].to_string())));
+            i += end;
+            continue;
+        }
+        let c = rest.chars().next().unwrap_or(' ');
+        plain.push(c);
+        i += c.len_utf8();
+    }
+    push_plain(&mut plain, &mut out);
+    out
+}
+
+fn inline(
+    job: &mut LayoutJob,
+    links: &mut Vec<(Range<usize>, String)>,
+    s: &str,
+    size: f32,
+    color: Color32,
+    t: &Theme,
+    strong: bool,
+) {
+    for (style, text, url) in spans(s) {
+        let base = if strong { bold(size) } else { font(W::MonoMedium, size) };
+        let mut f = TextFormat::simple(base, color);
+        match style {
+            Style::Plain => {}
+            Style::Bold => {
+                f.font_id = bold(size);
+                f.color = t.text;
+            }
+            Style::Italic => f.italics = true,
+            Style::Code => f.color = t.readable(t.foam, t.base),
+            Style::Link => {
+                f.color = t.readable(t.iris, t.base);
+                f.underline = Stroke::new(1.0, f.color.gamma_multiply(0.6));
+            }
+        }
+        let start = job.text.chars().count();
+        job.append(&text, 0.0, f);
+        if let Some(u) = url {
+            links.push((start..job.text.chars().count(), u));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kinds(s: &str) -> Vec<(u8, String)> {
+        spans(s)
+            .into_iter()
+            .map(|(k, t, _)| {
+                let n = match k {
+                    Style::Plain => 0,
+                    Style::Bold => 1,
+                    Style::Italic => 2,
+                    Style::Code => 3,
+                    Style::Link => 4,
+                };
+                (n, t)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn splits_inline_markdown() {
+        assert_eq!(
+            kinds("Run `cargo test` in **apps/x**, see [docs](https://a.b/c)."),
+            vec![
+                (0, "Run ".into()),
+                (3, "cargo test".into()),
+                (0, " in ".into()),
+                (1, "apps/x".into()),
+                (0, ", see ".into()),
+                (4, "docs".into()),
+                (0, ".".into()),
+            ]
+        );
+        assert_eq!(
+            kinds("Open https://x.dev/a_b. snake_case_name stays"),
+            vec![(0, "Open ".into()), (4, "https://x.dev/a_b".into()), (0, ". snake_case_name stays".into())]
+        );
+        assert_eq!(kinds("2 * 3 * 4 and *this*"), vec![(0, "2 * 3 * 4 and ".into()), (2, "this".into())]);
+        assert_eq!(spans("[a](https://u)")[0].2.as_deref(), Some("https://u"));
+    }
+
+    #[test]
+    fn finds_blocks() {
+        assert_eq!(heading("## Plan"), Some("Plan"));
+        assert_eq!(heading("#hashtag"), None);
+        assert_eq!(list_item("- x").map(|(m, r)| (m, r.to_string())), Some(("\u{2022}".into(), "x".into())));
+        assert_eq!(list_item("12. y").map(|(m, _)| m), Some("12.".into()));
+        assert!(list_item("2024 was").is_none());
+        assert!(is_rule("---") && !is_rule("--"));
+    }
+}

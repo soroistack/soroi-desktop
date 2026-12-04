@@ -1,4 +1,5 @@
 pub mod board;
+pub mod markdown;
 pub mod modal;
 pub mod new;
 pub mod rename;
@@ -42,39 +43,95 @@ fn topbar(ui: &mut Ui, t: &Theme, app: &App) {
     if needs > 0 {
         sub.push_str(&format!(" \u{00b7} {needs} need{} you", if needs == 1 { "s" } else { "" }));
     }
-    parts::text(&p, pos2(name.max.x + 10.0, name.bottom() - 1.0), Align2::LEFT_BOTTOM, &sub, W::Medium, 12.0, t.muted);
-    if let Some((five, seven)) = app.limit.filter(|_| r.width() > 760.0) {
-        let mut x = r.max.x;
-        for (label, v) in [("7 d", seven), ("5 h", five)] {
-            let c = if v >= 0.95 {
-                t.love
-            } else if v >= 0.8 {
-                t.gold
-            } else {
-                t.subtle
-            };
-            let value = format!("{}%", (v * 100.0).round() as i32);
-            let vr = parts::text(
-                &p,
-                pos2(x, r.center().y),
-                Align2::RIGHT_CENTER,
-                &value,
-                W::MonoMedium,
-                12.0,
-                t.readable(c, t.base),
-            );
-            let lr = parts::text(
-                &p,
-                pos2(vr.min.x - 6.0, r.center().y),
-                Align2::RIGHT_CENTER,
-                label,
-                W::Medium,
-                12.0,
-                t.muted,
-            );
-            x = lr.min.x - 18.0;
+    let sub_r = parts::text(
+        &p,
+        pos2(name.max.x + 10.0, name.bottom() - 1.0),
+        Align2::LEFT_BOTTOM,
+        &sub,
+        W::Medium,
+        12.0,
+        t.muted,
+    );
+    usage(&p, t, app, r, sub_r.max.x + 32.0);
+}
+
+enum Piece {
+    Text(String, W, f32, Color32),
+    Bar(f32, Color32),
+    Gap(f32),
+}
+
+/// Each login's use, like the claude-hud status line: `name 5h ▬▬▬ 16% 1h 30m  7d ▬▬▬ 45%`.
+/// Drops reset times, then bars, when the bar has no room.
+fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32) {
+    let now = crate::format::now();
+    let several = app.accounts.len() > 1;
+    let color = |v: f32| {
+        if v >= 0.9 {
+            t.love
+        } else if v >= 0.7 {
+            t.gold
+        } else {
+            t.foam
         }
-        parts::text(&p, pos2(x, r.center().y), Align2::RIGHT_CENTER, "Claude use", W::Medium, 12.0, t.muted);
+    };
+    for detail in [2, 1, 0] {
+        let mut pieces = Vec::new();
+        for a in &app.accounts {
+            let Some(u) = app.usage(&a.name) else { continue };
+            let (five, seven) = u.now(now);
+            if !pieces.is_empty() {
+                pieces.push(Piece::Gap(22.0));
+            }
+            if several {
+                pieces.push(Piece::Text(a.name.clone(), W::SemiBold, 12.0, t.subtle));
+                pieces.push(Piece::Gap(10.0));
+            }
+            for (label, v, reset) in [("5h", five, u.five_reset), ("7d", seven, u.seven_reset)] {
+                pieces.push(Piece::Text(label.into(), W::Medium, 12.0, t.muted));
+                pieces.push(Piece::Gap(6.0));
+                if detail >= 1 {
+                    pieces.push(Piece::Bar(v, color(v)));
+                    pieces.push(Piece::Gap(6.0));
+                }
+                let pct = format!("{}%", (v * 100.0).round() as i32);
+                pieces.push(Piece::Text(pct, W::MonoMedium, 12.0, t.readable(color(v), t.base)));
+                let left_time = crate::format::until(reset, now);
+                if detail >= 2 && label == "5h" && !left_time.is_empty() {
+                    pieces.push(Piece::Gap(6.0));
+                    pieces.push(Piece::Text(left_time, W::Medium, 11.0, t.muted));
+                }
+                pieces.push(Piece::Gap(12.0));
+            }
+            pieces.pop();
+        }
+        let width = |pc: &Piece| match pc {
+            Piece::Text(s, w, size, _) => parts::text_size(p, s, *w, *size).x,
+            Piece::Bar(..) => 36.0,
+            Piece::Gap(g) => *g,
+        };
+        let total: f32 = pieces.iter().map(width).sum();
+        if pieces.is_empty() || r.max.x - total < left {
+            continue;
+        }
+        let mut x = r.max.x - total;
+        let y = r.center().y;
+        for pc in &pieces {
+            match pc {
+                Piece::Text(s, w, size, c) => {
+                    parts::text(p, pos2(x, y), Align2::LEFT_CENTER, s, *w, *size, *c);
+                }
+                Piece::Bar(v, c) => {
+                    let bar = Rect::from_min_size(pos2(x, y - 2.5), vec2(36.0, 5.0));
+                    p.rect_filled(bar, 3, t.hl_med);
+                    let fill = Rect::from_min_size(bar.min, vec2(36.0 * v.clamp(0.0, 1.0), 5.0));
+                    p.rect_filled(fill, 3, *c);
+                }
+                Piece::Gap(_) => {}
+            }
+            x += width(pc);
+        }
+        return;
     }
 }
 
@@ -89,13 +146,11 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             if ask {
                 v.extend([("y", "Allow"), ("a", "Always"), ("d", "Deny")]);
             }
-            v.extend([
-                ("s", "Start"),
-                ("e", "Rename"),
-                ("x", "Stop or archive"),
-                ("Shift \u{2190}\u{2192}", "Move"),
-                (",", "Settings"),
-            ]);
+            v.extend([("s", "Start"), ("e", "Rename"), ("x", "Stop or archive"), ("Shift \u{2190}\u{2192}", "Move")]);
+            if app.accounts.len() > 1 {
+                v.push(("u", "Other login"));
+            }
+            v.push((",", "Settings"));
             v
         }
         Screen::Task(_) => {
@@ -103,7 +158,11 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             if ask {
                 v.extend([("y", "Allow"), ("a", "Always"), ("d", "Deny")]);
             }
-            v.extend([("e", "Rename"), ("x", "Stop or archive"), (",", "Settings")]);
+            v.extend([("Ctrl R", "Rename"), ("Ctrl D", "Stop or archive")]);
+            if app.accounts.len() > 1 {
+                v.push(("Ctrl L", "Other login"));
+            }
+            v.push(("Ctrl ,", "Settings"));
             v
         }
     };

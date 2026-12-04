@@ -26,13 +26,35 @@ Ask questions with a needs input line, not with a tool.";
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     Session(String),
+    /// The model id the turn runs on, like `claude-opus-5-5`.
+    Model(String),
     Text(String),
-    Tool { name: String, summary: String },
+    Tool {
+        name: String,
+        summary: String,
+    },
     ToolError(String),
     Ask(Ask),
-    Result { text: String, error: bool, cost: f64 },
-    Limit { five_hour: f32, seven_day: f32 },
-    Exit { ok: bool, detail: String },
+    Result {
+        text: String,
+        error: bool,
+        cost: f64,
+    },
+    /// Use of each window, 0 to 1, and when it resets in Unix seconds. `rejected`: the login is over
+    /// its limit and this turn will not run.
+    Limit {
+        five_hour: f32,
+        seven_day: f32,
+        five_reset: i64,
+        seven_reset: i64,
+        rejected: bool,
+    },
+    /// The turn bills an API key, not the subscription. Holds where the key came from.
+    ApiKey(String),
+    Exit {
+        ok: bool,
+        detail: String,
+    },
 }
 
 pub struct Spec {
@@ -40,8 +62,10 @@ pub struct Spec {
     pub cwd: PathBuf,
     pub resume: Option<String>,
     pub model: String,
+    /// `--effort`. Empty: the login's own default.
+    pub effort: String,
     pub permission_mode: String,
-    /// `CLAUDE_CONFIG_DIR`: the Claude Code login and settings to use.
+    /// `CLAUDE_CONFIG_DIR`: the Claude Code login and settings to use. None: plain `claude`.
     pub config_dir: Option<PathBuf>,
     pub message: String,
 }
@@ -64,7 +88,9 @@ impl Spec {
         ]
         .map(String::from)
         .to_vec();
-        for (flag, v) in [("--model", &self.model), ("--permission-mode", &self.permission_mode)] {
+        for (flag, v) in
+            [("--model", &self.model), ("--effort", &self.effort), ("--permission-mode", &self.permission_mode)]
+        {
             if !v.trim().is_empty() {
                 a.extend([flag.to_string(), v.trim().to_string()]);
             }
@@ -91,9 +117,12 @@ pub struct Run {
 
 pub fn start(spec: Spec, task: u64, tx: Sender<(u64, Event)>, ctx: egui::Context) -> Result<Run, String> {
     let mut cmd = Command::new(&spec.program);
-    if let Some(dir) = &spec.config_dir {
-        cmd.env("CLAUDE_CONFIG_DIR", dir);
-    }
+    match &spec.config_dir {
+        Some(dir) => cmd.env("CLAUDE_CONFIG_DIR", dir),
+        None => cmd.env_remove("CLAUDE_CONFIG_DIR"),
+    };
+    // Claude Code prefers an API key over the subscription login. Dispatch runs on the subscription only.
+    cmd.env_remove("ANTHROPIC_API_KEY").env_remove("ANTHROPIC_AUTH_TOKEN");
     let mut child = cmd
         .args(spec.args())
         .current_dir(&spec.cwd)
@@ -226,7 +255,17 @@ pub fn parse(v: &Value, cwd: &Path) -> Vec<Event> {
     let s = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
     let mut out = Vec::new();
     match v.get("type").and_then(Value::as_str).unwrap_or_default() {
-        "system" if s(v, "subtype") == "init" => out.push(Event::Session(s(v, "session_id"))),
+        "system" if s(v, "subtype") == "init" => {
+            out.push(Event::Session(s(v, "session_id")));
+            let model = s(v, "model");
+            if !model.is_empty() {
+                out.push(Event::Model(model));
+            }
+            let key = s(v, "apiKeySource");
+            if !key.is_empty() && key != "none" {
+                out.push(Event::ApiKey(key));
+            }
+        }
         "assistant" => {
             for b in v.pointer("/message/content").and_then(Value::as_array).into_iter().flatten() {
                 match b.get("type").and_then(Value::as_str) {
@@ -282,7 +321,19 @@ pub fn parse(v: &Value, cwd: &Path) -> Vec<Event> {
                 v.pointer(&format!("/rate_limit_info/unifiedWindows/{k}/utilization")).and_then(Value::as_f64)
             };
             if let (Some(a), Some(b)) = (w("five_hour"), w("seven_day")) {
-                out.push(Event::Limit { five_hour: a as f32, seven_day: b as f32 });
+                let rejected = v.pointer("/rate_limit_info/status").and_then(Value::as_str) == Some("rejected");
+                let reset = |k: &str| {
+                    v.pointer(&format!("/rate_limit_info/unifiedWindows/{k}/resetsAt"))
+                        .and_then(Value::as_i64)
+                        .unwrap_or(0)
+                };
+                out.push(Event::Limit {
+                    five_hour: a as f32,
+                    seven_day: b as f32,
+                    five_reset: reset("five_hour"),
+                    seven_reset: reset("seven_day"),
+                    rejected,
+                });
             }
         }
         _ => {}
@@ -299,6 +350,9 @@ mod tests {
         let cwd = Path::new("/w");
         let init = json!({"type": "system", "subtype": "init", "session_id": "s1"});
         assert_eq!(parse(&init, cwd), vec![Event::Session("s1".into())]);
+        let keyed =
+            json!({"type": "system", "subtype": "init", "session_id": "s2", "apiKeySource": "ANTHROPIC_API_KEY"});
+        assert_eq!(parse(&keyed, cwd), vec![Event::Session("s2".into()), Event::ApiKey("ANTHROPIC_API_KEY".into())]);
         let tool = json!({"type": "assistant", "message": {"content": [
             {"type": "text", "text": "Looking."},
             {"type": "tool_use", "name": "Bash", "input": {"command": "ls"}},
@@ -318,7 +372,10 @@ mod tests {
         assert_eq!(parse(&res, cwd), vec![Event::Result { text: "result: ok".into(), error: false, cost: 0.5 }]);
         let lim = json!({"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": {
             "five_hour": {"utilization": 0.5}, "seven_day": {"utilization": 0.25}}}});
-        assert_eq!(parse(&lim, cwd), vec![Event::Limit { five_hour: 0.5, seven_day: 0.25 }]);
+        assert_eq!(
+            parse(&lim, cwd),
+            vec![Event::Limit { five_hour: 0.5, seven_day: 0.25, five_reset: 0, seven_reset: 0, rejected: false }]
+        );
         let err = json!({"type": "user", "message": {"content": [
             {"type": "tool_result", "is_error": true, "content": "denied"}]}});
         assert_eq!(parse(&err, cwd), vec![Event::ToolError("denied".into())]);
@@ -331,6 +388,7 @@ mod tests {
             cwd: "/w".into(),
             resume: Some("s1".into()),
             model: " opus ".into(),
+            effort: "high".into(),
             permission_mode: String::new(),
             config_dir: None,
             message: "hi".into(),
@@ -338,6 +396,7 @@ mod tests {
         let a = spec.args();
         assert!(a.windows(2).any(|w| w == ["--model", "opus"]));
         assert!(a.windows(2).any(|w| w == ["--resume", "s1"]));
+        assert!(a.windows(2).any(|w| w == ["--effort", "high"]));
         assert!(!a.iter().any(|x| x == "--permission-mode"));
     }
 }

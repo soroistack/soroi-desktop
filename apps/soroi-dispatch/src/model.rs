@@ -118,6 +118,12 @@ pub struct Task {
     pub prompt: String,
     /// The Claude Code session, for `--resume`.
     pub session: Option<String>,
+    /// The login that runs the task, by account name. Empty: the default account from Settings.
+    pub account: String,
+    /// The model id of the last turn, like `claude-opus-5-5`. Empty before the first turn.
+    pub model: String,
+    /// The effort of the last turn. Empty: not known.
+    pub effort: String,
     pub column: Column,
     pub need: Need,
     /// One line under the title: what Claude does now, what it needs, or its result.
@@ -144,6 +150,9 @@ impl Task {
             cwd,
             prompt: prompt.trim().to_string(),
             session: None,
+            account: String::new(),
+            model: String::new(),
+            effort: String::new(),
             column: Column::Todo,
             need: Need::None,
             status: String::new(),
@@ -202,7 +211,7 @@ pub enum Outcome {
 /// A card title from the first message: its first line, cut to fit.
 pub fn title_from(prompt: &str) -> String {
     let first = prompt.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("New task");
-    format::line(first, 64)
+    format::line(&first.replace("**", "").replace('`', ""), 64)
 }
 
 /// Claude's text without its last marker line. The task view shows that line in its own box.
@@ -271,6 +280,7 @@ mod tests {
         assert_eq!(without_marker("result: ok"), "");
         assert_eq!(without_marker("Just text."), "Just text.");
         assert_eq!(title_from("\n  Fix the login test\nmore"), "Fix the login test");
+        assert_eq!(title_from("Make **bold** `code` work"), "Make bold code work");
     }
 
     #[test]

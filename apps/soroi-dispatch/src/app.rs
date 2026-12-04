@@ -4,10 +4,11 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Event, Key as K, Margin, Modifiers, Ui};
 
+use crate::accounts::{self, Account};
 use crate::claude::{self, Answer, Run, Spec};
 use crate::model::{Column, Kind, Need, Task};
-use crate::settings::{MODES, Settings};
-use crate::store::{self, Board};
+use crate::settings::{EFFORTS, MODELS, MODES, Settings};
+use crate::store::{self, Board, Usage};
 use crate::theme::{self, Choice, Palette, Theme};
 use crate::{demo, format, views};
 
@@ -46,6 +47,8 @@ pub enum Screen {
 
 pub struct NewForm {
     pub prompt: String,
+    /// The account name. Tab steps through the accounts.
+    pub account: String,
     pub error: Option<String>,
     pub focus: bool,
 }
@@ -56,12 +59,13 @@ pub struct Rename {
     pub focus: bool,
 }
 
-/// The settings view while it is open. Rows: folder, Claude config folder, permission mode, model, program, theme.
+/// The settings view while it is open. Its rows are the `*_ROW` constants.
 pub struct SettingsForm {
     pub folder: String,
-    pub config_dir: String,
+    pub account: String,
     pub mode: String,
     pub model: String,
+    pub effort: String,
     pub claude: String,
     pub theme: Choice,
     pub row: usize,
@@ -70,9 +74,26 @@ pub struct SettingsForm {
     pub error: Option<String>,
 }
 
+pub const FOLDER_ROW: usize = 0;
+pub const ACCOUNT_ROW: usize = 1;
 pub const MODE_ROW: usize = 2;
-pub const THEME_ROW: usize = 5;
-pub const SETTINGS_ROWS: usize = 6;
+pub const MODEL_ROW: usize = 3;
+pub const EFFORT_ROW: usize = 4;
+pub const PROGRAM_ROW: usize = 5;
+pub const THEME_ROW: usize = 6;
+pub const SETTINGS_ROWS: usize = 7;
+
+/// Rows picked with Left and Right. The others are text fields.
+pub fn is_picker(row: usize) -> bool {
+    !matches!(row, FOLDER_ROW | PROGRAM_ROW)
+}
+
+/// The value after `cur` in `list`, `d` steps on, wrapping. A value not in the list goes to the first.
+fn step<T: Clone + PartialEq>(list: &[T], cur: &T, d: isize) -> T {
+    let n = list.len() as isize;
+    let i = list.iter().position(|x| x == cur).map_or(0, |i| (i as isize + d).rem_euclid(n));
+    list[i as usize].clone()
+}
 
 pub fn themes() -> Vec<Choice> {
     std::iter::once(Choice::System).chain(Palette::ALL.map(Choice::Fixed)).collect()
@@ -94,8 +115,11 @@ pub struct App {
     pub focus_reply: bool,
     /// A permission question came in for the open task: leave the reply box so y, a and d work.
     blur_reply: bool,
-    /// Subscription use: 5-hour and 7-day window, 0 to 1.
-    pub limit: Option<(f32, f32)>,
+    /// The Claude Code logins, found at start and when Settings are saved.
+    pub accounts: Vec<Account>,
+    home: std::path::PathBuf,
+    /// Tasks whose login said it is over its limit during this turn.
+    limited: HashSet<u64>,
     pub demo: bool,
     pub toast: Option<(String, Instant)>,
     pub scroll_to_selected: bool,
@@ -111,9 +135,22 @@ pub struct App {
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, opts: Options) -> App {
         theme::install(&cc.egui_ctx);
+        views::markdown::install_font(&cc.egui_ctx);
         let mut settings = if opts.demo { Settings::default() } else { Settings::load() };
         if let Some(c) = opts.theme {
             settings.theme = c;
+        }
+        let home = dirs::home_dir().unwrap_or_default();
+        let accounts = if opts.demo { demo::accounts() } else { accounts::find(&settings.accounts, &home) };
+        // Older settings files named the login by its folder.
+        if settings.account.is_empty() && !settings.config_dir.is_empty() {
+            let dir = format::expand(&settings.config_dir);
+            if let Some(a) = accounts.iter().find(|a| a.dir.as_deref() == Some(dir.as_path())) {
+                settings.account = a.name.clone();
+            }
+        }
+        if opts.demo {
+            settings.account = "claudep".into();
         }
         let mut board = if opts.demo { demo::board() } else { store::load() };
         for t in board.tasks.iter_mut().filter(|_| !opts.demo) {
@@ -136,7 +173,9 @@ impl App {
             drafts: HashMap::new(),
             focus_reply: false,
             blur_reply: false,
-            limit: opts.demo.then_some((0.42, 0.61)),
+            accounts,
+            home,
+            limited: HashSet::new(),
             demo: opts.demo,
             toast: None,
             scroll_to_selected: true,
@@ -149,8 +188,7 @@ impl App {
         };
         app.selected = app.first_needing_you().or_else(|| app.visible().first().map(|t| t.id));
         if let Some(id) = opts.open.filter(|id| app.task(*id).is_some()) {
-            app.selected = Some(id);
-            app.screen = Screen::Task(id);
+            app.open(id);
         }
         if opts.new {
             app.open_new();
@@ -175,6 +213,49 @@ impl App {
 
     pub fn visible(&self) -> Vec<&Task> {
         self.board.tasks.iter().filter(|t| !t.archived).collect()
+    }
+
+    /// The login new tasks use: the one named in Settings, else the first one found.
+    pub fn default_account(&self) -> &Account {
+        self.accounts.iter().find(|a| a.name == self.settings.account).unwrap_or(&self.accounts[0])
+    }
+
+    /// The task's login. A task with no account, or one that is gone, uses the default.
+    pub fn account_of(&self, t: &Task) -> &Account {
+        self.accounts.iter().find(|a| a.name == t.account).unwrap_or_else(|| self.default_account())
+    }
+
+    pub fn usage(&self, account: &str) -> Option<Usage> {
+        self.board.limits.get(account).copied()
+    }
+
+    /// Moves the task to the next login. The session goes along, so the next reply resumes it there.
+    pub fn switch_account(&mut self, id: u64) {
+        if self.accounts.len() < 2 {
+            self.say("Only one Claude Code login found");
+            return;
+        }
+        if self.running(id) {
+            self.say("Stop the task first (x)");
+            return;
+        }
+        let Some(t) = self.task(id) else { return };
+        let from = self.account_of(t).clone();
+        let to = step(&self.accounts, &from, 1);
+        let session = t.session.clone();
+        let carried =
+            self.demo || session.as_deref().is_none_or(|s| accounts::carry_session(s, &from, &to, &self.home));
+        let Some(t) = self.task_mut(id) else { return };
+        t.account = to.name.clone();
+        t.push(Kind::Note, &format!("Moved to {}", to.name));
+        if !carried {
+            t.session = None;
+            t.push(Kind::Note, "The session file is gone, so the next turn starts a new session");
+        }
+        if t.need == Need::Failed && t.status.contains("usage limit") {
+            t.set(Column::NeedsYou, Need::Question, &format!("Moved to {}. Reply to go on.", to.name));
+        }
+        self.say(&format!("Runs on {} now", to.name));
     }
 
     pub fn task(&self, id: u64) -> Option<&Task> {
@@ -247,7 +328,8 @@ impl App {
     }
 
     pub fn open_new(&mut self) {
-        self.new = Some(NewForm { prompt: String::new(), error: None, focus: true });
+        let account = self.default_account().name.clone();
+        self.new = Some(NewForm { prompt: String::new(), account, error: None, focus: true });
     }
 
     /// Adds the task from the form. `start` sends it to Claude at once.
@@ -263,7 +345,8 @@ impl App {
             return;
         }
         let id = self.board.tasks.iter().map(|t| t.id).max().unwrap_or(0) + 1;
-        let task = Task::new(id, &crate::model::title_from(&f.prompt), dir, &f.prompt);
+        let mut task = Task::new(id, &crate::model::title_from(&f.prompt), dir, &f.prompt);
+        task.account = f.account.clone();
         self.board.tasks.push(task);
         self.new = None;
         self.selected = Some(id);
@@ -294,9 +377,10 @@ impl App {
         let s = &self.settings;
         self.settings_form = Some(SettingsForm {
             folder: s.folder.clone(),
-            config_dir: s.config_dir.clone(),
+            account: self.default_account().name.clone(),
             mode: s.permission_mode.clone(),
             model: s.model.clone(),
+            effort: s.effort.clone(),
             claude: s.claude.clone(),
             theme: s.theme,
             row: 0,
@@ -307,17 +391,17 @@ impl App {
 
     pub fn submit_settings(&mut self) {
         let Some(f) = &mut self.settings_form else { return };
-        for (label, v) in [("start folder", &f.folder), ("Claude config folder", &f.config_dir)] {
-            if !v.trim().is_empty() && !format::expand(v).is_dir() {
-                f.error = Some(format!("The {label} {} does not exist", v.trim()));
-                return;
-            }
+        if !f.folder.trim().is_empty() && !format::expand(&f.folder).is_dir() {
+            f.error = Some(format!("The start folder {} does not exist", f.folder.trim()));
+            return;
         }
         let s = &mut self.settings;
         s.folder = f.folder.trim().to_string();
-        s.config_dir = f.config_dir.trim().to_string();
+        s.account = f.account.clone();
+        s.config_dir.clear();
         s.permission_mode = f.mode.trim().to_string();
         s.model = f.model.trim().to_string();
+        s.effort = f.effort.trim().to_string();
         s.claude = f.claude.trim().to_string();
         s.theme = f.theme;
         self.settings_form = None;
@@ -338,15 +422,24 @@ impl App {
 
     fn spawn(&mut self, id: u64, message: String) {
         let Some(t) = self.task(id) else { return };
+        let account = self.account_of(t).clone();
         let spec = Spec {
             program: self.settings.program(),
             cwd: t.cwd.clone(),
             resume: t.session.clone(),
             model: self.settings.model.clone(),
+            effort: self.settings.effort.clone(),
             permission_mode: self.settings.permission_mode.clone(),
-            config_dir: self.settings.config_path(),
+            config_dir: account.dir.clone(),
             message,
         };
+        let effort =
+            if self.settings.effort.is_empty() { account.effort.clone() } else { self.settings.effort.clone() };
+        self.limited.remove(&id);
+        if let Some(t) = self.task_mut(id) {
+            t.account = account.name;
+            t.effort = effort;
+        }
         if self.demo {
             if let Some(t) = self.task_mut(id) {
                 t.set(Column::Working, Need::None, "Starting Claude Code");
@@ -489,9 +582,27 @@ impl App {
     fn apply(&mut self, id: u64, e: claude::Event) {
         use claude::Event as E;
         let stopping = self.stopping.contains(&id);
+        if let E::Limit { five_hour, seven_day, five_reset, seven_reset, rejected } = e {
+            let Some(t) = self.task(id) else { return };
+            let name = self.account_of(t).name.clone();
+            self.board.limits.insert(name, Usage { five_hour, seven_day, five_reset, seven_reset });
+            if rejected {
+                self.limited.insert(id);
+            }
+            self.dirty = true;
+            return;
+        }
+        let limited = self.limited.contains(&id).then(|| {
+            let name = self.task(id).map(|t| self.account_of(t).name.clone()).unwrap_or_default();
+            format!("{name} reached its usage limit. u moves the task to another login.")
+        });
         let Some(t) = self.task_mut(id) else { return };
         match e {
             E::Session(s) => t.session = Some(s),
+            E::Model(m) => t.model = m,
+            E::ApiKey(source) => {
+                t.push(Kind::Error, &format!("This turn bills an API key ({source}), not your Claude subscription"))
+            }
             E::Text(s) => {
                 if let Some(last) = s.lines().map(str::trim).rfind(|l| !l.is_empty()) {
                     t.status = format::line(last, 300);
@@ -524,21 +635,26 @@ impl App {
                 if stopping {
                     t.push(Kind::Note, "Stopped by you");
                     t.set(Column::NeedsYou, Need::Question, "Stopped. Reply to go on.");
+                } else if let Some(why) = limited.filter(|_| error) {
+                    t.set(Column::NeedsYou, Need::Failed, &why);
                 } else if error && text.trim().is_empty() {
                     t.set(Column::NeedsYou, Need::Failed, "Claude Code reported an error. Reply to try again.");
                 } else {
                     t.finish_turn(&text);
                 }
             }
-            E::Limit { five_hour, seven_day } => self.limit = Some((five_hour, seven_day)),
+            E::Limit { .. } => {}
             E::Exit { ok, detail } => {
                 t.ask = None;
                 if t.column == Column::Working {
                     if stopping {
                         t.set(Column::NeedsYou, Need::Question, "Stopped. Reply to go on.");
                     } else {
-                        let why =
-                            if detail.is_empty() { "Claude Code stopped without a result".into() } else { detail };
+                        let why = match limited {
+                            Some(w) => w,
+                            None if detail.is_empty() => "Claude Code stopped without a result".into(),
+                            None => detail,
+                        };
                         t.push(Kind::Error, &why);
                         t.set(Column::NeedsYou, Need::Failed, &why);
                     }
@@ -563,8 +679,10 @@ impl App {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
+        let in_task = matches!(self.screen, Screen::Task(_));
         if self.settings_form.is_some() {
             self.settings_keys(ctx);
+            self.focus_reply |= in_task && self.settings_form.is_none();
             return;
         }
         if self.rename.is_some() {
@@ -573,6 +691,7 @@ impl App {
             } else if take(ctx, K::Enter, Modifiers::NONE) {
                 self.submit_rename();
             }
+            self.focus_reply |= in_task && self.rename.is_none();
             return;
         }
         if self.new.is_some() {
@@ -580,6 +699,11 @@ impl App {
                 self.new = None;
             } else if take(ctx, K::S, Modifiers::COMMAND) {
                 self.submit_new(false);
+            } else if take(ctx, K::Tab, Modifiers::NONE) || take(ctx, K::Tab, Modifiers::SHIFT) {
+                let names: Vec<String> = self.accounts.iter().map(|a| a.name.clone()).collect();
+                if let Some(f) = &mut self.new {
+                    f.account = step(&names, &f.account, 1);
+                }
             } else if take(ctx, K::Enter, Modifiers::NONE) {
                 self.submit_new(true);
             }
@@ -601,6 +725,24 @@ impl App {
                 }
                 return;
             }
+            // The reply box usually has the cursor, so task actions use Ctrl and work while typing.
+            // These keys run before the box reads input, so they never reach it.
+            if take(ctx, K::R, Modifiers::COMMAND) {
+                self.open_rename(id);
+                return;
+            }
+            if take(ctx, K::L, Modifiers::COMMAND) {
+                self.switch_account(id);
+                return;
+            }
+            if take(ctx, K::D, Modifiers::COMMAND) {
+                self.stop_or_archive(id);
+                return;
+            }
+            if take(ctx, K::Comma, Modifiers::COMMAND) {
+                self.open_settings();
+                return;
+            }
             if typing {
                 if take(ctx, K::Enter, Modifiers::NONE) {
                     self.reply(id);
@@ -610,17 +752,8 @@ impl App {
             if self.task(id).is_some_and(|t| t.ask.is_some()) {
                 self.answer_keys(ctx, id);
             }
-            if take(ctx, K::X, Modifiers::NONE) {
-                self.stop_or_archive(id);
-            }
             if take(ctx, K::S, Modifiers::NONE) {
                 self.start(id);
-            }
-            if take(ctx, K::E, Modifiers::NONE) {
-                self.open_rename(id);
-            }
-            if take(ctx, K::Comma, Modifiers::NONE) {
-                self.open_settings();
             }
             for k in [K::R, K::I, K::Enter] {
                 if take(ctx, k, Modifiers::NONE) {
@@ -668,6 +801,9 @@ impl App {
             }
             if take(ctx, K::E, Modifiers::NONE) {
                 self.open_rename(id);
+            }
+            if take(ctx, K::U, Modifiers::NONE) {
+                self.switch_account(id);
             }
             if self.task(id).is_some_and(|t| t.ask.is_some()) {
                 self.answer_keys(ctx, id);
@@ -723,45 +859,43 @@ impl App {
         if let Some(row) = (0..SETTINGS_ROWS).find(|r| Some(views::settings::field_id(*r)) == focused) {
             f.row = row;
         }
-        let step = if take(ctx, K::Tab, Modifiers::SHIFT) || take(ctx, K::ArrowUp, Modifiers::NONE) {
+        let mv = if take(ctx, K::Tab, Modifiers::SHIFT) || take(ctx, K::ArrowUp, Modifiers::NONE) {
             Some(SETTINGS_ROWS - 1)
         } else if take(ctx, K::Tab, Modifiers::NONE) || take(ctx, K::ArrowDown, Modifiers::NONE) {
             Some(1)
         } else {
             None
         };
-        if let Some(st) = step {
+        if let Some(st) = mv {
             f.row = (f.row + st) % SETTINGS_ROWS;
             f.focus = true;
         }
-        if f.row == MODE_ROW {
-            let dir = if take(ctx, K::ArrowRight, Modifiers::NONE) || take(ctx, K::Space, Modifiers::NONE) {
-                Some(1)
+        if is_picker(f.row) {
+            let d = if take(ctx, K::ArrowRight, Modifiers::NONE) || take(ctx, K::Space, Modifiers::NONE) {
+                1
             } else if take(ctx, K::ArrowLeft, Modifiers::NONE) {
-                Some(MODES.len() - 1)
+                -1
             } else {
-                None
+                0
             };
-            if let Some(d) = dir {
-                let i = MODES.iter().position(|m| *m == f.mode).map_or(0, |i| (i + d) % MODES.len());
-                f.mode = MODES[i].to_string();
-            }
             drop_text(ctx);
+            if d != 0 {
+                self.cycle_setting(d);
+            }
         }
-        if f.row == THEME_ROW {
-            let all = themes();
-            let dir = if take(ctx, K::ArrowRight, Modifiers::NONE) || take(ctx, K::Space, Modifiers::NONE) {
-                Some(1)
-            } else if take(ctx, K::ArrowLeft, Modifiers::NONE) {
-                Some(all.len() - 1)
-            } else {
-                None
-            };
-            if let Some(d) = dir {
-                let i = all.iter().position(|c| *c == f.theme).unwrap_or(0);
-                f.theme = all[(i + d) % all.len()];
-            }
-            drop_text(ctx);
+    }
+
+    /// Steps the current picker row of the settings view.
+    pub fn cycle_setting(&mut self, d: isize) {
+        let names: Vec<String> = self.accounts.iter().map(|a| a.name.clone()).collect();
+        let Some(f) = &mut self.settings_form else { return };
+        match f.row {
+            ACCOUNT_ROW => f.account = step(&names, &f.account, d),
+            MODE_ROW => f.mode = step(&MODES, &f.mode.as_str(), d).to_string(),
+            MODEL_ROW => f.model = step(&MODELS, &f.model.as_str(), d).to_string(),
+            EFFORT_ROW => f.effort = step(&EFFORTS, &f.effort.as_str(), d).to_string(),
+            THEME_ROW => f.theme = step(&themes(), &f.theme, d),
+            _ => {}
         }
     }
 
