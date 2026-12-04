@@ -237,8 +237,12 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
 
 /// The color of a card's state: its status dot and status line.
 pub fn state_color(t: &Theme, task: &crate::model::Task) -> Color32 {
+    color_of(t, task.column, task.need)
+}
+
+pub fn color_of(t: &Theme, column: Column, need: crate::model::Need) -> Color32 {
     use crate::model::Need;
-    match (task.column, task.need) {
+    match (column, need) {
         (Column::Working, _) => t.iris,
         (Column::NeedsYou, Need::Failed) => t.love,
         (Column::NeedsYou, Need::Review) => t.foam,

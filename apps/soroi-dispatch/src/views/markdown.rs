@@ -234,6 +234,35 @@ fn fit(natural: &[f32], avail: f32) -> Vec<f32> {
     }
 }
 
+/// Plain text whose links open on a click, like your messages and the outcome lines.
+/// `sans`: the UI font instead of the transcript's mono font; code stays mono.
+pub fn linked(ui: &mut Ui, t: &Theme, text: &str, size: f32, color: Color32, sans: bool) {
+    let mut job = LayoutJob::default();
+    let mut links = Vec::new();
+    for (style, s, url) in spans(text) {
+        let mono = style == Style::Code || !sans;
+        let mut f = TextFormat::simple(font(if mono { W::MonoMedium } else { W::Medium }, size), color);
+        if url.is_some() {
+            f.color = t.readable(t.iris, t.base);
+            f.underline = Stroke::new(1.0, f.color.gamma_multiply(0.6));
+        }
+        // Your own text shows as you wrote it, so ** and ` stay.
+        let shown = match style {
+            Style::Code => format!("`{s}`"),
+            Style::Bold => format!("**{s}**"),
+            Style::Italic => format!("*{s}*"),
+            Style::Link if url.as_deref() != Some(s.as_str()) => format!("[{s}]({})", url.clone().unwrap_or_default()),
+            _ => s,
+        };
+        let start = job.text.chars().count();
+        job.append(&shown, 0.0, f);
+        if let Some(u) = url {
+            links.push((start..job.text.chars().count(), u));
+        }
+    }
+    paint(ui, job, &links, color, true);
+}
+
 /// One paragraph of inline Markdown.
 fn rich(ui: &mut Ui, t: &Theme, text: &str, size: f32, color: Color32) {
     let mut job = LayoutJob::default();
@@ -313,7 +342,11 @@ fn spans(s: &str) -> Vec<(Style, String, Option<String>)> {
             && let Some(end) = rest[1..].find('`')
         {
             push_plain(&mut plain, &mut out);
-            out.push((Style::Code, rest[1..1 + end].to_string(), None));
+            let code = &rest[1..1 + end];
+            // Claude often puts a dev server address in backticks. It still opens on a click.
+            let url =
+                (code.starts_with("https://") || code.starts_with("http://")) && !code.contains(char::is_whitespace);
+            out.push((Style::Code, code.to_string(), url.then(|| code.to_string())));
             i += end + 2;
             continue;
         }
@@ -392,7 +425,12 @@ fn inline(
                 f.color = t.text;
             }
             Style::Italic => f.italics = true,
-            Style::Code => f.color = t.readable(t.foam, t.base),
+            Style::Code => {
+                f.color = t.readable(t.foam, t.base);
+                if url.is_some() {
+                    f.underline = Stroke::new(1.0, f.color.gamma_multiply(0.6));
+                }
+            }
             Style::Link => {
                 f.color = t.readable(t.iris, t.base);
                 f.underline = Stroke::new(1.0, f.color.gamma_multiply(0.6));
@@ -446,6 +484,8 @@ mod tests {
         );
         assert_eq!(kinds("2 * 3 * 4 and *this*"), vec![(0, "2 * 3 * 4 and ".into()), (2, "this".into())]);
         assert_eq!(spans("[a](https://u)")[0].2.as_deref(), Some("https://u"));
+        assert_eq!(spans("dev at `http://x.localhost:3160`")[1].2.as_deref(), Some("http://x.localhost:3160"));
+        assert_eq!(spans("`cargo test`")[0].2, None);
     }
 
     #[test]
