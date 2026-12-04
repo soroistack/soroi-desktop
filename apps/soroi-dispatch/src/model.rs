@@ -135,6 +135,9 @@ pub struct Task {
     pub run: String,
     /// How far the window has read the runner's output, so a restart goes on from there.
     pub run_offset: u64,
+    /// The Claude Code background job that still holds this task's session, like `67d8f101`.
+    /// Empty: none. Dispatch stops it only when you say so.
+    pub job: String,
     pub column: Column,
     pub need: Need,
     /// One line under the title: what Claude does now, what it needs, or its result.
@@ -171,6 +174,7 @@ impl Task {
             ticket: String::new(),
             run: String::new(),
             run_offset: 0,
+            job: String::new(),
             column: Column::Todo,
             need: Need::None,
             status: String::new(),
@@ -257,6 +261,13 @@ fn tagged(line: &str, name: &str) -> Option<String> {
     let rest = clean.get(..n).filter(|p| p.eq_ignore_ascii_case(name)).map(|_| clean[n..].to_string())?;
     let v = rest.trim().trim_matches(['`', '<', '>', '*', '_', ' ']).to_string();
     (!v.is_empty()).then_some(v)
+}
+
+/// The job id in Claude Code's "That session is running in the background (67d8f101)" error.
+pub fn background_job(text: &str) -> Option<String> {
+    let rest = text.split("running in the background (").nth(1)?;
+    let id = rest.split(')').next()?.trim();
+    (!id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')).then(|| id.to_string())
 }
 
 /// The id of a `ticket:` line, like `KAA-50`. Only its first word, so a title after it stays out.
@@ -351,6 +362,9 @@ mod tests {
         assert_eq!(ticket(text).as_deref(), Some("KAA-50"));
         assert_eq!(without_marker(text), "Fixed.");
         assert_eq!(ticket("No ticket here."), None);
+        let err = "Error: That session is running in the background (67d8f101). Run `claude attach 67d8f101`";
+        assert_eq!(background_job(err).as_deref(), Some("67d8f101"));
+        assert_eq!(background_job("Error: other"), None);
         assert_eq!(title_from("\n  Fix the login test\nmore"), "Fix the login test");
         assert_eq!(title_from("Make **bold** `code` work"), "Make bold code work");
     }

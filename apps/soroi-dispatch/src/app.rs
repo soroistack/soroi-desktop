@@ -189,6 +189,13 @@ impl App {
             if t.run.is_empty() {
                 t.ask = None;
             }
+            // Cards from before Dispatch knew this error: find the job in the saved status.
+            if t.job.is_empty()
+                && let Some(job) = crate::model::background_job(&t.status)
+            {
+                t.status = held_by(&job);
+                t.job = job;
+            }
         }
         let (tx, rx) = mpsc::channel();
         let (usage_tx, usage_rx) = mpsc::channel();
@@ -656,6 +663,42 @@ impl App {
         self.scroll_to_selected = true;
     }
 
+    /// Stops the Claude Code background job that holds the task's session, then sends your last
+    /// message again here. Only on your key press: the job may still be doing something.
+    pub fn take_over(&mut self, id: u64) {
+        let Some(t) = self.task(id) else { return };
+        if t.job.is_empty() {
+            self.say("No background job holds this session");
+            return;
+        }
+        let (job, account) = (t.job.clone(), self.account_of(t).clone());
+        let last = t.log.iter().rev().find(|e| e.kind == Kind::You).map(|e| e.text.clone());
+        let mut cmd = std::process::Command::new(self.settings.program());
+        match &account.dir {
+            Some(d) => cmd.env("CLAUDE_CONFIG_DIR", d),
+            None => cmd.env_remove("CLAUDE_CONFIG_DIR"),
+        };
+        let out = cmd.args(["stop", &job]).env_remove("CLAUDECODE").output();
+        if !out.as_ref().is_ok_and(|o| o.status.success()) {
+            let why =
+                out.map(|o| String::from_utf8_lossy(&o.stderr).trim().to_string()).unwrap_or_else(|e| e.to_string());
+            self.say(&format!("Could not stop job {job}: {}", format::line(&why, 120)));
+            return;
+        }
+        if let Some(t) = self.task_mut(id) {
+            t.job.clear();
+            t.push(Kind::Note, &format!("Stopped Claude Code background job {job}. The session goes on here."));
+        }
+        match last {
+            Some(msg) => self.spawn(id, msg),
+            None => {
+                if let Some(t) = self.task_mut(id) {
+                    t.set(Column::NeedsYou, Need::Question, "The session is free now. Reply to go on.");
+                }
+            }
+        }
+    }
+
     /// Done means the whole task is ready, so only you put a card there.
     pub fn mark_done(&mut self, id: u64) {
         if self.running(id) {
@@ -836,7 +879,10 @@ impl App {
             E::Result { text, error, cost } => {
                 t.cost += cost;
                 t.ask = None;
-                if stopping {
+                if let Some(job) = crate::model::background_job(&text) {
+                    t.set(Column::NeedsYou, Need::Failed, &held_by(&job));
+                    t.job = job;
+                } else if stopping {
                     t.push(Kind::Note, "Stopped by you");
                     t.set(Column::NeedsYou, Need::Question, "Stopped. Reply to go on.");
                 } else if let Some(why) = limited.filter(|_| error) {
@@ -850,7 +896,12 @@ impl App {
             E::Limit { .. } => {}
             E::Exit { ok, detail } => {
                 t.ask = None;
-                if t.column == Column::Working {
+                if let Some(job) = crate::model::background_job(&detail) {
+                    if t.job != job {
+                        t.set(Column::NeedsYou, Need::Failed, &held_by(&job));
+                        t.job = job;
+                    }
+                } else if t.column == Column::Working {
                     if stopping {
                         t.set(Column::NeedsYou, Need::Question, "Stopped. Reply to go on.");
                     } else {
@@ -941,6 +992,10 @@ impl App {
                 self.mark_done(id);
                 return;
             }
+            if take(ctx, K::K, Modifiers::COMMAND) {
+                self.take_over(id);
+                return;
+            }
             if take(ctx, K::R, Modifiers::COMMAND) {
                 self.open_rename(id);
                 return;
@@ -1015,6 +1070,9 @@ impl App {
             }
             if take(ctx, K::M, Modifiers::NONE) {
                 self.mark_done(id);
+            }
+            if take(ctx, K::K, Modifiers::NONE) {
+                self.take_over(id);
             }
             if take(ctx, K::E, Modifiers::NONE) {
                 self.open_rename(id);
@@ -1184,6 +1242,12 @@ impl App {
                 });
             });
     }
+}
+
+fn held_by(job: &str) -> String {
+    format!(
+        "This session still runs as Claude Code background job {job}. k (Ctrl K in the task) stops that job and goes on here."
+    )
 }
 
 /// Where Claude saves preview screenshots for one task.
