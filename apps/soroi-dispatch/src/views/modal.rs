@@ -2,7 +2,7 @@
 
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, Id, Key, KeyboardShortcut, Margin, Modifiers, Order, Rect, Response, RichText,
-    ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, vec2,
+    ScrollArea, Sense, TextEdit, Ui, UiBuilder, vec2,
 };
 
 use crate::theme::parts;
@@ -49,8 +49,8 @@ pub fn label(ui: &mut Ui, t: &Theme, s: &str) {
 /// The framed box of a field. `on` draws it as the current row.
 pub fn frame(ui: &mut Ui, t: &Theme, h: f32, on: bool) -> (Rect, Response) {
     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::click());
-    let stroke = if on { Stroke::new(1.5, t.iris) } else { Stroke::new(1.0, t.hl_med) };
-    ui.painter().rect(r, CornerRadius::same(8), t.base.lerp_to_gamma(t.surface, 0.5), stroke, StrokeKind::Inside);
+    let fill = if on { t.surface.lerp_to_gamma(t.iris, 0.12) } else { t.base.lerp_to_gamma(t.surface, 0.6) };
+    ui.painter().rect_filled(r, CornerRadius::same(8), fill);
     (r, resp)
 }
 

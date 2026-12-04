@@ -1,7 +1,7 @@
 //! Small painted parts the views share. They match Gangway and Lookout, so the apps look alike. No icon font.
 
 use eframe::egui::{
-    Align2, Color32, CornerRadius, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2, epaint::text::LayoutJob, pos2,
+    Align2, Color32, CornerRadius, Painter, Pos2, Rect, Shape, Stroke, Vec2, epaint::text::LayoutJob, pos2,
     text::TextWrapping, vec2,
 };
 
@@ -61,7 +61,7 @@ pub fn kbd_size(p: &Painter, s: &str) -> Vec2 {
 pub fn kbd(p: &Painter, t: &Theme, left_center: Pos2, s: &str) -> Rect {
     let size = kbd_size(p, s);
     let r = Rect::from_min_size(left_center - vec2(0.0, size.y / 2.0), size);
-    p.rect(r, CornerRadius::same(4), t.overlay, Stroke::new(1.0, t.hl_med), StrokeKind::Inside);
+    p.rect_filled(r, CornerRadius::same(4), t.overlay);
     text(p, r.center(), Align2::CENTER_CENTER, s, W::MonoMedium, 10.0, t.subtle);
     r
 }
@@ -91,7 +91,7 @@ pub fn tag(p: &Painter, t: &Theme, left_center: Pos2, s: &str, c: Color32) -> Re
     r
 }
 
-/// Floating panel frame: overlay fill, hairline border, small shadow.
+/// Floating panel frame: overlay fill and a small shadow, no border.
 pub fn float_frame(t: &Theme) -> eframe::egui::Frame {
-    eframe::egui::Frame::NONE.fill(t.overlay).stroke(Stroke::new(1.0, t.hl_med)).corner_radius(10).shadow(t.shadow_sm())
+    eframe::egui::Frame::NONE.fill(t.overlay).corner_radius(10).shadow(t.shadow_sm())
 }

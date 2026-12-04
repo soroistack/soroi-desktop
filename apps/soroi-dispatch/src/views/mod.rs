@@ -155,16 +155,7 @@ fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32) {
                 Piece::Close => {
                     if let Some((x0, idx)) = open.take() {
                         let b = Rect::from_min_max(pos2(x0, y - 13.0), pos2(x + BOX_PAD, y + 13.0));
-                        p.set(
-                            idx,
-                            eframe::egui::epaint::RectShape::new(
-                                b,
-                                7,
-                                t.surface,
-                                (1.0, t.hl_med),
-                                eframe::egui::StrokeKind::Inside,
-                            ),
-                        );
+                        p.set(idx, eframe::egui::epaint::RectShape::filled(b, 7, t.surface));
                     }
                 }
             }
