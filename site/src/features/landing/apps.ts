@@ -3,6 +3,7 @@ import beaconIcon from "~/assets/icons/beacon.svg";
 import burrowIcon from "~/assets/icons/burrow.svg";
 import dayglassIcon from "~/assets/icons/dayglass.svg";
 import earshotIcon from "~/assets/icons/earshot.svg";
+import gangwayIcon from "~/assets/icons/gangway.svg";
 import headroomIcon from "~/assets/icons/headroom.svg";
 import latchIcon from "~/assets/icons/latch.svg";
 import lineupIcon from "~/assets/icons/lineup.svg";
@@ -22,6 +23,7 @@ import beaconShot from "~/assets/screenshots/beacon.png";
 import burrowShot from "~/assets/screenshots/burrow.png";
 import dayglassShot from "~/assets/screenshots/dayglass.png";
 import earshotShot from "~/assets/screenshots/earshot.png";
+import gangwayShot from "~/assets/screenshots/gangway.png";
 import headroomShot from "~/assets/screenshots/headroom.png";
 import latchShot from "~/assets/screenshots/latch.png";
 import lineupShot from "~/assets/screenshots/lineup.png";
@@ -56,7 +58,7 @@ export const GROUPS: { id: GroupId; title: string; platforms: string; note: stri
     id: "system",
     title: "System tools",
     platforms: "Linux and macOS",
-    note: "Tools for the parts of Linux that usually need a terminal: networks, sound, screens, devices, dev servers, notifications, disks and updates.",
+    note: "Tools for the parts of Linux that usually need a terminal: networks, sound, screens, devices, dev servers, SSH hosts, notifications, disks and updates.",
   },
   {
     id: "desktop",
@@ -275,6 +277,28 @@ export const APPS: DesktopApp[] = [
       height: 1058,
     },
     systems: "Linux and macOS",
+  },
+  {
+    id: "gangway",
+    name: "Gangway",
+    job: "SSH hosts",
+    group: "system",
+    summary:
+      "Every host in your SSH config in one list, plus your Tailscale peers and the SSH servers on your network. Filter, see which ones answer, and connect with Enter. Like Wishlist, as a window.",
+    facts: [
+      ["What it reads", "~/.ssh/config as ssh reads it, with Include and Host * blocks. A comment above a Host line becomes its note."],
+      ["What it shows", "Whether the SSH port answers, how fast, and the server software. It never logs in to check."],
+      ["Connect", "Opens a terminal with ssh. Without OpenSSH, its own client connects, with your keys and known_hosts."],
+    ],
+    icon: gangwayIcon,
+    shot: {
+      src: gangwayShot,
+      alt: "Gangway: SSH hosts grouped into pinned, SSH config and Tailscale with their state, and the selected host with its ssh command, server software, address, user, key and options",
+      width: 1600,
+      height: 1057,
+    },
+    systems: "Linux and macOS",
+    install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh gangway`,
   },
   {
     id: "tidings",

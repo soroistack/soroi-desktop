@@ -200,6 +200,15 @@ pub const APPS: &[App] = &[
         note: None,
     },
     App {
+        name: "gangway",
+        label: "Gangway",
+        about: "SSH hosts, with a built-in client",
+        packaged: true,
+        runs: Runs::Anywhere,
+        wire: &[],
+        note: None,
+    },
+    App {
         name: "lineup",
         label: "Lineup",
         about: "Display manager for Hyprland",

@@ -134,6 +134,35 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       { key: "all", default: "false", meaning: "`true` also lists databases, system services and desktop apps." },
     ],
   },
+  gangway: {
+    file: "~/.config/gangway/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      {
+        key: "client",
+        default: "auto",
+        meaning: "`auto` connects with OpenSSH when it is installed, else with the built-in client. `openssh` or `built-in` picks one.",
+      },
+      { key: "check", default: "true", meaning: "`false` stops the SSH port checks on start and on refresh." },
+      { key: "tailscale", default: "true", meaning: "`false` hides the Tailscale peers." },
+      { key: "lan", default: "true", meaning: "`false` hides the SSH servers that Avahi finds on the local network." },
+      {
+        key: "terminal",
+        default: "",
+        meaning: "The terminal that Connect opens, like `foot`. Empty: `$TERMINAL`, then the first one found.",
+      },
+      { key: "pins", default: "", meaning: "The pinned hosts, separated by commas. Gangway writes it when you pin." },
+    ],
+    files: [
+      {
+        paths: ["~/.ssh/config"],
+        holds: "The hosts. Gangway reads it with its Include files, and Add host writes a new Host block at its end.",
+      },
+      { paths: ["~/.ssh/known_hosts"], holds: "Host keys. The built-in client checks them and adds new ones." },
+      { paths: ["~/.local/state/gangway/history"], holds: "When you last connected to each host, one line per host." },
+    ],
+  },
   tidings: {
     file: "~/.config/tidings/settings",
     writes: true,

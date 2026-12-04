@@ -1,0 +1,5 @@
+Section: net
+Depends: ${gui:Depends}
+Recommends: openssh-client, xdg-utils
+Suggests: avahi-utils, tailscale
+Description: your SSH hosts in one window: find one, see if it answers, and connect

@@ -56,6 +56,7 @@ one prefix: `soroi-setup`, `soroi-notes`.
 | Standby     | `soroi-standby`, `soroi-standby-bin`       | `standby`     |
 | Backdrop    | `soroi-backdrop`, `soroi-backdrop-bin`     | `backdrop`    |
 | Moorings    | `soroi-moorings`, `soroi-moorings-bin`     | `moorings`    |
+| Gangway     | `soroi-gangway`, `soroi-gangway-bin`       | `gangway`     |
 | Skyline     | `soroi-skyline`, `soroi-skyline-bin`       | `skyline`     |
 | Tidings     | `soroi-tidings`, `soroi-tidings-bin`       | `tidings`     |
 | Soroi Setup | `soroi-setup`, `soroi-setup-bin`           | `soroi-setup` |

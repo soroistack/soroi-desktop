@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Gangway
+GenericName=SSH Hosts
+Comment=Find an SSH host, see if it answers, and connect
+Exec=gangway
+Icon=gangway
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=ssh;server;remote;host;terminal;connect;wishlist;tailscale;
+StartupWMClass=gangway
