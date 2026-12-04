@@ -19,6 +19,9 @@ and says in one line what it needs from you. Keyboard only.
 - **Your subscription**: Dispatch runs the `claude` program, so it uses your own Claude Code
   login, settings, CLAUDE.md files, MCP servers and hooks. It needs no API key. The top bar
   shows how much of your 5-hour and 7-day limits you have used.
+- **Previews**: Claude ends visible work with a `preview:` link or screenshot. The card shows a
+  preview tag, the task view shows the picture or link, and `p` (`Ctrl+O` in the task view)
+  opens it.
 - **Local**: tasks are saved in `~/.local/share/soroi-dispatch/tasks.json`. Nothing syncs.
 - **Notifications**: when a card moves to Needs you or Done while the window is in the
   background, Dispatch sends a desktop notification (`notify-send`, Linux only).
@@ -35,17 +38,22 @@ and says in one line what it needs from you. Keyboard only.
 | `s`                   | Start a Todo card                        |
 | `e`                   | Rename the card                          |
 | `u`                   | Move the card to your other Claude login |
+| `p`                   | Open the card's newest preview           |
 | `x`                   | Stop a running task, or archive the card |
 | `Shift` + arrows      | Move a card to another column            |
 | `,`                   | Settings                                 |
 
 The task view keeps the cursor in the reply box, so its actions use `Ctrl` and work while you
 type: `Ctrl+R` renames, `Ctrl+D` stops or archives, `Ctrl+L` moves the task to another login and
-`Ctrl+,` opens Settings. `Esc` goes back to the board and `Tab` opens the next card that needs you.
+`Ctrl+,` opens Settings. `Ctrl+O` opens the newest preview. `PgUp` and `PgDn` scroll the
+transcript a page, `Ctrl+PgUp` and `Ctrl+PgDn` go to its top and end. `Esc` goes back to the board and `Tab` opens the next card that needs you.
 
 The "New task" form asks only for the message. The first line becomes the card title, and the task
-starts in the start folder from Settings on the default login. `Enter` starts the task,
-`Shift+Enter` adds a line, `Tab` picks another login and `Ctrl+S` saves it to Todo.
+starts in the start folder from Settings. Under the message the form shows your logins; `Tab` or
+a click picks the one that runs the task. `Enter` starts the task, `Shift+Enter` adds a line and
+`Ctrl+S` saves it to Todo.
+
+A narrow window shows the board as a 2 by 2 grid, and a very narrow one as one list.
 
 ## How it works
 
@@ -53,6 +61,11 @@ Each turn runs `claude -p` in the task's folder with stream-json input and outpu
 asks for permissions on that stream, and Dispatch shows the question on the card until you answer.
 Dispatch tells Claude to end each turn with one line: `result:`, `needs input:` or `failed:`.
 That line picks the column.
+
+Dispatch also asks Claude to add a `preview: <URL or path>` line when there is something to look
+at: the dev server page, the deployed page, or a PNG screenshot for a small visual change. Each
+task gets its own screenshot folder in `~/.cache/soroi-dispatch/previews/`, and Claude may write
+there.
 
 The process ends with the turn, so a task that waits for you uses no memory. A reply starts
 `claude --resume <session>`, also after a restart of Dispatch. Stopping a working card stops the
@@ -72,8 +85,9 @@ It finds your logins by itself: plain `claude`, every shell alias that sets `CLA
 one; its session goes along, so the next reply goes on where it stopped. Dispatch never switches
 logins by itself.
 
-The top bar shows each login's use like the claude-hud status line: the 5-hour and 7-day window,
-and when the 5-hour window starts over. The task view shows the login, model and effort of the
+The top bar shows every login's use like the claude-hud status line: the 5-hour and 7-day window,
+and when the 5-hour window starts over. Dispatch reads it with `claude -p /usage` at start and
+every 5 minutes. That command sends no prompt and uses none of your limit. The task view shows the login, model and effort of the
 last turn. When a login reaches its limit, the card says so and `u` moves the task.
 
 ## Settings

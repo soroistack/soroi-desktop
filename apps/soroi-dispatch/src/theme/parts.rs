@@ -66,10 +66,15 @@ pub fn kbd(p: &Painter, t: &Theme, left_center: Pos2, s: &str) -> Rect {
     r
 }
 
-/// Key hints in a row: a kbd box, then its meaning. Returns the right edge.
+/// Key hints in a row: a kbd box, then its meaning. Hints past the painter's clip edge are left
+/// out whole, so a narrow window never shows half a hint. Returns the right edge.
 pub fn hints(p: &Painter, t: &Theme, left_center: Pos2, items: &[(&str, &str)]) -> f32 {
     let mut x = left_center.x;
     for (k, what) in items {
+        let w = kbd_size(p, k).x + 6.0 + text_size(p, what, W::Medium, 12.0).x;
+        if x + w > p.clip_rect().max.x {
+            break;
+        }
         let r = kbd(p, t, pos2(x, left_center.y), k);
         let w = text(p, pos2(r.max.x + 6.0, left_center.y), Align2::LEFT_CENTER, what, W::Medium, 12.0, t.muted);
         x = w.max.x + 16.0;

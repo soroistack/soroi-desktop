@@ -128,5 +128,8 @@ pub fn board() -> Board {
         seven_reset: now + 3 * 86400,
     };
     let limits = [("claude".to_string(), usage(0.16, 0.45, 1)), ("claudep".to_string(), usage(0.86, 0.61, 3))];
+    if let Some(t) = tasks.iter_mut().find(|t| t.title.starts_with("Remove the old Kanbanana")) {
+        t.previews.push("http://soroi.localhost:3000/issues".into());
+    }
     Board { tasks, limits: limits.into() }
 }

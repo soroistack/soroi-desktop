@@ -78,8 +78,10 @@ fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32) {
     for detail in [2, 1, 0] {
         let mut pieces = Vec::new();
         for a in &app.accounts {
-            let Some(u) = app.usage(&a.name) else { continue };
-            let (five, seven) = u.now(now);
+            let u = app.usage(&a.name);
+            if u.is_none() && !several {
+                continue;
+            }
             if !pieces.is_empty() {
                 pieces.push(Piece::Gap(22.0));
             }
@@ -87,6 +89,11 @@ fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32) {
                 pieces.push(Piece::Text(a.name.clone(), W::SemiBold, 12.0, t.subtle));
                 pieces.push(Piece::Gap(10.0));
             }
+            let Some(u) = u else {
+                pieces.push(Piece::Text("checking".into(), W::Medium, 11.0, t.muted));
+                continue;
+            };
+            let (five, seven) = u.now(now);
             for (label, v, reset) in [("5h", five, u.five_reset), ("7d", seven, u.seven_reset)] {
                 pieces.push(Piece::Text(label.into(), W::Medium, 12.0, t.muted));
                 pieces.push(Piece::Gap(6.0));
@@ -140,11 +147,15 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
     p.line_segment([r.left_top(), r.right_top()], (1.0, t.hl_low));
     let y = r.center().y + 3.0;
     let ask = app.selected.and_then(|id| app.task(id)).is_some_and(|t| t.ask.is_some());
+    let preview = app.selected.and_then(|id| app.task(id)).is_some_and(|t| !t.previews.is_empty());
     let items: Vec<(&str, &str)> = match app.screen {
         Screen::Board => {
             let mut v = vec![("n", "New"), ("Enter", "Open"), ("Tab", "Next that needs you")];
             if ask {
                 v.extend([("y", "Allow"), ("a", "Always"), ("d", "Deny")]);
+            }
+            if preview {
+                v.push(("p", "Preview"));
             }
             v.extend([("s", "Start"), ("e", "Rename"), ("x", "Stop or archive"), ("Shift \u{2190}\u{2192}", "Move")]);
             if app.accounts.len() > 1 {
@@ -158,7 +169,10 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             if ask {
                 v.extend([("y", "Allow"), ("a", "Always"), ("d", "Deny")]);
             }
-            v.extend([("Ctrl R", "Rename"), ("Ctrl D", "Stop or archive")]);
+            if preview {
+                v.push(("Ctrl O", "Preview"));
+            }
+            v.extend([("PgUp PgDn", "Scroll"), ("Ctrl R", "Rename"), ("Ctrl D", "Stop or archive")]);
             if app.accounts.len() > 1 {
                 v.push(("Ctrl L", "Other login"));
             }
