@@ -92,9 +92,10 @@ fn column(ui: &mut Ui, t: &Theme, app: &App, c: Column, rect: Rect) -> (Option<u
         ScrollArea::vertical().id_salt(("col", c.key())).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
             let now = format::now();
+            let start = app.settings.folder_path();
             for task in cards {
                 let selected = app.selected == Some(task.id);
-                let r = card(ui, t, task, selected, app.running(task.id), now);
+                let r = card(ui, t, task, selected, app.running(task.id), now, &start);
                 if selected && app.scroll_to_selected {
                     r.scroll_to_me(None);
                 }
@@ -109,10 +110,18 @@ fn column(ui: &mut Ui, t: &Theme, app: &App, c: Column, rect: Rect) -> (Option<u
     (clicked, opened)
 }
 
-fn card(ui: &mut Ui, t: &Theme, task: &Task, selected: bool, running: bool, now: i64) -> eframe::egui::Response {
+fn card(
+    ui: &mut Ui,
+    t: &Theme,
+    task: &Task,
+    selected: bool,
+    running: bool,
+    now: i64,
+    start: &std::path::Path,
+) -> eframe::egui::Response {
     let w = ui.available_width();
     let p = ui.painter().clone();
-    let text_w = w - PAD * 2.0 - 4.0;
+    let text_w = w - PAD * 2.0;
     let title = parts::wrapped(&p, &task.title, W::SemiBold, 14.0, t.text, text_w, 2);
     let color = state_color(t, task);
     let (status, sc) = match task.column {
@@ -120,7 +129,7 @@ fn card(ui: &mut Ui, t: &Theme, task: &Task, selected: bool, running: bool, now:
         Column::Working => (task.status.clone(), t.subtle),
         _ => (task.status.clone(), t.readable(color, t.surface)),
     };
-    let dot = task.column == Column::Working;
+    let dot = task.column != Column::Todo;
     let sw = if dot { text_w - 14.0 } else { text_w };
     let status = parts::wrapped(&p, &status, W::Medium, 12.0, sc, sw, 2);
     let ask = selected && task.ask.is_some();
@@ -129,21 +138,14 @@ fn card(ui: &mut Ui, t: &Theme, task: &Task, selected: bool, running: bool, now:
     let fill = if selected { t.overlay } else { t.surface };
     let stroke = if selected { Stroke::new(1.5, t.iris) } else { Stroke::new(1.0, t.hl_low) };
     p.rect(r, CornerRadius::same(10), fill, stroke, StrokeKind::Inside);
-    if task.column != Column::Todo {
-        let bar = Rect::from_min_size(r.min + vec2(5.0, 12.0), vec2(3.0, r.height() - 24.0));
-        p.rect_filled(bar, CornerRadius::same(2), color);
-    }
-    let x = r.min.x + PAD + 4.0;
+    let x = r.min.x + PAD;
     let mut y = r.min.y + PAD;
-    parts::folder(&p, pos2(x + 6.0, y + 7.0), 12.0, t.muted);
-    let folder = format::folder_name(&task.cwd);
-    parts::text(&p, pos2(x + 17.0, y + 7.0), Align2::LEFT_CENTER, &folder, W::MonoMedium, 11.0, t.muted);
     let mut right = r.max.x - PAD;
     let age = format::ago(task.updated, now);
     let ar = parts::text(&p, pos2(right, y + 7.0), Align2::RIGHT_CENTER, &age, W::Medium, 11.0, t.muted);
     right = ar.min.x - 8.0;
     if task.need == Need::Failed {
-        parts::text(
+        let fr = parts::text(
             &p,
             pos2(right, y + 7.0),
             Align2::RIGHT_CENTER,
@@ -152,13 +154,22 @@ fn card(ui: &mut Ui, t: &Theme, task: &Task, selected: bool, running: bool, now:
             11.0,
             t.readable(t.love, fill),
         );
+        right = fr.min.x - 8.0;
+    }
+    // Tasks in the start folder from Settings show no folder. Others show its name, cut before the age.
+    if task.cwd != start {
+        parts::folder(&p, pos2(x + 6.0, y + 7.0), 12.0, t.muted);
+        let clip = Rect::from_min_max(pos2(x + 17.0, r.min.y), pos2(right, r.max.y));
+        let folder = format::folder_name(&task.cwd);
+        let pc = p.with_clip_rect(clip);
+        parts::text(&pc, pos2(x + 17.0, y + 7.0), Align2::LEFT_CENTER, &folder, W::MonoMedium, 11.0, t.muted);
     }
     y += 14.0 + 8.0;
     p.galley(pos2(x, y), title.clone(), t.text);
     y += title.size().y + 6.0;
     let sx = if dot {
         let pulse = 0.55 + 0.45 * ((ui.input(|i| i.time) * 3.0).sin() as f32 * 0.5 + 0.5);
-        let c = if running { t.iris.gamma_multiply(pulse) } else { t.iris };
+        let c = if running { color.gamma_multiply(pulse) } else { color };
         p.circle_filled(pos2(x + 4.0, y + 8.0), 3.5, c);
         x + 14.0
     } else {

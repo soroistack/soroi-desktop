@@ -7,8 +7,6 @@ use crate::model::{Column, Entry, Kind, Need, Task};
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Board {
     pub tasks: Vec<Task>,
-    /// Folders used for tasks, newest first.
-    pub folders: Vec<String>,
 }
 
 pub fn path() -> Option<PathBuf> {
@@ -51,7 +49,7 @@ pub fn serialize(b: &Board) -> String {
             })
         })
         .collect();
-    format!("{:#}\n", json!({ "version": 1, "folders": b.folders, "tasks": tasks }))
+    format!("{:#}\n", json!({ "version": 1, "tasks": tasks }))
 }
 
 /// Skips what it cannot read, so a file from another version still opens.
@@ -94,14 +92,7 @@ pub fn parse(text: &str) -> Board {
             })
         })
         .collect();
-    let folders = v
-        .get("folders")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|f| f.as_str().map(str::to_string))
-        .collect();
-    Board { tasks, folders }
+    Board { tasks }
 }
 
 #[cfg(test)]
@@ -116,7 +107,7 @@ mod tests {
         t.push(Kind::You, "Fix the flaky login test");
         t.push(Kind::Tool, "Bash  pnpm test");
         t.cost = 0.25;
-        let b = Board { tasks: vec![t], folders: vec!["~/code/app".into()] };
+        let b = Board { tasks: vec![t] };
         assert_eq!(parse(&serialize(&b)), b);
         assert_eq!(parse("not json"), Board::default());
         assert_eq!(parse(r#"{"tasks":[{"title":"no id"}]}"#).tasks.len(), 0);

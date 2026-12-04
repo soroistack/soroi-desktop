@@ -30,14 +30,15 @@ and says in one line what it needs from you. Keyboard only.
 | `Tab`                 | Next card that needs you                 |
 | `y` `a` `d`           | Allow, always allow or deny a permission |
 | `s`                   | Start a Todo card                        |
+| `e`                   | Rename the card                          |
 | `x`                   | Stop a running task, or archive the card |
 | `Shift` + arrows      | Move a card to another column            |
-| `t`                   | Next theme                               |
+| `,`                   | Settings                                 |
 
 In the task view, `Esc` goes back to the board, `Tab` opens the next card that needs you, and
-`r` puts the cursor in the reply box. In the "New task" form, `Enter` starts the task, `Ctrl+S`
-saves it to Todo, `Tab` goes to the next field and `Up`/`Down` in the folder field pick a recent
-folder.
+`r` puts the cursor in the reply box. The "New task" form asks only for the message: the first
+line becomes the card title (`e` changes it later) and the task starts in the start folder from
+Settings. `Enter` starts the task, `Shift+Enter` adds a line and `Ctrl+S` saves it to Todo.
 
 ## How it works
 
@@ -52,15 +53,20 @@ turn like `Esc` in Claude Code; the session stays.
 
 ## Settings
 
-`~/.config/soroi-dispatch/settings`, one `key=value` per line:
+`,` opens them in the app. They live in `~/.config/soroi-dispatch/settings`, one `key=value`
+per line:
 
-| Key               | Default  | Meaning                                                                 |
-| ----------------- | -------- | ----------------------------------------------------------------------- |
-| `theme`           | `system` | The color theme. `t` changes it.                                        |
-| `claude`          |          | The Claude Code program. Empty: `claude` on your PATH.                  |
-| `model`           |          | `--model` for each turn, like `opus`. Empty: Claude Code's default.     |
-| `permission_mode` |          | `--permission-mode`, like `acceptEdits`. Empty: your Claude Code mode.  |
-| `folder`          |          | The folder of the first task. Later tasks start in the last one used.   |
+| Key               | Default  | Meaning                                                                           |
+| ----------------- | -------- | --------------------------------------------------------------------------------- |
+| `theme`           | `system` | The color theme. Change it in Settings (`,`).                                     |
+| `folder`          |          | The start folder of new tasks. Empty: your home folder.                           |
+| `config_dir`      |          | `CLAUDE_CONFIG_DIR` for each turn: which login and settings. Empty: `~/.claude`.  |
+| `permission_mode` | `auto`   | `--permission-mode`: `auto`, `acceptEdits`, `manual`, `plan`, `dontAsk` or `bypassPermissions`. |
+| `model`           |          | `--model` for each turn, like `opus`. Empty: Claude Code's default.               |
+| `claude`          |          | The Claude Code program. Empty: `claude` on your PATH.                            |
+
+Set `config_dir` when you start Claude Code with another `CLAUDE_CONFIG_DIR`. Without it the
+turns use another login, and none of the permissions you already gave.
 
 ## Run
 

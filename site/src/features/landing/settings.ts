@@ -172,10 +172,15 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       { key: "model", default: "", meaning: "The model for new turns, like `opus` or `sonnet`. Empty: Claude Code's own default." },
       {
         key: "permission_mode",
-        default: "",
-        meaning: "Claude Code's permission mode, like `acceptEdits`. Empty: the mode from your Claude Code settings.",
+        default: "auto",
+        meaning: "Claude Code's permission mode: `auto`, `acceptEdits`, `manual`, `plan`, `dontAsk` or `bypassPermissions`.",
       },
-      { key: "folder", default: "", meaning: "The folder of the first task. Later tasks start in the last folder you used." },
+      { key: "folder", default: "", meaning: "The start folder of new tasks. Empty: your home folder." },
+      {
+        key: "config_dir",
+        default: "",
+        meaning: "`CLAUDE_CONFIG_DIR` for each turn: which Claude Code login and settings. Empty: `~/.claude`.",
+      },
     ],
     files: [
       {

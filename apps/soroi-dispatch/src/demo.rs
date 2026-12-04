@@ -101,5 +101,5 @@ pub fn board() -> Board {
     ] {
         t.push(k, s);
     }
-    Board { tasks, folders: vec!["~/Code/soroi".into(), "~/Code/soroi-desktop".into()] }
+    Board { tasks }
 }
