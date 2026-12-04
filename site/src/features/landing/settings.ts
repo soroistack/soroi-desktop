@@ -303,7 +303,33 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
         holds: "The Soroi server and API token, after you connect. Only you can read it.",
       },
     ],
+  },  time: {
+    file: "~/.config/soroi-time/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      {
+        key: "server",
+        default: "https://time.soroi.dev",
+        meaning: "The Soroi Time server that Connect uses. Set it in Settings before you connect.",
+      },
+    ],
+    files: [
+      {
+        paths: ["~/.local/share/soroi-time/time.json"],
+        holds: "Your projects and entries, while Time is not connected to Soroi.",
+      },
+      {
+        paths: ["~/.config/soroi-time/account"],
+        holds: "The Soroi server and API token, after you connect. Only you can read it.",
+      },
+      {
+        paths: ["~/.config/autostart/soroi-time-tray.desktop"],
+        holds: "Starts the tray at login, when you turn it on in Settings. Linux only.",
+      },
+    ],
   },
+
   burrow: {
     file: "~/.config/burrow/settings",
     writes: true,

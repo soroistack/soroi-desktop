@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Time
+GenericName=Time tracker
+Comment=A timer for your hours, saved on this computer. Uses Soroi Time if you connect it
+Exec=soroi-time
+Icon=soroi-time
+Terminal=false
+Categories=Office;ProjectManagement;
+Keywords=timer;time;tracking;hours;timesheet;toggl;soroi;
+StartupWMClass=soroi-time
+Actions=Tray;
+
+[Desktop Action Tray]
+Name=Show in the tray
+Exec=soroi-time --tray

@@ -17,6 +17,7 @@ import skylineIcon from "~/assets/icons/skyline.svg";
 import standbyIcon from "~/assets/icons/standby.svg";
 import tailorIcon from "~/assets/icons/tailor.svg";
 import tidingsIcon from "~/assets/icons/tidings.svg";
+import timeIcon from "~/assets/icons/time.svg";
 import upkeepIcon from "~/assets/icons/upkeep.svg";
 import uplinkIcon from "~/assets/icons/uplink.svg";
 import viewfinderIcon from "~/assets/icons/viewfinder.svg";
@@ -38,6 +39,7 @@ import skylineShot from "~/assets/screenshots/skyline.png";
 import standbyShot from "~/assets/screenshots/standby.png";
 import tailorShot from "~/assets/screenshots/tailor.png";
 import tidingsShot from "~/assets/screenshots/tidings.png";
+import timeShot from "~/assets/screenshots/time.png";
 import upkeepShot from "~/assets/screenshots/upkeep.png";
 import uplinkShot from "~/assets/screenshots/uplink.png";
 import viewfinderShot from "~/assets/screenshots/viewfinder.png";
@@ -453,6 +455,30 @@ export const APPS: DesktopApp[] = [
     systems: "Linux and macOS",
     dir: "soroi-sheets",
     install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-sheets`,
+  },
+  {
+    id: "time",
+    name: "Time",
+    job: "Time tracker",
+    group: "both",
+    summary:
+      "A timer for your hours, in a small window and in the tray or menu bar. Start it when you start working, with a description and a project. The hours stay on your computer with no account. Connect Soroi in Settings to use the same timer as Soroi Time on the web and in the browser.",
+    facts: [
+      ["Tray", "A stopwatch in the tray or the menu bar. Its menu stops the timer or starts your last work again, and on macOS the running time shows next to it."],
+      ["Start again", "The last things you worked on are one click away, in the window and in the tray menu."],
+      ["Today", "Today's entries with their times, and the week's total."],
+      ["Shell", "--status prints the running timer for a status bar, and --toggle starts or stops it from a keyboard shortcut."],
+    ],
+    icon: timeIcon,
+    shot: {
+      src: timeShot,
+      alt: "Time in light and dark: a running timer on Offline mode, recent work to start again, and today's entries with the week's total",
+      width: 1600,
+      height: 1000,
+    },
+    systems: "Linux and macOS",
+    dir: "soroi-time",
+    install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-time`,
   },
   {
     id: "burrow",

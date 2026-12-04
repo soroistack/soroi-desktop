@@ -1,0 +1,4 @@
+Section: utils
+Depends: ${gui:Depends}
+Recommends: xdg-utils
+Description: a timer for your hours in the tray, saved on this computer, with optional Soroi Time sync

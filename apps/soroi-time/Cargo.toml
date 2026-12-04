@@ -1,0 +1,28 @@
+[package]
+name = "soroi-time"
+version = "0.1.0"
+edition.workspace = true
+description = "Time: a timer for your hours in the tray or menu bar, saved on this computer, with optional Soroi Time sync"
+license.workspace = true
+repository.workspace = true
+homepage = "https://time.soroi.dev"
+readme = "README.md"
+keywords = ["time-tracking", "timer", "soroi", "gui", "egui"]
+categories = ["gui"]
+
+[dependencies]
+soroi-desktop-theme.workspace = true
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+dirs.workspace = true
+eframe.workspace = true
+libc.workspace = true
+png.workspace = true
+serde_json.workspace = true
+ureq = "3.5.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "5.19.0", default-features = false, features = ["blocking-api", "async-io"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tray-icon = { version = "0.27.0", default-features = false }
+winit = { version = "0.30.13", default-features = false }
