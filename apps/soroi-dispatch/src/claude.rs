@@ -141,6 +141,13 @@ pub struct Run {
     write_lock: Arc<Mutex<()>>,
 }
 
+impl Run {
+    /// True while Claude Code still has a message of yours to answer in this run.
+    pub fn busy(&self) -> bool {
+        self.open.load(Ordering::SeqCst) > 0
+    }
+}
+
 fn user_message(text: &str) -> Value {
     json!({
         "type": "user",

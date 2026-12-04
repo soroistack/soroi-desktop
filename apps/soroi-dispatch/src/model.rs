@@ -34,10 +34,6 @@ impl Column {
             Column::Done => "Done",
         }
     }
-
-    pub fn index(self) -> usize {
-        Column::ALL.iter().position(|c| *c == self).unwrap_or(0)
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -238,6 +234,14 @@ pub enum Outcome {
     Plain(String),
 }
 
+impl Outcome {
+    pub fn text(&self) -> &str {
+        match self {
+            Outcome::Done(s) | Outcome::Needs(s) | Outcome::Failed(s) | Outcome::Plain(s) => s,
+        }
+    }
+}
+
 /// A card title from the first message: its first line, cut to fit.
 pub fn title_from(prompt: &str) -> String {
     let first = prompt.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("New task");
@@ -377,6 +381,7 @@ mod tests {
         let mut t = Task::new(1, "t", PathBuf::from("/tmp"), "p");
         t.finish_turn("done\nresult: ok");
         assert_eq!((t.column, t.need, t.status.as_str()), (Column::NeedsYou, Need::Review, "ok"));
+        assert_eq!(outcome("x\nresult: shipped").text(), "shipped");
         t.finish_turn("failed: no network");
         assert_eq!((t.column, t.need), (Column::NeedsYou, Need::Failed));
     }

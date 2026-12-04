@@ -197,7 +197,10 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             if app.selected.and_then(|id| app.task(id)).is_some_and(|t| !t.started()) {
                 v.push(("s", "Start"));
             }
-            v.extend([("e", "Rename"), ("x", "Stop or archive"), ("Shift \u{2190}\u{2192}", "Move")]);
+            if !done {
+                v.push(("Ctrl Enter", "Mark done"));
+            }
+            v.extend([("e", "Rename"), ("x", "Stop or archive")]);
             if app.accounts.len() > 1 {
                 v.push(("u", "Other login"));
             }

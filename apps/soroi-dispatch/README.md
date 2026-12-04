@@ -44,7 +44,7 @@ and says in one line what it needs from you. Keyboard only.
 | `u`                   | Move the card to your other Claude login |
 | `p`                   | Open the card's newest preview           |
 | `x`                   | Stop a running task, or archive the card |
-| `Shift` + arrows      | Move a card to another column            |
+| `Ctrl+Enter`          | Mark the task done (also in the task)    |
 | `,`                   | Settings                                 |
 
 The task view keeps the cursor in the reply box, so its actions use `Ctrl` and work while you
@@ -68,8 +68,8 @@ Each turn runs `claude -p` in the task's folder with stream-json input and outpu
 asks for permissions on that stream, and Dispatch shows the question on the card until you answer.
 Dispatch tells Claude to end each turn with one line: `result:`, `needs input:` or `failed:`.
 That line picks the column. Done means the whole task is ready, and only you decide that: a
-`result:` line puts the card in Needs you with a "check" tag, and `Shift+→` (`Ctrl+Enter` in the task
-view) moves it to Done.
+`result:` line puts the card in Needs you with a "check" tag, and `Ctrl+Enter`, on the board or in the task
+view, moves it to Done.
 
 Dispatch also asks Claude to add a `preview: <URL or path>` line when there is something to look
 at: the dev server page, the deployed page, or a PNG screenshot for a small visual change. It
