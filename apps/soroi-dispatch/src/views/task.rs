@@ -103,15 +103,22 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
         if !task.started() {
             note(ui, t, "Not started. s sends this to Claude:");
             you(ui, t, app, &task.prompt);
-            return;
+            return None;
         }
+        let last_you = task.log.iter().rposition(|e| e.kind == Kind::You);
+        let mut mine = None;
         let mut prev: Option<Kind> = None;
-        for e in &task.log {
+        for (i, e) in task.log.iter().enumerate() {
             let small = |k: Kind| matches!(k, Kind::Tool | Kind::Error | Kind::Note);
             let tight = prev.is_some_and(small) && small(e.kind);
             ui.add_space(if tight { 2.0 } else { 12.0 });
             match e.kind {
-                Kind::You => you(ui, t, app, &e.text),
+                Kind::You => {
+                    let r = you(ui, t, app, &e.text);
+                    if Some(i) == last_you {
+                        mine = Some((r, e.text.clone()));
+                    }
+                }
                 Kind::Claude => {
                     let text = crate::model::without_marker(&e.text);
                     if text.is_empty() {
@@ -152,8 +159,16 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
         if follow && (ui.min_rect().height() - last_height).abs() > 0.5 {
             ui.scroll_to_cursor_animation(Some(egui::Align::BOTTOM), egui::style::ScrollAnimation::none());
         }
+        mine
     });
     let offset = out.state.clamped_offset().y;
+    let dialog = app.settings_form.is_some() || app.rename.is_some() || app.new.is_some();
+    if let Some((at, text)) = out.inner.clone()
+        && at.min.y + 12.0 < out.inner_rect.min.y
+        && !dialog
+    {
+        pinned(ui, t, app, &text, out.inner_rect, offset, at);
+    }
     app.log_view = (offset, out.inner_rect.height(), out.content_size.y);
     app.log_follow = offset >= out.content_size.y - out.inner_rect.height() - 4.0;
 }
@@ -235,7 +250,7 @@ fn tool(ui: &mut Ui, t: &Theme, text: &str) {
         });
 }
 
-fn you(ui: &mut Ui, t: &Theme, app: &mut App, text: &str) {
+fn you(ui: &mut Ui, t: &Theme, app: &mut App, text: &str) -> Rect {
     let (text, images) = crate::model::split_images(text);
     let resp = egui::Frame::NONE
         .fill(Theme::tint(t.iris, 0.08))
@@ -265,6 +280,38 @@ fn you(ui: &mut Ui, t: &Theme, app: &mut App, text: &str) {
     let r = resp.response.rect;
     let bar = Rect::from_min_size(r.min + vec2(0.0, 6.0), vec2(3.0, r.height() - 12.0));
     ui.painter().rect_filled(bar, CornerRadius::same(2), t.iris);
+    r
+}
+
+/// Your last message, pinned to the top of the chat once it scrolls out of view, like in Claude
+/// Code. A click scrolls back to it.
+fn pinned(ui: &mut Ui, t: &Theme, app: &mut App, text: &str, view: Rect, offset: f32, at: Rect) {
+    let (text, _) = crate::model::split_images(text);
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let w = view.width() - 44.0;
+    let mut job = egui::text::LayoutJob::simple(text, font(W::MonoMedium, 13.0), t.text, w);
+    job.wrap.max_rows = 2;
+    job.wrap.overflow_character = Some('\u{2026}');
+    let galley = ui.painter().layout_job(job);
+    let r = Rect::from_min_size(view.min, vec2(view.width(), galley.size().y + 18.0));
+    let resp =
+        ui.interact(r, ui.scope_id().with("pinned"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+    // Its own layer: drawn on the chat's own painter, the scrolled text covered it.
+    let layer = egui::LayerId::new(egui::Order::Middle, ui.scope_id().with("pinned layer"));
+    let p = ui.ctx().layer_painter(layer).with_clip_rect(view);
+    p.rect_filled(Rect::from_min_max(view.min, pos2(view.max.x, r.max.y + 8.0)), CornerRadius::same(0), t.base);
+    let fill = Theme::tint(t.iris, if resp.hovered() { 0.16 } else { 0.10 });
+    p.rect(r, CornerRadius::same(8), fill, Stroke::new(1.0, Theme::tint(t.iris, 0.30)), StrokeKind::Inside);
+    p.rect_filled(
+        Rect::from_min_size(r.min + vec2(0.0, 6.0), vec2(3.0, r.height() - 12.0)),
+        CornerRadius::same(2),
+        t.iris,
+    );
+    p.galley(r.min + vec2(16.0, 9.0), galley, t.text);
+    if resp.clicked() {
+        app.log_scroll = Some((offset + at.min.y - view.min.y - 8.0).max(0.0));
+        app.log_follow = false;
+    }
 }
 
 fn note(ui: &mut Ui, t: &Theme, text: &str) {
