@@ -103,8 +103,10 @@ fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32) {
                 }
                 let pct = format!("{}%", (v * 100.0).round() as i32);
                 pieces.push(Piece::Text(pct, W::MonoMedium, 12.0, t.readable(color(v), t.base)));
-                let left_time = crate::format::until(reset, now);
-                if detail >= 2 && label == "5h" && !left_time.is_empty() {
+                // The 5-hour window shows the time left, the 7-day window the day it starts over.
+                let left_time =
+                    if label == "5h" { crate::format::until(reset, now) } else { crate::format::day_time(reset, now) };
+                if detail >= 2 && !left_time.is_empty() {
                     pieces.push(Piece::Gap(6.0));
                     pieces.push(Piece::Text(left_time, W::Medium, 11.0, t.muted));
                 }
