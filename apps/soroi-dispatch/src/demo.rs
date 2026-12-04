@@ -44,6 +44,7 @@ pub fn board() -> Board {
         t.set(column, need, status);
         t.created = now - ago - 600;
         t.updated = now - ago;
+        t.entered = now - ago;
         tasks.push(t);
     };
     add("Add CSV export to Sheets", "Code/soroi", Column::Todo, Need::None, "", 0);
@@ -135,6 +136,12 @@ pub fn board() -> Board {
         seven_reset: now + 3 * 86400,
     };
     let limits = [("claude".to_string(), usage(0.16, 0.45, 1)), ("claudep".to_string(), usage(0.86, 0.61, 3))];
+    for (title, id) in [("Upgrade eframe", "KAA-31"), ("Fix the flaky", "TSC-212"), ("Remove the old Kanbanana", "#48")]
+    {
+        if let Some(t) = tasks.iter_mut().find(|t| t.title.starts_with(title)) {
+            t.ticket = id.into();
+        }
+    }
     if let Some(t) = tasks.iter_mut().find(|t| t.title.starts_with("Remove the old Kanbanana")) {
         t.previews.push("http://soroi.localhost:3000/issues".into());
     }

@@ -4,6 +4,7 @@ mod claude;
 mod demo;
 mod format;
 mod model;
+mod runner;
 mod settings;
 mod store;
 mod theme;
@@ -31,6 +32,11 @@ own Claude Code login and subscription.";
 
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if let [flag, dir] = args.as_slice()
+        && flag == "--runner"
+    {
+        std::process::exit(runner::main(std::path::Path::new(dir)));
+    }
     let has = |f: &str| args.iter().any(|a| a == f);
     if has("-h") || has("--help") {
         println!("{USAGE}");

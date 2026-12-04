@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use crate::model::{Column, Entry, Kind, Need, Task};
+use crate::model::{Ask, Column, Entry, Kind, Need, Task};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Board {
@@ -63,8 +63,13 @@ pub fn serialize(b: &Board) -> String {
         .map(|t| {
             json!({
                 "id": t.id, "title": t.title, "cwd": t.cwd.display().to_string(), "prompt": t.prompt,
-                "session": t.session, "account": t.account, "model": t.model, "effort": t.effort, "previews": t.previews, "column": t.column.key(), "need": t.need.key(), "status": t.status,
-                "created": t.created, "updated": t.updated, "cost": t.cost, "archived": t.archived,
+                "session": t.session, "account": t.account, "model": t.model, "effort": t.effort, "previews": t.previews, "ticket": t.ticket, "run": t.run, "run_offset": t.run_offset,
+                "ask": t.ask.as_ref().map(|a| json!({
+                    "request_id": a.request_id, "tool": a.tool, "summary": a.summary,
+                    "input": a.input, "suggestions": a.suggestions,
+                })),
+                "column": t.column.key(), "need": t.need.key(), "status": t.status,
+                "created": t.created, "updated": t.updated, "entered": t.entered, "cost": t.cost, "archived": t.archived,
                 "log": t.log.iter().map(|e| json!([e.kind.key(), e.text])).collect::<Vec<_>>(),
             })
         })
@@ -108,6 +113,9 @@ pub fn parse(text: &str) -> Board {
                 account: s(o, "account"),
                 model: s(o, "model"),
                 effort: s(o, "effort"),
+                ticket: s(o, "ticket"),
+                run: s(o, "run"),
+                run_offset: o.get("run_offset").and_then(Value::as_u64).unwrap_or_default(),
                 previews: o
                     .get("previews")
                     .and_then(Value::as_array)
@@ -119,9 +127,17 @@ pub fn parse(text: &str) -> Board {
                 log,
                 created: i(o, "created"),
                 updated: i(o, "updated"),
+                entered: o.get("entered").and_then(Value::as_i64).unwrap_or_else(|| i(o, "updated")),
                 cost: o.get("cost").and_then(Value::as_f64).unwrap_or_default(),
                 archived: o.get("archived").and_then(Value::as_bool).unwrap_or_default(),
-                ask: None,
+                // A permission question stays open while its turn runs, also across restarts.
+                ask: o.get("ask").filter(|a| a.is_object()).map(|a| Ask {
+                    request_id: s(a, "request_id"),
+                    tool: s(a, "tool"),
+                    summary: s(a, "summary"),
+                    input: a.get("input").cloned().unwrap_or_default(),
+                    suggestions: a.get("suggestions").cloned().unwrap_or_default(),
+                }),
             })
         })
         .collect();

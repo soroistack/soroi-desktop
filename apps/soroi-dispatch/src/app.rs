@@ -125,6 +125,8 @@ pub struct App {
     limited: HashSet<u64>,
     /// The transcript's scroll position, view height and content height, from the last frame.
     pub log_view: (f32, f32, f32),
+    /// How many columns the board shows side by side: 4, or fewer in a narrow window.
+    pub per_row: usize,
     /// A scroll position for the transcript to jump to on the next frame.
     pub log_scroll: Option<f32>,
     /// Preview pictures by file path. None: the file is not a PNG Dispatch can show.
@@ -171,8 +173,15 @@ impl App {
         }
         let mut board = if opts.demo { demo::board() } else { store::load() };
         for t in board.tasks.iter_mut().filter(|_| !opts.demo) {
-            if t.column == Column::Working {
+            let gone = !t.run.is_empty() && !std::path::Path::new(&t.run).join("out.jsonl").is_file();
+            if gone {
+                (t.run, t.run_offset) = (String::new(), 0);
+            }
+            if t.run.is_empty() && t.column == Column::Working {
                 t.set(Column::NeedsYou, Need::Question, "Dispatch closed during this turn. Reply to go on.");
+            }
+            if t.run.is_empty() {
+                t.ask = None;
             }
         }
         let (tx, rx) = mpsc::channel();
@@ -195,6 +204,7 @@ impl App {
             home,
             limited: HashSet::new(),
             log_view: (0.0, 0.0, 0.0),
+            per_row: 4,
             log_scroll: None,
             previews: HashMap::new(),
             usage_rx,
@@ -210,6 +220,7 @@ impl App {
             applied: None,
             ctx: cc.egui_ctx.clone(),
         };
+        app.follow_runs();
         app.selected = app.first_needing_you().or_else(|| app.visible().first().map(|t| t.id));
         if let Some(id) = opts.open.filter(|id| app.task(*id).is_some()) {
             app.open(id);
@@ -317,13 +328,14 @@ impl App {
         self.runs.contains_key(&id) || (self.demo && self.task(id).is_some_and(|t| t.column == Column::Working))
     }
 
-    /// The cards of one column, top first. "Needs you" puts the longest wait on top.
+    /// The cards of one column, top first. The order changes only when a card comes or goes, never
+    /// while Claude works: Todo, Working and Needs you put the oldest on top, Done the newest.
     pub fn column(&self, c: Column) -> Vec<&Task> {
         let mut v: Vec<&Task> = self.visible().into_iter().filter(|t| t.column == c).collect();
         match c {
             Column::Todo => v.sort_by_key(|t| (t.created, t.id)),
-            Column::NeedsYou => v.sort_by_key(|t| (t.updated, t.id)),
-            Column::Working | Column::Done => v.sort_by_key(|t| (std::cmp::Reverse(t.updated), t.id)),
+            Column::Working | Column::NeedsYou => v.sort_by_key(|t| (t.entered, t.id)),
+            Column::Done => v.sort_by_key(|t| (std::cmp::Reverse(t.entered), std::cmp::Reverse(t.id))),
         }
         v
     }
@@ -346,8 +358,22 @@ impl App {
         };
         if dr != 0 {
             let col = self.column(Column::ALL[ci]);
-            let r = (row as isize + dr).clamp(0, col.len() as isize - 1) as usize;
-            self.selected = Some(col[r].id);
+            let r = row as isize + dr;
+            if (0..col.len() as isize).contains(&r) {
+                self.selected = Some(col[r as usize].id);
+            } else if self.per_row < 4 {
+                // A narrow board has columns under each other: go on to the next one down or up.
+                let step = self.per_row.max(1) as isize * dr.signum();
+                let mut c = ci as isize + step;
+                while (0..4).contains(&c) {
+                    let next = self.column(Column::ALL[c as usize]);
+                    if let Some(t) = if dr > 0 { next.first() } else { next.last() } {
+                        self.selected = Some(t.id);
+                        break;
+                    }
+                    c += step;
+                }
+            }
         } else {
             let mut c = ci as isize + dc;
             while (0..4).contains(&c) {
@@ -500,8 +526,10 @@ impl App {
         }
         match claude::start(spec, id, self.tx.clone(), self.ctx.clone()) {
             Ok(run) => {
+                let dir = run.dir.display().to_string();
                 self.runs.insert(id, run);
                 if let Some(t) = self.task_mut(id) {
+                    (t.run, t.run_offset) = (dir, 0);
                     t.set(Column::Working, Need::None, "Starting Claude Code");
                 }
             }
@@ -619,6 +647,32 @@ impl App {
         self.scroll_to_selected = true;
     }
 
+    /// Follows the turns that ran on while Dispatch was closed, and removes the files of old runs.
+    fn follow_runs(&mut self) {
+        if self.demo {
+            return;
+        }
+        let mine: Vec<(u64, String, u64, std::path::PathBuf)> = self
+            .board
+            .tasks
+            .iter()
+            .filter(|t| !t.run.is_empty())
+            .map(|t| (t.id, t.run.clone(), t.run_offset, t.cwd.clone()))
+            .collect();
+        for (id, dir, offset, cwd) in &mine {
+            let run = claude::attach(dir.into(), *id, *offset, cwd.clone(), self.tx.clone(), self.ctx.clone());
+            self.runs.insert(*id, run);
+        }
+        let Some(root) = crate::runner::runs_dir() else { return };
+        for e in std::fs::read_dir(root).into_iter().flatten().flatten() {
+            let p = e.path();
+            let used = mine.iter().any(|(_, d, _, _)| std::path::Path::new(d) == p);
+            if !used && !crate::runner::alive(&p, "runner.pid") {
+                let _ = std::fs::remove_dir_all(&p);
+            }
+        }
+    }
+
     /// Checks every login's usage at start and every 5 minutes, so the top bar shows them all.
     fn check_usage(&mut self) {
         while let Ok((name, u)) = self.usage_rx.try_recv() {
@@ -686,6 +740,9 @@ impl App {
                     t.previews.retain(|x| *x != p);
                     t.previews.push(p);
                 }
+                if let Some(id) = crate::model::ticket(&s) {
+                    t.ticket = id;
+                }
                 let keep = t.previews.len().saturating_sub(6);
                 t.previews.drain(..keep);
                 t.push(Kind::Claude, &s);
@@ -742,9 +799,14 @@ impl App {
                 } else if !ok && !detail.is_empty() && !stopping {
                     t.push(Kind::Error, &detail);
                 }
+                if !t.run.is_empty() {
+                    let _ = std::fs::remove_dir_all(&t.run);
+                    (t.run, t.run_offset) = (String::new(), 0);
+                }
                 self.runs.remove(&id);
                 self.stopping.remove(&id);
             }
+            E::Read(pos) => t.run_offset = pos,
         }
     }
 
@@ -1088,10 +1150,8 @@ fn notify(title: &str, body: &str) {
 }
 
 impl Drop for App {
+    /// Running turns go on in their runners. The next start of Dispatch follows them again.
     fn drop(&mut self) {
-        for run in self.runs.values() {
-            run.kill();
-        }
         self.save_now();
     }
 }
