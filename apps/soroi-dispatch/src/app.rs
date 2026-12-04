@@ -872,7 +872,8 @@ impl App {
                 return;
             }
             let (offset, view, content) = self.log_view;
-            let page = (view - 60.0).max(80.0);
+            // Half a page, so the line you read stays in view.
+            let page = (view / 2.0).max(60.0);
             for (k, m, to) in [
                 (K::PageUp, Modifiers::NONE, offset - page),
                 (K::PageDown, Modifiers::NONE, offset + page),
