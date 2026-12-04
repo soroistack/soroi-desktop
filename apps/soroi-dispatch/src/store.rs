@@ -63,7 +63,7 @@ pub fn serialize(b: &Board) -> String {
         .map(|t| {
             json!({
                 "id": t.id, "title": t.title, "cwd": t.cwd.display().to_string(), "prompt": t.prompt,
-                "session": t.session, "account": t.account, "model": t.model, "effort": t.effort, "column": t.column.key(), "need": t.need.key(), "status": t.status,
+                "session": t.session, "account": t.account, "model": t.model, "effort": t.effort, "previews": t.previews, "column": t.column.key(), "need": t.need.key(), "status": t.status,
                 "created": t.created, "updated": t.updated, "cost": t.cost, "archived": t.archived,
                 "log": t.log.iter().map(|e| json!([e.kind.key(), e.text])).collect::<Vec<_>>(),
             })
@@ -108,6 +108,11 @@ pub fn parse(text: &str) -> Board {
                 account: s(o, "account"),
                 model: s(o, "model"),
                 effort: s(o, "effort"),
+                previews: o
+                    .get("previews")
+                    .and_then(Value::as_array)
+                    .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                    .unwrap_or_default(),
                 column: Column::from_key(&s(o, "column")).unwrap_or(Column::Todo),
                 need: Need::from_key(&s(o, "need")),
                 status: s(o, "status"),

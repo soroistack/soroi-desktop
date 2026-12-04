@@ -21,7 +21,12 @@ End every turn with exactly one last line in one of these forms:\n\
 result: <one short line: what is done>\n\
 needs input: <one short line: the decision, answer or action you need from the user>\n\
 failed: <one short line: why the task cannot be done>\n\
-Ask questions with a needs input line, not with a tool.";
+Ask questions with a needs input line, not with a tool.\n\
+When the user can look at what you made (a page, a UI change, a picture, a document), add one line \
+for each thing to look at, at most 3, just before the last line:\n\
+preview: <URL or absolute file path>\n\
+Give the URL of a running dev server or of the deployed page when there is one. For a small visual \
+change, you can also save a PNG screenshot and give its path.";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
@@ -65,6 +70,8 @@ pub struct Spec {
     /// `--effort`. Empty: the login's own default.
     pub effort: String,
     pub permission_mode: String,
+    /// The folder for this task's preview screenshots. Claude gets write access to it.
+    pub previews: Option<PathBuf>,
     /// `CLAUDE_CONFIG_DIR`: the Claude Code login and settings to use. None: plain `claude`.
     pub config_dir: Option<PathBuf>,
     pub message: String,
@@ -83,8 +90,6 @@ impl Spec {
             "stdio",
             "--disallowedTools",
             "AskUserQuestion",
-            "--append-system-prompt",
-            SYSTEM,
         ]
         .map(String::from)
         .to_vec();
@@ -95,6 +100,12 @@ impl Spec {
                 a.extend([flag.to_string(), v.trim().to_string()]);
             }
         }
+        let mut system = SYSTEM.to_string();
+        if let Some(dir) = &self.previews {
+            system.push_str(&format!("\nSave preview screenshots in {}.", dir.display()));
+            a.extend(["--add-dir".into(), dir.display().to_string()]);
+        }
+        a.extend(["--append-system-prompt".into(), system]);
         if let Some(s) = &self.resume {
             a.extend(["--resume".into(), s.clone()]);
         }
@@ -390,6 +401,7 @@ mod tests {
             model: " opus ".into(),
             effort: "high".into(),
             permission_mode: String::new(),
+            previews: Some("/cache/p/7".into()),
             config_dir: None,
             message: "hi".into(),
         };
@@ -397,6 +409,9 @@ mod tests {
         assert!(a.windows(2).any(|w| w == ["--model", "opus"]));
         assert!(a.windows(2).any(|w| w == ["--resume", "s1"]));
         assert!(a.windows(2).any(|w| w == ["--effort", "high"]));
+        assert!(a.windows(2).any(|w| w == ["--add-dir", "/cache/p/7"]));
+        let system = a.iter().position(|x| x == "--append-system-prompt").map(|i| &a[i + 1]).unwrap();
+        assert!(system.contains("preview:") && system.ends_with("in /cache/p/7."));
         assert!(!a.iter().any(|x| x == "--permission-mode"));
     }
 }

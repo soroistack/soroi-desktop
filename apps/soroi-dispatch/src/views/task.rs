@@ -29,7 +29,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, id: u64) {
 
     let bottom_h = if task.ask.is_some() { 250.0 } else { 96.0 };
     let log = Rect::from_min_max(pos2(rect.min.x, head.max.y + 8.0), pos2(rect.max.x, rect.max.y - bottom_h - 10.0));
-    ui.scope_builder(UiBuilder::new().max_rect(log), |ui| transcript(ui, t, &task));
+    ui.scope_builder(UiBuilder::new().max_rect(log), |ui| transcript(ui, t, &task, app));
 
     let bottom = Rect::from_min_max(pos2(rect.min.x, rect.max.y - bottom_h), rect.max);
     ui.scope_builder(UiBuilder::new().max_rect(bottom), |ui| {
@@ -46,7 +46,12 @@ fn header(ui: &Ui, t: &Theme, task: &Task, running: bool, login: &str, r: Rect) 
     let title = parts::wrapped(p, &task.title, W::Bold, 20.0, t.text, r.width() - 140.0, 1);
     p.galley(r.min, title.clone(), t.text);
     let label = if running && task.column == Column::Working { "Working" } else { task.column.label() };
-    parts::tag(p, t, pos2(r.max.x - 2.0 - tag_w(p, label), r.min.y + 13.0), label, state_color(t, task));
+    let tr = parts::tag(p, t, pos2(r.max.x - 2.0 - tag_w(p, label), r.min.y + 13.0), label, state_color(t, task));
+    if running {
+        let dot = pos2(tr.min.x - 12.0, tr.center().y);
+        p.circle_filled(dot, 3.5, state_color(t, task));
+        super::board::working(p, ui.input(|i| i.time) as f32, dot, Rect::NOTHING, state_color(t, task));
+    }
     let y = r.min.y + title.size().y + 14.0;
     parts::folder(p, pos2(r.min.x + 6.0, y), 12.0, t.muted);
     let folder = format::tilde(&task.cwd);
@@ -81,8 +86,12 @@ const BODY: f32 = 16.0;
 /// Tool lines and errors.
 const SMALL: f32 = 13.5;
 
-fn transcript(ui: &mut Ui, t: &Theme, task: &Task) {
-    ScrollArea::vertical().id_salt(("log", task.id)).auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
+fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
+    let mut area = ScrollArea::vertical().id_salt(("log", task.id)).auto_shrink([false, false]).stick_to_bottom(true);
+    if let Some(to) = app.log_scroll.take() {
+        area = area.vertical_scroll_offset(to);
+    }
+    let out = area.show(ui, |ui| {
         ui.add_space(6.0);
         if task.column == Column::Todo && task.log.is_empty() {
             note(ui, t, "Not started. s sends this to Claude:");
@@ -101,7 +110,7 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task) {
                     if text.is_empty() {
                         continue;
                     }
-                    super::markdown::show(ui, t, text, BODY, t.text);
+                    super::markdown::show(ui, t, &text, BODY, t.text);
                 }
                 Kind::Tool => tool(ui, t, &e.text),
                 Kind::Error => {
@@ -111,12 +120,53 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task) {
             }
             prev = Some(e.kind);
         }
+        if !task.previews.is_empty() {
+            ui.add_space(14.0);
+            previews(ui, t, task, app);
+        }
         if task.column != Column::Working && !task.status.is_empty() && task.ask.is_none() {
             ui.add_space(14.0);
             outcome(ui, t, task);
         }
         ui.add_space(8.0);
     });
+    app.log_view = (out.state.clamped_offset().y, out.inner_rect.height(), out.content_size.y);
+}
+
+/// What Claude gave to look at: PNG files as pictures, the rest as links. A click opens it.
+fn previews(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
+    egui::Frame::NONE
+        .fill(t.surface)
+        .stroke(Stroke::new(1.0, t.hl_low))
+        .corner_radius(10)
+        .inner_margin(Margin::same(12))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 8.0;
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Preview").font(font(W::SemiBold, 13.0)).color(t.text));
+                ui.label(RichText::new("Ctrl O opens the newest").font(font(W::Medium, 12.0)).color(t.muted));
+            });
+            for p in task.previews.iter().rev() {
+                if let Some(tex) = app.preview_image(ui.ctx(), p) {
+                    let size = tex.size_vec2();
+                    let scale = (ui.available_width() / size.x).min(320.0 / size.y).min(1.0);
+                    let img = egui::Image::new(&tex).fit_to_exact_size(size * scale).corner_radius(6);
+                    let resp = ui.add(img.sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand);
+                    if resp.clicked() {
+                        super::markdown::open(p);
+                    }
+                }
+                let shown = if p.starts_with('/') { format::tilde(std::path::Path::new(p)) } else { p.clone() };
+                let link = RichText::new(format!("{shown}  \u{2197}"))
+                    .font(font(W::Mono, SMALL))
+                    .color(t.readable(t.iris, t.surface));
+                let resp = ui.add(egui::Label::new(link).sense(Sense::click()).truncate());
+                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    super::markdown::open(p);
+                }
+            }
+        });
 }
 
 /// A tool call in a code box: the tool's name, then its command or path.

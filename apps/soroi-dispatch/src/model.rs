@@ -124,6 +124,8 @@ pub struct Task {
     pub model: String,
     /// The effort of the last turn. Empty: not known.
     pub effort: String,
+    /// Links and files Claude gave to look at, newest last.
+    pub previews: Vec<String>,
     pub column: Column,
     pub need: Need,
     /// One line under the title: what Claude does now, what it needs, or its result.
@@ -153,6 +155,7 @@ impl Task {
             account: String::new(),
             model: String::new(),
             effort: String::new(),
+            previews: Vec::new(),
             column: Column::Todo,
             need: Need::None,
             status: String::new(),
@@ -215,10 +218,26 @@ pub fn title_from(prompt: &str) -> String {
 }
 
 /// Claude's text without its last marker line. The task view shows that line in its own box.
-pub fn without_marker(text: &str) -> &str {
+pub fn without_marker(text: &str) -> String {
     let t = text.trim_end();
     let (head, last) = t.rsplit_once('\n').unwrap_or(("", t));
-    if matches!(outcome(last), Outcome::Plain(_)) { t } else { head.trim_end() }
+    let body = if matches!(outcome(last), Outcome::Plain(_)) { t } else { head.trim_end() };
+    body.lines().filter(|l| preview_of(l).is_none()).collect::<Vec<_>>().join("\n").trim_end().to_string()
+}
+
+/// The link or file of a `preview:` line, without Markdown around it.
+fn preview_of(line: &str) -> Option<String> {
+    let clean = line.trim().trim_start_matches(['*', '_', '>', '-', ' ']).replace("**", "");
+    let rest = clean.get(..8).filter(|p| p.eq_ignore_ascii_case("preview:")).map(|_| &clean[8..])?;
+    let v = rest.trim().trim_matches(['`', '<', '>', '*', '_', ' ']);
+    // A Markdown link [text](url) gives its url.
+    let v = v.rsplit_once("](").map_or(v, |(_, u)| u.trim_end_matches(')'));
+    (!v.is_empty()).then(|| v.to_string())
+}
+
+/// The `preview:` links and files in Claude's text, in order.
+pub fn previews(text: &str) -> Vec<String> {
+    text.lines().filter_map(preview_of).collect()
 }
 
 /// Reads the `result:`, `needs input:` or `failed:` line Claude ends its turn with.
@@ -279,6 +298,10 @@ mod tests {
         assert_eq!(without_marker("Did it.\n\nresult: ok\n"), "Did it.");
         assert_eq!(without_marker("result: ok"), "");
         assert_eq!(without_marker("Just text."), "Just text.");
+        let text = "Done.\npreview: http://localhost:5173/x\n**Preview:** `/tmp/a.png`\nresult: made it";
+        assert_eq!(previews(text), vec!["http://localhost:5173/x", "/tmp/a.png"]);
+        assert_eq!(without_marker(text), "Done.");
+        assert_eq!(previews("preview: [page](https://a.dev/p)"), vec!["https://a.dev/p"]);
         assert_eq!(title_from("\n  Fix the login test\nmore"), "Fix the login test");
         assert_eq!(title_from("Make **bold** `code` work"), "Make bold code work");
     }

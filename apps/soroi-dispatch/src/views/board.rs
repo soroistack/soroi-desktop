@@ -9,6 +9,8 @@ use crate::theme::{Theme, W};
 
 const GAP: f32 = 14.0;
 const PAD: f32 = 14.0;
+/// The narrowest a column gets before the board wraps.
+const MIN_COL: f32 = 250.0;
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let rect = ui.available_rect_before_wrap();
@@ -17,12 +19,25 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         empty(ui, t, rect);
         return;
     }
-    let w = (rect.width() - GAP * 3.0) / 4.0;
+    // Narrow windows get a 2 by 2 grid, very narrow ones one column under the other.
+    let per_row = if rect.width() >= 4.0 * MIN_COL + 3.0 * GAP {
+        4
+    } else if rect.width() >= 2.0 * MIN_COL + GAP {
+        2
+    } else {
+        1
+    };
+    let rows = 4 / per_row;
+    let w = (rect.width() - GAP * (per_row - 1) as f32) / per_row as f32;
+    let h = (rect.height() - GAP * (rows - 1) as f32) / rows as f32;
     let mut clicked = None;
     let mut opened = None;
-    for (i, c) in Column::ALL.into_iter().enumerate() {
-        let x = rect.min.x + i as f32 * (w + GAP);
-        let col = Rect::from_min_size(pos2(x, rect.min.y), vec2(w, rect.height()));
+    if per_row == 1 {
+        (clicked, opened) = stacked(ui, t, app, rect);
+    }
+    for (i, c) in Column::ALL.into_iter().enumerate().filter(|_| per_row > 1) {
+        let (cx, cy) = ((i % per_row) as f32, (i / per_row) as f32);
+        let col = Rect::from_min_size(pos2(rect.min.x + cx * (w + GAP), rect.min.y + cy * (h + GAP)), vec2(w, h));
         ui.scope_builder(UiBuilder::new().max_rect(col), |ui| {
             let (c1, o1) = column(ui, t, app, c, col);
             clicked = clicked.or(c1);
@@ -53,63 +68,114 @@ fn column(ui: &mut Ui, t: &Theme, app: &App, c: Column, rect: Rect) -> (Option<u
     let cards = app.column(c);
     let p = ui.painter().clone();
     let head = Rect::from_min_size(rect.min, vec2(rect.width(), 30.0));
-    let hot = c == Column::NeedsYou && !cards.is_empty();
-    let hc = if hot { t.readable(t.gold, t.base) } else { t.subtle };
-    let lr =
-        parts::text(&p, pos2(head.min.x + 2.0, head.center().y), Align2::LEFT_CENTER, c.label(), W::SemiBold, 13.0, hc);
-    if !cards.is_empty() {
-        let n = cards.len().to_string();
-        if hot {
-            parts::tag(&p, t, pos2(lr.max.x + 8.0, head.center().y), &n, t.gold);
-        } else {
-            parts::text(&p, pos2(lr.max.x + 8.0, head.center().y), Align2::LEFT_CENTER, &n, W::Medium, 12.0, t.muted);
-        }
-    }
+    heading(&p, t, c, cards.len(), head);
     let body = Rect::from_min_max(pos2(rect.min.x, head.max.y + 6.0), rect.max);
-    p.rect_filled(body, CornerRadius::same(12), t.surface.gamma_multiply(if t.dark { 0.55 } else { 0.7 }));
+    p.rect_filled(body, CornerRadius::same(12), column_fill(t));
     if cards.is_empty() {
-        let note = match c {
-            Column::Todo => "n adds a task",
-            Column::Working => "Nothing runs",
-            Column::NeedsYou => "Nothing needs you",
-            Column::Done => "Finished tasks land here",
-        };
-        parts::text(
-            &p,
-            pos2(body.center().x, body.min.y + 34.0),
-            Align2::CENTER_CENTER,
-            note,
-            W::Medium,
-            12.0,
-            t.muted,
-        );
+        let at = pos2(body.center().x, body.min.y + 34.0);
+        parts::text(&p, at, Align2::CENTER_CENTER, empty_note(c), W::Medium, 12.0, t.muted);
         return (None, None);
     }
-    let inner = body.shrink(8.0);
-    let mut clicked = None;
-    let mut opened = None;
-    ui.scope_builder(UiBuilder::new().max_rect(inner), |ui| {
+    let mut out = (None, None);
+    ui.scope_builder(UiBuilder::new().max_rect(body.shrink(8.0)), |ui| {
         ScrollArea::vertical().id_salt(("col", c.key())).auto_shrink([false, false]).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 8.0;
-            let now = format::now();
-            let start = app.settings.folder_path();
-            let at = At { now, start: &start };
-            let several = app.accounts.len() > 1;
-            for task in cards {
-                let selected = app.selected == Some(task.id);
-                let login = several.then(|| app.account_of(task).name.as_str());
-                let r = card(ui, t, task, selected, app.running(task.id), &at, login);
-                if selected && app.scroll_to_selected {
-                    r.scroll_to_me(None);
+            out = card_list(ui, t, app, &cards);
+        });
+    });
+    out
+}
+
+/// All four columns one under the other in one scroll area, each as tall as its cards.
+fn stacked(ui: &mut Ui, t: &Theme, app: &App, rect: Rect) -> (Option<u64>, Option<u64>) {
+    let mut out = (None, None);
+    ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| {
+        ScrollArea::vertical().id_salt("stacked").auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let w = ui.available_width();
+            for c in Column::ALL {
+                let cards = app.column(c);
+                let (head, _) = ui.allocate_exact_size(vec2(w, 30.0), Sense::hover());
+                heading(ui.painter(), t, c, cards.len(), head);
+                ui.add_space(6.0);
+                let bg = ui.painter().add(eframe::egui::Shape::Noop);
+                let top = ui.cursor().min.y;
+                if cards.is_empty() {
+                    let (r, _) = ui.allocate_exact_size(vec2(w, 60.0), Sense::hover());
+                    parts::text(
+                        ui.painter(),
+                        r.center(),
+                        Align2::CENTER_CENTER,
+                        empty_note(c),
+                        W::Medium,
+                        12.0,
+                        t.muted,
+                    );
+                } else {
+                    let inner = Rect::from_min_size(pos2(rect.min.x + 8.0, top + 8.0), vec2(w - 16.0, f32::INFINITY));
+                    let (c1, o1) =
+                        ui.scope_builder(UiBuilder::new().max_rect(inner), |ui| card_list(ui, t, app, &cards)).inner;
+                    out = (out.0.or(c1), out.1.or(o1));
+                    ui.add_space(8.0);
                 }
-                if r.double_clicked() {
-                    opened = Some(task.id);
-                } else if r.clicked() {
-                    clicked = Some(task.id);
-                }
+                let body = Rect::from_min_max(pos2(rect.min.x, top), pos2(rect.min.x + w, ui.cursor().min.y));
+                ui.painter().set(bg, eframe::egui::Shape::rect_filled(body, 12, column_fill(t)));
+                ui.add_space(GAP + 4.0);
             }
         });
     });
+    out
+}
+
+fn column_fill(t: &Theme) -> eframe::egui::Color32 {
+    t.surface.gamma_multiply(if t.dark { 0.55 } else { 0.7 })
+}
+
+fn empty_note(c: Column) -> &'static str {
+    match c {
+        Column::Todo => "n adds a task",
+        Column::Working => "Nothing runs",
+        Column::NeedsYou => "Nothing needs you",
+        Column::Done => "Finished tasks land here",
+    }
+}
+
+/// The column name and its card count.
+fn heading(p: &eframe::egui::Painter, t: &Theme, c: Column, n: usize, head: Rect) {
+    let hot = c == Column::NeedsYou && n > 0;
+    let hc = if hot { t.readable(t.gold, t.base) } else { t.subtle };
+    let lr =
+        parts::text(p, pos2(head.min.x + 2.0, head.center().y), Align2::LEFT_CENTER, c.label(), W::SemiBold, 13.0, hc);
+    if n > 0 {
+        let at = pos2(lr.max.x + 8.0, head.center().y);
+        if hot {
+            parts::tag(p, t, at, &n.to_string(), t.gold);
+        } else {
+            parts::text(p, at, Align2::LEFT_CENTER, &n.to_string(), W::Medium, 12.0, t.muted);
+        }
+    }
+}
+
+/// The cards of one column. Returns a clicked and a double-clicked card.
+fn card_list(ui: &mut Ui, t: &Theme, app: &App, cards: &[&Task]) -> (Option<u64>, Option<u64>) {
+    ui.spacing_mut().item_spacing.y = 8.0;
+    let now = format::now();
+    let start = app.settings.folder_path();
+    let at = At { now, start: &start };
+    let several = app.accounts.len() > 1;
+    let (mut clicked, mut opened) = (None, None);
+    for task in cards {
+        let selected = app.selected == Some(task.id);
+        let login = several.then(|| app.account_of(task).name.as_str());
+        let r = card(ui, t, task, selected, app.running(task.id), &at, login);
+        if selected && app.scroll_to_selected {
+            r.scroll_to_me(None);
+        }
+        if r.double_clicked() {
+            opened = Some(task.id);
+        } else if r.clicked() {
+            clicked = Some(task.id);
+        }
+    }
     (clicked, opened)
 }
 
@@ -146,8 +212,10 @@ fn card(
     let ask = selected && task.ask.is_some();
     let h = PAD + 14.0 + 8.0 + title.size().y + 6.0 + status.size().y + if ask { 30.0 } else { 0.0 } + PAD;
     let (r, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
-    let fill = if selected { t.overlay } else { t.surface };
-    let stroke = if selected { Stroke::new(1.5, t.iris) } else { Stroke::new(1.0, t.hl_low) };
+    // The highlight fades between cards instead of jumping.
+    let on = crate::theme::motion::toggle(ui.ctx(), eframe::egui::Id::unique(("card-on", task.id)), selected);
+    let fill = t.surface.lerp_to_gamma(t.overlay, on);
+    let stroke = Stroke::new(1.0 + 0.5 * on, t.hl_low.lerp_to_gamma(t.iris, on));
     p.rect(r, CornerRadius::same(10), fill, stroke, StrokeKind::Inside);
     let x = r.min.x + PAD;
     let mut y = r.min.y + PAD;
@@ -155,6 +223,18 @@ fn card(
     let age = format::ago(task.updated, now);
     let ar = parts::text(&p, pos2(right, y + 7.0), Align2::RIGHT_CENTER, &age, W::Medium, 11.0, t.muted);
     right = ar.min.x - 8.0;
+    if !task.previews.is_empty() {
+        let pr = parts::text(
+            &p,
+            pos2(right, y + 7.0),
+            Align2::RIGHT_CENTER,
+            "preview",
+            W::SemiBold,
+            11.0,
+            t.readable(t.iris, fill),
+        );
+        right = pr.min.x - 8.0;
+    }
     if let Some(name) = login {
         let lr = parts::text(&p, pos2(right, y + 7.0), Align2::RIGHT_CENTER, name, W::MonoMedium, 11.0, t.subtle);
         right = lr.min.x - 8.0;
@@ -183,9 +263,10 @@ fn card(
     p.galley(pos2(x, y), title.clone(), t.text);
     y += title.size().y + 6.0;
     let sx = if dot {
-        let pulse = 0.55 + 0.45 * ((ui.input(|i| i.time) * 3.0).sin() as f32 * 0.5 + 0.5);
-        let c = if running { color.gamma_multiply(pulse) } else { color };
-        p.circle_filled(pos2(x + 4.0, y + 8.0), 3.5, c);
+        p.circle_filled(pos2(x + 4.0, y + 8.0), 3.5, color);
+        if running {
+            working(&p, ui.input(|i| i.time) as f32, pos2(x + 4.0, y + 8.0), r, color);
+        }
         x + 14.0
     } else {
         x
@@ -196,4 +277,22 @@ fn card(
         parts::hints(&p, t, pos2(x, y + 18.0), &[("y", "Allow"), ("a", "Always"), ("d", "Deny")]);
     }
     resp
+}
+
+/// Shows that Claude works on this card: a ring pings out of the status dot and a short bar
+/// slides along the card's bottom edge.
+pub fn working(p: &eframe::egui::Painter, time: f32, dot: eframe::egui::Pos2, card: Rect, c: eframe::egui::Color32) {
+    let ping = (time * 0.8).fract();
+    p.circle_stroke(dot, 3.5 + 7.0 * ping, Stroke::new(1.5, c.gamma_multiply(0.7 * (1.0 - ping))));
+    if card.width() < 40.0 {
+        return;
+    }
+    let edge = card.shrink2(vec2(12.0, 0.0));
+    let span = edge.width() * 0.3;
+    let x = edge.min.x - span + (edge.width() + span) * (time * 0.4).fract();
+    let (a, b) = (x.max(edge.min.x), (x + span).min(edge.max.x));
+    if b > a {
+        let bar = Rect::from_min_max(pos2(a, card.max.y - 3.0), pos2(b, card.max.y - 1.0));
+        p.rect_filled(bar, 1, c.gamma_multiply(0.75));
+    }
 }

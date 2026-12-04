@@ -212,8 +212,8 @@ fn link_at(galley: &Arc<egui::Galley>, at: egui::Vec2, links: &[(Range<usize>, S
     links.iter().find(|(r, _)| r.contains(&i)).map(|(_, u)| u.clone())
 }
 
-/// Opens a link in the default browser.
-fn open(url: &str) {
+/// Opens a link in the default browser, or a file in its default app.
+pub fn open(url: &str) {
     let program = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
     let _ = std::process::Command::new(program)
         .arg(url)

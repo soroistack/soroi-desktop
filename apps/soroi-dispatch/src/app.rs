@@ -120,6 +120,17 @@ pub struct App {
     home: std::path::PathBuf,
     /// Tasks whose login said it is over its limit during this turn.
     limited: HashSet<u64>,
+    /// The transcript's scroll position, view height and content height, from the last frame.
+    pub log_view: (f32, f32, f32),
+    /// A scroll position for the transcript to jump to on the next frame.
+    pub log_scroll: Option<f32>,
+    /// Preview pictures by file path. None: the file is not a PNG Dispatch can show.
+    previews: HashMap<String, Option<egui::TextureHandle>>,
+    /// Usage numbers from `/usage` checks, by login name.
+    usage_rx: Receiver<(String, Usage)>,
+    usage_tx: Sender<(String, Usage)>,
+    /// When the last `/usage` check started. None: never.
+    usage_at: Option<Instant>,
     pub demo: bool,
     pub toast: Option<(String, Instant)>,
     pub scroll_to_selected: bool,
@@ -159,6 +170,7 @@ impl App {
             }
         }
         let (tx, rx) = mpsc::channel();
+        let (usage_tx, usage_rx) = mpsc::channel();
         let mut app = App {
             board,
             runs: HashMap::new(),
@@ -176,6 +188,12 @@ impl App {
             accounts,
             home,
             limited: HashSet::new(),
+            log_view: (0.0, 0.0, 0.0),
+            log_scroll: None,
+            previews: HashMap::new(),
+            usage_rx,
+            usage_tx,
+            usage_at: None,
             demo: opts.demo,
             toast: None,
             scroll_to_selected: true,
@@ -225,6 +243,28 @@ impl App {
         self.accounts.iter().find(|a| a.name == t.account).unwrap_or_else(|| self.default_account())
     }
 
+    /// The picture of a PNG preview, loaded once.
+    pub fn preview_image(&mut self, ctx: &egui::Context, path: &str) -> Option<egui::TextureHandle> {
+        self.previews
+            .entry(path.to_string())
+            .or_insert_with(|| {
+                let image = load_png(std::path::Path::new(path))?;
+                Some(ctx.load_texture(path, image, egui::TextureOptions::LINEAR))
+            })
+            .clone()
+    }
+
+    /// Opens the task's newest preview in the browser or the default viewer.
+    pub fn open_preview(&mut self, id: u64) {
+        match self.task(id).and_then(|t| t.previews.last().cloned()) {
+            Some(p) => {
+                views::markdown::open(&p);
+                self.say(&format!("Opening {}", format::line(&p, 60)));
+            }
+            None => self.say("Claude gave no preview for this task"),
+        }
+    }
+
     pub fn usage(&self, account: &str) -> Option<Usage> {
         self.board.limits.get(account).copied()
     }
@@ -268,7 +308,7 @@ impl App {
     }
 
     pub fn running(&self, id: u64) -> bool {
-        self.runs.contains_key(&id)
+        self.runs.contains_key(&id) || (self.demo && self.task(id).is_some_and(|t| t.column == Column::Working))
     }
 
     /// The cards of one column, top first. "Needs you" puts the longest wait on top.
@@ -430,6 +470,7 @@ impl App {
             model: self.settings.model.clone(),
             effort: self.settings.effort.clone(),
             permission_mode: self.settings.permission_mode.clone(),
+            previews: preview_dir(id),
             config_dir: account.dir.clone(),
             message,
         };
@@ -567,6 +608,29 @@ impl App {
         self.scroll_to_selected = true;
     }
 
+    /// Checks every login's usage at start and every 5 minutes, so the top bar shows them all.
+    fn check_usage(&mut self) {
+        while let Ok((name, u)) = self.usage_rx.try_recv() {
+            self.board.limits.insert(name, u);
+            self.dirty = true;
+        }
+        if self.demo || self.usage_at.is_some_and(|at| at.elapsed() < Duration::from_secs(300)) {
+            return;
+        }
+        self.usage_at = Some(Instant::now());
+        for a in self.accounts.clone() {
+            let (tx, ctx, home, program) =
+                (self.usage_tx.clone(), self.ctx.clone(), self.home.clone(), self.settings.program());
+            std::thread::spawn(move || {
+                if let Some(u) = crate::usage::fetch(&program, &a, &home) {
+                    let _ = tx.send((a.name.clone(), u));
+                    ctx.request_repaint();
+                }
+            });
+        }
+        self.ctx.request_repaint_after(Duration::from_secs(301));
+    }
+
     fn take_events(&mut self, focused: bool) {
         while let Ok((id, e)) = self.rx.try_recv() {
             let before = self.task(id).map(|t| t.column);
@@ -607,6 +671,12 @@ impl App {
                 if let Some(last) = s.lines().map(str::trim).rfind(|l| !l.is_empty()) {
                     t.status = format::line(last, 300);
                 }
+                for p in crate::model::previews(&s) {
+                    t.previews.retain(|x| *x != p);
+                    t.previews.push(p);
+                }
+                let keep = t.previews.len().saturating_sub(6);
+                t.previews.drain(..keep);
                 t.push(Kind::Claude, &s);
             }
             E::Tool { name, summary } => {
@@ -725,6 +795,22 @@ impl App {
                 }
                 return;
             }
+            let (offset, view, content) = self.log_view;
+            let page = (view - 60.0).max(80.0);
+            for (k, m, to) in [
+                (K::PageUp, Modifiers::NONE, offset - page),
+                (K::PageDown, Modifiers::NONE, offset + page),
+                (K::PageUp, Modifiers::COMMAND, 0.0),
+                (K::PageDown, Modifiers::COMMAND, content),
+            ] {
+                if take(ctx, k, m) {
+                    self.log_scroll = Some(to.clamp(0.0, (content - view).max(0.0)));
+                }
+            }
+            if take(ctx, K::O, Modifiers::COMMAND) {
+                self.open_preview(id);
+                return;
+            }
             // The reply box usually has the cursor, so task actions use Ctrl and work while typing.
             // These keys run before the box reads input, so they never reach it.
             if take(ctx, K::R, Modifiers::COMMAND) {
@@ -804,6 +890,9 @@ impl App {
             }
             if take(ctx, K::U, Modifiers::NONE) {
                 self.switch_account(id);
+            }
+            if take(ctx, K::P, Modifiers::NONE) {
+                self.open_preview(id);
             }
             if self.task(id).is_some_and(|t| t.ask.is_some()) {
                 self.answer_keys(ctx, id);
@@ -914,10 +1003,44 @@ impl App {
             .interactable(false)
             .show(ctx, |ui| {
                 crate::theme::parts::float_frame(t).inner_margin(Margin::symmetric(14, 9)).show(ui, |ui| {
-                    ui.label(egui::RichText::new(msg).font(theme::font(theme::W::Medium, 13.0)).color(t.text));
+                    // Never wraps, so the toast keeps one line while it fades.
+                    let text = egui::RichText::new(msg).font(theme::font(theme::W::Medium, 13.0)).color(t.text);
+                    ui.add(egui::Label::new(text).extend());
                 });
             });
     }
+}
+
+/// Where Claude saves preview screenshots for one task.
+fn preview_dir(id: u64) -> Option<std::path::PathBuf> {
+    let dir = dirs::cache_dir()?.join("soroi-dispatch").join("previews").join(id.to_string());
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir)
+}
+
+/// Reads a PNG file into an image egui can show. None for other files and for huge pictures.
+fn load_png(path: &std::path::Path) -> Option<egui::ColorImage> {
+    if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")) {
+        return None;
+    }
+    let mut decoder = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(path).ok()?));
+    decoder.set_transformations(png::Transformations::normalize_to_color8());
+    let mut reader = decoder.read_info().ok()?;
+    let mut buf = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut buf).ok()?;
+    let (w, h) = (info.width as usize, info.height as usize);
+    if w > 8192 || h > 8192 {
+        return None;
+    }
+    let bytes = &buf[..info.buffer_size()];
+    let rgba: Vec<u8> = match info.color_type {
+        png::ColorType::Rgba => bytes.to_vec(),
+        png::ColorType::Rgb => bytes.chunks(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect(),
+        png::ColorType::GrayscaleAlpha => bytes.chunks(2).flat_map(|c| [c[0], c[0], c[0], c[1]]).collect(),
+        png::ColorType::Grayscale => bytes.iter().flat_map(|g| [*g, *g, *g, 255]).collect(),
+        png::ColorType::Indexed => return None,
+    };
+    Some(egui::ColorImage::from_rgba_unmultiplied([w, h], &rgba))
 }
 
 /// Takes a key press with exactly these modifiers. egui's own `consume_key` also matches with Shift held.
@@ -974,6 +1097,7 @@ impl eframe::App for App {
         }
         let focused = ctx.input(|i| i.focused);
         self.take_events(focused);
+        self.check_usage();
         if std::mem::take(&mut self.blur_reply)
             && let Screen::Task(id) = self.screen
             && self.drafts.get(&id).is_none_or(|d| d.trim().is_empty())
@@ -990,7 +1114,8 @@ impl eframe::App for App {
             self.save_now();
         }
         if !self.runs.is_empty() || self.demo {
-            ctx.request_repaint_after(Duration::from_millis(60));
+            // About 30 frames a second, so the working animation is smooth.
+            ctx.request_repaint_after(Duration::from_millis(33));
         } else {
             ctx.request_repaint_after(Duration::from_secs(20));
         }

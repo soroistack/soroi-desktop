@@ -7,6 +7,7 @@ mod model;
 mod settings;
 mod store;
 mod theme;
+mod usage;
 mod views;
 
 use eframe::egui;
