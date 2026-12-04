@@ -150,6 +150,7 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
     let y = r.center().y + 3.0;
     let ask = app.selected.and_then(|id| app.task(id)).is_some_and(|t| t.ask.is_some());
     let preview = app.selected.and_then(|id| app.task(id)).is_some_and(|t| !t.previews.is_empty());
+    let held = app.selected.and_then(|id| app.task(id)).is_some_and(|t| !t.job.is_empty());
     let review = app.selected.and_then(|id| app.task(id)).is_some_and(|t| t.need == crate::model::Need::Review);
     let done = app.selected.and_then(|id| app.task(id)).is_none_or(|t| t.column == Column::Done);
     let items: Vec<(&str, &str)> = match app.screen {
@@ -163,6 +164,9 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             }
             if review {
                 v.push(("m", "Mark done"));
+            }
+            if held {
+                v.insert(0, ("k", "Stop the background job, go on here"));
             }
             v.extend([("s", "Start"), ("e", "Rename"), ("x", "Stop or archive"), ("Shift \u{2190}\u{2192}", "Move")]);
             if app.accounts.len() > 1 {
@@ -182,6 +186,9 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             }
             if !done {
                 v.push(("Ctrl Enter", "Mark done"));
+            }
+            if held {
+                v.insert(0, ("Ctrl K", "Stop the background job, go on here"));
             }
             v.extend([("\u{2191}", "Sent messages"), ("PgUp PgDn", "Scroll"), ("Ctrl R", "Rename")]);
             if app.accounts.len() > 1 {

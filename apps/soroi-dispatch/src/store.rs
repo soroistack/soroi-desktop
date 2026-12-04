@@ -63,7 +63,7 @@ pub fn serialize(b: &Board) -> String {
         .map(|t| {
             json!({
                 "id": t.id, "title": t.title, "cwd": t.cwd.display().to_string(), "prompt": t.prompt,
-                "session": t.session, "account": t.account, "model": t.model, "effort": t.effort, "previews": t.previews, "ticket": t.ticket, "run": t.run, "run_offset": t.run_offset,
+                "session": t.session, "account": t.account, "model": t.model, "effort": t.effort, "previews": t.previews, "ticket": t.ticket, "run": t.run, "run_offset": t.run_offset, "job": t.job,
                 "ask": t.ask.as_ref().map(|a| json!({
                     "request_id": a.request_id, "tool": a.tool, "summary": a.summary,
                     "input": a.input, "suggestions": a.suggestions,
@@ -115,6 +115,7 @@ pub fn parse(text: &str) -> Board {
                 effort: s(o, "effort"),
                 ticket: s(o, "ticket"),
                 run: s(o, "run"),
+                job: s(o, "job"),
                 run_offset: o.get("run_offset").and_then(Value::as_u64).unwrap_or_default(),
                 previews: o
                     .get("previews")
