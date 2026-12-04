@@ -22,6 +22,9 @@ and says in one line what it needs from you. Keyboard only.
 - **Previews**: Claude ends visible work with a `preview:` link or screenshot. The card shows a
   preview tag, the task view shows the picture or link, and `p` (`Ctrl+O` in the task view)
   opens it.
+- **Inbox**: other programs add cards by putting a task JSON file (the same form as in
+  `tasks.json`, without `id`) in `~/.local/share/soroi-dispatch/inbox/`. With a `session` and an
+  `account`, a reply goes on in that Claude Code session.
 - **Local**: tasks are saved in `~/.local/share/soroi-dispatch/tasks.json`. Nothing syncs.
 - **Notifications**: when a card moves to Needs you or Done while the window is in the
   background, Dispatch sends a desktop notification (`notify-send`, Linux only).
@@ -39,6 +42,7 @@ and says in one line what it needs from you. Keyboard only.
 | `e`                   | Rename the card                          |
 | `u`                   | Move the card to your other Claude login |
 | `p`                   | Open the card's newest preview           |
+| `m`                   | Mark the task done                       |
 | `x`                   | Stop a running task, or archive the card |
 | `Shift` + arrows      | Move a card to another column            |
 | `,`                   | Settings                                 |
@@ -64,7 +68,9 @@ changes order only when a card comes in or goes out.
 Each turn runs `claude -p` in the task's folder with stream-json input and output. Claude Code
 asks for permissions on that stream, and Dispatch shows the question on the card until you answer.
 Dispatch tells Claude to end each turn with one line: `result:`, `needs input:` or `failed:`.
-That line picks the column.
+That line picks the column. Done means the whole task is ready, and only you decide that: a
+`result:` line puts the card in Needs you with a "check" tag, and `m` (`Ctrl+Enter` in the task
+view) marks it done.
 
 Dispatch also asks Claude to add a `preview: <URL or path>` line when there is something to look
 at: the dev server page, the deployed page, or a PNG screenshot for a small visual change. It

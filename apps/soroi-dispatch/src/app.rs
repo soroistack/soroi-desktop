@@ -133,6 +133,8 @@ pub struct App {
     pub log_follow: bool,
     /// Which sent message the reply box shows while you go through them with Up and Down.
     history_at: Option<(u64, usize)>,
+    /// When the inbox folder was last read.
+    inbox_at: Option<Instant>,
     /// Preview pictures by file path. None: the file is not a PNG Dispatch can show.
     previews: HashMap<String, Option<egui::TextureHandle>>,
     /// Usage numbers from `/usage` checks, by login name.
@@ -212,6 +214,7 @@ impl App {
             log_scroll: None,
             log_follow: true,
             history_at: None,
+            inbox_at: None,
             previews: HashMap::new(),
             usage_rx,
             usage_tx,
@@ -653,6 +656,63 @@ impl App {
         self.scroll_to_selected = true;
     }
 
+    /// Done means the whole task is ready, so only you put a card there.
+    pub fn mark_done(&mut self, id: u64) {
+        if self.running(id) {
+            self.say("Claude still works on it. Stop it first (Ctrl D).");
+            return;
+        }
+        let Some(t) = self.task_mut(id) else { return };
+        if t.column == Column::Done {
+            return;
+        }
+        let status = if t.status.is_empty() { "Marked done".to_string() } else { t.status.clone() };
+        t.set(Column::Done, Need::None, &status);
+        self.say("Marked done");
+    }
+
+    /// Adds the tasks other programs put in `~/.local/share/soroi-dispatch/inbox/`, one JSON file
+    /// each, in the same form as a task in tasks.json. The file goes away once the task is in.
+    fn take_inbox(&mut self) {
+        if self.demo || self.inbox_at.is_some_and(|at| at.elapsed() < Duration::from_secs(2)) {
+            return;
+        }
+        self.inbox_at = Some(Instant::now());
+        let Some(dir) = dirs::data_dir().map(|d| d.join("soroi-dispatch").join("inbox")) else { return };
+        let mut files: Vec<_> = std::fs::read_dir(&dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "json"))
+            .collect();
+        files.sort();
+        let mut added = 0;
+        for f in files {
+            let Ok(mut v) = std::fs::read_to_string(&f).map(|t| serde_json::from_str::<serde_json::Value>(&t)) else {
+                continue;
+            };
+            let id = self.board.tasks.iter().map(|t| t.id).max().unwrap_or(0) + 1;
+            if let Ok(serde_json::Value::Object(o)) = &mut v {
+                o.insert("id".into(), id.into());
+                let now = format::now();
+                for k in ["created", "updated", "entered"] {
+                    o.entry(k).or_insert(now.into());
+                }
+            }
+            let one = serde_json::json!({ "tasks": [v.unwrap_or_default()] }).to_string();
+            if let Some(t) = store::parse(&one).tasks.pop() {
+                self.board.tasks.push(t);
+                added += 1;
+            }
+            let _ = std::fs::remove_file(&f);
+        }
+        if added > 0 {
+            self.dirty = true;
+            self.say(&format!("Added {added} task{} from the inbox", if added == 1 { "" } else { "s" }));
+        }
+    }
+
     /// Follows the turns that ran on while Dispatch was closed, and removes the files of old runs.
     fn follow_runs(&mut self) {
         if self.demo {
@@ -877,6 +937,10 @@ impl App {
             self.history_keys(ctx, id);
             // The reply box usually has the cursor, so task actions use Ctrl and work while typing.
             // These keys run before the box reads input, so they never reach it.
+            if take(ctx, K::Enter, Modifiers::COMMAND) {
+                self.mark_done(id);
+                return;
+            }
             if take(ctx, K::R, Modifiers::COMMAND) {
                 self.open_rename(id);
                 return;
@@ -948,6 +1012,9 @@ impl App {
             }
             if take(ctx, K::X, Modifiers::NONE) {
                 self.stop_or_archive(id);
+            }
+            if take(ctx, K::M, Modifiers::NONE) {
+                self.mark_done(id);
             }
             if take(ctx, K::E, Modifiers::NONE) {
                 self.open_rename(id);
@@ -1204,6 +1271,7 @@ impl eframe::App for App {
         let focused = ctx.input(|i| i.focused);
         self.take_events(focused);
         self.check_usage();
+        self.take_inbox();
         if std::mem::take(&mut self.blur_reply)
             && let Screen::Task(id) = self.screen
             && self.drafts.get(&id).is_none_or(|d| d.trim().is_empty())

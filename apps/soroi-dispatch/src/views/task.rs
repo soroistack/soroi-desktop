@@ -250,8 +250,9 @@ fn note(ui: &mut Ui, t: &Theme, text: &str) {
 fn outcome(ui: &mut Ui, t: &Theme, task: &Task) {
     let c = state_color(t, task);
     let label = match (task.column, task.need) {
-        (Column::Done, _) => "Result",
+        (Column::Done, _) => "Done",
         (_, crate::model::Need::Failed) => "Failed",
+        (_, crate::model::Need::Review) => "Check",
         _ => "Needs you",
     };
     egui::Frame::NONE

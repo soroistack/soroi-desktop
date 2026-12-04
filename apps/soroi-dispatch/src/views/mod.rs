@@ -150,6 +150,8 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
     let y = r.center().y + 3.0;
     let ask = app.selected.and_then(|id| app.task(id)).is_some_and(|t| t.ask.is_some());
     let preview = app.selected.and_then(|id| app.task(id)).is_some_and(|t| !t.previews.is_empty());
+    let review = app.selected.and_then(|id| app.task(id)).is_some_and(|t| t.need == crate::model::Need::Review);
+    let done = app.selected.and_then(|id| app.task(id)).is_none_or(|t| t.column == Column::Done);
     let items: Vec<(&str, &str)> = match app.screen {
         Screen::Board => {
             let mut v = vec![("n", "New"), ("Enter", "Open"), ("Tab", "Next that needs you")];
@@ -158,6 +160,9 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             }
             if preview {
                 v.push(("p", "Preview"));
+            }
+            if review {
+                v.push(("m", "Mark done"));
             }
             v.extend([("s", "Start"), ("e", "Rename"), ("x", "Stop or archive"), ("Shift \u{2190}\u{2192}", "Move")]);
             if app.accounts.len() > 1 {
@@ -174,6 +179,9 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             }
             if preview {
                 v.push(("Ctrl O", "Preview"));
+            }
+            if !done {
+                v.push(("Ctrl Enter", "Mark done"));
             }
             v.extend([("\u{2191}", "Sent messages"), ("PgUp PgDn", "Scroll"), ("Ctrl R", "Rename")]);
             if app.accounts.len() > 1 {
@@ -194,6 +202,7 @@ pub fn state_color(t: &Theme, task: &crate::model::Task) -> Color32 {
         (Column::Todo, _) => t.muted,
         (Column::Working, _) => t.iris,
         (Column::NeedsYou, Need::Failed) => t.love,
+        (Column::NeedsYou, Need::Review) => t.foam,
         (Column::NeedsYou, _) => t.gold,
         (Column::Done, _) => t.foam,
     }
