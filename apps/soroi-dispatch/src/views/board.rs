@@ -53,10 +53,10 @@ fn empty(ui: &mut Ui, t: &Theme, r: Rect) {
     let p = ui.painter();
     let c = r.center() - vec2(0.0, 40.0);
     parts::text(p, c, Align2::CENTER_BOTTOM, "No tasks yet", W::Bold, 18.0, t.text);
-    let line = "Press n and tell Claude what to do. The card moves by itself and tells you when it needs you.";
+    let line = "Press c and tell Claude what to do. The card moves by itself and tells you when it needs you.";
     parts::text(p, c + vec2(0.0, 10.0), Align2::CENTER_TOP, line, W::Medium, 13.0, t.muted);
-    let k = parts::kbd_size(p, "n");
-    parts::kbd(p, t, c + vec2(-k.x / 2.0, 52.0), "n");
+    let k = parts::kbd_size(p, "c");
+    parts::kbd(p, t, c + vec2(-k.x / 2.0, 52.0), "c");
 }
 
 /// One column. Returns a clicked and a double-clicked card.

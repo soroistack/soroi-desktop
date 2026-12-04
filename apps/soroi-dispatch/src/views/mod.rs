@@ -175,7 +175,7 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
     let done = app.selected.and_then(|id| app.task(id)).is_none_or(|t| t.column == Column::Done);
     let items: Vec<(&str, &str)> = match app.screen {
         Screen::Board => {
-            let mut v = vec![("n", "New"), ("Enter", "Open"), ("Tab", "Next that needs you")];
+            let mut v = vec![("c", "Create"), ("Enter", "Open"), ("Tab", "Next that needs you")];
             if ask {
                 v.extend([("y", "Allow"), ("a", "Always"), ("d", "Deny")]);
             }
