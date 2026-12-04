@@ -34,11 +34,15 @@ pub fn rule_name(app: &str, rule: Rule) -> String {
 
 /// Reads every Lua file in ~/.config/hypr except the one setup writes.
 pub fn existing() -> Existing {
-    let text = read_dir_text(&dir(), Some("lua"), FILE);
+    parse(&read_dir_text(&dir(), Some("lua"), FILE))
+}
+
+/// `hl.dsp.exec_cmd` runs on a key press, so only a plain `hl.exec_cmd` counts as a start.
+fn parse(text: &str) -> Existing {
     let live = text.lines().filter(|l| !l.trim_start().starts_with("--"));
-    let mut ex = Existing { binds: keys::bound_lua(&text), ..Default::default() };
+    let mut ex = Existing { binds: keys::bound_lua(text), ..Default::default() };
     for l in live {
-        if l.contains("exec_cmd(") {
+        if l.contains("exec_cmd(") && !l.contains("dsp.exec_cmd(") {
             ex.starts.push(l.trim().to_string());
         }
         if let Some(rest) = l.split("name = \"").nth(1)
@@ -148,6 +152,17 @@ mod tests {
         assert!(lua.contains("hl.bind(\"SUPER + space\", hl.dsp.exec_cmd(\"beacon\")) -- Beacon"));
         assert!(lua.contains("name = \"dayglass-popover\",\n  match = { class = \"^(dayglass)$\" },\n  float = true,"));
         assert!(lua.contains("name = \"beacon\",\n  match = { class = \"^(beacon)$\" },\n  pin = true,"));
+    }
+
+    #[test]
+    fn a_bind_that_runs_an_app_is_not_a_start() {
+        let ex = parse(
+            "hl.bind(\"SUPER + Q\", hl.dsp.exec_cmd(\"pkill skyline || skyline\"))\n\
+             hl.on(\"hyprland.start\", function()\n  hl.exec_cmd(\"hypridle\")\nend)\n",
+        );
+        assert!(!ex.has_start("skyline"));
+        assert!(ex.has_start("hypridle"));
+        assert!(ex.has_bind("SUPER+Q"));
     }
 
     #[test]
