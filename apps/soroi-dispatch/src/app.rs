@@ -131,6 +131,8 @@ pub struct App {
     pub log_scroll: Option<f32>,
     /// The transcript follows new text, because you are at its end.
     pub log_follow: bool,
+    /// Which sent message the reply box shows while you go through them with Up and Down.
+    history_at: Option<(u64, usize)>,
     /// Preview pictures by file path. None: the file is not a PNG Dispatch can show.
     previews: HashMap<String, Option<egui::TextureHandle>>,
     /// Usage numbers from `/usage` checks, by login name.
@@ -209,6 +211,7 @@ impl App {
             per_row: 4,
             log_scroll: None,
             log_follow: true,
+            history_at: None,
             previews: HashMap::new(),
             usage_rx,
             usage_tx,
@@ -888,6 +891,7 @@ impl App {
                 self.open_preview(id);
                 return;
             }
+            self.history_keys(ctx, id);
             // The reply box usually has the cursor, so task actions use Ctrl and work while typing.
             // These keys run before the box reads input, so they never reach it.
             if take(ctx, K::R, Modifiers::COMMAND) {
@@ -1003,6 +1007,47 @@ impl App {
                 Answer::Deny("The user said no. Do not try this again; ask with a needs input line.".into()),
             );
         }
+    }
+
+    /// Up on the first line of the reply box shows the message you sent before, like Claude Code.
+    /// Down on the last line goes to the next one, and past the newest it empties the box.
+    fn history_keys(&mut self, ctx: &egui::Context, id: u64) {
+        let box_id = views::task::reply_id(id);
+        if !ctx.memory(|m| m.has_focus(box_id)) {
+            return;
+        }
+        let sent: Vec<String> = self
+            .task(id)
+            .map(|t| t.log.iter().filter(|e| e.kind == Kind::You).map(|e| e.text.clone()).collect())
+            .unwrap_or_default();
+        let draft = self.drafts.get(&id).cloned().unwrap_or_default();
+        // Typing in a shown message makes it a new draft.
+        let at = self.history_at.filter(|(t, i)| *t == id && sent.get(*i) == Some(&draft)).map(|(_, i)| i);
+        self.history_at = at.map(|i| (id, i));
+        let cursor = egui::TextEdit::load_state(ctx, box_id)
+            .and_then(|s| s.cursor.char_range())
+            .map_or(draft.chars().count(), |r| r.primary.index.0);
+        let first_line = !draft.chars().take(cursor).any(|c| c == '\n');
+        let last_line = !draft.chars().skip(cursor).any(|c| c == '\n');
+        let next = if first_line
+            && (at.is_some() || draft.is_empty())
+            && !sent.is_empty()
+            && take(ctx, K::ArrowUp, Modifiers::NONE)
+        {
+            Some(at.map_or(sent.len() - 1, |i| i.saturating_sub(1)))
+        } else if last_line && at.is_some() && take(ctx, K::ArrowDown, Modifiers::NONE) {
+            at.map(|i| i + 1)
+        } else {
+            return;
+        };
+        let text = next.and_then(|i| sent.get(i)).cloned().unwrap_or_default();
+        self.history_at = next.filter(|i| *i < sent.len()).map(|i| (id, i));
+        let end = text.chars().count();
+        self.drafts.insert(id, text);
+        // The cursor goes to the end, so the next Up first walks the lines of a long message.
+        let mut state = egui::TextEdit::load_state(ctx, box_id).unwrap_or_default();
+        state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(end))));
+        state.store(ctx, box_id);
     }
 
     pub fn open(&mut self, id: u64) {

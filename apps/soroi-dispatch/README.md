@@ -46,7 +46,8 @@ and says in one line what it needs from you. Keyboard only.
 The task view keeps the cursor in the reply box, so its actions use `Ctrl` and work while you
 type: `Ctrl+R` renames, `Ctrl+D` stops or archives, `Ctrl+L` moves the task to another login and
 `Ctrl+,` opens Settings. `Ctrl+O` opens the newest preview. `PgUp` and `PgDn` scroll the
-transcript half a page, `Ctrl+PgUp` and `Ctrl+PgDn` go to its top and end. `Esc` goes back to the board and `Tab` opens the next card that needs you.
+transcript half a page, `Ctrl+PgUp` and `Ctrl+PgDn` go to its top and end. In an empty reply box, `Up` shows the messages you sent
+before, like in Claude Code; `Down` goes forward again and empties the box after the newest. `Esc` goes back to the board and `Tab` opens the next card that needs you.
 
 The "New task" form asks only for the message. The first line becomes the card title, and the task
 starts in the start folder from Settings. Under the message the form shows your logins; `Tab` or
