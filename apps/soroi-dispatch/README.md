@@ -25,7 +25,7 @@ and says in one line what it needs from you. Keyboard only.
   login, settings, CLAUDE.md files, MCP servers and hooks. It needs no API key. The top bar
   shows how much of your 5-hour and 7-day limits you have used.
 - **Previews**: Claude ends visible work with a `preview:` link or screenshot. The card shows a
-  preview tag, the task view shows the picture or link, and `p` (`Ctrl+O` in the task view)
+  preview tag, the task view shows the picture or link, and `p` (`Ctrl+P` in the task view)
   opens it.
 - **Inbox**: other programs add cards by putting a task JSON file (the same form as in
   `tasks.json`, without `id`) in `~/.local/share/soroi-dispatch/inbox/`. With a `session` and an
@@ -36,25 +36,29 @@ and says in one line what it needs from you. Keyboard only.
 
 ## Keys
 
-| Board                 |                                          |
-| --------------------- | ---------------------------------------- |
-| `c`                   | Create a task                            |
-| Arrows or `h j k l`   | Move between cards                       |
-| `Enter`               | Open the card                            |
-| `Tab`                 | Next card that needs you                 |
-| `y` `a` `d`           | Allow, always allow or deny a permission |
-| `k`                   | Stop the Claude Code background job that holds the card's session, go on here |
-| `e`                   | Rename the card                          |
-| `Ctrl+C`              | Copy the card's title                    |
-| `u`                   | Move the card to your other Claude login |
-| `p`                   | Open the card's newest preview           |
-| `x`                   | Stop a running task, or archive the card |
-| `Ctrl+Enter`          | Mark the task done (also in the task)    |
-| `,`                   | Settings                                 |
+Each card action has one letter. On the board you press the letter. In the task view the cursor
+is in the reply box, so you press `Ctrl` and the same letter; it works while you type. `Ctrl` and
+the letter also work on the board.
 
-The task view keeps the cursor in the reply box, so its actions use `Ctrl` and work while you
-type: `Ctrl+R` renames, `Ctrl+D` stops or archives, `Ctrl+L` moves the task to another login and
-`Ctrl+,` opens Settings. `Ctrl+O` opens the newest preview. `Ctrl+C` with no text selected in the box, or a click on the title, copies the title.
+| Board        | Task view    |                                                                 |
+| ------------ | ------------ | --------------------------------------------------------------- |
+| `c`          |              | Create a task                                                   |
+| Arrows or `h j k l` |       | Move between cards                                              |
+| `Enter`      | `Esc`        | Open the card, go back to the board                             |
+| `Tab`        |              | Next card that needs you                                        |
+| `y` `a` `d`  | `y` `a` `d`  | Allow, always allow or deny a permission (task: box empty and not focused) |
+| `s`          | `Ctrl+S`     | Start a card that has not started                               |
+| `e`          | `Ctrl+E`     | Rename the card                                                 |
+| `u`          | `Ctrl+U`     | Move the card to your other Claude login                        |
+| `p`          | `Ctrl+P`     | Open the card's newest preview                                  |
+| `x`          | `Ctrl+X`     | Stop a running task, or archive the card                        |
+| `k`          | `Ctrl+K`     | Stop the Claude Code background job that holds the card's session, go on here |
+| `Ctrl+C`     | `Ctrl+C`     | Copy the card's title                                           |
+| `Ctrl+Enter` | `Ctrl+Enter` | Mark the task done                                              |
+| `,`          | `Ctrl+,`     | Settings                                                        |
+
+In the task view, `Ctrl+C` and `Ctrl+X` copy and cut as usual when text is selected in the reply
+box; with no selection they act on the card. A click on the title also copies it.
 While Claude works, `Enter` queues your message for the next pause and `Alt+Enter` sends it now: it stops the turn,
 and Claude reads every waiting message at once, like `Esc` with queued messages in Claude Code. `PgUp` and `PgDn` scroll the
 transcript half a page, `Ctrl+PgUp` and `Ctrl+PgDn` go to its top and end. In an empty reply box, `Up` shows the messages you sent
@@ -115,7 +119,7 @@ Dispatch runs on your Claude subscription. It removes `ANTHROPIC_API_KEY` and
 It finds your logins by itself: plain `claude`, every shell alias that sets `CLAUDE_CONFIG_DIR`
 (`alias claudep='CLAUDE_CONFIG_DIR=$HOME/.claude-personal claude'` gives `claudep`), and other
 `~/.claude-*` folders with a login. Settings gives each login a name of your own, like Work or
-Personal, and the cards and the top bar show that name. Each task remembers its login. `u` moves a task to the next
+Personal, and the cards and the top bar show that name. Each task remembers its login. `u` (`Ctrl+U` in the task view) moves a task to the next
 one; its session goes along, so the next reply goes on where it stopped. Dispatch never switches
 logins by itself.
 

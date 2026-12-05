@@ -846,7 +846,7 @@ impl App {
     /// Done means the whole task is ready, so only you put a card there.
     pub fn mark_done(&mut self, id: u64) {
         if self.in_turn(id) {
-            self.say("Claude still works on it. Stop it first (Ctrl D).");
+            self.say("Claude still works on it. Stop it first (x, Ctrl X in the task).");
             return;
         }
         let Some(t) = self.task_mut(id) else { return };
@@ -1210,46 +1210,18 @@ impl App {
                 return;
             }
             self.paste_images(ctx, id);
-            if take_copy(ctx, Some(views::task::reply_id(id))) {
-                self.copy_title(ctx, id);
-            }
             // Tab has no job here. egui moves focus on Tab before this runs, so give the box its focus back.
             if take(ctx, K::Tab, Modifiers::NONE) || take(ctx, K::Tab, Modifiers::SHIFT) {
                 self.focus_reply = true;
             }
-            if take(ctx, K::O, Modifiers::COMMAND) {
-                self.open_preview(id);
-                return;
-            }
             self.history_keys(ctx, id);
-            // The reply box usually has the cursor, so task actions use Ctrl and work while typing.
-            // These keys run before the box reads input, so they never reach it.
-            if take(ctx, K::Enter, Modifiers::COMMAND) {
-                self.mark_done(id);
-                return;
-            }
             if take(ctx, K::Enter, Modifiers::ALT) {
                 self.send_now(id);
                 return;
             }
-            if take(ctx, K::K, Modifiers::COMMAND) {
-                self.take_over(id);
-                return;
-            }
-            if take(ctx, K::R, Modifiers::COMMAND) {
-                self.open_rename(id);
-                return;
-            }
-            if take(ctx, K::L, Modifiers::COMMAND) {
-                self.switch_account(id);
-                return;
-            }
-            if take(ctx, K::D, Modifiers::COMMAND) {
-                self.stop_or_archive(id);
-                return;
-            }
-            if take(ctx, K::Comma, Modifiers::COMMAND) {
-                self.open_settings();
+            // The reply box usually has the cursor, so the card keys need Ctrl here.
+            // They run before the box reads input, so they never reach it.
+            if self.card_keys(ctx, id, !typing, Some(views::task::reply_id(id))) {
                 return;
             }
             if typing {
@@ -1260,9 +1232,6 @@ impl App {
             }
             if self.task(id).is_some_and(|t| t.ask.is_some()) {
                 self.answer_keys(ctx, id);
-            }
-            if take(ctx, K::S, Modifiers::NONE) {
-                self.start(id);
             }
             for k in [K::R, K::I, K::Enter] {
                 if take(ctx, k, Modifiers::NONE) {
@@ -1278,7 +1247,7 @@ impl App {
         if take(ctx, K::C, Modifiers::NONE) {
             self.open_new();
         }
-        if take(ctx, K::Comma, Modifiers::NONE) {
+        if take(ctx, K::Comma, Modifiers::NONE) || take(ctx, K::Comma, Modifiers::COMMAND) {
             self.open_settings();
         }
         if take(ctx, K::Tab, Modifiers::NONE) {
@@ -1291,36 +1260,10 @@ impl App {
             }
         }
         if let Some(id) = self.selected {
-            if take_copy(ctx, None) {
-                self.copy_title(ctx, id);
-            }
-            if take(ctx, K::Enter, Modifiers::COMMAND) {
-                self.mark_done(id);
-            }
-            if take(ctx, K::Enter, Modifiers::NONE) || take(ctx, K::O, Modifiers::NONE) {
+            if take(ctx, K::Enter, Modifiers::NONE) || take(ctx, K::O, Modifiers::NONE) || take(ctx, K::R, Modifiers::NONE) {
                 self.open(id);
             }
-            if take(ctx, K::R, Modifiers::NONE) {
-                self.open(id);
-            }
-            if take(ctx, K::S, Modifiers::NONE) {
-                self.start(id);
-            }
-            if take(ctx, K::X, Modifiers::NONE) {
-                self.stop_or_archive(id);
-            }
-            if take(ctx, K::K, Modifiers::NONE) {
-                self.take_over(id);
-            }
-            if take(ctx, K::E, Modifiers::NONE) {
-                self.open_rename(id);
-            }
-            if take(ctx, K::U, Modifiers::NONE) {
-                self.switch_account(id);
-            }
-            if take(ctx, K::P, Modifiers::NONE) {
-                self.open_preview(id);
-            }
+            self.card_keys(ctx, id, true, None);
             if self.task(id).is_some_and(|t| t.ask.is_some()) {
                 self.answer_keys(ctx, id);
             }
@@ -1340,6 +1283,34 @@ impl App {
             }
         }
         drop_text(ctx);
+    }
+
+    /// Card actions with the same letter on the board and in the task view: plain on the board, Ctrl+letter in both.
+    /// `plain` is false while the reply box has the cursor. Ctrl+C and Ctrl+X act only when `field` has no selected text.
+    fn card_keys(&mut self, ctx: &egui::Context, id: u64, plain: bool, field: Option<egui::Id>) -> bool {
+        let hit = |k| take(ctx, k, Modifiers::COMMAND) || (plain && take(ctx, k, Modifiers::NONE));
+        if take(ctx, K::Enter, Modifiers::COMMAND) {
+            self.mark_done(id);
+        } else if take_clip(ctx, &Event::Copy, field) {
+            self.copy_title(ctx, id);
+        } else if take_clip(ctx, &Event::Cut, field) || (plain && take(ctx, K::X, Modifiers::NONE)) {
+            self.stop_or_archive(id);
+        } else if hit(K::E) {
+            self.open_rename(id);
+        } else if hit(K::U) {
+            self.switch_account(id);
+        } else if hit(K::P) {
+            self.open_preview(id);
+        } else if hit(K::K) {
+            self.take_over(id);
+        } else if hit(K::S) {
+            self.start(id);
+        } else if hit(K::Comma) {
+            self.open_settings();
+        } else {
+            return false;
+        }
+        true
     }
 
     fn answer_keys(&mut self, ctx: &egui::Context, id: u64) {
@@ -1593,9 +1564,9 @@ fn take(ctx: &egui::Context, key: K, m: Modifiers) -> bool {
     })
 }
 
-/// Takes a Ctrl+C that has no selected text to copy in `field`. Then it copies the task title.
-fn take_copy(ctx: &egui::Context, field: Option<egui::Id>) -> bool {
-    if !ctx.input(|i| i.events.contains(&Event::Copy)) {
+/// Takes a Ctrl+C or Ctrl+X that has no selected text in `field` to copy or cut, so it can act on the card.
+fn take_clip(ctx: &egui::Context, event: &Event, field: Option<egui::Id>) -> bool {
+    if !ctx.input(|i| i.events.contains(event)) {
         return false;
     }
     let selected = field.is_some_and(|f| {
@@ -1605,7 +1576,7 @@ fn take_copy(ctx: &egui::Context, field: Option<egui::Id>) -> bool {
     if selected {
         return false;
     }
-    ctx.input_mut(|i| i.events.retain(|e| *e != Event::Copy));
+    ctx.input_mut(|i| i.events.retain(|e| e != event));
     true
 }
 

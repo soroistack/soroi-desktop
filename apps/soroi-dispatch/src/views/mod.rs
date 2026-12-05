@@ -200,8 +200,7 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
         }
         Screen::Task(_) => {
             let running = app.selected.is_some_and(|id| app.in_turn(id));
-            let mut v =
-                vec![("Esc ←", "Board"), ("Enter", "Send"), ("Ctrl D", if running { "Stop" } else { "Archive" })];
+            let mut v = vec![("Esc \u{2190}", "Board"), ("Enter", "Send")];
             if running && !ask {
                 v.push(("Alt Enter", "Send now"));
             }
@@ -209,19 +208,23 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
                 v.extend([("y", "Allow"), ("a", "Always"), ("d", "Deny")]);
             }
             if preview {
-                v.push(("Ctrl O", "Preview"));
-            }
-            if !done {
-                v.push(("Ctrl Enter", "Mark done"));
+                v.push(("Ctrl P", "Preview"));
             }
             if held {
                 v.insert(0, ("Ctrl K", "Stop the background job, go on here"));
             }
+            if app.selected.and_then(|id| app.task(id)).is_some_and(|t| !t.started()) {
+                v.push(("Ctrl S", "Start"));
+            }
+            if !done {
+                v.push(("Ctrl Enter", "Mark done"));
+            }
             let unread = app.selected.is_some_and(|id| !app.unread(id).is_empty());
             let up = if unread { "Edit unread message" } else { "Sent messages" };
-            v.extend([("\u{2191}", up), ("PgUp PgDn", "Scroll"), ("Ctrl R", "Rename"), ("Ctrl C", "Copy title")]);
+            v.extend([("\u{2191}", up), ("PgUp PgDn", "Scroll"), ("Ctrl E", "Rename"), ("Ctrl C", "Copy title")]);
+            v.push(("Ctrl X", if running { "Stop" } else { "Archive" }));
             if app.accounts.len() > 1 {
-                v.push(("Ctrl L", "Other login"));
+                v.push(("Ctrl U", "Other login"));
             }
             v.push(("Ctrl ,", "Settings"));
             v

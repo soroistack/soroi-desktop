@@ -208,7 +208,7 @@ fn working(ui: &mut Ui, t: &Theme, task: &Task) {
     let x = r.min.x + 28.0 + parts::text_size(&p, "Working...", W::SemiBold, 13.0).x + 10.0;
     let wr = Rect::from_min_max(pos2(x, r.min.y), pos2(r.max.x - 110.0, r.max.y));
     parts::text(&p.with_clip_rect(wr), pos2(x, r.center().y), Align2::LEFT_CENTER, &what, W::Medium, 12.0, t.muted);
-    parts::hints(&p, t, pos2(r.max.x - 100.0, r.center().y), &[("Ctrl D", "Stop")]);
+    parts::hints(&p, t, pos2(r.max.x - 100.0, r.center().y), &[("Ctrl X", "Stop")]);
 }
 
 /// What Claude gave to look at: PNG files as pictures, the rest as links. A click opens it.
@@ -218,7 +218,7 @@ fn previews(ui: &mut Ui, t: &Theme, shots: &[String], app: &mut App) {
         ui.spacing_mut().item_spacing.y = 8.0;
         ui.horizontal(|ui| {
             ui.label(RichText::new("Preview").font(font(W::SemiBold, 13.0)).color(t.text));
-            ui.label(RichText::new("Ctrl O opens the newest").font(font(W::Medium, 12.0)).color(t.muted));
+            ui.label(RichText::new("Ctrl P opens the newest").font(font(W::Medium, 12.0)).color(t.muted));
         });
         for p in shots {
             if let Some(tex) = app.preview_image(ui.ctx(), p) {
