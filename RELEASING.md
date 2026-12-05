@@ -61,6 +61,7 @@ one prefix: `soroi-setup`, `soroi-notes`.
 | Tidings     | `soroi-tidings`, `soroi-tidings-bin`       | `tidings`     |
 | Soroi Setup | `soroi-setup`, `soroi-setup-bin`           | `soroi-setup` |
 | Notes       | `soroi-notes`, `soroi-notes-bin`           | `soroi-notes` |
+| Dispatch    | `soroi-dispatch`, `soroi-dispatch-bin`     | `soroi-dispatch` |
 
 Homebrew formulae keep the binary names, because they live in this repo's tap. Where
 homebrew-core has the same name, users install with the full name, for example

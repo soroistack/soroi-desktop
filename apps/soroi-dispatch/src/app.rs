@@ -1382,6 +1382,7 @@ fn drop_text(ctx: &egui::Context) {
 
 fn notify(title: &str, body: &str) {
     if cfg!(target_os = "macos") {
+        soroi_desktop_mac::notify(title, body);
         return;
     }
     let _ = std::process::Command::new("notify-send")

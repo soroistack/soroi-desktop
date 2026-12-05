@@ -311,16 +311,16 @@ export const APPS: DesktopApp[] = [
     job: "Claude Code board",
     group: "system",
     summary:
-      "Claude Code tasks on a small kanban board instead of a pile of chats. Each card moves by itself from Working to Needs you or Done, and says in one line what it needs from you. Runs on your own Claude Code login, so your subscription pays.",
+      "Claude Code tasks on a small kanban board instead of a pile of chats. Each card stays in Working while Claude works and moves to Needs you with one line on what it needs from you. You move it to Done when all of it is ready. Runs on your own Claude Code login, so your subscription pays.",
     facts: [
-      ["Needs you", "A permission, a question or a failure, each in one line. Answer a permission with y, a or d right on the board."],
-      ["Keyboard", "n makes a task, Tab jumps to the next card that needs you, Enter opens it, Esc goes back. No mouse needed."],
-      ["Local", "Tasks stay on this computer, with no account. After a restart a task goes on in its own Claude Code session."],
+      ["Needs you", "A permission, a question, a failure or a result to check, each in one line. Answer a permission with y, a or d right on the board."],
+      ["Keyboard", "c creates a task, Tab jumps to the next card that needs you, Enter opens it, Ctrl+Enter marks it done. No mouse needed."],
+      ["Local", "Tasks stay on this computer, with no account. A task goes on in its own Claude Code session, even after you close the window."],
     ],
     icon: dispatchIcon,
     shot: {
       src: dispatchShot,
-      alt: "Dispatch: four columns Todo, Working, Needs you and Done, with five cards waiting for the user: a failed build, a question about an icon color and a Bash permission",
+      alt: "Dispatch: three columns Working, Needs you and Done, with the use of two Claude logins on top and three cards waiting for the user: a failed build, a question about an icon color and a Bash permission",
       width: 1600,
       height: 1000,
     },

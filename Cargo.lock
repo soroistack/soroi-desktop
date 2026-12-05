@@ -4264,6 +4264,7 @@ dependencies = [
  "libc",
  "png",
  "serde_json",
+ "soroi-desktop-mac",
  "soroi-desktop-theme",
 ]
 

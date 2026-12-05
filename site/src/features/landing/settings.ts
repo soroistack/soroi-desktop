@@ -201,6 +201,18 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
         holds: "The board: each task with its title, folder, column, Claude Code session and transcript.",
       },
       {
+        paths: ["~/.local/share/soroi-dispatch/runs/"],
+        holds: "One folder per running turn: its Claude Code output and the pipe for your messages. A turn keeps running here after you close the window.",
+      },
+      {
+        paths: ["~/.local/share/soroi-dispatch/inbox/"],
+        holds: "Task files that another program drops here. Dispatch adds each one to the board and deletes the file.",
+      },
+      {
+        paths: ["~/.cache/soroi-dispatch/pasted/", "~/.cache/soroi-dispatch/previews/"],
+        holds: "Images you pasted into a message, and the screenshots Claude saves as previews.",
+      },
+      {
         paths: ["~/.claude/"],
         holds: "Read by Claude Code, not by Dispatch: your login, settings and sessions. Dispatch runs `claude` and never reads them.",
       },

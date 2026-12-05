@@ -15,7 +15,7 @@ TARGET="x86_64-unknown-linux-gnu"
 APT_REPO="https://apt.soroi.dev"
 KEYRING="/usr/share/keyrings/soroi-archive-keyring.gpg"
 SOURCES="/etc/apt/sources.list.d/soroi.sources"
-APPS="backdrop beacon burrow dayglass earshot gangway headroom lineup lookout manifest moorings pinhole skyline soroi-notes tailor tidings uplink viewfinder"
+APPS="backdrop beacon burrow dayglass earshot gangway headroom lineup lookout manifest moorings pinhole skyline soroi-dispatch soroi-notes tailor tidings uplink viewfinder"
 # A package can write files only root may write, and apt brings the dependencies.
 DEB_APPS="$APPS latch standby upkeep soroi-setup"
 deb=0
@@ -152,8 +152,8 @@ main() {
   refused=""
   wanted_apps=""
   for app in "$@"; do
-    # The website calls Notes "notes". Its package and binary are soroi-notes.
-    if [ "$app" = notes ]; then app=soroi-notes; fi
+    # The website calls Notes "notes" and Dispatch "dispatch". Their packages and binaries keep the soroi- prefix.
+    case "$app" in notes | dispatch) app="soroi-$app" ;; esac
     why=$(refusal "$app")
     if [ -n "$why" ]; then
       refused="$refused
