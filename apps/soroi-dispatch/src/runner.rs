@@ -23,6 +23,19 @@ use serde_json::{Value, json};
 /// How long Claude Code waits for another message after its last result. A message in this time
 /// goes on in the same process. Background commands keep it waiting longer, see `main`.
 const IDLE: Duration = Duration::from_secs(60);
+/// Claude Code takes a message that comes during a turn into that turn, with no result of its own.
+/// So a result that leaves messages counted, with no new turn in this time, took them all.
+pub const MERGE_WAIT: Duration = Duration::from_secs(3);
+
+/// Lowers a count by `n`, not below zero. Gives the count before.
+pub fn take(count: &AtomicUsize, n: usize) -> usize {
+    count.try_update(Ordering::SeqCst, Ordering::SeqCst, |c| Some(c.saturating_sub(n))).unwrap_or(0)
+}
+
+/// Claude Code starts a turn with an init line.
+pub fn turn_start(v: &Value) -> bool {
+    v.get("type").and_then(Value::as_str) == Some("system") && v.get("subtype").and_then(Value::as_str) == Some("init")
+}
 
 pub fn main(dir: &Path) -> i32 {
     let _ = std::fs::write(dir.join("runner.pid"), std::process::id().to_string());
@@ -74,6 +87,8 @@ pub fn main(dir: &Path) -> i32 {
     let stdin = Arc::new(Mutex::new(child.stdin.take()));
     let open = Arc::new(AtomicUsize::new(0));
     let idle = Arc::new(Mutex::new(None::<Instant>));
+    // A result that left messages counted: when it came and how many.
+    let merge = Arc::new(Mutex::new(None::<(Instant, usize)>));
     let send = |line: &str| {
         let Ok(mut slot) = stdin.lock() else { return };
         if let Some(w) = slot.as_mut()
@@ -93,7 +108,8 @@ pub fn main(dir: &Path) -> i32 {
     let background = Arc::new(AtomicUsize::new(0));
     let stdout = child.stdout.take();
     let reader = {
-        let (open, idle, done, background) = (open.clone(), idle.clone(), done.clone(), background.clone());
+        let (open, idle, done, background, merge) =
+            (open.clone(), idle.clone(), done.clone(), background.clone(), merge.clone());
         let mut out = OpenOptions::new().append(true).open(dir.join("out.jsonl")).ok();
         std::thread::spawn(move || {
             for line in stdout.into_iter().flat_map(|s| BufReader::new(s).lines()) {
@@ -107,9 +123,15 @@ pub fn main(dir: &Path) -> i32 {
                     let n = v.get("tasks").and_then(Value::as_array).map_or(0, Vec::len);
                     background.store(n, Ordering::SeqCst);
                 }
-                if result && open.fetch_sub(1, Ordering::SeqCst) <= 1 {
-                    open.store(0, Ordering::SeqCst);
-                    *idle.lock().unwrap() = Some(Instant::now());
+                if turn_start(&v) {
+                    *merge.lock().unwrap() = None;
+                }
+                if result {
+                    let before = take(&open, 1);
+                    match before.saturating_sub(1) {
+                        0 => *idle.lock().unwrap() = Some(Instant::now()),
+                        left => *merge.lock().unwrap() = Some((Instant::now(), left)),
+                    }
                 }
             }
             done.store(true, Ordering::SeqCst);
@@ -161,6 +183,13 @@ pub fn main(dir: &Path) -> i32 {
                 }
                 Some(_) => send(&line),
                 None => {}
+            }
+        }
+        let merged = merge.lock().unwrap().take_if(|(at, _)| at.elapsed() > MERGE_WAIT);
+        if let Some((_, left)) = merged {
+            let before = take(&open, left);
+            if before <= left {
+                *idle.lock().unwrap() = Some(Instant::now());
             }
         }
         let quiet = idle.lock().unwrap().is_some_and(|at| at.elapsed() > IDLE);

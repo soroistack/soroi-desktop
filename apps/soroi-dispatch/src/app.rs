@@ -675,9 +675,10 @@ impl App {
     pub fn stop_or_archive(&mut self, id: u64) {
         let in_turn = self.in_turn(id);
         if let Some(run) = self.runs.get(&id) {
-            self.stopping.insert(id);
+            // A second stop ends the process, for a turn that does not react to the interrupt.
+            let again = !self.stopping.insert(id);
             // An interrupt does nothing between turns, so end the process and its background commands.
-            if !in_turn || !run.interrupt() {
+            if !in_turn || again || !run.interrupt() {
                 run.kill();
             }
             if in_turn {

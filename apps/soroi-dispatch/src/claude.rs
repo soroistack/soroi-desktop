@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use eframe::egui;
 use serde_json::{Value, json};
@@ -236,12 +237,27 @@ pub fn attach(
         let _ = file.seek(SeekFrom::Start(offset));
         let (mut pos, mut buf, mut chunk) = (offset, Vec::new(), vec![0u8; 65536]);
         let mut gone = 0;
+        // A result that leaves messages of yours counted waits here until the next turn starts.
+        let mut held: Option<(Instant, usize, Vec<Event>)> = None;
+        let release = |(_, left, events): (Instant, usize, Vec<Event>), merged: bool| {
+            if merged {
+                let _ = runner::take(&open, left);
+            }
+            events.into_iter().for_each(&send);
+        };
         loop {
+            // No new turn came, so Claude Code took those messages into the turn that just ended.
+            if held.as_ref().is_some_and(|h| h.0.elapsed() > runner::MERGE_WAIT) {
+                release(held.take().unwrap(), true);
+            }
             let n = file.read(&mut chunk).unwrap_or(0);
             if n == 0 {
                 // A runner that ended without its exit line was killed.
                 gone = if runner::alive(&dir, "runner.pid") { 0 } else { gone + 1 };
                 if gone > 3 {
+                    if let Some(h) = held.take() {
+                        release(h, true);
+                    }
                     send(Event::Exit { ok: false, detail: "The Dispatch runner stopped".into() });
                     return;
                 }
@@ -254,12 +270,21 @@ pub fn attach(
                 pos += line.len() as u64;
                 let Ok(v) = serde_json::from_slice::<Value>(&line) else { continue };
                 if v.get("type").and_then(Value::as_str) == Some("dispatch_exit") {
+                    if let Some(h) = held.take() {
+                        release(h, true);
+                    }
                     send(Event::Read(pos));
                     let ok = v.get("ok").and_then(Value::as_bool).unwrap_or(false);
                     let detail = v.get("detail").and_then(Value::as_str).unwrap_or_default().to_string();
                     send(Event::Exit { ok, detail });
                     return;
                 }
+                if runner::turn_start(&v)
+                    && let Some(h) = held.take()
+                {
+                    release(h, false);
+                }
+                let mut events = Vec::new();
                 match v.get("type").and_then(Value::as_str) {
                     Some("dispatch_closed") => {
                         let _held = lock.lock();
@@ -267,17 +292,25 @@ pub fn attach(
                     }
                     Some("dispatch_dropped") => {
                         let text = message_text(v.pointer("/message/message/content").unwrap_or(&Value::Null));
-                        send(Event::Dropped(text));
+                        events.push(Event::Dropped(text));
                     }
                     _ => {}
                 }
                 for e in parse(&v, &cwd) {
-                    if matches!(e, Event::Result { .. }) && open.fetch_sub(1, Ordering::SeqCst) <= 1 {
-                        open.store(0, Ordering::SeqCst);
+                    if matches!(e, Event::Result { .. }) {
+                        let before = runner::take(&open, 1);
+                        let left = before.saturating_sub(1);
+                        if left > 0 && held.is_none() {
+                            held = Some((Instant::now(), left, Vec::new()));
+                        }
                     }
-                    send(e);
+                    events.push(e);
                 }
-                send(Event::Read(pos));
+                events.push(Event::Read(pos));
+                match held.as_mut() {
+                    Some(h) => h.2.extend(events),
+                    None => events.into_iter().for_each(&send),
+                }
             }
         }
     });
@@ -472,12 +505,43 @@ pub fn parse(v: &Value, cwd: &Path) -> Vec<Event> {
 mod tests {
     use super::*;
 
+    /// A message Claude Code took into a running turn gets no result. The card must not stay busy.
+    #[test]
+    fn merged_message_ends_the_turn() {
+        let dir = std::env::temp_dir().join(format!("dispatch-merge-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("runner.pid"), std::process::id().to_string()).unwrap();
+        let init = json!({"type": "system", "subtype": "init", "session_id": "s"});
+        let result = json!({"type": "result", "result": "result: ok", "is_error": false});
+        std::fs::write(dir.join("out.jsonl"), format!("{init}\n{result}\n")).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let run = attach(dir.clone(), 1, 0, true, "/w".into(), tx, egui::Context::default());
+        run.open.fetch_add(1, Ordering::SeqCst);
+        let first = std::time::Instant::now();
+        let got_result = |rx: &std::sync::mpsc::Receiver<(u64, Event)>| loop {
+            let (_, e) = rx.recv_timeout(std::time::Duration::from_secs(10)).expect("no result");
+            if matches!(e, Event::Result { .. }) {
+                break;
+            }
+        };
+        got_result(&rx);
+        assert!(first.elapsed() >= runner::MERGE_WAIT);
+        assert!(!run.busy());
+
+        // A message that waits for its own turn keeps the run busy.
+        run.open.fetch_add(2, Ordering::SeqCst);
+        let mut f = OpenOptions::new().append(true).open(dir.join("out.jsonl")).unwrap();
+        write!(f, "{result}\n{init}\n").unwrap();
+        got_result(&rx);
+        assert!(run.busy());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn parses_background_waits() {
         let cwd = Path::new("/w");
-        let task = |d: &str, bg: bool| {
-            json!({"type": "system", "subtype": "task_started", "task_id": "b1", "description": d, "is_backgrounded": bg})
-        };
+        let task = |d: &str, bg: bool| json!({"type": "system", "subtype": "task_started", "task_id": "b1", "description": d, "is_backgrounded": bg});
         assert_eq!(parse(&task("Wait for the release", true), cwd), vec![Event::WaitStarted("b1".into())]);
         assert_eq!(parse(&task("Run full role test script", true), cwd), vec![Event::WaitStarted("b1".into())]);
         assert!(parse(&task("Start split dev server", true), cwd).is_empty());
