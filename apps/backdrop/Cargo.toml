@@ -1,6 +1,6 @@
 [package]
 name = "backdrop"
-version = "0.2.0"
+version = "0.2.1"
 edition.workspace = true
 description = "A wallpaper manager for Wayland that changes the wallpaper with the time of day"
 license.workspace = true
