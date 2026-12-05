@@ -3,24 +3,24 @@
 class Standby < Formula
   desc "Power and idle settings: Low Power Mode, idle timers and battery"
   homepage "https://desktop.soroi.dev/standby"
-  version "0.2.0"
+  version "0.2.1"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/standby-v0.2.0/standby-v0.2.0-aarch64-apple-darwin.tar.gz"
-      sha256 "c19d654f3b7c02ee5946be53c8bb0bb3a0b2c4d7eb5f51f5e417c05b426fee84"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/standby-v0.2.1/standby-v0.2.1-aarch64-apple-darwin.tar.gz"
+      sha256 "6c05d510a43b7235a4bea139ccc809e36faf012128c0ebcc8fa9c5c20329b329"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/standby-v0.2.0/standby-v0.2.0-x86_64-apple-darwin.tar.gz"
-      sha256 "1b0f502d58401a44eb28783a31e3ce9826c249f1fa63ddc6c61a3a5d8ab15fdd"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/standby-v0.2.1/standby-v0.2.1-x86_64-apple-darwin.tar.gz"
+      sha256 "319c3b15ce3e45eefd8c7b43ca9c2efd31f7cee128af61f8edf9bc502e18713d"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/standby-v0.2.0/standby-v0.2.0-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "23f22f501171d3f289e716e09ffba874cf618406bfff803453db138fc6ff44eb"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/standby-v0.2.1/standby-v0.2.1-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "c6b50fc8e924182396e37ad6f3a3ebe2400c6338ded6f307a775892989905b01"
     end
   end
 
