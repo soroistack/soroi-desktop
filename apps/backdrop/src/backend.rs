@@ -5,6 +5,76 @@ use std::path::{Path, PathBuf};
 #[cfg(not(target_os = "macos"))]
 use std::process::Command;
 
+/// How the screen moves to a new picture. macOS has no effects.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Effect {
+    Grow,
+    Wave,
+    Wipe,
+    Fade,
+    None,
+}
+
+impl Effect {
+    pub const ALL: [Effect; 5] = [
+        Effect::Grow,
+        Effect::Wave,
+        Effect::Wipe,
+        Effect::Fade,
+        Effect::None,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Effect::Grow => "grow",
+            Effect::Wave => "wave",
+            Effect::Wipe => "wipe",
+            Effect::Fade => "fade",
+            Effect::None => "none",
+        }
+    }
+
+    pub fn from_key(k: &str) -> Option<Effect> {
+        Effect::ALL.into_iter().find(|e| e.key() == k)
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Effect::Grow => "Grow",
+            Effect::Wave => "Wave",
+            Effect::Wipe => "Wipe",
+            Effect::Fade => "Fade",
+            Effect::None => "None",
+        }
+    }
+
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    fn args(self) -> Vec<&'static str> {
+        let (kind, extra, secs): (&str, &[&str], &str) = match self {
+            Effect::Grow => ("grow", &["--transition-pos", "center"], "1.4"),
+            Effect::Wave => (
+                "wave",
+                &["--transition-angle", "30", "--transition-wave", "40,24"],
+                "1.6",
+            ),
+            Effect::Wipe => ("wipe", &["--transition-angle", "30"], "1.2"),
+            Effect::Fade => ("fade", &[], "1.2"),
+            Effect::None => return vec!["-t", "none"],
+        };
+        let mut a = vec!["-t", kind];
+        a.extend_from_slice(extra);
+        a.extend([
+            "--transition-duration",
+            secs,
+            "--transition-fps",
+            "60",
+            "--transition-bezier",
+            ".65,0,.35,1",
+        ]);
+        a
+    }
+}
+
 #[cfg(not(target_os = "macos"))]
 fn tool() -> &'static str {
     static TOOL: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
@@ -23,7 +93,8 @@ fn tool() -> &'static str {
 
 /// Shows `image` on every screen and points `link` at it.
 #[cfg(target_os = "macos")]
-pub fn apply(image: &Path, link: Option<&Path>) -> Result<(), String> {
+pub fn apply(image: &Path, link: Option<&Path>, _effect: Effect) -> Result<(), String> {
+    crate::builtin::ensure(image)?;
     soroi_desktop_mac::set_wallpaper(image)
         .map_err(|e| format!("cannot set the desktop picture: {e}"))?;
     if let Some(link) = link {
@@ -33,10 +104,13 @@ pub fn apply(image: &Path, link: Option<&Path>) -> Result<(), String> {
 }
 
 /// Shows `image` on every output and points `link` at it.
+/// Paints a built-in picture first when it is not on disk yet.
 #[cfg(not(target_os = "macos"))]
-pub fn apply(image: &Path, link: Option<&Path>) -> Result<(), String> {
+pub fn apply(image: &Path, link: Option<&Path>, effect: Effect) -> Result<(), String> {
+    crate::builtin::ensure(image)?;
     let out = Command::new(tool())
         .arg("img")
+        .args(effect.args())
         .arg(image)
         .output()
         .map_err(|e| format!("cannot run {}: {e}", tool()))?;

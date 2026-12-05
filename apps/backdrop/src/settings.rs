@@ -1,20 +1,87 @@
 use std::path::{Path, PathBuf};
 
-use crate::backend;
-use crate::library;
+use crate::backend::{self, Effect};
+use crate::builtin;
+use crate::library::{self, Kind};
 use crate::theme::Choice;
+
+/// One still picture, or a set that changes with the time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Picture,
+    Timed,
+}
+
+impl Mode {
+    fn key(self) -> &'static str {
+        match self {
+            Mode::Picture => "picture",
+            Mode::Timed => "timed",
+        }
+    }
+
+    fn from_key(k: &str) -> Option<Mode> {
+        [Mode::Picture, Mode::Timed]
+            .into_iter()
+            .find(|m| m.key() == k)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Picture {
+    /// A built-in wallpaper by key, saved as `builtin:<key>`.
+    Builtin(String),
+    File(PathBuf),
+}
+
+impl Picture {
+    pub fn path(&self) -> PathBuf {
+        match self {
+            Picture::Builtin(k) => builtin::still_path(k),
+            Picture::File(p) => p.clone(),
+        }
+    }
+
+    pub fn label(&self) -> String {
+        match self {
+            Picture::Builtin(k) => builtin::label(k).to_string(),
+            Picture::File(p) => p
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+        }
+    }
+
+    fn key(&self) -> String {
+        match self {
+            Picture::Builtin(k) => format!("builtin:{k}"),
+            Picture::File(p) => p.display().to_string(),
+        }
+    }
+
+    fn parse(v: &str) -> Picture {
+        match v.strip_prefix("builtin:") {
+            Some(k) => Picture::Builtin(k.to_string()),
+            None => Picture::File(expand(v)),
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub theme: Choice,
+    pub mode: Mode,
+    /// The still picture for `Mode::Picture`.
+    pub picture: Picture,
+    /// How the screen moves to a picture you pick.
+    pub effect: Effect,
     /// The folder that holds one sub folder per set.
     pub library: PathBuf,
     /// The active set, by folder name.
     pub set: String,
     /// Minutes between images for sets that are not named by hour.
     pub every: u32,
-    /// One image that stays on. It pauses the rotation.
-    pub pin: Option<PathBuf>,
     /// A symlink that always points at the shown image, for lock screens.
     pub link: Option<PathBuf>,
 }
@@ -29,10 +96,12 @@ impl Default for Settings {
             .join("Wallpapers");
         Settings {
             theme: Choice::System,
+            mode: Mode::Picture,
+            picture: Picture::Builtin(builtin::DEFAULT.to_string()),
+            effect: Effect::Grow,
             library,
             set: String::new(),
             every: 60,
-            pin: None,
             link: None,
         }
     }
@@ -49,29 +118,31 @@ impl Settings {
             Some(text) => Settings::parse(&text),
             None => {
                 let s = Settings::import();
-                if s.library.is_dir() {
-                    s.save();
-                }
+                s.save();
                 s
             }
         }
     }
 
-    /// The wallpaper on screen names the library and the set: `<library>/<set>/<image>`.
+    /// Keeps the wallpaper on screen. A folder named by hour, `<library>/<set>/<hour>.jpg`, stays a
+    /// timed set. Any other image stays on as the picture.
     fn import() -> Settings {
         let mut s = Settings::default();
         if let Some(shown) = backend::query().into_iter().next()
             && let Some(set_dir) = shown.parent()
             && let Some(library) = set_dir.parent()
         {
-            s.library = library.to_path_buf();
-            s.set = set_dir
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            // Pins the image when the folder holds one image only, so nothing changes.
-            if library::read_set(set_dir).is_none_or(|set| set.images.len() < 2) {
-                s.pin = Some(shown.clone());
+            let by_hour = library::read_set(set_dir)
+                .is_some_and(|set| set.kind == Kind::ByHour && set.images.len() > 1);
+            if by_hour {
+                s.mode = Mode::Timed;
+                s.library = library.to_path_buf();
+                s.set = set_dir
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+            } else {
+                s.picture = Picture::File(shown.clone());
             }
             s.link = find_link(library);
         }
@@ -86,6 +157,7 @@ impl Settings {
     /// Unknown keys are skipped, so settings files from other versions still load.
     fn parse(text: &str) -> Settings {
         let mut s = Settings::default();
+        let (mut mode, mut pin) = (None, None);
         for line in text.lines() {
             let Some((k, v)) = line.split_once('=') else {
                 continue;
@@ -93,14 +165,31 @@ impl Settings {
             let v = v.trim();
             match k.trim() {
                 "theme" => s.theme = Choice::from_key(v).unwrap_or(s.theme),
+                "mode" => {
+                    mode = Mode::from_key(v);
+                }
+                "picture" if !v.is_empty() => s.picture = Picture::parse(v),
+                "effect" => s.effect = Effect::from_key(v).unwrap_or(s.effect),
                 "library" if !v.is_empty() => s.library = expand(v),
                 "set" => s.set = v.to_string(),
                 "every" => s.every = v.parse().ok().filter(|n| *n > 0).unwrap_or(s.every),
-                "pin" => s.pin = (!v.is_empty()).then(|| expand(v)),
+                "pin" => {
+                    pin = (!v.is_empty()).then(|| expand(v));
+                }
                 "link" => s.link = (!v.is_empty()).then(|| expand(v)),
                 _ => {}
             }
         }
+        // Files from 0.2 have no mode. A pin there was a still picture, else a set rotated.
+        s.mode = match (mode, pin) {
+            (Some(m), _) => m,
+            (None, Some(p)) => {
+                s.picture = Picture::File(p);
+                Mode::Picture
+            }
+            (None, None) if s.set.is_empty() => Mode::Picture,
+            (None, None) => Mode::Timed,
+        };
         s
     }
 
@@ -110,13 +199,18 @@ impl Settings {
                 .map(|p| p.display().to_string())
                 .unwrap_or_default()
         };
+        // A 0.2 rotation that still runs reads only `pin`, so it shows the picture too.
+        let pin = (self.mode == Mode::Picture).then(|| self.picture.path());
         format!(
-            "theme={}\nlibrary={}\nset={}\nevery={}\npin={}\nlink={}\n",
+            "theme={}\nmode={}\npicture={}\neffect={}\nlibrary={}\nset={}\nevery={}\npin={}\nlink={}\n",
             self.theme.key(),
+            self.mode.key(),
+            self.picture.key(),
+            self.effect.key(),
             self.library.display(),
             self.set,
             self.every,
-            opt(&self.pin),
+            opt(&pin),
             opt(&self.link),
         )
     }
@@ -167,19 +261,42 @@ mod tests {
     fn settings_round_trip() {
         let s = Settings {
             theme: Choice::Fixed(Palette::Nord),
+            mode: Mode::Timed,
+            picture: Picture::File(PathBuf::from("/w/lakeside/3.jpg")),
+            effect: Effect::Wave,
             library: PathBuf::from("/w"),
             set: "lakeside".into(),
             every: 30,
-            pin: Some(PathBuf::from("/w/lakeside/3.jpg")),
             link: Some(PathBuf::from("/w/current.jpg")),
         };
         assert_eq!(Settings::parse(&s.serialize()), s);
-        let none = Settings {
-            pin: None,
+        let still = Settings {
+            mode: Mode::Picture,
+            picture: Picture::Builtin("fjord".into()),
             link: None,
             ..s
         };
-        assert_eq!(Settings::parse(&none.serialize()), none);
+        assert_eq!(Settings::parse(&still.serialize()), still);
+    }
+
+    #[test]
+    fn old_files_keep_working() {
+        let pinned = Settings::parse("set=lakeside\npin=/w/lakeside/3.jpg\n");
+        assert_eq!(pinned.mode, Mode::Picture);
+        assert_eq!(
+            pinned.picture,
+            Picture::File(PathBuf::from("/w/lakeside/3.jpg"))
+        );
+        assert_eq!(Settings::parse("set=lakeside\npin=\n").mode, Mode::Timed);
+        assert_eq!(Settings::parse("theme=nord\n").mode, Mode::Picture);
+    }
+
+    #[test]
+    fn a_picture_writes_the_old_pin_too() {
+        let s = Settings::default();
+        let text = s.serialize();
+        let pin = format!("pin={}", builtin::still_path(builtin::DEFAULT).display());
+        assert!(text.lines().any(|l| l == pin), "{text}");
     }
 
     #[test]

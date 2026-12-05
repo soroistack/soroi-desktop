@@ -4,9 +4,9 @@ use std::time::Duration;
 
 use chrono::{DateTime, Local};
 
-use crate::backend;
+use crate::backend::{self, Effect};
 use crate::library;
-use crate::settings::Settings;
+use crate::settings::{Mode, Settings};
 
 /// What should show at `now`, and when that changes.
 #[derive(Clone, Debug, PartialEq)]
@@ -16,16 +16,16 @@ pub struct Plan {
 }
 
 pub fn plan(s: &Settings, now: DateTime<Local>) -> Result<Plan, String> {
-    if let Some(pin) = &s.pin {
+    if s.mode == Mode::Picture {
         return Ok(Plan {
-            image: pin.clone(),
+            image: s.picture.path(),
             next: None,
         });
     }
     if s.set.is_empty() {
         return Err(format!("no set chosen in {}", s.library.display()));
     }
-    let set = library::read_set(&s.library.join(&s.set))
+    let set = library::find(&s.library, &s.set)
         .ok_or_else(|| format!("no images in {}", s.library.join(&s.set).display()))?;
     Ok(Plan {
         image: set.images[set.index_at(now, s.every)].path.clone(),
@@ -43,7 +43,7 @@ pub fn apply_now(now: DateTime<Local>) -> Result<PathBuf, String> {
         }
         std::thread::sleep(Duration::from_millis(200));
     }
-    backend::apply(&p.image, s.link.as_deref())?;
+    backend::apply(&p.image, s.link.as_deref(), Effect::Fade)?;
     Ok(p.image)
 }
 
@@ -82,7 +82,7 @@ pub fn daemon() -> Result<(), String> {
                 let shown = backend::query();
                 let stale = shown.is_empty() || shown.iter().any(|i| *i != p.image);
                 if stale && backend::running() {
-                    match backend::apply(&p.image, s.link.as_deref()) {
+                    match backend::apply(&p.image, s.link.as_deref(), Effect::Fade) {
                         Ok(()) => last_error.clear(),
                         Err(e) => report(&mut last_error, e),
                     }

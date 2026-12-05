@@ -618,11 +618,11 @@ export const APPS: DesktopApp[] = [
     job: "Wallpapers",
     group: "desktop",
     summary:
-      "Keep your wallpapers in sets, one folder per set, and Backdrop changes the image with the time of day. It draws through awww, so it works on Hyprland, Sway, niri and others.",
+      "Pick a wallpaper and watch it grow over the old one. Backdrop comes with 8 pictures and 2 sets that change with the time of day. It draws through awww, so it works on Hyprland, Sway, niri and others.",
     facts: [
+      ["Picture", "One wallpaper that stays on. A change plays grow, wave, wipe or fade."],
       ["By hour", "Name the files by hour, like 07-sunrise.jpg, and each image starts at its hour."],
       ["Cycle", "Any other folder cycles through its images, every 5 minutes up to once a day."],
-      ["Lock screen", "A link always points at the shown image, for your lock screen."],
     ],
     icon: backdropIcon,
     systems: "Linux on Wayland, and macOS",

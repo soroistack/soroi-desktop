@@ -9,13 +9,14 @@ use eframe::egui::{
     Sense, Stroke, StrokeKind, Ui, ViewportCommand, pos2, vec2,
 };
 
-use crate::library::{self, Set};
-use crate::rotation;
-use crate::settings::Settings;
+use crate::backend::Effect;
+use crate::library::{self, Image, Set};
+use crate::settings::{Mode, Picture, Settings};
 use crate::theme::parts::{self, Icon};
 use crate::theme::{self, Choice, Palette, Theme, W};
 use crate::thumbs::Thumbs;
 use crate::{backend, views};
+use crate::{builtin, rotation};
 
 #[derive(Default)]
 pub struct Options {
@@ -71,6 +72,15 @@ struct Shot {
     menu: bool,
 }
 
+/// The preview shows the new picture with the same effect the screen plays.
+pub struct Reveal {
+    pub from: PathBuf,
+    pub to: PathBuf,
+    pub effect: Effect,
+    /// Set on the first frame both pictures are loaded.
+    pub started: Option<Instant>,
+}
+
 pub struct Toast {
     pub text: String,
     pub error: bool,
@@ -80,6 +90,9 @@ pub struct Toast {
 pub struct App {
     pub settings: Settings,
     pub sets: Vec<Set>,
+    /// The images right in the library folder.
+    pub pictures: Vec<Image>,
+    pub reveal: Option<Reveal>,
     /// The set on the right side. It can differ from the active set.
     pub view: String,
     /// The image in the large preview. None shows the one that is on now.
@@ -96,6 +109,7 @@ pub struct App {
     scanned: Instant,
     done_tx: Sender<Result<PathBuf, String>>,
     done_rx: Receiver<Result<PathBuf, String>>,
+    painted: Receiver<PathBuf>,
     shot: Option<Shot>,
 }
 
@@ -106,9 +120,11 @@ impl App {
         if let Some(c) = opts.theme {
             settings.theme = c;
         }
-        let sets = library::scan(&settings.library);
+        let sets = library::scan_all(&settings.library);
+        let pictures = library::loose(&settings.library, settings.link.as_deref());
         let view = opts.view.unwrap_or_else(|| settings.set.clone());
         let (done_tx, done_rx) = channel();
+        let painted = paint_builtins(&cc.egui_ctx);
         let shot = opts.screenshot.map(|path| Shot {
             path,
             frames: 0,
@@ -120,6 +136,8 @@ impl App {
         App {
             settings,
             sets,
+            pictures,
+            reveal: None,
             view,
             preview: None,
             thumbs: Thumbs::new(&cc.egui_ctx),
@@ -133,6 +151,7 @@ impl App {
             scanned: Instant::now(),
             done_tx,
             done_rx,
+            painted,
             shot,
         }
     }
@@ -145,7 +164,7 @@ impl App {
         self.sets.iter().find(|s| s.name == self.view)
     }
 
-    /// The image that is on now: the pin, or the active set's image for this time.
+    /// The image that is on now: the picture, or the active set's image for this time.
     pub fn on_now(&self) -> Option<PathBuf> {
         rotation::plan(&self.settings, self.now())
             .ok()
@@ -165,29 +184,75 @@ impl App {
 
     pub fn use_set(&mut self, name: &str) {
         self.settings.set = name.to_string();
-        self.settings.pin = None;
+        self.settings.mode = Mode::Timed;
         self.preview = None;
-        self.commit();
+        self.commit(Effect::Fade);
     }
 
-    pub fn pin(&mut self, image: PathBuf) {
-        self.settings.pin = Some(image);
-        self.commit();
+    /// Switches between one picture and a timed set. A new user gets the first built-in set.
+    pub fn set_mode(&mut self, mode: Mode) {
+        if self.settings.mode == mode {
+            return;
+        }
+        let from = self.on_now();
+        self.settings.mode = mode;
+        if mode == Mode::Timed
+            && library::find(&self.settings.library, &self.settings.set).is_none()
+        {
+            self.settings.set = builtin::SETS[0].to_string();
+        }
+        if mode == Mode::Timed {
+            self.view = self.settings.set.clone();
+        }
+        self.preview = None;
+        self.start_reveal(from);
+        self.commit(self.settings.effect);
+        // A timed set needs the rotation to change on time.
+        if mode == Mode::Timed && !self.rotating && self.shot.is_none() {
+            self.start_rotation();
+        }
     }
 
-    pub fn resume(&mut self) {
-        self.settings.pin = None;
+    pub fn set_picture(&mut self, picture: Picture) {
+        if self.settings.mode == Mode::Picture && self.settings.picture == picture {
+            return;
+        }
+        let from = self.on_now();
+        self.settings.picture = picture;
+        self.settings.mode = Mode::Picture;
         self.preview = None;
-        self.commit();
+        self.start_reveal(from);
+        self.commit(self.settings.effect);
+    }
+
+    pub fn set_effect(&mut self, effect: Effect) {
+        self.settings.effect = effect;
+        if self.shot.is_none() {
+            self.settings.save();
+        }
     }
 
     pub fn set_every(&mut self, minutes: u32) {
         self.settings.every = minutes;
-        self.commit();
+        self.commit(Effect::Fade);
+    }
+
+    fn start_reveal(&mut self, from: Option<PathBuf>) {
+        let (Some(from), Some(to)) = (from, self.on_now()) else {
+            return;
+        };
+        if from != to {
+            self.reveal = Some(Reveal {
+                from,
+                to,
+                effect: self.settings.effect,
+                started: None,
+            });
+        }
     }
 
     /// Saves the settings and shows the planned image. awww runs on a thread, so the UI never waits.
-    fn commit(&mut self) {
+    fn commit(&mut self, effect: Effect) {
         if self.shot.is_some() {
             return;
         }
@@ -196,7 +261,8 @@ impl App {
         let link = self.settings.link.clone();
         let tx = self.done_tx.clone();
         std::thread::spawn(move || {
-            let r = plan.and_then(|p| backend::apply(&p.image, link.as_deref()).map(|()| p.image));
+            let r = plan
+                .and_then(|p| backend::apply(&p.image, link.as_deref(), effect).map(|()| p.image));
             let _ = tx.send(r);
         });
     }
@@ -237,9 +303,14 @@ impl App {
     }
 
     pub fn open_folder(&mut self) {
-        let dir = self
-            .view_set()
-            .map_or(self.settings.library.clone(), |s| s.path.clone());
+        let dir = match (self.settings.mode, self.view_set()) {
+            (Mode::Timed, Some(s)) if !s.builtin => s.path.clone(),
+            _ => self.settings.library.clone(),
+        };
+        if let Err(e) = std::fs::create_dir_all(&dir) {
+            self.say(&format!("Cannot make {}: {e}", dir.display()), true);
+            return;
+        }
         if let Err(e) = std::process::Command::new(if cfg!(target_os = "macos") {
             "open"
         } else {
@@ -253,7 +324,8 @@ impl App {
     }
 
     pub fn rescan(&mut self) {
-        self.sets = library::scan(&self.settings.library);
+        self.sets = library::scan_all(&self.settings.library);
+        self.pictures = library::loose(&self.settings.library, self.settings.link.as_deref());
         self.thumbs.clear();
         self.scanned = Instant::now();
     }
@@ -269,21 +341,24 @@ impl App {
     /// Picks up new and removed folders and the rotation state every few seconds.
     fn refresh(&mut self, ctx: &egui::Context) {
         if self.scanned.elapsed() > Duration::from_secs(3) {
-            let sets = library::scan(&self.settings.library);
+            let sets = library::scan_all(&self.settings.library);
             if sets != self.sets {
                 self.sets = sets;
+            }
+            let pictures = library::loose(&self.settings.library, self.settings.link.as_deref());
+            if pictures != self.pictures {
+                self.pictures = pictures;
             }
             self.rotating = rotation::daemon_running();
             self.scanned = Instant::now();
         }
         while let Ok(r) = self.done_rx.try_recv() {
-            match r {
-                Ok(img) => {
-                    let name = img.file_name().unwrap_or_default().to_string_lossy();
-                    self.say(&format!("Wallpaper set to {name}"), false);
-                }
-                Err(e) => self.say(&e, true),
+            if let Err(e) = r {
+                self.say(&e, true);
             }
+        }
+        while let Ok(path) = self.painted.try_recv() {
+            self.thumbs.forget(&path);
         }
         ctx.request_repaint_after(Duration::from_secs(3));
     }
@@ -301,6 +376,9 @@ impl App {
         } else {
             return;
         };
+        if self.settings.mode != Mode::Timed {
+            return;
+        }
         let Some(set) = self.view_set() else { return };
         let current = self.preview.clone().or_else(|| {
             set.images
@@ -506,6 +584,30 @@ impl eframe::App for App {
             .base
             .to_normalized_gamma_f32()
     }
+}
+
+/// Paints the built-in wallpapers that are not on disk yet, one at a time, and sends each path.
+fn paint_builtins(ctx: &egui::Context) -> Receiver<PathBuf> {
+    let (tx, rx) = channel();
+    let ctx = ctx.clone();
+    std::thread::spawn(move || {
+        builtin::prune();
+        for path in builtin::all() {
+            if path.exists() {
+                continue;
+            }
+            match builtin::ensure(&path) {
+                Ok(()) => {
+                    if tx.send(path).is_err() {
+                        return;
+                    }
+                    ctx.request_repaint();
+                }
+                Err(e) => eprintln!("backdrop: {e}"),
+            }
+        }
+    });
+    rx
 }
 
 /// The palette when the desktop names no known theme: Rosé Pine in dark mode, Dawn in light mode.

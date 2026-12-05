@@ -470,15 +470,21 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     writes: true,
     keys: [
       { key: "theme", default: "system" },
-      { key: "library", default: "~/Pictures/Wallpapers", meaning: "The folder with one subfolder per set." },
-      { key: "set", default: "", meaning: "The active set, by folder name." },
+      { key: "mode", default: "picture", meaning: "`picture` keeps one wallpaper on. `timed` changes it with the time." },
+      { key: "picture", default: "builtin:mist", meaning: "The wallpaper for `picture`: a path, or `builtin:` and a built-in name." },
+      { key: "effect", default: "grow", meaning: "How a change looks: `grow`, `wave`, `wipe`, `fade` or `none`." },
+      { key: "library", default: "~/Pictures/Wallpapers", meaning: "Your pictures, and one subfolder per set." },
+      { key: "set", default: "", meaning: "The set for `timed`, by folder name, or `Ridges` or `Fjord`." },
       { key: "every", default: "60", meaning: "Minutes between images, for sets that are not named by hour." },
-      { key: "pin", default: "", meaning: "One image that stays on. It pauses the rotation." },
+      { key: "pin", default: "", meaning: "Written for older versions. Backdrop reads it only from files without `mode`." },
       { key: "link", default: "", meaning: "A symlink that always points at the shown image, for lock screens." },
     ],
     example:
-      "library=~/Pictures/Wallpapers\nset=lakeside\nevery=60\npin=\nlink=~/Pictures/Wallpapers/current.jpg\ntheme=system",
-    note: "On the first start, Backdrop takes the library and the set from the wallpaper that awww shows now.",
-    files: [{ paths: ["~/.cache/backdrop/thumbs/"], holds: "Thumbnails." }],
+      "mode=picture\npicture=builtin:mist\neffect=grow\nlibrary=~/Pictures/Wallpapers\nset=lakeside\nevery=60\nlink=~/Pictures/Wallpapers/current.jpg\ntheme=system",
+    note: "On the first start, Backdrop keeps the wallpaper that awww shows now. A folder named by hour becomes the timed set.",
+    files: [
+      { paths: ["~/.cache/backdrop/thumbs/"], holds: "Thumbnails." },
+      { paths: ["~/.local/share/backdrop/"], holds: "The built-in wallpapers, painted on first use." },
+    ],
   },
 };

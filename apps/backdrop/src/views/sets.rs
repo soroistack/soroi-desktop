@@ -5,6 +5,7 @@ use eframe::egui::{
 use super::page::every_label;
 use crate::app::App;
 use crate::library::Kind;
+use crate::settings::Mode;
 use crate::theme::parts::{self, Icon};
 use crate::theme::{Theme, W, motion};
 
@@ -18,7 +19,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let every = app.settings.every;
     for i in 0..app.sets.len() {
         let set = app.sets[i].clone();
-        let active = set.name == app.settings.set && app.settings.pin.is_none();
+        let active = set.name == app.settings.set && app.settings.mode == Mode::Timed;
         let viewed = set.name == app.view;
         let w = ui.available_width();
         let (rect, resp) = ui.allocate_exact_size(vec2(w, 76.0), Sense::click());
@@ -60,7 +61,10 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             Kind::ByHour => "By hour".to_string(),
             Kind::Cycle => format!("Every {}", every_label(every)),
         };
-        let note = format!("{} · {}", set.images.len(), kind);
+        let mut note = format!("{} · {}", set.images.len(), kind);
+        if set.builtin {
+            note.push_str(" · Built-in");
+        }
         parts::text(
             p,
             pos2(x, rect.min.y + 40.0),

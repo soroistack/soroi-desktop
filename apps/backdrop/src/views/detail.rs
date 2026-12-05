@@ -9,43 +9,29 @@ use super::page::every_label;
 use crate::app::App;
 use crate::library::{Kind, Set};
 use crate::settings::EVERY_CHOICES;
+use crate::settings::Picture;
 use crate::theme::parts::{self, Btn, Icon};
-use crate::theme::{Theme, W, motion};
+use crate::theme::{Theme, W};
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let Some(set) = app.view_set().cloned() else {
-        if let Some(pin) = app.settings.pin.clone() {
-            hero(ui, t, app, &pin, "Pinned");
-            pinned_bar(ui, t, app);
-        }
         return;
     };
     let now = app.now();
     let every = app.settings.every;
     let active = set.name == app.settings.set;
-    let pinned = app.settings.pin.clone();
     let due = set.images[set.index_at(now, every)].path.clone();
     let on_now = app.on_now();
-    // A pin from this set is what the screen shows, so the preview starts on it.
-    let pin_here = pinned
-        .clone()
-        .filter(|p| set.images.iter().any(|i| &i.path == p));
-    let shown = app
-        .preview
-        .clone()
-        .or(pin_here)
-        .unwrap_or_else(|| due.clone());
+    let shown = app.preview.clone().unwrap_or_else(|| due.clone());
 
-    let label = if Some(&shown) == pinned.as_ref() {
-        "Pinned".to_string()
-    } else if Some(&shown) == on_now.as_ref() {
+    let label = if Some(&shown) == on_now.as_ref() {
         "On screen now".to_string()
     } else if shown == due {
         "Due now in this set".to_string()
     } else {
         image_label(&set, &shown)
     };
-    hero(ui, t, app, &shown, &label);
+    super::hero(ui, t, app, &shown, &label);
 
     ui.allocate_ui_with_layout(
         vec2(ui.available_width(), 34.0),
@@ -60,16 +46,13 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             super::title(ui, t, &set.name, &name);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                let is_pin = pinned.as_ref() == Some(&shown);
-                // The pinned bar below has the Resume button for a pinned image.
-                if !is_pin
-                    && parts::button(ui, t, "Pin this image", Btn::Ghost, Some(Icon::Pin))
-                        .on_hover_text("Keeps this image on and stops the rotation")
-                        .clicked()
+                if parts::button(ui, t, "Use as picture", Btn::Ghost, Some(Icon::Pin))
+                    .on_hover_text("Keeps this image on and stops the changes")
+                    .clicked()
                 {
-                    app.pin(shown.clone());
+                    app.set_picture(Picture::File(shown.clone()));
                 }
-                if (!active || pinned.is_some()) && !is_pin {
+                if !active {
                     let resp =
                         parts::button(ui, t, "Use this set", Btn::Secondary, Some(Icon::Check));
                     if resp.clicked() {
@@ -80,9 +63,6 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             });
         },
     );
-    if pinned.is_some() {
-        pinned_bar(ui, t, app);
-    }
     match set.kind {
         Kind::ByHour => ribbon(ui, t, app, &set, &shown, now),
         Kind::Cycle => interval(ui, t, app, every),
@@ -196,130 +176,15 @@ fn ribbon(
     );
 }
 
-/// The large preview, 16:9, at most 42 percent of the window height.
-fn hero(ui: &mut Ui, t: &Theme, app: &mut App, path: &std::path::Path, label: &str) {
-    let w = ui.available_width();
-    let max_h = (ui.ctx().content_rect().height() * 0.42).max(200.0);
-    let h = (w * 9.0 / 16.0).min(max_h);
-    let (rect, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
-    super::picture(ui, t, &mut app.thumbs, path, rect, true, 12);
-    let p = ui.painter();
-    let ts = parts::text_size(p, label, W::SemiBold, 12.0);
-    let chip = Rect::from_min_size(
-        rect.left_bottom() + vec2(12.0, -38.0),
-        vec2(ts.x + 20.0, 26.0),
-    );
-    p.rect_filled(chip, CornerRadius::same(8), t.shade(170));
-    parts::text(
-        p,
-        chip.center(),
-        Align2::CENTER_CENTER,
-        label,
-        W::SemiBold,
-        12.0,
-        eframe::egui::Color32::WHITE,
-    );
-}
-
-fn pinned_bar(ui: &mut Ui, t: &Theme, app: &mut App) {
-    let Some(pin) = app.settings.pin.clone() else {
-        return;
-    };
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::hover());
-    ui.painter()
-        .rect_filled(r, CornerRadius::same(10), Theme::tint(t.gold, 0.12));
-    let p = ui.painter();
-    parts::icon(
-        p,
-        r.left_center() + vec2(18.0, 0.0),
-        Icon::Pin,
-        14.0,
-        t.readable(t.gold, t.surface),
-    );
-    let name = pin.file_name().unwrap_or_default().to_string_lossy();
-    let text = format!("{name} is pinned. The rotation is paused.");
-    parts::text(
-        p,
-        r.left_center() + vec2(34.0, 0.0),
-        Align2::LEFT_CENTER,
-        &text,
-        W::Medium,
-        12.0,
-        t.text,
-    );
-    let btn = Rect::from_min_size(r.right_center() - vec2(140.0, 14.5), vec2(132.0, 29.0));
-    let mut child = ui.new_child(
-        eframe::egui::UiBuilder::new()
-            .max_rect(btn)
-            .layout(Layout::right_to_left(Align::Center)),
-    );
-    if parts::button(
-        &mut child,
-        t,
-        "Resume rotation",
-        Btn::Secondary,
-        Some(Icon::Play),
-    )
-    .clicked()
-    {
-        app.resume();
-    }
-}
-
 /// Minutes between images, for sets that are not named by hour.
 fn interval(ui: &mut Ui, t: &Theme, app: &mut App, every: u32) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
-        let lw = parts::text_size(ui.painter(), "Change every", W::Medium, 12.0).x;
-        let (r, _) = ui.allocate_exact_size(vec2(lw + 32.0, 28.0), Sense::hover());
-        parts::icon(
-            ui.painter(),
-            r.left_center() + vec2(8.0, 0.0),
-            Icon::Clock,
-            14.0,
-            t.subtle,
-        );
-        parts::text(
-            ui.painter(),
-            r.left_center() + vec2(22.0, 0.0),
-            Align2::LEFT_CENTER,
-            "Change every",
-            W::Medium,
-            12.0,
-            t.subtle,
-        );
-        for m in EVERY_CHOICES {
-            let label = every_label(m);
-            let on = m == every;
-            let tw = parts::text_size(ui.painter(), &label, W::SemiBold, 12.0).x;
-            let (r, resp) = ui.allocate_exact_size(vec2(tw + 20.0, 28.0), Sense::click());
-            let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
-            let hover = motion::toggle(ui.ctx(), resp.id.with("hover"), resp.hovered());
-            let fill = if on {
-                Theme::tint(t.iris, 0.18)
-            } else {
-                t.surface.lerp_to_gamma(t.overlay, hover)
-            };
-            ui.painter().rect_filled(r, CornerRadius::same(7), fill);
-            let c = if on {
-                t.iris
-            } else {
-                t.subtle.lerp_to_gamma(t.text, hover)
-            };
-            parts::text(
-                ui.painter(),
-                r.center(),
-                Align2::CENTER_CENTER,
-                &label,
-                W::SemiBold,
-                12.0,
-                c,
-            );
-            if resp.clicked() && !on {
-                app.set_every(m);
-            }
-        }
-    });
+    let choices: Vec<(String, bool)> = EVERY_CHOICES
+        .iter()
+        .map(|m| (every_label(*m), *m == every))
+        .collect();
+    if let Some(i) = super::chips(ui, t, Icon::Clock, "Change every", &choices) {
+        app.set_every(EVERY_CHOICES[i]);
+    }
 }
 
 /// All images of the set. Iris marks the one due now, a text outline marks the preview.
@@ -376,9 +241,6 @@ fn grid(
         }
         if resp.clicked() {
             app.preview = Some(img.path.clone());
-        }
-        if resp.double_clicked() {
-            app.pin(img.path.clone());
         }
     }
 }

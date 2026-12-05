@@ -29,6 +29,8 @@ pub struct Set {
     pub path: PathBuf,
     pub images: Vec<Image>,
     pub kind: Kind,
+    /// Comes with Backdrop, see `builtin`.
+    pub builtin: bool,
 }
 
 /// Reads every folder in `library` that holds at least one image. Sorted by name.
@@ -78,7 +80,50 @@ pub fn read_set(dir: &Path) -> Option<Set> {
         path: dir.to_path_buf(),
         images,
         kind,
+        builtin: false,
     })
+}
+
+/// The user's sets, then the built-in ones. A built-in set with a taken name is left out.
+pub fn scan_all(library: &Path) -> Vec<Set> {
+    let mut sets = scan(library);
+    for b in crate::builtin::sets() {
+        if !sets.iter().any(|s| s.name == b.name) {
+            sets.push(b);
+        }
+    }
+    sets
+}
+
+/// A set by name: a folder in the library first, else a built-in set.
+pub fn find(library: &Path, name: &str) -> Option<Set> {
+    if name.is_empty() {
+        return None;
+    }
+    read_set(&library.join(name)).or_else(|| crate::builtin::set(name))
+}
+
+/// The images right in the library folder, not in a set. `skip` is the lock screen link.
+pub fn loose(library: &Path, skip: Option<&Path>) -> Vec<Image> {
+    let Ok(entries) = std::fs::read_dir(library) else {
+        return Vec::new();
+    };
+    let mut images: Vec<Image> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| is_image(p) && Some(p.as_path()) != skip)
+        .map(|path| Image {
+            name: path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+            path,
+            hour: None,
+        })
+        .collect();
+    images.sort_by(|a, b| natural(&a.name, &b.name));
+    images
 }
 
 pub fn is_image(p: &Path) -> bool {
@@ -176,6 +221,7 @@ mod tests {
                 })
                 .collect(),
             kind,
+            builtin: false,
         }
     }
 

@@ -1,14 +1,24 @@
-use eframe::egui::{Align, Id, Layout, Rect, ScrollArea, Sense, Ui, UiBuilder, vec2};
+use eframe::egui::{
+    Align, Align2, CornerRadius, CursorIcon, Id, Layout, Rect, ScrollArea, Sense, Ui, UiBuilder,
+    vec2,
+};
 
 use crate::app::App;
 use crate::library::Kind;
-use crate::theme::Theme;
+use crate::settings::Mode;
 use crate::theme::parts::{self, Btn, Icon};
+use crate::theme::{Theme, W, motion};
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     topbar(ui, t, app);
     ui.add_space(18.0);
     let avail = ui.available_rect_before_wrap();
+    if app.settings.mode == Mode::Picture {
+        column(ui, avail, "pictures", |ui| {
+            super::pictures::show(ui, t, app)
+        });
+        return;
+    }
     let side = 290.0;
     let gap = 24.0;
     let left = Rect::from_min_size(avail.min, vec2(side, avail.height()));
@@ -33,12 +43,11 @@ fn column(ui: &mut Ui, rect: Rect, id: &str, add: impl FnOnce(&mut Ui)) {
         });
 }
 
-/// "lakeside · by hour · next 15:00", or the pinned file.
+/// "lakeside · by hour · next 15:00", or the picture.
 fn subtitle(app: &App) -> String {
     let s = &app.settings;
-    if let Some(pin) = &s.pin {
-        let name = pin.file_name().unwrap_or_default().to_string_lossy();
-        return format!("Pinned {name}");
+    if s.mode == Mode::Picture {
+        return s.picture.label();
     }
     let Some(set) = app.sets.iter().find(|x| x.name == s.set) else {
         return "No set chosen".into();
@@ -110,6 +119,8 @@ fn topbar(ui: &mut Ui, t: &Theme, app: &mut App) {
                     app.open_folder();
                 }
                 rotation_status(ui, t, app);
+                ui.add_space(6.0);
+                mode_switch(ui, t, app);
             });
         },
     );
@@ -117,7 +128,7 @@ fn topbar(ui: &mut Ui, t: &Theme, app: &mut App) {
 
 /// Shows whether `backdrop --daemon` runs. Without it the image changes only on --apply.
 fn rotation_status(ui: &mut Ui, t: &Theme, app: &mut App) {
-    if app.settings.pin.is_some() {
+    if app.settings.mode == Mode::Picture {
         return;
     }
     if app.rotating {
@@ -137,5 +148,50 @@ fn rotation_status(ui: &mut Ui, t: &Theme, app: &mut App) {
         .clicked()
     {
         app.start_rotation();
+    }
+}
+
+/// One picture or a set that changes with the time. The selected side gets a brighter fill.
+fn mode_switch(ui: &mut Ui, t: &Theme, app: &mut App) {
+    let modes = [
+        (Mode::Picture, "Picture"),
+        (Mode::Timed, "Changes with time"),
+    ];
+    let widths: Vec<f32> = modes
+        .iter()
+        .map(|(_, l)| parts::text_size(ui.painter(), l, W::SemiBold, 12.0).x + 26.0)
+        .collect();
+    let (r, _) =
+        ui.allocate_exact_size(vec2(widths.iter().sum::<f32>() + 6.0, 32.0), Sense::hover());
+    ui.painter()
+        .rect_filled(r, CornerRadius::same(9), t.surface);
+    let mut x = r.min.x + 3.0;
+    for ((mode, label), w) in modes.into_iter().zip(widths) {
+        let seg = Rect::from_min_size(eframe::egui::pos2(x, r.min.y + 3.0), vec2(w, 26.0));
+        x += w;
+        let resp = ui
+            .interact(seg, Id::unique(("mode", label)), Sense::click())
+            .on_hover_cursor(CursorIcon::PointingHand);
+        let on = app.settings.mode == mode;
+        let hover = motion::toggle(ui.ctx(), resp.id.with("hover"), resp.hovered());
+        let fill = if on {
+            t.overlay
+        } else {
+            t.surface.lerp_to_gamma(t.overlay, hover * 0.5)
+        };
+        ui.painter().rect_filled(seg, CornerRadius::same(7), fill);
+        let c = if on { t.text } else { t.subtle };
+        parts::text(
+            ui.painter(),
+            seg.center(),
+            Align2::CENTER_CENTER,
+            label,
+            W::SemiBold,
+            12.0,
+            c,
+        );
+        if resp.clicked() {
+            app.set_mode(mode);
+        }
     }
 }

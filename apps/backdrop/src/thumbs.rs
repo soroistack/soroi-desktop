@@ -104,6 +104,13 @@ impl Thumbs {
         )
     }
 
+    /// Drops one image, so it loads again. For a file that was painted after a failed load.
+    pub fn forget(&mut self, path: &Path) {
+        for size in [Size::Small, Size::Large] {
+            self.slots.remove(&(path.to_path_buf(), size));
+        }
+    }
+
     /// Drops everything, so changed files load again.
     pub fn clear(&mut self) {
         self.slots.clear();

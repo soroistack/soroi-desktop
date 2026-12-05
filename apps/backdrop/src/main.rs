@@ -1,6 +1,8 @@
 mod app;
 mod backend;
+mod builtin;
 mod library;
+mod paint;
 mod rotation;
 mod settings;
 mod theme;
@@ -14,12 +16,12 @@ const USAGE: &str = "usage: backdrop [--apply | --daemon | --status] [--at HH:MM
   (none)    Opens the window.
   --apply   Shows the image for this time once, then exits. Use it at login and on resume.
   --daemon  Keeps the image in step with the clock. Only one runs at a time.
-  --status  Prints the active set, the image for now and the next change.
+  --status  Prints the picture or the set, the image for now and the next change.
   --at      Pretends the clock shows this time (with --status or the window).
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
 
-Settings: ~/.config/backdrop/settings. The first run imports the wallpaper awww shows now.";
+Settings: ~/.config/backdrop/settings. The first run keeps the wallpaper awww shows now.";
 
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -88,13 +90,18 @@ fn fail(e: &str) -> ! {
 fn status(now: chrono::DateTime<chrono::Local>) {
     let s = settings::Settings::load();
     println!("library  {}", s.library.display());
-    println!("set      {}", if s.set.is_empty() { "-" } else { &s.set });
-    if let Some(set) = library::read_set(&s.library.join(&s.set)) {
-        let kind = match set.kind {
-            library::Kind::ByHour => "by hour".to_string(),
-            library::Kind::Cycle => format!("every {} min", s.every),
-        };
-        println!("rotation {kind}, {} images", set.images.len());
+    match s.mode {
+        settings::Mode::Picture => println!("picture  {}", s.picture.label()),
+        settings::Mode::Timed => {
+            println!("set      {}", if s.set.is_empty() { "-" } else { &s.set });
+            if let Some(set) = library::find(&s.library, &s.set) {
+                let kind = match set.kind {
+                    library::Kind::ByHour => "by hour".to_string(),
+                    library::Kind::Cycle => format!("every {} min", s.every),
+                };
+                println!("rotation {kind}, {} images", set.images.len());
+            }
+        }
     }
     match rotation::plan(&s, now) {
         Ok(p) => {
@@ -105,9 +112,6 @@ fn status(now: chrono::DateTime<chrono::Local>) {
             println!("next     {next}");
         }
         Err(e) => println!("now      {e}"),
-    }
-    if let Some(pin) = &s.pin {
-        println!("pinned   {}", pin.display());
     }
     println!(
         "link     {}",
