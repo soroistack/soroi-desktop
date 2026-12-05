@@ -55,6 +55,16 @@ pub fn withdrawn(v: &Value, started: &mut HashSet<String>) -> bool {
 }
 
 /// Claude Code starts a turn with an init line.
+/// A result that answers none of your messages. On `--resume` Claude Code first takes in the
+/// notice of a background command the last process left, and ends that turn with an empty
+/// result and no model call. Your message starts after it.
+pub fn empty_result(v: &Value) -> bool {
+    v.get("type").and_then(Value::as_str) == Some("result")
+        && v.get("num_turns").and_then(Value::as_u64) == Some(0)
+        && v.get("is_error").and_then(Value::as_bool) != Some(true)
+        && v.get("result").and_then(Value::as_str).unwrap_or_default().trim().is_empty()
+}
+
 pub fn turn_start(v: &Value) -> bool {
     v.get("type").and_then(Value::as_str) == Some("system") && v.get("subtype").and_then(Value::as_str) == Some("init")
 }
@@ -141,7 +151,7 @@ pub fn main(dir: &Path) -> i32 {
                     let _ = o.write_all(format!("{line}\n").as_bytes());
                 }
                 let v = serde_json::from_str::<Value>(&line).unwrap_or_default();
-                let result = v.get("type").and_then(Value::as_str) == Some("result");
+                let result = v.get("type").and_then(Value::as_str) == Some("result") && !empty_result(&v);
                 if withdrawn(&v, &mut started) {
                     take(&open, 1);
                 }

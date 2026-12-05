@@ -253,7 +253,7 @@ pub fn ended_turn(dir: &std::path::Path, offset: u64) -> Option<String> {
         let Ok(v) = serde_json::from_slice::<Value>(line) else { continue };
         if runner::turn_start(&v) {
             last = None;
-        } else if v.get("type").and_then(Value::as_str) == Some("result") {
+        } else if v.get("type").and_then(Value::as_str) == Some("result") && !runner::empty_result(&v) {
             last = Some(v.get("result").and_then(Value::as_str).unwrap_or_default().to_string());
         }
     }
@@ -545,6 +545,7 @@ pub fn parse(v: &Value, cwd: &Path) -> Vec<Event> {
                 }));
             }
         }
+        "result" if runner::empty_result(v) => {}
         "result" => out.push(Event::Result {
             text: s(v, "result"),
             error: v.get("is_error").and_then(Value::as_bool).unwrap_or(false),
@@ -670,6 +671,17 @@ mod tests {
         assert!(parse(&task("Wait for the release", false), cwd).is_empty());
         let end = json!({"type": "system", "subtype": "task_notification", "task_id": "b1", "status": "completed"});
         assert_eq!(parse(&end, cwd), vec![Event::TaskEnded("b1".into())]);
+    }
+
+    #[test]
+    fn skips_the_resume_notice_result() {
+        let cwd = Path::new("/w");
+        let notice = json!({"type": "result", "subtype": "success", "result": "", "is_error": false, "num_turns": 0});
+        assert!(parse(&notice, cwd).is_empty());
+        let stopped = json!({"type": "result", "subtype": "error_during_execution", "is_error": true, "num_turns": 0});
+        assert_eq!(parse(&stopped, cwd).len(), 1);
+        let usage = json!({"type": "result", "result": "Usage: 5%", "is_error": false, "num_turns": 0});
+        assert_eq!(parse(&usage, cwd).len(), 1);
     }
 
     #[test]
