@@ -36,7 +36,10 @@ a preview line never needs an extra tool, skill or review step. Leave it out whe
 to look at.\n\
 When you learn that the task belongs to an issue or ticket (from the user, a branch name, a commit, \
 Linear, GitHub or any other tracker), add one line with its id, like the id people say aloud:\n\
-ticket: <id, like KAA-50 or #123>";
+ticket: <id, like KAA-50 or #123>\n\
+When you end a turn only to wait for a background command (like a sleep before you check a \
+deploy) and you go on by yourself when it finishes, end with this line instead:\n\
+waiting: <what you wait for>";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
@@ -72,6 +75,11 @@ pub enum Event {
     },
     /// The window has read the runner's output up to here, in bytes.
     Read(u64),
+    /// A command Claude sent to the background to wait on, like `sleep 45` before a deploy check.
+    /// Claude Code starts a new turn by itself when it ends.
+    WaitStarted(String),
+    /// A background task ended.
+    TaskEnded(String),
 }
 
 pub struct Spec {
@@ -320,6 +328,12 @@ impl Run {
     }
 }
 
+/// A background command that only waits, by its description. A dev server is not one.
+fn is_wait(description: &str) -> bool {
+    let d = description.to_lowercase();
+    ["wait", "sleep", "poll", "until", "watch"].iter().any(|w| d.contains(w))
+}
+
 /// Turns one stream-json line into app events.
 pub fn parse(v: &Value, cwd: &Path) -> Vec<Event> {
     let s = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
@@ -336,6 +350,13 @@ pub fn parse(v: &Value, cwd: &Path) -> Vec<Event> {
                 out.push(Event::ApiKey(key));
             }
         }
+        "system" if s(v, "subtype") == "task_started" => {
+            let backgrounded = v.get("is_backgrounded").and_then(Value::as_bool).unwrap_or(false);
+            if backgrounded && is_wait(&s(v, "description")) {
+                out.push(Event::WaitStarted(s(v, "task_id")));
+            }
+        }
+        "system" if s(v, "subtype") == "task_notification" => out.push(Event::TaskEnded(s(v, "task_id"))),
         "assistant" => {
             for b in v.pointer("/message/content").and_then(Value::as_array).into_iter().flatten() {
                 match b.get("type").and_then(Value::as_str) {
@@ -414,6 +435,19 @@ pub fn parse(v: &Value, cwd: &Path) -> Vec<Event> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_background_waits() {
+        let cwd = Path::new("/w");
+        let task = |d: &str, bg: bool| {
+            json!({"type": "system", "subtype": "task_started", "task_id": "b1", "description": d, "is_backgrounded": bg})
+        };
+        assert_eq!(parse(&task("Wait for the release", true), cwd), vec![Event::WaitStarted("b1".into())]);
+        assert!(parse(&task("Start split dev server", true), cwd).is_empty());
+        assert!(parse(&task("Wait for the release", false), cwd).is_empty());
+        let end = json!({"type": "system", "subtype": "task_notification", "task_id": "b1", "status": "completed"});
+        assert_eq!(parse(&end, cwd), vec![Event::TaskEnded("b1".into())]);
+    }
 
     #[test]
     fn parses_the_stream() {

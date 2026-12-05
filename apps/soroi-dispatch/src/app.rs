@@ -6,7 +6,7 @@ use eframe::egui::{self, Event, Key as K, Margin, Modifiers, Ui};
 
 use crate::accounts::{self, Account};
 use crate::claude::{self, Answer, Run, Spec};
-use crate::model::{Column, Kind, Need, Task};
+use crate::model::{Column, Kind, Need, Outcome, Task};
 use crate::settings::{EFFORTS, MODELS, MODES, Settings};
 use crate::store::{self, Board, Usage};
 use crate::theme::{self, Choice, Palette, Theme};
@@ -135,6 +135,10 @@ pub struct App {
     history_at: Option<(u64, usize)>,
     /// The card last selected in each column, so Left and Right go back to it.
     last_in: HashMap<Column, u64>,
+    /// Background wait commands per card. Claude goes on by itself when they end.
+    waits: HashMap<u64, std::collections::HashSet<String>>,
+    /// The status of a turn that ended to wait, until Claude goes on.
+    waited: HashMap<u64, String>,
     /// Images pasted into a task's reply box, in paste order. `[Image #N]` in the draft names one.
     pasted: HashMap<u64, Vec<std::path::PathBuf>>,
     /// When the inbox folder was last read.
@@ -226,6 +230,8 @@ impl App {
             log_follow: true,
             history_at: None,
             last_in: HashMap::new(),
+            waits: HashMap::new(),
+            waited: HashMap::new(),
             pasted: HashMap::new(),
             inbox_at: None,
             previews: HashMap::new(),
@@ -823,6 +829,22 @@ impl App {
             self.dirty = true;
             return;
         }
+        match &e {
+            E::WaitStarted(job) => {
+                self.waits.entry(id).or_default().insert(job.clone());
+                return;
+            }
+            E::TaskEnded(job) => {
+                self.waits.get_mut(&id).map(|w| w.remove(job));
+                return;
+            }
+            _ => {}
+        }
+        let waiting = self.waits.get(&id).is_some_and(|w| !w.is_empty());
+        let waited = match &e {
+            E::Result { .. } | E::Exit { .. } => self.waited.remove(&id),
+            _ => None,
+        };
         let limited = self.limited.contains(&id).then(|| {
             let name = self.task(id).map(|t| self.account_of(t).shown().to_string()).unwrap_or_default();
             format!("{name} reached its usage limit. u moves the task to another login.")
@@ -889,7 +911,18 @@ impl App {
                     t.status = format::line(crate::model::outcome(&text).text(), 300);
                     t.updated = format::now();
                 } else {
-                    t.finish_turn(&text);
+                    let outcome = crate::model::outcome(&text);
+                    let explicit = matches!(outcome, Outcome::Needs(_) | Outcome::Failed(_));
+                    if matches!(outcome, Outcome::Waiting(_)) || (waiting && !explicit) {
+                        // Claude goes on by itself when its background wait ends.
+                        let what = outcome.text();
+                        let status =
+                            if what.to_lowercase().starts_with("wait") { what.to_string() } else { format!("Waiting: {what}") };
+                        t.set(Column::Working, Need::None, &status);
+                        self.waited.insert(id, status);
+                    } else {
+                        t.finish_turn(&text);
+                    }
                 }
             }
             E::Limit { .. } => {}
@@ -901,7 +934,10 @@ impl App {
                         t.job = job;
                     }
                 } else if t.column == Column::Working {
-                    if stopping {
+                    if let Some(status) = waited.filter(|_| !stopping) {
+                        let why = format!("Claude Code ended while it waited. {status}. Reply to go on.");
+                        t.set(Column::NeedsYou, Need::Question, &why);
+                    } else if stopping {
                         t.set(Column::NeedsYou, Need::Question, "Stopped. Reply to go on.");
                     } else {
                         let why = match limited {
@@ -921,7 +957,9 @@ impl App {
                 }
                 self.runs.remove(&id);
                 self.stopping.remove(&id);
+                self.waits.remove(&id);
             }
+            E::WaitStarted(_) | E::TaskEnded(_) => {}
             E::Read(pos) => t.run_offset = pos,
         }
     }

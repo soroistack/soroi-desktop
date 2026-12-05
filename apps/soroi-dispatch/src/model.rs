@@ -230,6 +230,7 @@ impl Task {
             Outcome::Done(s) => self.set(Column::NeedsYou, Need::Review, &s),
             Outcome::Needs(s) => self.set(Column::NeedsYou, Need::Question, &s),
             Outcome::Failed(s) => self.set(Column::NeedsYou, Need::Failed, &s),
+            Outcome::Waiting(s) => self.set(Column::Working, Need::None, &s),
             Outcome::Plain(s) => self.set(Column::NeedsYou, Need::Question, &s),
         }
     }
@@ -240,6 +241,8 @@ pub enum Outcome {
     Done(String),
     Needs(String),
     Failed(String),
+    /// Claude ends the turn only to wait for a background command and goes on by itself.
+    Waiting(String),
     /// No marker line: Claude stopped and waits for a reply.
     Plain(String),
 }
@@ -247,7 +250,7 @@ pub enum Outcome {
 impl Outcome {
     pub fn text(&self) -> &str {
         match self {
-            Outcome::Done(s) | Outcome::Needs(s) | Outcome::Failed(s) | Outcome::Plain(s) => s,
+            Outcome::Done(s) | Outcome::Needs(s) | Outcome::Failed(s) | Outcome::Waiting(s) | Outcome::Plain(s) => s,
         }
     }
 }
@@ -361,6 +364,7 @@ pub fn outcome(text: &str) -> Outcome {
             ("result:", Outcome::Done as fn(String) -> Outcome),
             ("needs input:", Outcome::Needs),
             ("failed:", Outcome::Failed),
+            ("waiting:", Outcome::Waiting),
         ] {
             if let Some(rest) = lower.strip_prefix(mark) {
                 let start = clean.len() - rest.len();
@@ -406,6 +410,7 @@ mod tests {
         assert_eq!(outcome("x\nFAILED: `cargo` is missing"), Outcome::Failed("`cargo` is missing".into()));
         assert_eq!(outcome("Here is the answer.\nIt is 4."), Outcome::Plain("It is 4.".into()));
         assert!(matches!(outcome(""), Outcome::Plain(_)));
+        assert_eq!(outcome("Deploy runs.\nwaiting: deploy #14"), Outcome::Waiting("deploy #14".into()));
         assert_eq!(without_marker("Did it.\n\nresult: ok\n"), "Did it.");
         assert_eq!(without_marker("result: ok"), "");
         assert_eq!(without_marker("Just text."), "Just text.");
