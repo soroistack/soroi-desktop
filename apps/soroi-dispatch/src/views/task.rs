@@ -132,7 +132,7 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
                     }
                     if recent.contains(&i) && unread.contains(&e.text) {
                         ui.add_space(4.0);
-                        note(ui, t, "Not read yet. Up in an empty reply box takes it back to edit.");
+                        note(ui, t, "Not read yet. Alt+Enter sends it now, Up takes it back to edit.");
                     }
                 }
                 Kind::Claude => {
@@ -374,9 +374,9 @@ fn reply_box(ui: &mut Ui, t: &Theme, app: &mut App, task: &Task) {
         (_, true) => "Tell Claude what to do instead. Enter denies with this.",
         _ if !task.started() => "Or write a different first message. Enter starts.",
         (Column::Working, _) if !app.unread(task.id).is_empty() => {
-            "Add something while Claude works. Up edits what Claude has not read."
+            "Add something while Claude works. Alt+Enter sends now, Up edits what Claude has not read."
         }
-        (Column::Working, _) => "Add something while Claude works. Enter sends.",
+        (Column::Working, _) => "Add something while Claude works. Enter sends, Alt+Enter stops Claude and sends now.",
         _ => "Reply to Claude. Enter sends, Shift+Enter adds a line.",
     };
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 92.0), Sense::hover());

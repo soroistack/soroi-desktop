@@ -202,6 +202,9 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             let running = app.selected.is_some_and(|id| app.in_turn(id));
             let mut v =
                 vec![("Esc ←", "Board"), ("Enter", "Send"), ("Ctrl D", if running { "Stop" } else { "Archive" })];
+            if running && !ask {
+                v.push(("Alt Enter", "Send now"));
+            }
             if ask {
                 v.extend([("y", "Allow"), ("a", "Always"), ("d", "Deny")]);
             }

@@ -162,6 +162,8 @@ pub struct App {
     pub scroll_to_selected: bool,
     /// Tasks the user stopped. Their next result says "Stopped".
     stopping: HashSet<u64>,
+    /// Tasks whose turn Alt+Enter stopped, so Claude Code starts on your waiting messages at once.
+    rushing: HashSet<u64>,
     dirty: bool,
     saved: Instant,
     system_palette: Option<Palette>,
@@ -252,6 +254,7 @@ impl App {
             toast: None,
             scroll_to_selected: true,
             stopping: HashSet::new(),
+            rushing: HashSet::new(),
             dirty: false,
             saved: Instant::now(),
             system_palette: theme::detect_system(),
@@ -663,6 +666,26 @@ impl App {
         self.spawn(id, text);
     }
 
+    /// Sends the reply and your waiting messages at once, like Esc with queued messages in Claude Code.
+    /// It stops the turn, and Claude Code then starts a new one with the messages it holds.
+    pub fn send_now(&mut self, id: u64) {
+        let ask = self.task(id).is_some_and(|t| t.ask.is_some());
+        let in_turn = self.in_turn(id);
+        self.reply(id);
+        if ask || !in_turn {
+            return;
+        }
+        let held = self.waiting.get(&id).is_some_and(|w| w.iter().any(|(u, _)| !self.pulling.contains(u)));
+        if !held {
+            self.say("No message waits for Claude");
+            return;
+        }
+        if self.runs.get(&id).is_some_and(|r| r.interrupt()) {
+            self.rushing.insert(id);
+            self.say("Sending now");
+        }
+    }
+
     fn queue(&mut self, id: u64, text: String) {
         self.queued.entry(id).or_default().push(text);
     }
@@ -954,6 +977,7 @@ impl App {
     fn apply(&mut self, id: u64, e: claude::Event) {
         use claude::Event as E;
         let stopping = self.stopping.contains(&id);
+        let rushing = self.rushing.contains(&id);
         if let E::Limit { five_hour, seven_day, five_reset, seven_reset, rejected } = e {
             let Some(t) = self.task(id) else { return };
             let name = self.account_of(t).name.clone();
@@ -991,6 +1015,7 @@ impl App {
         let waiting = self.waits.get(&id).is_some_and(|w| !w.is_empty());
         // Your message waits for this run to end and then starts the next one.
         let exited = matches!(e, E::Exit { .. });
+        let ended = exited || matches!(e, E::Result { .. });
         let resend = exited && !stopping && self.queued.contains_key(&id);
         let waited = match &e {
             E::Result { .. } | E::Exit { .. } => self.waited.remove(&id),
@@ -1033,7 +1058,7 @@ impl App {
                 // A denial or a stop comes back as a tool error. The note before it already says so.
                 let echo = s.starts_with("The user doesn't want to proceed")
                     || t.log.last().is_some_and(|e| e.kind == Kind::Note && e.text.ends_with(&s));
-                if !echo && !stopping {
+                if !echo && !stopping && !rushing {
                     t.push(Kind::Error, &s);
                 }
             }
@@ -1050,7 +1075,10 @@ impl App {
                 if let Some(job) = crate::model::background_job(&text) {
                     t.set(Column::NeedsYou, Need::Failed, &held_by(&job));
                     t.job = job;
-                } else if stopping {
+                } else if rushing && busy {
+                    t.push(Kind::Note, "Stopped to send your message now");
+                    t.set(Column::Working, Need::None, "Reading your reply");
+                } else if stopping || rushing {
                     t.push(Kind::Note, "Stopped by you");
                     t.set(Column::NeedsYou, Need::Question, "Stopped. Reply to go on.");
                 } else if let Some(why) = limited.filter(|_| error) {
@@ -1119,6 +1147,9 @@ impl App {
             }
             E::WaitStarted(_) | E::TaskEnded(_) | E::Dropped { .. } | E::Lifecycle { .. } => {}
             E::Read(pos) => t.run_offset = pos,
+        }
+        if ended {
+            self.rushing.remove(&id);
         }
         if exited {
             match self.queued.remove(&id) {
@@ -1195,6 +1226,10 @@ impl App {
             // These keys run before the box reads input, so they never reach it.
             if take(ctx, K::Enter, Modifiers::COMMAND) {
                 self.mark_done(id);
+                return;
+            }
+            if take(ctx, K::Enter, Modifiers::ALT) {
+                self.send_now(id);
                 return;
             }
             if take(ctx, K::K, Modifiers::COMMAND) {

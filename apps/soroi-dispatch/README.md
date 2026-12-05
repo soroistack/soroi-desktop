@@ -54,7 +54,9 @@ and says in one line what it needs from you. Keyboard only.
 
 The task view keeps the cursor in the reply box, so its actions use `Ctrl` and work while you
 type: `Ctrl+R` renames, `Ctrl+D` stops or archives, `Ctrl+L` moves the task to another login and
-`Ctrl+,` opens Settings. `Ctrl+O` opens the newest preview. `Ctrl+C` with no text selected in the box, or a click on the title, copies the title. `PgUp` and `PgDn` scroll the
+`Ctrl+,` opens Settings. `Ctrl+O` opens the newest preview. `Ctrl+C` with no text selected in the box, or a click on the title, copies the title.
+While Claude works, `Enter` queues your message for the next pause and `Alt+Enter` sends it now: it stops the turn,
+and Claude reads every waiting message at once, like `Esc` with queued messages in Claude Code. `PgUp` and `PgDn` scroll the
 transcript half a page, `Ctrl+PgUp` and `Ctrl+PgDn` go to its top and end. In an empty reply box, `Up` shows the messages you sent
 before, like in Claude Code; `Down` goes forward again and empties the box after the newest. `Esc`, or `Left` in an empty box, goes back to the board.
 While Claude works, the end of the transcript shows what it does now and for how long.
