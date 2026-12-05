@@ -9,6 +9,8 @@ pub const MODES: [&str; 6] = ["auto", "acceptEdits", "manual", "plan", "dontAsk"
 pub const MODELS: [&str; 4] = ["", "opus", "sonnet", "haiku"];
 /// Levels for `--effort`. Empty: the login's own default.
 pub const EFFORTS: [&str; 6] = ["", "low", "medium", "high", "xhigh", "max"];
+/// Days a card stays in Done before Dispatch cleans up after it. 0: never.
+pub const CLEANUP_DAYS: [u32; 5] = [0, 1, 3, 7, 14];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
@@ -31,6 +33,8 @@ pub struct Settings {
     pub effort: String,
     /// The Claude Code program. Empty: `claude` on PATH.
     pub claude: String,
+    /// Days a card stays in Done before its cleanup turn. 0: never.
+    pub cleanup_days: u32,
 }
 
 impl Default for Settings {
@@ -46,6 +50,7 @@ impl Default for Settings {
             model: String::new(),
             effort: String::new(),
             claude: String::new(),
+            cleanup_days: 7,
         }
     }
 }
@@ -79,6 +84,7 @@ impl Settings {
                 "model" => s.model = v,
                 "effort" => s.effort = v,
                 "claude" => s.claude = v,
+                "cleanup_days" => s.cleanup_days = v.parse().unwrap_or(s.cleanup_days),
                 _ => {}
             }
         }
@@ -87,7 +93,7 @@ impl Settings {
 
     fn serialize(&self) -> String {
         format!(
-            "theme={}\nfolder={}\naccount={}\naccounts={}\nnames={}\npermission_mode={}\nmodel={}\neffort={}\nclaude={}\n",
+            "theme={}\nfolder={}\naccount={}\naccounts={}\nnames={}\npermission_mode={}\nmodel={}\neffort={}\nclaude={}\ncleanup_days={}\n",
             self.theme.key(),
             self.folder,
             self.account,
@@ -96,7 +102,8 @@ impl Settings {
             self.permission_mode,
             self.model,
             self.effort,
-            self.claude
+            self.claude,
+            self.cleanup_days
         )
     }
 
@@ -140,11 +147,14 @@ mod tests {
             model: "opus".into(),
             effort: "high".into(),
             claude: "~/.local/bin/claude".into(),
+            cleanup_days: 3,
         };
         assert_eq!(Settings::parse(&s.serialize()), s);
         assert_eq!(Settings::parse("theme=neon\nfoo=bar"), Settings::default());
         assert_eq!(Settings::default().program(), "claude");
         assert_eq!(Settings::default().permission_mode, "auto");
         assert_eq!(Settings::parse("config_dir=~/.claude-x").config_dir, "~/.claude-x");
+        assert_eq!(Settings::parse("cleanup_days=0").cleanup_days, 0);
+        assert_eq!(Settings::parse("cleanup_days=x").cleanup_days, 7);
     }
 }

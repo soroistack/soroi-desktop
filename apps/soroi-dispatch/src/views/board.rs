@@ -246,6 +246,18 @@ fn card(
         );
         right = fr.min.x - 8.0;
     }
+    if task.cleanup {
+        let cr = parts::text(
+            &p,
+            pos2(right, y + 7.0),
+            Align2::RIGHT_CENTER,
+            "cleanup",
+            W::SemiBold,
+            11.0,
+            t.readable(t.subtle, fill),
+        );
+        right = cr.min.x - 8.0;
+    }
     if task.need == Need::Failed {
         let fr = parts::text(
             &p,

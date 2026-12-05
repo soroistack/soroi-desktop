@@ -192,6 +192,9 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
                 v.push(("Ctrl Enter", "Mark done"));
             }
             v.extend([("e", "Rename"), ("Ctrl C", "Copy title"), ("x", "Stop or archive")]);
+            if done {
+                v.push(("Shift X", "Clean up and delete"));
+            }
             if app.accounts.len() > 1 {
                 v.push(("u", "Other login"));
             }

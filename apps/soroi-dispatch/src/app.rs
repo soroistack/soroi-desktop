@@ -5,9 +5,9 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Event, Key as K, Margin, Modifiers, Ui};
 
 use crate::accounts::{self, Account};
-use crate::claude::{self, Answer, Run, Spec};
+use crate::claude::{self, Answer, CLEANUP, Run, Spec};
 use crate::model::{Column, Kind, Need, Outcome, Task};
-use crate::settings::{EFFORTS, MODELS, MODES, Settings};
+use crate::settings::{CLEANUP_DAYS, EFFORTS, MODELS, MODES, Settings};
 use crate::store::{self, Board, Usage};
 use crate::theme::{self, Choice, Palette, Theme};
 use crate::{demo, format, views};
@@ -69,6 +69,7 @@ pub struct SettingsForm {
     pub model: String,
     pub effort: String,
     pub claude: String,
+    pub cleanup_days: u32,
     pub theme: Choice,
     pub row: usize,
     /// Puts the cursor in the row's field on the next frame.
@@ -83,8 +84,9 @@ pub const MODE_ROW: usize = 3;
 pub const MODEL_ROW: usize = 4;
 pub const EFFORT_ROW: usize = 5;
 pub const PROGRAM_ROW: usize = 6;
-pub const THEME_ROW: usize = 7;
-pub const SETTINGS_ROWS: usize = 8;
+pub const CLEANUP_ROW: usize = 7;
+pub const THEME_ROW: usize = 8;
+pub const SETTINGS_ROWS: usize = 9;
 
 /// Rows picked with Left and Right. The others are text fields.
 pub fn is_picker(row: usize) -> bool {
@@ -150,6 +152,8 @@ pub struct App {
     pasted: HashMap<u64, Vec<std::path::PathBuf>>,
     /// When the inbox folder was last read.
     inbox_at: Option<Instant>,
+    /// When Done was last checked for cards to clean up.
+    sweep_at: Option<Instant>,
     /// Preview pictures by file path. None: the file is not a PNG Dispatch can show.
     previews: HashMap<String, Option<egui::TextureHandle>>,
     /// Usage numbers from `/usage` checks, by login name.
@@ -246,6 +250,7 @@ impl App {
             pulling: HashSet::new(),
             pasted: HashMap::new(),
             inbox_at: None,
+            sweep_at: None,
             previews: HashMap::new(),
             usage_rx,
             usage_tx,
@@ -488,7 +493,7 @@ impl App {
             f.error = Some(format!("The start folder {} is missing. Change it in Settings.", format::tilde(&dir)));
             return;
         }
-        let id = self.board.tasks.iter().map(|t| t.id).max().unwrap_or(0) + 1;
+        let id = self.board.new_id();
         let mut task = Task::new(id, &crate::model::title_from(&f.prompt), dir, &f.prompt);
         task.account = f.account.clone();
         self.board.tasks.push(task);
@@ -535,6 +540,7 @@ impl App {
             model: s.model.clone(),
             effort: s.effort.clone(),
             claude: s.claude.clone(),
+            cleanup_days: s.cleanup_days,
             theme: s.theme,
             row: 0,
             focus: true,
@@ -560,6 +566,7 @@ impl App {
         s.model = f.model.trim().to_string();
         s.effort = f.effort.trim().to_string();
         s.claude = f.claude.trim().to_string();
+        s.cleanup_days = f.cleanup_days;
         s.theme = f.theme;
         self.settings_form = None;
         if !self.demo {
@@ -650,6 +657,11 @@ impl App {
             }
             t.push(Kind::You, &text);
         }
+        self.deliver(id, text);
+    }
+
+    /// Sends a message to the task's run, or starts a new run when none takes it.
+    fn deliver(&mut self, id: u64, text: String) {
         if let Some(run) = self.runs.get(&id) {
             let status = if let Some(uuid) = run.send(&text) {
                 self.waiting.entry(id).or_default().push((uuid, text));
@@ -853,9 +865,96 @@ impl App {
         if t.column == Column::Done {
             return;
         }
+        // Done by hand ends a cleanup that asked you something. The card waits for the next one.
+        t.cleanup = false;
         let status = if t.status.is_empty() { "Marked done".to_string() } else { t.status.clone() };
         t.set(Column::Done, Need::None, &status);
         self.say("Marked done");
+    }
+
+    /// Starts the cleanup turn of the oldest card that stayed in Done longer than Settings allow.
+    /// One cleanup at a time, and none while its login is near a usage limit.
+    fn sweep_done(&mut self) {
+        let days = self.settings.cleanup_days;
+        if self.demo || days == 0 || self.sweep_at.is_some_and(|at| at.elapsed() < Duration::from_secs(60)) {
+            return;
+        }
+        self.sweep_at = Some(Instant::now());
+        self.ctx.request_repaint_after(Duration::from_secs(61));
+        let now = format::now();
+        let mut stale: Vec<&Task> = self
+            .column(Column::Done)
+            .into_iter()
+            .filter(|t| now - t.entered >= i64::from(days) * 86_400 && !self.in_turn(t.id))
+            .collect();
+        stale.sort_by_key(|t| t.entered);
+        let (empty, turns): (Vec<&Task>, Vec<&Task>) = stale.into_iter().partition(|t| !has_session(t));
+        let empty: Vec<u64> = empty.iter().map(|t| t.id).collect();
+        let busy = self.board.tasks.iter().any(|t| t.cleanup && !t.archived && t.column == Column::Working);
+        let next = turns
+            .into_iter()
+            .filter(|_| !busy)
+            .find(|t| {
+                let (five, seven) = self.usage(&self.account_of(t).name).map_or((0.0, 0.0), |u| u.now(now));
+                five < 0.8 && seven < 0.9
+            })
+            .map(|t| t.id);
+        for id in empty.into_iter().chain(next) {
+            self.clean_up(id);
+        }
+    }
+
+    /// Resumes the task with a cleanup message, because only its session knows what the task made.
+    /// A card with no session or folder has nothing to clean and goes at once.
+    pub fn clean_up(&mut self, id: u64) {
+        if self.in_turn(id) {
+            self.say("Claude still works on it. Stop it first.");
+            return;
+        }
+        let Some(t) = self.task(id) else { return };
+        if !has_session(t) {
+            self.remove(id);
+            return;
+        }
+        if let Some(t) = self.task_mut(id) {
+            t.cleanup = true;
+            t.push(Kind::Note, "Cleanup: Claude removes what this task left behind. The card goes when it ends.");
+        }
+        self.deliver(id, CLEANUP.to_string());
+        if let Some(t) = self.task_mut(id).filter(|t| t.column == Column::Working) {
+            t.status = "Cleaning up".into();
+        }
+    }
+
+    /// Deletes the card, its run and its files for good.
+    fn remove(&mut self, id: u64) {
+        let next = self.neighbor(id);
+        if let Some(run) = self.runs.remove(&id) {
+            run.kill();
+            let _ = std::fs::remove_dir_all(&run.dir);
+        }
+        self.waited.remove(&id);
+        self.queued.remove(&id);
+        self.waiting.remove(&id);
+        self.drafts.remove(&id);
+        self.waits.remove(&id);
+        self.pasted.remove(&id);
+        self.limited.remove(&id);
+        self.stopping.remove(&id);
+        for dir in ["previews", "pasted"].into_iter().filter_map(|k| cache_dir(k, id)) {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+        let Some(at) = self.board.tasks.iter().position(|t| t.id == id) else { return };
+        let t = self.board.tasks.remove(at);
+        self.board.last_id = self.board.last_id.max(id);
+        self.dirty = true;
+        self.say(&format!("Cleaned up {}", format::line(&t.title, 40)));
+        if self.selected == Some(id) {
+            self.selected = next;
+        }
+        if self.screen == Screen::Task(id) {
+            self.screen = Screen::Board;
+        }
     }
 
     /// Adds the tasks other programs put in `~/.local/share/soroi-dispatch/inbox/`, one JSON file
@@ -879,7 +978,7 @@ impl App {
             let Ok(mut v) = std::fs::read_to_string(&f).map(|t| serde_json::from_str::<serde_json::Value>(&t)) else {
                 continue;
             };
-            let id = self.board.tasks.iter().map(|t| t.id).max().unwrap_or(0) + 1;
+            let id = self.board.new_id();
             if let Ok(serde_json::Value::Object(o)) = &mut v {
                 o.insert("id".into(), id.into());
                 let now = format::now();
@@ -1027,6 +1126,7 @@ impl App {
         });
         // A message you sent while Claude worked gets its own result after this one.
         let busy = self.runs.get(&id).is_some_and(|r| r.busy());
+        let mut cleaned = false;
         let Some(t) = self.task_mut(id) else { return };
         match e {
             E::Session(s) => t.session = Some(s),
@@ -1102,6 +1202,8 @@ impl App {
                         };
                         t.set(Column::Working, Need::None, &status);
                         self.waited.insert(id, status);
+                    } else if t.cleanup && matches!(outcome, Outcome::Done(_)) {
+                        cleaned = true;
                     } else {
                         t.finish_turn(&text);
                     }
@@ -1156,6 +1258,9 @@ impl App {
                 Some(texts) if resend => self.spawn(id, texts.join("\n\n")),
                 _ => {}
             }
+        }
+        if cleaned {
+            self.remove(id);
         }
     }
 
@@ -1295,6 +1400,9 @@ impl App {
             self.copy_title(ctx, id);
         } else if take_clip(ctx, &Event::Cut, field) || (plain && take(ctx, K::X, Modifiers::NONE)) {
             self.stop_or_archive(id);
+        } else if plain && take(ctx, K::X, Modifiers::SHIFT) {
+            // Board only: Ctrl+Shift+X in the reply box is cut.
+            self.clean_up(id);
         } else if hit(K::E) {
             self.open_rename(id);
         } else if hit(K::U) {
@@ -1432,6 +1540,7 @@ impl App {
             MODE_ROW => f.mode = step(&MODES, &f.mode.as_str(), d).to_string(),
             MODEL_ROW => f.model = step(&MODELS, &f.model.as_str(), d).to_string(),
             EFFORT_ROW => f.effort = step(&EFFORTS, &f.effort.as_str(), d).to_string(),
+            CLEANUP_ROW => f.cleanup_days = step(&CLEANUP_DAYS, &f.cleanup_days, d),
             THEME_ROW => f.theme = step(&themes(), &f.theme, d),
             _ => {}
         }
@@ -1476,7 +1585,7 @@ impl App {
                 .collect()
         });
         for img in images {
-            let dir = dirs::cache_dir().unwrap_or_default().join("soroi-dispatch").join("pasted").join(id.to_string());
+            let dir = cache_dir("pasted", id).unwrap_or_default();
             let path = dir.join(format!(
                 "{}.png",
                 std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis())
@@ -1516,8 +1625,18 @@ fn save_png(path: &std::path::Path, img: &egui::ColorImage) -> Result<(), String
 }
 
 /// Where Claude saves preview screenshots for one task.
+/// Claude Code can resume the task: it has a session, and the folder the session belongs to is still there.
+fn has_session(t: &Task) -> bool {
+    t.session.is_some() && t.cwd.is_dir()
+}
+
+/// A task's own folder in Dispatch's cache, like `previews/7` or `pasted/7`.
+fn cache_dir(kind: &str, id: u64) -> Option<std::path::PathBuf> {
+    Some(dirs::cache_dir()?.join("soroi-dispatch").join(kind).join(id.to_string()))
+}
+
 fn preview_dir(id: u64) -> Option<std::path::PathBuf> {
-    let dir = dirs::cache_dir()?.join("soroi-dispatch").join("previews").join(id.to_string());
+    let dir = cache_dir("previews", id)?;
     std::fs::create_dir_all(&dir).ok()?;
     Some(dir)
 }
@@ -1635,6 +1754,7 @@ impl eframe::App for App {
         self.take_events(focused);
         self.check_usage();
         self.take_inbox();
+        self.sweep_done();
         if std::mem::take(&mut self.blur_reply)
             && let Screen::Task(id) = self.screen
             && self.drafts.get(&id).is_none_or(|d| d.trim().is_empty())

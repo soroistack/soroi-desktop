@@ -147,6 +147,8 @@ pub struct Task {
     pub entered: i64,
     pub cost: f64,
     pub archived: bool,
+    /// Claude cleans up after the task. A `result:` then deletes the card.
+    pub cleanup: bool,
     /// Not saved: a permission question lives only as long as its process.
     pub ask: Option<Ask>,
 }
@@ -186,6 +188,7 @@ impl Task {
             entered: now,
             cost: 0.0,
             archived: false,
+            cleanup: false,
             ask: None,
         }
     }

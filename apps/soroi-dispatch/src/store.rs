@@ -10,6 +10,17 @@ pub struct Board {
     pub tasks: Vec<Task>,
     /// The last usage seen per account, so the top bar has numbers before the first turn.
     pub limits: BTreeMap<String, Usage>,
+    /// The highest task id ever used. A deleted card's id never comes back, so a late event of
+    /// its run cannot reach a new card.
+    pub last_id: u64,
+}
+
+impl Board {
+    pub fn new_id(&mut self) -> u64 {
+        let max = self.tasks.iter().map(|t| t.id).max().unwrap_or(0);
+        self.last_id = self.last_id.max(max) + 1;
+        self.last_id
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -69,7 +80,7 @@ pub fn serialize(b: &Board) -> String {
                     "input": a.input, "suggestions": a.suggestions,
                 })),
                 "column": t.column.key(), "need": t.need.key(), "status": t.status,
-                "created": t.created, "updated": t.updated, "entered": t.entered, "cost": t.cost, "archived": t.archived,
+                "created": t.created, "updated": t.updated, "entered": t.entered, "cost": t.cost, "archived": t.archived, "cleanup": t.cleanup,
                 "log": t.log.iter().map(|e| json!([e.kind.key(), e.text])).collect::<Vec<_>>(),
             })
         })
@@ -79,7 +90,7 @@ pub fn serialize(b: &Board) -> String {
         .iter()
         .map(|(k, u)| (k.clone(), json!([u.five_hour, u.seven_day, u.five_reset, u.seven_reset])))
         .collect();
-    format!("{:#}\n", json!({ "version": 1, "limits": limits, "tasks": tasks }))
+    format!("{:#}\n", json!({ "version": 1, "last_id": b.last_id, "limits": limits, "tasks": tasks }))
 }
 
 /// Skips what it cannot read, so a file from another version still opens.
@@ -132,6 +143,7 @@ pub fn parse(text: &str) -> Board {
                 entered: o.get("entered").and_then(Value::as_i64).unwrap_or_else(|| i(o, "updated")),
                 cost: o.get("cost").and_then(Value::as_f64).unwrap_or_default(),
                 archived: o.get("archived").and_then(Value::as_bool).unwrap_or_default(),
+                cleanup: o.get("cleanup").and_then(Value::as_bool).unwrap_or_default(),
                 // A permission question stays open while its turn runs, also across restarts.
                 ask: o.get("ask").filter(|a| a.is_object()).map(|a| Ask {
                     request_id: s(a, "request_id"),
@@ -157,7 +169,8 @@ pub fn parse(text: &str) -> Board {
             ))
         })
         .collect();
-    Board { tasks, limits }
+    let last_id = v.get("last_id").and_then(Value::as_u64).unwrap_or_default();
+    Board { tasks, limits, last_id }
 }
 
 #[cfg(test)]
@@ -173,14 +186,19 @@ mod tests {
         t.push(Kind::You, "Fix the flaky login test");
         t.push(Kind::Tool, "Bash  pnpm test");
         t.cost = 0.25;
-        let b = Board {
+        t.cleanup = true;
+        let mut b = Board {
             tasks: vec![t],
             limits: BTreeMap::from([(
                 "claudep".into(),
                 Usage { five_hour: 0.5, seven_day: 0.25, five_reset: 9, seven_reset: 99 },
             )]),
+            last_id: 9,
         };
         assert_eq!(parse(&serialize(&b)), b);
+        assert_eq!(b.new_id(), 10);
+        b.tasks.clear();
+        assert_eq!(b.new_id(), 11);
         assert_eq!(parse("not json"), Board::default());
         assert_eq!(parse(r#"{"tasks":[{"title":"no id"}]}"#).tasks.len(), 0);
     }

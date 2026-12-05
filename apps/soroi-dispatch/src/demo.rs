@@ -141,5 +141,5 @@ pub fn board() -> Board {
     if let Some(t) = tasks.iter_mut().find(|t| t.title.starts_with("Remove the old Kanbanana")) {
         t.previews.push("http://soroi.localhost:3000/issues".into());
     }
-    Board { tasks, limits: limits.into() }
+    Board { tasks, limits: limits.into(), last_id: 0 }
 }

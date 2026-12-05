@@ -31,6 +31,12 @@ and says in one line what it needs from you. Keyboard only.
   `tasks.json`, without `id`) in `~/.local/share/soroi-dispatch/inbox/`. With a `session` and an
   `account`, a reply goes on in that Claude Code session.
 - **Local**: tasks are saved in `~/.local/share/soroi-dispatch/tasks.json`. Nothing syncs.
+- **Cleanup**: a card that stays in Done for 7 days (Settings: 1, 3, 7, 14 days or never) gets a
+  cleanup turn. Dispatch resumes the task's session and asks Claude to stop its dev servers and
+  remove its merged worktrees and branches and the extras it added only for this task. The card
+  moves to Working, and when Claude ends with `result:` the card is deleted for good. Unmerged
+  work or a question puts it in Needs you instead. One cleanup runs at a time, and none while
+  the login is over 80 % of its 5-hour or 90 % of its 7-day limit. `Shift+X` cleans up a card now.
 - **Notifications**: when a card moves to Needs you or Done while the window is in the
   background, Dispatch sends a desktop notification (`notify-send`, Linux only).
 
@@ -52,6 +58,7 @@ the letter also work on the board.
 | `u`          | `Ctrl+U`     | Move the card to your other Claude login                        |
 | `p`          | `Ctrl+P`     | Open the card's newest preview                                  |
 | `x`          | `Ctrl+X`     | Stop a running task, or archive the card                        |
+| `Shift+X`    |              | Clean up after the task, then delete the card                   |
 | `k`          | `Ctrl+K`     | Stop the Claude Code background job that holds the card's session, go on here |
 | `Ctrl+C`     | `Ctrl+C`     | Copy the card's title                                           |
 | `Ctrl+Enter` | `Ctrl+Enter` | Mark the task done                                              |
@@ -144,6 +151,7 @@ per line:
 | `model`           |          | `--model` for each turn, like `opus`. Empty: Claude Code's default.                      |
 | `effort`          |          | `--effort`: `low`, `medium`, `high`, `xhigh` or `max`. Empty: the login's own setting.   |
 | `claude`          |          | The Claude Code program. Empty: `claude` on your PATH.                                   |
+| `cleanup_days`    | `7`      | Days in Done before the cleanup turn: `0`, `1`, `3`, `7` or `14`. `0`: never.             |
 
 ## Run
 

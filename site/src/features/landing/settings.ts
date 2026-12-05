@@ -211,6 +211,11 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       { key: "effort", default: "", meaning: "`low`, `medium`, `high`, `xhigh` or `max`. Empty: the login's own effort setting." },
       { key: "claude", default: "", meaning: "The Claude Code program. Empty: `claude` on your PATH." },
       {
+        key: "cleanup_days",
+        default: "7",
+        meaning: "Days a card stays in Done before Claude cleans up after the task and the card is deleted: `0`, `1`, `3`, `7` or `14`. `0`: never.",
+      },
+      {
         key: "config_dir",
         default: "",
         meaning: "Read from older settings files only: picks `account` by its folder. Saving Settings drops it.",
