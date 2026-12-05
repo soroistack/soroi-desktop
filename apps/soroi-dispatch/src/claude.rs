@@ -2,6 +2,7 @@
 //! runner process (see runner.rs). Permission questions come as `control_request` lines on stdout.
 //! The app answers them on stdin.
 
+use std::collections::HashSet;
 use std::fs::OpenOptions;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::OpenOptionsExt;
@@ -291,6 +292,7 @@ pub fn attach(
         let mut gone = 0;
         // A result that leaves messages of yours counted waits here until the next turn starts.
         let mut held: Option<(Instant, usize, Vec<Event>)> = None;
+        let mut started = HashSet::new();
         let release = |(_, left, events): (Instant, usize, Vec<Event>), merged: bool| {
             if merged {
                 let _ = runner::take(&open, left);
@@ -350,8 +352,7 @@ pub fn attach(
                     Some("command_lifecycle") => {
                         let field = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
                         let (uuid, state) = (field("command_uuid"), field("state"));
-                        // A withdrawn message gets no result.
-                        if state == "cancelled" {
+                        if runner::withdrawn(&v, &mut started) {
                             runner::take(&open, 1);
                         }
                         // Not held with a result: a message you took back goes into the box at once.
@@ -608,6 +609,39 @@ mod tests {
         write!(f, "{result}\n{init}\n").unwrap();
         got_result(&rx);
         assert!(run.busy());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Send now: the stop cancels the stopped turn's message, and the waiting one starts its own turn.
+    #[test]
+    fn send_now_stays_busy() {
+        let dir = std::env::temp_dir().join(format!("dispatch-rush-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("runner.pid"), std::process::id().to_string()).unwrap();
+        let life = |u: &str, s: &str| json!({"type": "command_lifecycle", "command_uuid": u, "state": s});
+        let init = json!({"type": "system", "subtype": "init", "session_id": "s"});
+        let result = json!({"type": "result", "subtype": "error_during_execution", "is_error": true});
+        let lines = [life("a", "started"), init.clone(), life("b", "queued"), result, life("a", "cancelled")]
+            .map(|v| v.to_string())
+            .join("\n");
+        std::fs::write(dir.join("out.jsonl"), format!("{lines}\n")).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let run = attach(dir.clone(), 1, 0, true, "/w".into(), tx, egui::Context::default());
+        run.open.fetch_add(1, Ordering::SeqCst);
+        let mut f = OpenOptions::new().append(true).open(dir.join("out.jsonl")).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        write!(f, "{}\n{init}\n", life("b", "started")).unwrap();
+        loop {
+            let (_, e) = rx.recv_timeout(std::time::Duration::from_secs(10)).expect("no result");
+            if matches!(e, Event::Result { .. }) {
+                break;
+            }
+        }
+        assert!(run.busy());
+
+        let mut started = HashSet::new();
+        assert!(runner::withdrawn(&life("c", "cancelled"), &mut started));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

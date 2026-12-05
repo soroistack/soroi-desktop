@@ -7,6 +7,7 @@
 //!   Code's stdin, `dispatch_dropped` for a message that came after that, and one `dispatch_exit` line.
 //! - `runner.pid`, `claude.pid`: for the window to see if the turn still runs and to stop it.
 
+use std::collections::HashSet;
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
@@ -30,6 +31,27 @@ pub const MERGE_WAIT: Duration = Duration::from_secs(3);
 /// Lowers a count by `n`, not below zero. Gives the count before.
 pub fn take(count: &AtomicUsize, n: usize) -> usize {
     count.try_update(Ordering::SeqCst, Ordering::SeqCst, |c| Some(c.saturating_sub(n))).unwrap_or(0)
+}
+
+/// True for a `cancelled` line of a message Claude Code had not started: you took it back, so it
+/// gets no result. A stop also cancels the message of the turn it stops, but that turn has its result.
+pub fn withdrawn(v: &Value, started: &mut HashSet<String>) -> bool {
+    if v.get("type").and_then(Value::as_str) != Some("command_lifecycle") {
+        return false;
+    }
+    let uuid = v.get("command_uuid").and_then(Value::as_str).unwrap_or_default();
+    match v.get("state").and_then(Value::as_str) {
+        Some("started") => {
+            started.insert(uuid.to_string());
+            false
+        }
+        Some("completed") => {
+            started.remove(uuid);
+            false
+        }
+        Some("cancelled") => !started.remove(uuid),
+        _ => false,
+    }
 }
 
 /// Claude Code starts a turn with an init line.
@@ -112,6 +134,7 @@ pub fn main(dir: &Path) -> i32 {
             (open.clone(), idle.clone(), done.clone(), background.clone(), merge.clone());
         let mut out = OpenOptions::new().append(true).open(dir.join("out.jsonl")).ok();
         std::thread::spawn(move || {
+            let mut started = HashSet::new();
             for line in stdout.into_iter().flat_map(|s| BufReader::new(s).lines()) {
                 let Ok(line) = line else { break };
                 if let Some(o) = out.as_mut() {
@@ -119,11 +142,7 @@ pub fn main(dir: &Path) -> i32 {
                 }
                 let v = serde_json::from_str::<Value>(&line).unwrap_or_default();
                 let result = v.get("type").and_then(Value::as_str) == Some("result");
-                // A withdrawn message gets no result. Claude Code drops only messages that wait
-                // behind a running turn, so that turn's own result still comes.
-                if v.get("type").and_then(Value::as_str) == Some("command_lifecycle")
-                    && v.get("state").and_then(Value::as_str) == Some("cancelled")
-                {
+                if withdrawn(&v, &mut started) {
                     take(&open, 1);
                 }
                 if v.get("subtype").and_then(Value::as_str) == Some("background_tasks_changed") {
