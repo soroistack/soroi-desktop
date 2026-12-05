@@ -356,6 +356,12 @@ impl App {
         self.runs.contains_key(&id) || (self.demo && self.task(id).is_some_and(|t| t.column == Column::Working))
     }
 
+    /// Claude works on the card now. Claude Code can stay alive after a turn, for example to keep a
+    /// dev server running, so a live run alone does not mean work.
+    pub fn working(&self, id: u64) -> bool {
+        self.running(id) && self.task(id).is_some_and(|t| t.column == Column::Working)
+    }
+
     /// The cards of one column, top first. The order changes only when a card comes or goes, never
     /// while Claude works: Working and Needs you put the oldest on top, Done the newest.
     pub fn column(&self, c: Column) -> Vec<&Task> {

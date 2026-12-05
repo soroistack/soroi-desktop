@@ -25,7 +25,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, id: u64) {
 
     let head = Rect::from_min_size(rect.min, vec2(w, 58.0));
     let login = app.account_of(&task).shown().to_string();
-    header(ui, t, &task, app.running(id), &login, head);
+    header(ui, t, &task, app.working(id), &login, head);
 
     let bottom_h = if task.ask.is_some() { 258.0 } else { 104.0 };
     let log = Rect::from_min_max(pos2(rect.min.x, head.max.y + 8.0), pos2(rect.max.x, rect.max.y - bottom_h - 10.0));
@@ -149,7 +149,7 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
             ui.add_space(14.0);
             outcome(ui, t, task.column, task.need, &task.status);
         }
-        if app.running(task.id) && task.ask.is_none() {
+        if app.working(task.id) && task.ask.is_none() {
             ui.add_space(14.0);
             working(ui, t, task);
         }
