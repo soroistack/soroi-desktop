@@ -1,6 +1,6 @@
 [package]
 name = "lookout"
-version = "0.3.1"
+version = "0.3.2"
 edition.workspace = true
 description = "A fast, good-looking system monitor for Linux and macOS, with Rosé Pine themes"
 license.workspace = true
