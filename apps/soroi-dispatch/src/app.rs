@@ -963,7 +963,8 @@ impl App {
                     t.updated = format::now();
                 } else {
                     let outcome = crate::model::outcome(&text);
-                    let explicit = matches!(outcome, Outcome::Needs(_) | Outcome::Failed(_));
+                    let explicit =
+                        matches!(outcome, Outcome::Needs(_) | Outcome::Failed(_)) && !outcome.asks_nothing();
                     if matches!(outcome, Outcome::Waiting(_)) || (waiting && !explicit) {
                         // Claude goes on by itself when its background wait ends.
                         let what = outcome.text();

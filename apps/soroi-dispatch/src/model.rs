@@ -248,6 +248,25 @@ pub enum Outcome {
 }
 
 impl Outcome {
+    /// A needs input line that asks for nothing, like "nothing yet, the test still runs; I'll
+    /// report once it ends". Claude sometimes writes it instead of a waiting line.
+    pub fn asks_nothing(&self) -> bool {
+        let Outcome::Needs(s) = self else { return false };
+        let s = s.to_lowercase();
+        ["nothing", "none", "no input", "n/a"].iter().any(|w| s.starts_with(w))
+            || [
+                "i'll report",
+                "i will report",
+                "i'll continue",
+                "i'll go on",
+                "once it ends",
+                "once it finishes",
+                "when it finishes",
+            ]
+            .iter()
+            .any(|w| s.contains(w))
+    }
+
     pub fn text(&self) -> &str {
         match self {
             Outcome::Done(s) | Outcome::Needs(s) | Outcome::Failed(s) | Outcome::Waiting(s) | Outcome::Plain(s) => s,
@@ -411,6 +430,13 @@ mod tests {
         assert_eq!(outcome("Here is the answer.\nIt is 4."), Outcome::Plain("It is 4.".into()));
         assert!(matches!(outcome(""), Outcome::Plain(_)));
         assert_eq!(outcome("Deploy runs.\nwaiting: deploy #14"), Outcome::Waiting("deploy #14".into()));
+        assert!(
+            outcome("needs input: nothing yet, the role test is still running; I'll report once it ends")
+                .asks_nothing()
+        );
+        assert!(outcome("needs input: None, I'll continue when it finishes").asks_nothing());
+        assert!(!outcome("needs input: which port should the server use?").asks_nothing());
+        assert!(!outcome("result: nothing to do").asks_nothing());
         assert_eq!(without_marker("Did it.\n\nresult: ok\n"), "Did it.");
         assert_eq!(without_marker("result: ok"), "");
         assert_eq!(without_marker("Just text."), "Just text.");

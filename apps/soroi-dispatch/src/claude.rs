@@ -37,9 +37,10 @@ to look at.\n\
 When you learn that the task belongs to an issue or ticket (from the user, a branch name, a commit, \
 Linear, GitHub or any other tracker), add one line with its id, like the id people say aloud:\n\
 ticket: <id, like KAA-50 or #123>\n\
-When you end a turn only to wait for a background command (like a sleep before you check a \
-deploy) and you go on by yourself when it finishes, end with this line instead:\n\
-waiting: <what you wait for>";
+When you end a turn only to wait for a background command (a test run, a build, a sleep before \
+you check a deploy) and you go on by yourself when it finishes, end with this line instead:\n\
+waiting: <what you wait for>\n\
+Never write a needs input line when you need nothing from the user.";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
@@ -75,8 +76,8 @@ pub enum Event {
     },
     /// The window has read the runner's output up to here, in bytes.
     Read(u64),
-    /// A command Claude sent to the background to wait on, like `sleep 45` before a deploy check.
-    /// Claude Code starts a new turn by itself when it ends.
+    /// A command Claude sent to the background that ends by itself, like a test run or `sleep 45`
+    /// before a deploy check. Claude Code starts a new turn by itself when it ends.
     WaitStarted(String),
     /// A background task ended.
     TaskEnded(String),
@@ -357,10 +358,16 @@ impl Run {
     }
 }
 
-/// A background command that only waits, by its description. A dev server is not one.
-fn is_wait(description: &str) -> bool {
+/// A background command that ends by itself, like a test run, a build or a wait, by its
+/// description. A dev server or a watcher does not end, so Claude does not go on after it.
+fn ends_by_itself(description: &str) -> bool {
     let d = description.to_lowercase();
-    ["wait", "sleep", "poll", "until", "watch"].iter().any(|w| d.contains(w))
+    if ["wait", "sleep", "poll", "until"].iter().any(|w| d.contains(w)) {
+        return true;
+    }
+    !["server", "serve", "dev", "start", "launch", "watch", "preview", "daemon", "listen", "tunnel", "emulator", "tail"]
+        .iter()
+        .any(|w| d.contains(w))
 }
 
 /// Turns one stream-json line into app events.
@@ -381,7 +388,7 @@ pub fn parse(v: &Value, cwd: &Path) -> Vec<Event> {
         }
         "system" if s(v, "subtype") == "task_started" => {
             let backgrounded = v.get("is_backgrounded").and_then(Value::as_bool).unwrap_or(false);
-            if backgrounded && is_wait(&s(v, "description")) {
+            if backgrounded && ends_by_itself(&s(v, "description")) {
                 out.push(Event::WaitStarted(s(v, "task_id")));
             }
         }
@@ -472,7 +479,9 @@ mod tests {
             json!({"type": "system", "subtype": "task_started", "task_id": "b1", "description": d, "is_backgrounded": bg})
         };
         assert_eq!(parse(&task("Wait for the release", true), cwd), vec![Event::WaitStarted("b1".into())]);
+        assert_eq!(parse(&task("Run full role test script", true), cwd), vec![Event::WaitStarted("b1".into())]);
         assert!(parse(&task("Start split dev server", true), cwd).is_empty());
+        assert!(parse(&task("Run vite in watch mode", true), cwd).is_empty());
         assert!(parse(&task("Wait for the release", false), cwd).is_empty());
         let end = json!({"type": "system", "subtype": "task_notification", "task_id": "b1", "status": "completed"});
         assert_eq!(parse(&end, cwd), vec![Event::TaskEnded("b1".into())]);
