@@ -148,7 +148,7 @@ mod tests {
         let env = Env { arch: true, apt: false, wayland: true, mac: false };
         let p = plan(&apps, Desktop::Hyprland, &env, &Existing::default());
         let lua = render(&p);
-        assert!(lua.contains("  hl.exec_cmd(\"awww-daemon\")\n  hl.exec_cmd(\"backdrop --daemon\")"));
+        assert!(lua.contains("  hl.exec_cmd(\"backdrop --daemon\")\n"));
         assert!(lua.contains("hl.bind(\"SUPER + space\", hl.dsp.exec_cmd(\"beacon\")) -- Beacon"));
         assert!(lua.contains("name = \"dayglass-popover\",\n  match = { class = \"^(dayglass)$\" },\n  float = true,"));
         assert!(lua.contains("name = \"beacon\",\n  match = { class = \"^(beacon)$\" },\n  pin = true,"));

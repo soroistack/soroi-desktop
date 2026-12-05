@@ -55,7 +55,7 @@ need a wlroots compositor (Hyprland, Sway, niri or another Wayland one). Lineup,
 | Burrow     | Super+E opens Burrow                                       |
 | Latch      | Super+L locks the screen                                   |
 | Viewfinder | Print opens Viewfinder                                     |
-| Backdrop   | Starts `awww-daemon` and `backdrop --daemon`               |
+| Backdrop   | Starts `backdrop --daemon`, which draws the wallpaper      |
 | Tidings    | Starts `tidings daemon`, unless dunst, mako or another notification daemon runs |
 | Skyline    | Starts `skyline`, unless another bar like waybar runs      |
 | Dayglass   | A window rule: the popover floats under the bar            |

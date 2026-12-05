@@ -142,10 +142,10 @@ pub const APPS: &[App] = &[
     App {
         name: "backdrop",
         label: "Backdrop",
-        about: "Wallpapers that change with the time of day",
+        about: "Wallpapers, still or changing with the time of day",
         packaged: true,
         runs: Runs::Wlroots,
-        wire: &[Wire::Start { cmd: "awww-daemon", on: Runs::Linux, replaces: &[] }, start("backdrop --daemon")],
+        wire: &[start("backdrop --daemon")],
         note: None,
     },
     App {

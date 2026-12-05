@@ -388,8 +388,6 @@ pub fn start_now(p: &Plan) -> Vec<String> {
             Ok(_) => format!("started {cmd}"),
             Err(e) => format!("cannot start {cmd}: {e}"),
         });
-        // backdrop needs the awww daemon socket.
-        std::thread::sleep(std::time::Duration::from_millis(300));
     }
     done
 }
@@ -523,17 +521,17 @@ mod tests {
     fn plan_skips_what_the_config_has() {
         let ex = Existing {
             binds: vec!["SUPER+space".into()],
-            starts: vec!["awww-daemon".into()],
+            starts: vec!["backdrop --daemon".into()],
             rules: vec!["dayglass-popover".into()],
         };
         let p = plan(&apps(&["beacon", "backdrop", "dayglass", "viewfinder"]), Desktop::Hyprland, &wayland(), &ex);
         let skipped: Vec<String> = p.skip.iter().map(|(_, i, _)| describe(*i)).collect();
         assert_eq!(
             skipped,
-            ["SUPER + space runs beacon", "start awww-daemon", "window rule: dayglass floats under the bar"]
+            ["SUPER + space runs beacon", "start backdrop --daemon", "window rule: dayglass floats under the bar"]
         );
         let kept: Vec<String> = p.keep.iter().map(|(_, i)| describe(*i)).collect();
-        assert!(kept.contains(&"start backdrop --daemon".to_string()));
+        assert!(kept.contains(&"start beacon --clipboard-watch".to_string()));
         assert!(kept.contains(&"Print runs viewfinder".to_string()));
     }
 
