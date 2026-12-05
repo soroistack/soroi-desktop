@@ -75,6 +75,10 @@ That line picks the column. Done means the whole task is ready, and only you dec
 `result:` line puts the card in Needs you with a "check" tag, and `Ctrl+Enter`, on the board or in the task
 view, moves it to Done.
 
+A turn that only waits for a background command, like a `sleep` before a deploy check, keeps the
+card in Working. Claude ends it with `waiting:`, or Dispatch sees the background wait itself, and
+Claude Code goes on by itself when the command ends. The card moves with that next turn.
+
 Dispatch also asks Claude to add a `preview: <URL or path>` line when there is something to look
 at: the dev server page, the deployed page, or a PNG screenshot for a small visual change. It
 points only at what already exists, so it needs no tool or skill of its own. Each task gets its
