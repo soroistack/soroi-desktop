@@ -163,6 +163,27 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       { paths: ["~/.local/state/gangway/history"], holds: "When you last connected to each host, one line per host." },
     ],
   },
+  mailroom: {
+    file: "~/.config/mailroom/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      { key: "smtp", default: "127.0.0.1:1025", meaning: "Where apps send mail. Mailpit's port, so an app set up for Mailpit needs no change." },
+      { key: "http", default: "127.0.0.1:8025", meaning: "The Mailpit-style API for tests. Empty turns it off." },
+      { key: "keep", default: "500", meaning: "The newest mails to keep. Older ones are deleted. `0` keeps all." },
+    ],
+    files: [
+      {
+        paths: ["~/.local/share/mailroom/mail/"],
+        holds: "The caught mail: one .eml file per mail as it came in, and a .json file with the envelope and the read flag.",
+      },
+      {
+        paths: ["~/.config/systemd/user/mailroom.service", "~/Library/LaunchAgents/dev.soroi.mailroom.plist"],
+        holds: "Written by the Keep catching when closed switch. It runs mailroom --serve at login.",
+      },
+      { paths: ["~/.cache/mailroom/"], holds: "HTML pages and attachments that Mailroom opens in other apps." },
+    ],
+  },
   dispatch: {
     file: "~/.config/soroi-dispatch/settings",
     writes: true,

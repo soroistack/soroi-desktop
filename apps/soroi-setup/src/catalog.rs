@@ -209,6 +209,15 @@ pub const APPS: &[App] = &[
         note: None,
     },
     App {
+        name: "mailroom",
+        label: "Mailroom",
+        about: "Catches test mail, like Mailpit",
+        packaged: true,
+        runs: Runs::Anywhere,
+        wire: &[],
+        note: None,
+    },
+    App {
         name: "lineup",
         label: "Lineup",
         about: "Display manager for Hyprland",

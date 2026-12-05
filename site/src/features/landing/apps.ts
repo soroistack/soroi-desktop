@@ -9,6 +9,7 @@ import headroomIcon from "~/assets/icons/headroom.svg";
 import latchIcon from "~/assets/icons/latch.svg";
 import lineupIcon from "~/assets/icons/lineup.svg";
 import lookoutIcon from "~/assets/icons/lookout.svg";
+import mailroomIcon from "~/assets/icons/mailroom.svg";
 import manifestIcon from "~/assets/icons/manifest.svg";
 import mooringsIcon from "~/assets/icons/moorings.svg";
 import notesIcon from "~/assets/icons/notes.svg";
@@ -32,6 +33,7 @@ import headroomShot from "~/assets/screenshots/headroom.png";
 import latchShot from "~/assets/screenshots/latch.png";
 import lineupShot from "~/assets/screenshots/lineup.png";
 import lookoutShot from "~/assets/screenshots/lookout.png";
+import mailroomShot from "~/assets/screenshots/mailroom.png";
 import manifestShot from "~/assets/screenshots/manifest.png";
 import mooringsShot from "~/assets/screenshots/moorings.png";
 import notesShot from "~/assets/screenshots/notes.png";
@@ -64,7 +66,7 @@ export const GROUPS: { id: GroupId; title: string; platforms: string; note: stri
     id: "system",
     title: "System tools",
     platforms: "Linux and macOS",
-    note: "Tools for the parts of Linux that usually need a terminal: networks, sound, screens, devices, dev servers, SSH hosts, Claude Code tasks, notifications, disks and updates.",
+    note: "Tools for the parts of Linux that usually need a terminal: networks, sound, screens, devices, dev servers, SSH hosts, test mail, Claude Code tasks, notifications, disks and updates.",
   },
   {
     id: "desktop",
@@ -302,6 +304,27 @@ export const APPS: DesktopApp[] = [
       alt: "Gangway: SSH hosts grouped into pinned, SSH config and Tailscale with their state, and the selected host with its ssh command, server software, address, user, key and options",
       width: 1600,
       height: 1057,
+    },
+    systems: "Linux and macOS",
+  },
+  {
+    id: "mailroom",
+    name: "Mailroom",
+    job: "Mail catcher",
+    group: "system",
+    summary:
+      "Catches the mail your local apps send, so you can read the sign-up mail, the reset link or the invoice without sending anything. Listens on Mailpit's port 1025, so an app set up for Mailpit needs no change.",
+    facts: [
+      ["What it catches", "Every mail sent to 127.0.0.1:1025 over SMTP, with any login. Nothing is ever sent on."],
+      ["What it shows", "Text, HTML source, headers, source and attachments. Open in browser shows the HTML with its images."],
+      ["For tests", "Mailpit's API on port 8025: list, search, the latest mail and delete, with the same JSON."],
+    ],
+    icon: mailroomIcon,
+    shot: {
+      src: mailroomShot,
+      alt: "Mailroom: caught mails with sender, subject and time, and the selected order mail with its sender, recipient and text",
+      width: 1600,
+      height: 1026,
     },
     systems: "Linux and macOS",
   },

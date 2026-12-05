@@ -1,0 +1,4 @@
+Section: devel
+Depends: ${gui:Depends}
+Recommends: xdg-utils
+Description: catches the mail your local apps send over SMTP, like Mailpit, so you can read it
