@@ -122,6 +122,8 @@ pub struct Spec {
     pub previews: Option<PathBuf>,
     /// `CLAUDE_CONFIG_DIR`: the Claude Code login and settings to use. None: plain `claude`.
     pub config_dir: Option<PathBuf>,
+    /// `--chrome`: the login turned Claude in Chrome on.
+    pub chrome: bool,
     pub message: String,
 }
 
@@ -147,6 +149,9 @@ impl Spec {
             if !v.trim().is_empty() {
                 a.extend([flag.to_string(), v.trim().to_string()]);
             }
+        }
+        if self.chrome {
+            a.push("--chrome".into());
         }
         let mut system = SYSTEM.to_string();
         if let Some(dir) = &self.previews {
@@ -731,9 +736,11 @@ mod tests {
             permission_mode: String::new(),
             previews: Some("/cache/p/7".into()),
             config_dir: None,
+            chrome: true,
             message: "hi".into(),
         };
         let a = spec.args();
+        assert!(a.iter().any(|x| x == "--chrome"));
         assert!(a.windows(2).any(|w| w == ["--model", "opus"]));
         assert!(a.windows(2).any(|w| w == ["--resume", "s1"]));
         assert!(a.windows(2).any(|w| w == ["--effort", "high"]));

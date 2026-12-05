@@ -89,6 +89,10 @@ pub const PROGRAM_ROW: usize = 6;
 pub const CLEANUP_ROW: usize = 7;
 pub const THEME_ROW: usize = 8;
 pub const SETTINGS_ROWS: usize = 9;
+/// A stop that Claude Code does not answer with a result in this time ends the process.
+const STOP_WAIT: Duration = Duration::from_secs(5);
+/// x on a stopped card archives it only after this time without another x, so repeated presses only stop.
+const STOP_GUARD: Duration = Duration::from_secs(3);
 
 /// Rows picked with Left and Right. The others are text fields.
 pub fn is_picker(row: usize) -> bool {
@@ -166,8 +170,10 @@ pub struct App {
     pub demo: bool,
     pub toast: Option<(String, Instant)>,
     pub scroll_to_selected: bool,
-    /// Tasks the user stopped. Their next result says "Stopped".
-    stopping: HashSet<u64>,
+    /// Tasks the user stopped, with the time of the interrupt or the last kill. Their next result says "Stopped".
+    stopping: HashMap<u64, Instant>,
+    /// Your last x per card. A press soon after a stop does not archive.
+    stop_keys: HashMap<u64, Instant>,
     /// Tasks whose turn Alt+Enter stopped, so Claude Code starts on your waiting messages at once.
     rushing: HashSet<u64>,
     dirty: bool,
@@ -260,7 +266,8 @@ impl App {
             demo: opts.demo,
             toast: None,
             scroll_to_selected: true,
-            stopping: HashSet::new(),
+            stopping: HashMap::new(),
+            stop_keys: HashMap::new(),
             rushing: HashSet::new(),
             dirty: false,
             saved: Instant::now(),
@@ -600,6 +607,7 @@ impl App {
             permission_mode: self.settings.permission_mode.clone(),
             previews: preview_dir(id),
             config_dir: account.dir.clone(),
+            chrome: account.chrome(),
             message,
         };
         let effort =
@@ -787,20 +795,20 @@ impl App {
         }
     }
 
-    /// Stops a running turn, or archives a card that does not run.
+    /// Stops a running turn, like Esc in Claude Code, or archives a card that does not run.
     pub fn stop_or_archive(&mut self, id: u64) {
-        let in_turn = self.in_turn(id);
+        let pressed = self.stop_keys.insert(id, Instant::now());
+        if self.in_turn(id) {
+            self.stop(id);
+            return;
+        }
+        if pressed.is_some_and(|at| at.elapsed() < STOP_GUARD) {
+            self.say("Stopped. Reply to go on, or wait a moment and press x again to archive.");
+            return;
+        }
+        // An interrupt does nothing between turns, so end the process and its background commands.
         if let Some(run) = self.runs.get(&id) {
-            // A second stop ends the process, for a turn that does not react to the interrupt.
-            let again = !self.stopping.insert(id);
-            // An interrupt does nothing between turns, so end the process and its background commands.
-            if !in_turn || again || !run.interrupt() {
-                run.kill();
-            }
-            if in_turn {
-                self.say("Stopping");
-                return;
-            }
+            run.kill();
         }
         let next = self.neighbor(id);
         if let Some(t) = self.task_mut(id) {
@@ -811,6 +819,49 @@ impl App {
         self.selected = next;
         if self.screen == Screen::Task(id) {
             self.screen = Screen::Board;
+        }
+    }
+
+    /// Interrupts the turn. Your messages that Claude has not read come back into the reply box.
+    /// A turn that does not end in STOP_WAIT loses its process. More presses meanwhile do nothing.
+    fn stop(&mut self, id: u64) {
+        if self.stopping.contains_key(&id) {
+            self.say("Stopping");
+            return;
+        }
+        self.edit_unread(id);
+        self.stopping.insert(id, Instant::now());
+        let sent = self.runs.get(&id).is_some_and(|r| r.interrupt());
+        if !sent && let Some(run) = self.runs.get(&id) {
+            run.kill();
+        }
+        if !self.runs.contains_key(&id) {
+            self.stopping.remove(&id);
+            if let Some(t) = self.task_mut(id) {
+                t.set(Column::NeedsYou, Need::Question, "Stopped. Reply to go on.");
+            }
+        } else if let Some(t) = self.task_mut(id) {
+            t.status = "Stopping".into();
+        }
+        self.ctx.request_repaint_after(STOP_WAIT);
+        self.say("Stopping");
+    }
+
+    /// Ends the process of a stop that Claude Code did not answer, for example while it only
+    /// waits on a background command, where an interrupt does nothing.
+    fn check_stops(&mut self) {
+        let late: Vec<u64> =
+            self.stopping.iter().filter(|(_, at)| at.elapsed() > STOP_WAIT).map(|(id, _)| *id).collect();
+        for id in late {
+            match self.runs.get(&id) {
+                Some(run) => {
+                    run.kill();
+                    self.stopping.insert(id, Instant::now());
+                }
+                None => {
+                    self.stopping.remove(&id);
+                }
+            }
         }
     }
 
@@ -945,6 +996,7 @@ impl App {
         self.pasted.remove(&id);
         self.limited.remove(&id);
         self.stopping.remove(&id);
+        self.stop_keys.remove(&id);
         for dir in ["previews", "pasted"].into_iter().filter_map(|k| cache_dir(k, id)) {
             let _ = std::fs::remove_dir_all(dir);
         }
@@ -1079,7 +1131,7 @@ impl App {
 
     fn apply(&mut self, id: u64, e: claude::Event) {
         use claude::Event as E;
-        let stopping = self.stopping.contains(&id);
+        let stopping = self.stopping.contains_key(&id);
         let rushing = self.rushing.contains(&id);
         if let E::Limit { five_hour, seven_day, five_reset, seven_reset, rejected } = e {
             let Some(t) = self.task(id) else { return };
@@ -1131,6 +1183,7 @@ impl App {
         // A message you sent while Claude worked gets its own result after this one.
         let busy = self.runs.get(&id).is_some_and(|r| r.busy());
         let mut cleaned = false;
+        let mut stopped = false;
         let Some(t) = self.task_mut(id) else { return };
         match e {
             E::Session(s) => t.session = Some(s),
@@ -1185,6 +1238,7 @@ impl App {
                 } else if stopping || rushing {
                     t.push(Kind::Note, "Stopped by you");
                     t.set(Column::NeedsYou, Need::Question, "Stopped. Reply to go on.");
+                    stopped = stopping;
                 } else if let Some(why) = limited.filter(|_| error) {
                     t.set(Column::NeedsYou, Need::Failed, &why);
                 } else if error && text.trim().is_empty() {
@@ -1227,7 +1281,9 @@ impl App {
                         let why = format!("Claude Code ended while it waited. {status}. Reply to go on.");
                         t.set(Column::NeedsYou, Need::Question, &why);
                     } else if stopping {
+                        t.push(Kind::Note, "Stopped by you");
                         t.set(Column::NeedsYou, Need::Question, "Stopped. Reply to go on.");
+                        stopped = true;
                     } else {
                         let why = match limited {
                             Some(w) => w,
@@ -1262,6 +1318,11 @@ impl App {
                 Some(texts) if resend => self.spawn(id, texts.join("\n\n")),
                 _ => {}
             }
+        }
+        if stopped {
+            // The process stays for your next message, and that turn is not stopped.
+            self.stopping.remove(&id);
+            self.focus_reply |= self.screen == Screen::Task(id);
         }
         if cleaned {
             self.remove(id);
@@ -1791,6 +1852,7 @@ impl eframe::App for App {
         self.check_usage();
         self.take_inbox();
         self.sweep_done();
+        self.check_stops();
         if std::mem::take(&mut self.blur_reply)
             && let Screen::Task(id) = self.screen
             && self.drafts.get(&id).is_none_or(|d| d.trim().is_empty())

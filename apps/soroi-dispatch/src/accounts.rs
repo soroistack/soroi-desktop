@@ -34,20 +34,30 @@ impl Account {
         if self.label.is_empty() { &self.name } else { &self.label }
     }
 
+    /// The login's "Enabled by default" for Claude in Chrome (`/chrome` in Claude Code). Read on
+    /// each turn, so a change there counts at once. `claude -p` ignores it without `--chrome`.
+    pub fn chrome(&self) -> bool {
+        let home = dirs::home_dir().unwrap_or_default();
+        config(self.dir.as_deref(), &home).get("claudeInChromeDefaultEnabled").and_then(Value::as_bool) == Some(true)
+    }
+
     /// Where Claude Code keeps this login's sessions.
     pub fn projects(&self, home: &Path) -> PathBuf {
         self.dir.clone().unwrap_or_else(|| home.join(".claude")).join("projects")
     }
 }
 
-fn email(dir: Option<&Path>, home: &Path) -> String {
+/// Claude Code's own config of the login: `.claude.json` in its folder, or `~/.claude.json`.
+fn config(dir: Option<&Path>, home: &Path) -> Value {
     let file = match dir {
         Some(d) => d.join(".claude.json"),
         None => home.join(".claude.json"),
     };
-    let Ok(text) = std::fs::read_to_string(file) else { return String::new() };
-    let v: Value = serde_json::from_str(&text).unwrap_or_default();
-    v.pointer("/oauthAccount/emailAddress").and_then(Value::as_str).unwrap_or_default().to_string()
+    std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+fn email(dir: Option<&Path>, home: &Path) -> String {
+    config(dir, home).pointer("/oauthAccount/emailAddress").and_then(Value::as_str).unwrap_or_default().to_string()
 }
 
 fn same(a: &Path, b: &Path) -> bool {

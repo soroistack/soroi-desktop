@@ -113,7 +113,10 @@ check), because it goes on by itself when that command ends. After that the proc
 task that waits for you uses no memory. A later reply starts `claude --resume <session>`, also
 after a restart of Dispatch. A reply that comes while the old process is still ending waits for
 it, so two Claude Code processes never work on one session. Stopping a working card stops the
-turn like `Esc` in Claude Code; the session stays.
+turn like `Esc` in Claude Code; the session stays, the card waits for your reply, and messages
+Claude has not read yet come back into the reply box. If Claude Code does not stop within 5
+seconds, Dispatch ends the process. More presses of `x` while it stops do nothing, and `x` archives
+a stopped card only after 3 seconds without another press.
 
 Claude's text shows in Geist Mono, like Claude Code in a terminal, with its Markdown drawn: bold,
 inline code, lists, quotes, tables, code blocks and links you can click.
@@ -129,6 +132,9 @@ It finds your logins by itself: plain `claude`, every shell alias that sets `CLA
 Personal, and the cards and the top bar show that name. Each task remembers its login. `u` (`Ctrl+U` in the task view) moves a task to the next
 one; its session goes along, so the next reply goes on where it stopped. Dispatch never switches
 logins by itself.
+
+A login with Claude in Chrome on by default (`/chrome` in Claude Code) gets it in Dispatch too:
+each turn on that login starts with `--chrome`, because `claude -p` ignores the setting otherwise.
 
 The top bar shows every login's use like the claude-hud status line: the 5-hour and 7-day window,
 the time left in the 5-hour window and the day and time the 7-day window starts over. Dispatch reads it with `claude -p /usage` at start and
