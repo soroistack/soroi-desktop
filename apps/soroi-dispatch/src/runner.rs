@@ -3,7 +3,8 @@
 //!
 //! - `spec.json`: the program, folder, arguments, login and first message.
 //! - `in`: a named pipe. Each line goes to Claude Code's stdin.
-//! - `out.jsonl`: every line Claude Code writes, then one `dispatch_exit` line.
+//! - `out.jsonl`: every line Claude Code writes, `dispatch_closed` when the runner closes Claude
+//!   Code's stdin, `dispatch_dropped` for a message that came after that, and one `dispatch_exit` line.
 //! - `runner.pid`, `claude.pid`: for the window to see if the turn still runs and to stop it.
 
 use std::fs::{File, OpenOptions};
@@ -19,8 +20,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-/// How long Claude Code waits for another message after its last result when no window answers.
-const IDLE: Duration = Duration::from_secs(3);
+/// How long Claude Code waits for another message after its last result. A message in this time
+/// goes on in the same process. Background commands keep it waiting longer, see `main`.
+const IDLE: Duration = Duration::from_secs(60);
 
 pub fn main(dir: &Path) -> i32 {
     let _ = std::fs::write(dir.join("runner.pid"), std::process::id().to_string());
@@ -86,9 +88,12 @@ pub fn main(dir: &Path) -> i32 {
     }
 
     let done = Arc::new(AtomicBool::new(false));
+    // Claude Code's background commands. While one runs, Claude Code stays and goes on by itself
+    // when it ends, so a new message must go to this process and not to a second one.
+    let background = Arc::new(AtomicUsize::new(0));
     let stdout = child.stdout.take();
     let reader = {
-        let (open, idle, done) = (open.clone(), idle.clone(), done.clone());
+        let (open, idle, done, background) = (open.clone(), idle.clone(), done.clone(), background.clone());
         let mut out = OpenOptions::new().append(true).open(dir.join("out.jsonl")).ok();
         std::thread::spawn(move || {
             for line in stdout.into_iter().flat_map(|s| BufReader::new(s).lines()) {
@@ -96,8 +101,12 @@ pub fn main(dir: &Path) -> i32 {
                 if let Some(o) = out.as_mut() {
                     let _ = o.write_all(format!("{line}\n").as_bytes());
                 }
-                let result = serde_json::from_str::<Value>(&line)
-                    .is_ok_and(|v| v.get("type").and_then(Value::as_str) == Some("result"));
+                let v = serde_json::from_str::<Value>(&line).unwrap_or_default();
+                let result = v.get("type").and_then(Value::as_str) == Some("result");
+                if v.get("subtype").and_then(Value::as_str) == Some("background_tasks_changed") {
+                    let n = v.get("tasks").and_then(Value::as_array).map_or(0, Vec::len);
+                    background.store(n, Ordering::SeqCst);
+                }
                 if result && open.fetch_sub(1, Ordering::SeqCst) <= 1 {
                     open.store(0, Ordering::SeqCst);
                     *idle.lock().unwrap() = Some(Instant::now());
@@ -110,6 +119,12 @@ pub fn main(dir: &Path) -> i32 {
     // Read and write, so the pipe never reads as closed while no window has it open.
     let pipe = OpenOptions::new().read(true).write(true).custom_flags(libc::O_NONBLOCK).open(dir.join("in"));
     let mut buf = Vec::new();
+    let note = |v: Value| {
+        if let Ok(mut o) = OpenOptions::new().append(true).open(dir.join("out.jsonl")) {
+            let _ = o.write_all(format!("{v}\n").as_bytes());
+        }
+    };
+    let mut closed = false;
     while !done.load(Ordering::SeqCst) {
         if let Ok(p) = &pipe {
             let mut fds = libc::pollfd { fd: p.as_raw_fd(), events: libc::POLLIN, revents: 0 };
@@ -132,8 +147,13 @@ pub fn main(dir: &Path) -> i32 {
                 .ok()
                 .and_then(|v| v.get("type").and_then(Value::as_str).map(str::to_string));
             match kind.as_deref() {
-                // The window saw the last result: Claude Code may end the turn.
-                Some("dispatch_close") => *stdin.lock().unwrap() = None,
+                // Older windows sent this after each result. The runner now decides when to close.
+                Some("dispatch_close") => {}
+                // Too late for this process: the window starts a new one with this message.
+                Some("user") if closed => {
+                    let message = serde_json::from_str::<Value>(&line).unwrap_or_default();
+                    note(json!({ "type": "dispatch_dropped", "message": message }));
+                }
                 Some("user") => {
                     open.fetch_add(1, Ordering::SeqCst);
                     *idle.lock().unwrap() = None;
@@ -143,10 +163,11 @@ pub fn main(dir: &Path) -> i32 {
                 None => {}
             }
         }
-        // Without a window nobody sends dispatch_close, so the turn ends by itself.
         let quiet = idle.lock().unwrap().is_some_and(|at| at.elapsed() > IDLE);
-        if quiet && open.load(Ordering::SeqCst) == 0 {
+        if !closed && quiet && open.load(Ordering::SeqCst) == 0 && background.load(Ordering::SeqCst) == 0 {
+            closed = true;
             *stdin.lock().unwrap() = None;
+            note(json!({ "type": "dispatch_closed" }));
         }
     }
     let _ = reader.join();

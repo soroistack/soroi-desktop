@@ -63,8 +63,10 @@ starts in the start folder from Settings. Under the message the form shows your 
 a click picks the one that runs the task. `Enter` starts the task and `Shift+Enter` adds a line.
 
 A narrow window shows the board as one list. Up and
-Down go on into the column below or above. Cards keep their place while Claude works: a column
-changes order only when a card comes in or goes out.
+Down go on into the column below or above, and past the last card back to the first. On a wide
+board they wrap inside the column. Working lists the oldest card first; Needs you and Done list
+the newest first, so a card that just came in is on top. Cards keep their place while Claude
+works: a column changes order only when a card comes in or goes out.
 
 ## How it works
 
@@ -91,8 +93,12 @@ Each turn runs in a small runner process of its own (`soroi-dispatch --runner`),
 window. Close Dispatch and the turn goes on; the next start shows what happened meanwhile. The
 runner keeps its files in `~/.local/share/soroi-dispatch/runs/` while the turn runs.
 
-The process ends with the turn, so a task that waits for you uses no memory. A reply starts
-`claude --resume <session>`, also after a restart of Dispatch. Stopping a working card stops the
+Claude Code waits a minute after its last result, so a quick reply goes on in the same process.
+It also stays while one of its background commands runs (a dev server, a wait before a deploy
+check), because it goes on by itself when that command ends. After that the process ends, so a
+task that waits for you uses no memory. A later reply starts `claude --resume <session>`, also
+after a restart of Dispatch. A reply that comes while the old process is still ending waits for
+it, so two Claude Code processes never work on one session. Stopping a working card stops the
 turn like `Esc` in Claude Code; the session stays.
 
 Claude's text shows in Geist Mono, like Claude Code in a terminal, with its Markdown drawn: bold,

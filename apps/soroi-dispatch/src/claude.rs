@@ -80,6 +80,8 @@ pub enum Event {
     WaitStarted(String),
     /// A background task ended.
     TaskEnded(String),
+    /// The runner had closed Claude Code's stdin when this message came. It needs a new run.
+    Dropped(String),
 }
 
 pub struct Spec {
@@ -248,12 +250,20 @@ pub fn attach(dir: PathBuf, task: u64, offset: u64, cwd: PathBuf, tx: Sender<(u6
                     send(Event::Exit { ok, detail });
                     return;
                 }
+                match v.get("type").and_then(Value::as_str) {
+                    Some("dispatch_closed") => {
+                        let _held = lock.lock();
+                        closed.store(true, Ordering::SeqCst);
+                    }
+                    Some("dispatch_dropped") => {
+                        let text = message_text(v.pointer("/message/message/content").unwrap_or(&Value::Null));
+                        send(Event::Dropped(text));
+                    }
+                    _ => {}
+                }
                 for e in parse(&v, &cwd) {
                     if matches!(e, Event::Result { .. }) && open.fetch_sub(1, Ordering::SeqCst) <= 1 {
                         open.store(0, Ordering::SeqCst);
-                        let _held = lock.lock();
-                        closed.store(true, Ordering::SeqCst);
-                        let _ = write_pipe(&dir, &json!({ "type": "dispatch_close" }));
                     }
                     send(e);
                 }
@@ -262,6 +272,16 @@ pub fn attach(dir: PathBuf, task: u64, offset: u64, cwd: PathBuf, tx: Sender<(u6
         }
     });
     run
+}
+
+/// The text blocks of a user message. Its images stay behind: this runs only for a message that
+/// came in the same moment the runner closed.
+fn message_text(content: &Value) -> String {
+    if let Some(s) = content.as_str() {
+        return s.to_string();
+    }
+    let blocks = content.as_array().into_iter().flatten();
+    blocks.filter_map(|b| b.get("text").and_then(Value::as_str)).collect::<Vec<_>>().join("\n")
 }
 
 /// Writes one line to the runner's pipe. Fails when the runner is gone.

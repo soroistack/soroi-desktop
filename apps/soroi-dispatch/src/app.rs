@@ -139,6 +139,9 @@ pub struct App {
     waits: HashMap<u64, std::collections::HashSet<String>>,
     /// The status of a turn that ended to wait, until Claude goes on.
     waited: HashMap<u64, String>,
+    /// Messages for a run that no longer takes them. They start a new run once the old one ends,
+    /// so two Claude Code processes never work on one session.
+    queued: HashMap<u64, String>,
     /// Images pasted into a task's reply box, in paste order. `[Image #N]` in the draft names one.
     pasted: HashMap<u64, Vec<std::path::PathBuf>>,
     /// When the inbox folder was last read.
@@ -232,6 +235,7 @@ impl App {
             last_in: HashMap::new(),
             waits: HashMap::new(),
             waited: HashMap::new(),
+            queued: HashMap::new(),
             pasted: HashMap::new(),
             inbox_at: None,
             previews: HashMap::new(),
@@ -367,8 +371,9 @@ impl App {
     pub fn column(&self, c: Column) -> Vec<&Task> {
         let mut v: Vec<&Task> = self.visible().into_iter().filter(|t| t.column == c).collect();
         match c {
-            Column::Working | Column::NeedsYou => v.sort_by_key(|t| (t.entered, t.id)),
-            Column::Done => v.sort_by_key(|t| (std::cmp::Reverse(t.entered), std::cmp::Reverse(t.id))),
+            Column::Working => v.sort_by_key(|t| (t.entered, t.id)),
+            // The newest card on top, so a task that just needs you is the first you see.
+            Column::NeedsYou | Column::Done => v.sort_by_key(|t| (std::cmp::Reverse(t.entered), std::cmp::Reverse(t.id))),
         }
         v
     }
@@ -398,14 +403,23 @@ impl App {
                 // A narrow board has columns under each other: go on to the next one down or up.
                 let step = self.per_row.max(1) as isize * dr.signum();
                 let mut c = ci as isize + step;
+                let mut found = None;
                 while (0..Column::ALL.len() as isize).contains(&c) {
                     let next = self.column(Column::ALL[c as usize]);
-                    if let Some(t) = if dr > 0 { next.first() } else { next.last() } {
-                        self.selected = Some(t.id);
+                    found = if dr > 0 { next.first() } else { next.last() }.map(|t| t.id);
+                    if found.is_some() {
                         break;
                     }
                     c += step;
                 }
+                // Past the last card: wrap to the first one, and back.
+                let all: Vec<u64> = Column::ALL.iter().flat_map(|c| self.column(*c)).map(|t| t.id).collect();
+                let wrap = if dr > 0 { all.first() } else { all.last() };
+                self.selected = found.or(wrap.copied());
+            } else {
+                // Past the end of a column: wrap to its other end.
+                let wrap = if dr > 0 { col.first() } else { col.last() };
+                self.selected = wrap.map(|t| t.id);
             }
         } else {
             if let Some(id) = self.selected {
@@ -607,15 +621,27 @@ impl App {
             }
             t.push(Kind::You, &text);
         }
-        if let Some(run) = self.runs.get(&id)
-            && run.send(&text)
-        {
+        if let Some(run) = self.runs.get(&id) {
+            let status = if run.send(&text) {
+                "Reading your reply"
+            } else {
+                self.queue(id, text);
+                "Starting Claude Code"
+            };
             if let Some(t) = self.task_mut(id) {
-                t.set(Column::Working, Need::None, "Reading your reply");
+                t.set(Column::Working, Need::None, status);
             }
             return;
         }
         self.spawn(id, text);
+    }
+
+    fn queue(&mut self, id: u64, text: String) {
+        let q = self.queued.entry(id).or_default();
+        if !q.is_empty() {
+            q.push_str("\n\n");
+        }
+        q.push_str(&text);
     }
 
     pub fn answer(&mut self, id: u64, a: Answer) {
@@ -844,9 +870,16 @@ impl App {
                 self.waits.get_mut(&id).map(|w| w.remove(job));
                 return;
             }
+            E::Dropped(text) => {
+                self.queue(id, text.clone());
+                return;
+            }
             _ => {}
         }
         let waiting = self.waits.get(&id).is_some_and(|w| !w.is_empty());
+        // Your message waits for this run to end and then starts the next one.
+        let exited = matches!(e, E::Exit { .. });
+        let resend = exited && !stopping && self.queued.contains_key(&id);
         let waited = match &e {
             E::Result { .. } | E::Exit { .. } => self.waited.remove(&id),
             _ => None,
@@ -939,6 +972,7 @@ impl App {
                         t.set(Column::NeedsYou, Need::Failed, &held_by(&job));
                         t.job = job;
                     }
+                } else if resend {
                 } else if t.column == Column::Working {
                     if let Some(status) = waited.filter(|_| !stopping) {
                         let why = format!("Claude Code ended while it waited. {status}. Reply to go on.");
@@ -965,8 +999,14 @@ impl App {
                 self.stopping.remove(&id);
                 self.waits.remove(&id);
             }
-            E::WaitStarted(_) | E::TaskEnded(_) => {}
+            E::WaitStarted(_) | E::TaskEnded(_) | E::Dropped(_) => {}
             E::Read(pos) => t.run_offset = pos,
+        }
+        if exited {
+            match self.queued.remove(&id) {
+                Some(text) if resend => self.spawn(id, text),
+                _ => {}
+            }
         }
     }
 
