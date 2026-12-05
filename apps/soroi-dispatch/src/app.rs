@@ -502,6 +502,16 @@ impl App {
         }
     }
 
+    pub fn copy_title(&mut self, ctx: &egui::Context, id: u64) {
+        if let Some(t) = self.task(id) {
+            // A title made from the first message is cut to fit the card. Copy that line in full.
+            let first = t.prompt.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or_default();
+            let cut = t.title.strip_suffix('…').filter(|s| first.starts_with(*s));
+            ctx.copy_text(if cut.is_some() { first.to_string() } else { t.title.clone() });
+            self.say("Copied the title");
+        }
+    }
+
     pub fn submit_rename(&mut self) {
         let Some(r) = self.rename.take() else { return };
         let title = r.title.trim().to_string();
@@ -880,7 +890,20 @@ impl App {
             .map(|t| (t.id, t.run.clone(), t.run_offset, t.cwd.clone(), t.column == Column::Working))
             .collect();
         for (id, dir, offset, cwd, busy) in &mine {
-            let run = claude::attach(dir.into(), *id, *offset, *busy, cwd.clone(), self.tx.clone(), self.ctx.clone());
+            // An older Dispatch could miss the end of a turn that answered two messages at once.
+            // Then the card stayed in Working, and counting it busy here kept it there.
+            let ended = if *busy { claude::ended_turn(std::path::Path::new(dir), *offset) } else { None };
+            if let Some(text) = &ended
+                && let Some(t) = self.task_mut(*id)
+                && !t.status.starts_with("Waiting")
+                && !matches!(crate::model::outcome(text), Outcome::Waiting(_))
+                && !crate::model::outcome(text).asks_nothing()
+            {
+                t.finish_turn(text);
+                self.dirty = true;
+            }
+            let busy = *busy && ended.is_none();
+            let run = claude::attach(dir.into(), *id, *offset, busy, cwd.clone(), self.tx.clone(), self.ctx.clone());
             self.runs.insert(*id, run);
         }
         let Some(root) = crate::runner::runs_dir() else { return };
@@ -1156,6 +1179,9 @@ impl App {
                 return;
             }
             self.paste_images(ctx, id);
+            if take_copy(ctx, Some(views::task::reply_id(id))) {
+                self.copy_title(ctx, id);
+            }
             // Tab has no job here. egui moves focus on Tab before this runs, so give the box its focus back.
             if take(ctx, K::Tab, Modifiers::NONE) || take(ctx, K::Tab, Modifiers::SHIFT) {
                 self.focus_reply = true;
@@ -1230,6 +1256,9 @@ impl App {
             }
         }
         if let Some(id) = self.selected {
+            if take_copy(ctx, None) {
+                self.copy_title(ctx, id);
+            }
             if take(ctx, K::Enter, Modifiers::COMMAND) {
                 self.mark_done(id);
             }
@@ -1527,6 +1556,22 @@ fn take(ctx: &egui::Context, key: K, m: Modifiers) -> bool {
         }
         hit.is_some()
     })
+}
+
+/// Takes a Ctrl+C that has no selected text to copy in `field`. Then it copies the task title.
+fn take_copy(ctx: &egui::Context, field: Option<egui::Id>) -> bool {
+    if !ctx.input(|i| i.events.contains(&Event::Copy)) {
+        return false;
+    }
+    let selected = field.is_some_and(|f| {
+        ctx.memory(|m| m.has_focus(f))
+            && egui::TextEdit::load_state(ctx, f).and_then(|s| s.cursor.char_range()).is_some_and(|r| !r.is_empty())
+    });
+    if selected {
+        return false;
+    }
+    ctx.input_mut(|i| i.events.retain(|e| *e != Event::Copy));
+    true
 }
 
 /// Drops typed letters when no field has focus, so a key like `r` does not land in the reply box it opens.

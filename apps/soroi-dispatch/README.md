@@ -45,6 +45,7 @@ and says in one line what it needs from you. Keyboard only.
 | `y` `a` `d`           | Allow, always allow or deny a permission |
 | `k`                   | Stop the Claude Code background job that holds the card's session, go on here |
 | `e`                   | Rename the card                          |
+| `Ctrl+C`              | Copy the card's title                    |
 | `u`                   | Move the card to your other Claude login |
 | `p`                   | Open the card's newest preview           |
 | `x`                   | Stop a running task, or archive the card |
@@ -53,7 +54,7 @@ and says in one line what it needs from you. Keyboard only.
 
 The task view keeps the cursor in the reply box, so its actions use `Ctrl` and work while you
 type: `Ctrl+R` renames, `Ctrl+D` stops or archives, `Ctrl+L` moves the task to another login and
-`Ctrl+,` opens Settings. `Ctrl+O` opens the newest preview. `PgUp` and `PgDn` scroll the
+`Ctrl+,` opens Settings. `Ctrl+O` opens the newest preview. `Ctrl+C` with no text selected in the box, or a click on the title, copies the title. `PgUp` and `PgDn` scroll the
 transcript half a page, `Ctrl+PgUp` and `Ctrl+PgDn` go to its top and end. In an empty reply box, `Up` shows the messages you sent
 before, like in Claude Code; `Down` goes forward again and empties the box after the newest. `Esc`, or `Left` in an empty box, goes back to the board.
 While Claude works, the end of the transcript shows what it does now and for how long.

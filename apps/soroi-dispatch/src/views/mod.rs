@@ -191,7 +191,7 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             if !done {
                 v.push(("Ctrl Enter", "Mark done"));
             }
-            v.extend([("e", "Rename"), ("x", "Stop or archive")]);
+            v.extend([("e", "Rename"), ("Ctrl C", "Copy title"), ("x", "Stop or archive")]);
             if app.accounts.len() > 1 {
                 v.push(("u", "Other login"));
             }
@@ -216,7 +216,7 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             }
             let unread = app.selected.is_some_and(|id| !app.unread(id).is_empty());
             let up = if unread { "Edit unread message" } else { "Sent messages" };
-            v.extend([("\u{2191}", up), ("PgUp PgDn", "Scroll"), ("Ctrl R", "Rename")]);
+            v.extend([("\u{2191}", up), ("PgUp PgDn", "Scroll"), ("Ctrl R", "Rename"), ("Ctrl C", "Copy title")]);
             if app.accounts.len() > 1 {
                 v.push(("Ctrl L", "Other login"));
             }

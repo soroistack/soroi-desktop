@@ -229,6 +229,22 @@ pub fn start(spec: Spec, task: u64, tx: Sender<(u64, Event)>, ctx: egui::Context
     Ok(attach(dir, task, 0, true, spec.cwd, tx, ctx))
 }
 
+/// The result text of the turn that ended last before `offset`, when no turn started after it.
+pub fn ended_turn(dir: &std::path::Path, offset: u64) -> Option<String> {
+    let mut bytes = std::fs::read(dir.join("out.jsonl")).ok()?;
+    bytes.truncate(offset as usize);
+    let mut last = None;
+    for line in bytes.split(|b| *b == b'\n') {
+        let Ok(v) = serde_json::from_slice::<Value>(line) else { continue };
+        if runner::turn_start(&v) {
+            last = None;
+        } else if v.get("type").and_then(Value::as_str) == Some("result") {
+            last = Some(v.get("result").and_then(Value::as_str).unwrap_or_default().to_string());
+        }
+    }
+    last
+}
+
 /// Follows a runner's output from `offset` on. Dispatch calls it again after a restart. `busy`: a
 /// message of yours still waits for its result.
 pub fn attach(
@@ -578,6 +594,20 @@ mod tests {
         write!(f, "{result}\n{init}\n").unwrap();
         got_result(&rx);
         assert!(run.busy());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn finds_the_turn_that_ended() {
+        let dir = std::env::temp_dir().join(format!("dispatch-ended-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let init = json!({"type": "system", "subtype": "init"});
+        let result = json!({"type": "result", "result": "needs input: commit?"});
+        let text = format!("{init}\n{result}\n");
+        std::fs::write(dir.join("out.jsonl"), format!("{text}{init}\n")).unwrap();
+        assert_eq!(ended_turn(&dir, text.len() as u64).as_deref(), Some("needs input: commit?"));
+        assert_eq!(ended_turn(&dir, (text.len() + init.to_string().len() + 1) as u64), None);
+        assert_eq!(ended_turn(&dir, init.to_string().len() as u64 + 1), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

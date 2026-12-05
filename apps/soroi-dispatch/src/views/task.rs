@@ -25,7 +25,11 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, id: u64) {
 
     let head = Rect::from_min_size(rect.min, vec2(w, 58.0));
     let login = app.account_of(&task).shown().to_string();
-    header(ui, t, &task, app.working(id), &login, head);
+    let title = header(ui, t, &task, app.working(id), &login, head);
+    let click = ui.interact(title, Id::unique(("dispatch-title", id)), Sense::click());
+    if click.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Copy the title").clicked() {
+        app.copy_title(ui.ctx(), id);
+    }
 
     let bottom_h = if task.ask.is_some() { 258.0 } else { 104.0 };
     let log = Rect::from_min_max(pos2(rect.min.x, head.max.y + 8.0), pos2(rect.max.x, rect.max.y - bottom_h - 10.0));
@@ -41,10 +45,12 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, id: u64) {
     });
 }
 
-fn header(ui: &Ui, t: &Theme, task: &Task, running: bool, login: &str, r: Rect) {
+/// Draws the header and gives the title's rect.
+fn header(ui: &Ui, t: &Theme, task: &Task, running: bool, login: &str, r: Rect) -> Rect {
     let p = ui.painter();
     let title = parts::wrapped(p, &task.title, W::Bold, 20.0, t.text, r.width() - 140.0, 1);
     p.galley(r.min, title.clone(), t.text);
+    let title_rect = Rect::from_min_size(r.min, title.size());
     let label = if running && task.column == Column::Working { "Working" } else { task.column.label() };
     let tr = parts::tag(p, t, pos2(r.max.x - 2.0 - tag_w(p, label), r.min.y + 13.0), label, state_color(t, task));
     if running {
@@ -79,6 +85,7 @@ fn header(ui: &Ui, t: &Theme, task: &Task, running: bool, login: &str, r: Rect) 
     let run = run.join("  \u{00b7}  ");
     parts::text(p, pos2(x, y), Align2::LEFT_CENTER, &run, W::MonoMedium, 11.0, t.subtle);
     p.line_segment([pos2(r.min.x, r.max.y), pos2(r.max.x, r.max.y)], (1.0, t.hl_low));
+    title_rect
 }
 
 fn tag_w(p: &eframe::egui::Painter, s: &str) -> f32 {
