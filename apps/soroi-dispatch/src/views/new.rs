@@ -15,7 +15,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         modal::heading(ui, t, "Create task", &note);
         let focus = std::mem::take(&mut f.focus);
         let hint = "Like you would ask Claude Code. The first line becomes the card title.";
-        modal::area(ui, t, Id::unique("dispatch-new-prompt"), &mut f.prompt, hint, 180.0, focus);
+        modal::area(ui, t, prompt_id(), &mut f.prompt, hint, 180.0, focus);
         if accounts.len() > 1 {
             ui.add_space(10.0);
             // One chip per Claude login. Tab or a click picks one.
@@ -60,4 +60,8 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         keys.push(("Esc", "Cancel"));
         modal::hints(ui, t, &keys);
     });
+}
+
+pub fn prompt_id() -> Id {
+    Id::unique("dispatch-new-prompt")
 }

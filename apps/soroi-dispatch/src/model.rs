@@ -278,6 +278,25 @@ impl Outcome {
 }
 
 /// A card title from the first message: its first line, cut to fit.
+/// The text without its `[Image #N]` tags.
+pub fn without_tags(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(i) = rest.find("[Image #") {
+        out.push_str(&rest[..i]);
+        let tail = &rest[i + 8..];
+        let digits = tail.len() - tail.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        if digits > 0 && tail[digits..].starts_with(']') {
+            rest = &tail[digits + 1..];
+        } else {
+            out.push_str("[Image #");
+            rest = tail;
+        }
+    }
+    out.push_str(rest);
+    out.split(' ').filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
 pub fn title_from(prompt: &str) -> String {
     let first = prompt.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("New task");
     format::line(&first.replace("**", "").replace('`', ""), 64)
@@ -451,6 +470,14 @@ mod tests {
         let (text, imgs) = retag_images(sent, 1);
         assert_eq!(text, "see [Image #3] and [Image #2]");
         assert_eq!(imgs, vec![PathBuf::from("/tmp/a.png"), PathBuf::from("/tmp/b.png")]);
+    }
+
+    #[test]
+    fn titles_skip_image_tags() {
+        assert_eq!(
+            title_from(&without_tags("[Image #1]\nFix the [Image #2] header [Image #x]")),
+            "Fix the header [Image #x]"
+        );
     }
 
     #[test]

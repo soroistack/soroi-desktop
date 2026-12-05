@@ -51,6 +51,8 @@ pub struct NewForm {
     pub account: String,
     pub error: Option<String>,
     pub focus: bool,
+    /// Images pasted into the prompt, in paste order. `[Image #N]` in the prompt names one.
+    pub images: Vec<std::path::PathBuf>,
 }
 
 pub struct Rename {
@@ -478,7 +480,7 @@ impl App {
 
     pub fn open_new(&mut self) {
         let account = self.default_account().name.clone();
-        self.new = Some(NewForm { prompt: String::new(), account, error: None, focus: true });
+        self.new = Some(NewForm { prompt: String::new(), account, error: None, focus: true, images: Vec::new() });
     }
 
     /// Adds the task from the form and sends it to Claude at once, like a new chat in Claude Code.
@@ -494,7 +496,19 @@ impl App {
             return;
         }
         let id = self.board.new_id();
-        let mut task = Task::new(id, &crate::model::title_from(&f.prompt), dir, &f.prompt);
+        let mut prompt = f.prompt.trim().to_string();
+        // The images wait in `pasted/new` until the task has an id.
+        let own = cache_dir("pasted", id).unwrap_or_default();
+        let _ = std::fs::create_dir_all(&own);
+        for (i, p) in f.images.iter().enumerate() {
+            let moved = own.join(p.file_name().unwrap_or_default());
+            if prompt.contains(&format!("[Image #{}]", i + 1)) && std::fs::rename(p, &moved).is_ok() {
+                prompt.push('\n');
+                prompt.push_str(&crate::model::image_line(&moved));
+            }
+        }
+        drop_new_images();
+        let mut task = Task::new(id, &crate::model::title_from(&crate::model::without_tags(&f.prompt)), dir, &prompt);
         task.account = f.account.clone();
         self.board.tasks.push(task);
         self.new = None;
@@ -1282,8 +1296,10 @@ impl App {
             return;
         }
         if self.new.is_some() {
+            self.paste_new_images(ctx);
             if take(ctx, K::Escape, Modifiers::NONE) {
                 self.new = None;
+                drop_new_images();
             } else if take(ctx, K::Tab, Modifiers::NONE) || take(ctx, K::Tab, Modifiers::SHIFT) {
                 let names: Vec<String> = self.accounts.iter().map(|a| a.name.clone()).collect();
                 if let Some(f) = &mut self.new {
@@ -1569,34 +1585,63 @@ fn held_by(job: &str) -> String {
 impl App {
     /// Saves each image pasted into the reply box and puts its `[Image #N]` tag in the draft.
     fn paste_images(&mut self, ctx: &egui::Context, id: u64) {
+        for path in self.save_pasted(ctx, &id.to_string()) {
+            let list = self.pasted.entry(id).or_default();
+            list.push(path);
+            let n = list.len();
+            let draft = self.drafts.entry(id).or_default();
+            add_tag(draft, n);
+            let end = draft.chars().count();
+            cursor_to(&self.ctx, views::task::reply_id(id), end);
+            self.focus_reply = true;
+        }
+    }
+
+    /// Saves each image pasted into the Create task prompt and puts its `[Image #N]` tag in it.
+    fn paste_new_images(&mut self, ctx: &egui::Context) {
+        for path in self.save_pasted(ctx, "new") {
+            let Some(f) = &mut self.new else { return };
+            f.images.push(path);
+            add_tag(&mut f.prompt, f.images.len());
+            cursor_to(&self.ctx, views::new::prompt_id(), f.prompt.chars().count());
+            f.focus = true;
+        }
+    }
+
+    /// Saves this frame's pasted images as PNG files in `pasted/<folder>`.
+    fn save_pasted(&mut self, ctx: &egui::Context, folder: &str) -> Vec<std::path::PathBuf> {
         let images: Vec<_> = ctx.input(|i| {
             i.events
                 .iter()
                 .filter_map(|e| if let egui::Event::PasteImage(img) = e { Some(img.clone()) } else { None })
                 .collect()
         });
-        for img in images {
-            let dir = cache_dir("pasted", id).unwrap_or_default();
-            let path = dir.join(format!(
-                "{}.png",
-                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis())
-            ));
-            if let Err(e) = std::fs::create_dir_all(&dir).map_err(|e| e.to_string()).and_then(|_| save_png(&path, &img))
-            {
-                self.say(&format!("Could not keep the image: {e}"));
-                continue;
+        let mut saved = Vec::new();
+        for (k, img) in images.into_iter().enumerate() {
+            let dir = dirs::cache_dir().unwrap_or_default().join("soroi-dispatch/pasted").join(folder);
+            let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+            let path = dir.join(format!("{ms}-{k}.png"));
+            match std::fs::create_dir_all(&dir).map_err(|e| e.to_string()).and_then(|_| save_png(&path, &img)) {
+                Ok(()) => saved.push(path),
+                Err(e) => self.say(&format!("Could not keep the image: {e}")),
             }
-            let list = self.pasted.entry(id).or_default();
-            list.push(path);
-            let tag = format!("[Image #{}]", list.len());
-            let draft = self.drafts.entry(id).or_default();
-            if !draft.is_empty() && !draft.ends_with([' ', '\n']) {
-                draft.push(' ');
-            }
-            draft.push_str(&tag);
-            draft.push(' ');
-            self.focus_reply = true;
         }
+        saved
+    }
+}
+
+/// Puts the `[Image #n]` tag at the end of a text, with a space before and after it.
+fn add_tag(text: &mut String, n: usize) {
+    if !text.is_empty() && !text.ends_with([' ', '\n']) {
+        text.push(' ');
+    }
+    text.push_str(&format!("[Image #{n}] "));
+}
+
+/// Removes images pasted into a Create task form that was closed or sent.
+fn drop_new_images() {
+    if let Some(dir) = dirs::cache_dir() {
+        let _ = std::fs::remove_dir_all(dir.join("soroi-dispatch/pasted/new"));
     }
 }
 
