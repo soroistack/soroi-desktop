@@ -24,12 +24,12 @@ source = "/"
 Cache-Control = "no-cache"
 
 [[advanced.headers]]
-source = "/{backdrop,beacon,burrow,dayglass,dispatch,earshot,gangway,headroom,latch,lineup,lookout,manifest,moorings,notes,pinhole,skyline,standby,tailor,tidings,upkeep,uplink,viewfinder}"
+source = "/{backdrop,beacon,burrow,dayglass,dispatch,earshot,gangway,headroom,latch,lineup,lookout,mailroom,manifest,moorings,notes,pinhole,skyline,standby,tailor,tidings,upkeep,uplink,viewfinder}"
 [advanced.headers.headers]
 Cache-Control = "no-cache"
 
 [[advanced.headers]]
-source = "/{backdrop,beacon,burrow,dayglass,dispatch,earshot,gangway,headroom,latch,lineup,lookout,manifest,moorings,notes,pinhole,skyline,standby,tailor,tidings,upkeep,uplink,viewfinder}/"
+source = "/{backdrop,beacon,burrow,dayglass,dispatch,earshot,gangway,headroom,latch,lineup,lookout,mailroom,manifest,moorings,notes,pinhole,skyline,standby,tailor,tidings,upkeep,uplink,viewfinder}/"
 [advanced.headers.headers]
 Cache-Control = "no-cache"
 

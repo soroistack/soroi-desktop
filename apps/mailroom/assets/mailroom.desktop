@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Mailroom
+GenericName=Mail Catcher
+Comment=Catch the mail your local apps send and read it instead of sending it
+Exec=mailroom
+Icon=mailroom
+Terminal=false
+Categories=Development;
+Keywords=smtp;mail;email;mailpit;mailhog;testing;dev;localhost;
+StartupWMClass=mailroom
