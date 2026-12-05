@@ -2,7 +2,7 @@
 # Builds soroi-notes from the Soroi Desktop monorepo. Updated by .github/workflows/release.yml.
 pkgname=soroi-notes
 _app=soroi-notes
-pkgver=0.2.1
+pkgver=0.2.2
 pkgrel=1
 pkgdesc="Notes: pages, links, tasks and images saved on this computer, with optional Soroi sync"
 arch=('x86_64' 'aarch64')
