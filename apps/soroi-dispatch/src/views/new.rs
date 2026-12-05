@@ -32,7 +32,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
                 };
                 let w = parts::text_size(&p, &label, W::MonoMedium, 12.0).x + 20.0;
                 let r = egui::Rect::from_min_size(pos2(x, row.min.y + 2.0), vec2(w, 26.0));
-                let resp = ui.interact(r, Id::unique(("new-login", &a.name)), Sense::click());
+                let resp = ui.interact(r, Id::unique(("new-login", &a.name)), Sense::CLICK);
                 let fill = if on { Theme::tint(t.iris, 0.16) } else { t.surface };
                 p.rect_filled(r, CornerRadius::same(7), fill);
                 let c = if on { t.text } else { t.subtle };
@@ -47,6 +47,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
                 );
                 if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     f.account = a.name.clone();
+                    f.focus = true;
                 }
                 x = r.max.x + 8.0;
             }

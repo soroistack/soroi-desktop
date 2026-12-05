@@ -90,7 +90,10 @@ pub fn area(ui: &mut Ui, t: &Theme, id: Id, text: &mut String, hint: &str, h: f3
                     .font(font(W::Medium, 13.5))
                     .text_color(t.text)
                     .desired_width(ui.available_width() - 8.0)
-                    .return_key(KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter));
+                    .return_key(KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter))
+                    // Tab picks the login, so it must not move focus off the box.
+                    // App::keys takes the Tab key first, so no tab goes into the text.
+                    .lock_focus(true);
                 let resp = ui.add(edit);
                 if focus {
                     resp.request_focus();
