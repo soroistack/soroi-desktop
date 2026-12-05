@@ -4358,6 +4358,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "soroi-split"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "eframe",
+ "libc",
+ "png",
+ "serde",
+ "serde_json",
+ "sha2",
+ "soroi-desktop-theme",
+ "ureq",
+]
+
+[[package]]
 name = "soroi-time"
 version = "0.1.0"
 dependencies = [

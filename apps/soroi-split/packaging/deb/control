@@ -1,0 +1,4 @@
+Section: office
+Depends: ${gui:Depends}
+Recommends: xdg-utils, zenity
+Description: shared expenses and balances from Soroi Split, offline too

@@ -410,6 +410,28 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       },
     ],
   },
+  split: {
+    file: "~/.config/soroi-split/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      {
+        key: "server",
+        default: "https://split.soroi.dev",
+        meaning: "The Soroi Split server that sign-in uses. Set it in Settings before you sign in.",
+      },
+    ],
+    files: [
+      {
+        paths: ["~/.local/share/soroi-split/state.json"],
+        holds: "The local copy: your groups, people, expenses and activity, and the changes that wait for the server.",
+      },
+      {
+        paths: ["~/.config/soroi-split/account"],
+        holds: "The Soroi server and API token, after you sign in. Only you can read it.",
+      },
+    ],
+  },
 
   burrow: {
     file: "~/.config/burrow/settings",

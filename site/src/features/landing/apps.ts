@@ -16,6 +16,7 @@ import notesIcon from "~/assets/icons/notes.svg";
 import sheetsIcon from "~/assets/icons/sheets.svg";
 import pinholeIcon from "~/assets/icons/pinhole.svg";
 import skylineIcon from "~/assets/icons/skyline.svg";
+import splitIcon from "~/assets/icons/split.svg";
 import standbyIcon from "~/assets/icons/standby.svg";
 import tailorIcon from "~/assets/icons/tailor.svg";
 import tidingsIcon from "~/assets/icons/tidings.svg";
@@ -40,6 +41,7 @@ import notesShot from "~/assets/screenshots/notes.png";
 import sheetsShot from "~/assets/screenshots/sheets.png";
 import pinholeShot from "~/assets/screenshots/pinhole.png";
 import skylineShot from "~/assets/screenshots/skyline.png";
+import splitShot from "~/assets/screenshots/split.png";
 import standbyShot from "~/assets/screenshots/standby.png";
 import tailorShot from "~/assets/screenshots/tailor.png";
 import tidingsShot from "~/assets/screenshots/tidings.png";
@@ -527,6 +529,30 @@ export const APPS: DesktopApp[] = [
     systems: "Linux and macOS",
     dir: "soroi-time",
     install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-time`,
+  },
+  {
+    id: "split",
+    name: "Split",
+    job: "Shared expenses",
+    group: "both",
+    summary:
+      "Your Soroi Split groups in one window: who paid what, who owes whom and what changed. Sign in with Soroi, and the groups stay on your computer too, so you can add expenses offline. They go to the web app when you are back online.",
+    facts: [
+      ["Quick add", "Type what it was for and the amount, pick who paid and how to split it, press Enter."],
+      ["Splits", "Equally, exact amounts, percentages or shares, among everyone or only some people."],
+      ["Settle up", "The fewest payments that clear all debts. Record one with a click."],
+      ["Offline", "Changes wait on your computer and go to Soroi Split when you are online. Export a group as CSV."],
+    ],
+    icon: splitIcon,
+    shot: {
+      src: splitShot,
+      alt: "Split: a trip group with its expenses, a quick add row, everyone's balance and the payments that settle up",
+      width: 1600,
+      height: 1058,
+    },
+    systems: "Linux and macOS",
+    dir: "soroi-split",
+    install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-split`,
   },
   {
     id: "burrow",

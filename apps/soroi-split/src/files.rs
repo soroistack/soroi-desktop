@@ -1,0 +1,54 @@
+//! The system file dialog: zenity on Linux, AppleScript on macOS. Runs on a thread; the answer comes
+//! back on a channel.
+
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::mpsc::Sender;
+
+pub enum Picked {
+    Save(PathBuf),
+    Failed(String),
+}
+
+fn run(cmd: &mut Command) -> Result<Option<PathBuf>, String> {
+    let out = cmd.output().map_err(|_| "Install zenity to pick files, or drop a CSV file on the window.".to_string())?;
+    // Cancel exits with 1 and prints nothing.
+    let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    Ok((out.status.success() && !path.is_empty()).then(|| PathBuf::from(path)))
+}
+
+fn dialog(save: Option<&str>) -> Result<Option<PathBuf>, String> {
+    if cfg!(target_os = "macos") {
+        let script = match save {
+            Some(name) => format!("POSIX path of (choose file name default name \"{}\")", name.replace('"', "")),
+            None => return Ok(None),
+        };
+        return run(Command::new("osascript").args(["-e", &script]));
+    }
+    let mut cmd = Command::new("zenity");
+    cmd.args(["--file-selection", "--file-filter=CSV files | *.csv", "--file-filter=All files | *"]);
+    if let Some(name) = save {
+        cmd.args(["--save", "--confirm-overwrite", "--title=Download as CSV"]).arg(format!("--filename={name}"));
+    }
+    run(&mut cmd)
+}
+
+/// Asks where to save `text`, then writes it there.
+pub fn save(name: String, text: String, tx: Sender<Picked>, ctx: eframe::egui::Context) {
+    std::thread::spawn(move || {
+        match dialog(Some(&name)) {
+            Ok(Some(p)) => {
+                let msg = match std::fs::write(&p, text) {
+                    Ok(()) => Picked::Save(p),
+                    Err(e) => Picked::Failed(format!("Cannot write {}: {e}", p.display())),
+                };
+                let _ = tx.send(msg);
+            }
+            Ok(None) => {}
+            Err(e) => {
+                let _ = tx.send(Picked::Failed(e));
+            }
+        }
+        ctx.request_repaint();
+    });
+}

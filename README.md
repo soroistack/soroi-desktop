@@ -34,6 +34,7 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Notes](apps/soroi-notes)       | Notes on this computer: pages, page links and images, Soroi sync  |
 | [Sheets](apps/soroi-sheets)     | Spreadsheets on this computer: tabs, formulas, CSV, Soroi sync    |
 | [Time](apps/soroi-time)         | A timer for your hours in the tray or menu bar, Soroi Time sync   |
+| [Split](apps/soroi-split)       | Shared expenses from Soroi Split: groups, balances, offline edits |
 | [soroi-setup](apps/soroi-setup) | First-run setup: apps, desktop shortcuts and autostart, a theme   |
 
 Every app runs on Linux and macOS. On macOS the system tools drive the macOS parts: Core Audio,
