@@ -3,24 +3,24 @@
 class Skyline < Formula
   desc "Status bar with network, sound, battery, updates and a calendar"
   homepage "https://desktop.soroi.dev/skyline"
-  version "0.3.1"
+  version "0.3.2"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/skyline-v0.3.1/skyline-v0.3.1-aarch64-apple-darwin.tar.gz"
-      sha256 "0164b6a5088f08d2ea54e82de9d993e339499827f063cf468b2c8815547495c5"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/skyline-v0.3.2/skyline-v0.3.2-aarch64-apple-darwin.tar.gz"
+      sha256 "0d43a96b49230dc3c464b8ca4beaeb4de2fc90e2b5bec76636919db1a71af0ba"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/skyline-v0.3.1/skyline-v0.3.1-x86_64-apple-darwin.tar.gz"
-      sha256 "e872b5aa266be78ad168793ed73fee67470ed133406bf6fb04e978a2e46c26cf"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/skyline-v0.3.2/skyline-v0.3.2-x86_64-apple-darwin.tar.gz"
+      sha256 "4d71379e8c3e1898973353787052df252036fde6556ca47def4048b14a8e6f7a"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/skyline-v0.3.1/skyline-v0.3.1-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "b6267b0dec99b9d91733244de5e7c8c09bba253a4150d1170cc720bea20a411d"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/skyline-v0.3.2/skyline-v0.3.2-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "82600f4f201213fab5161fd1c7014256680a0143e809345ee29375c9ad5e6b5c"
     end
   end
 
