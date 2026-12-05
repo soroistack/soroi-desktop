@@ -1,8 +1,9 @@
 # Backdrop
 
 A wallpaper manager for Wayland. Pick one wallpaper and watch it grow over the old one, or let it
-change with the time of day. It draws through [awww](https://codeberg.org/LGFae/awww) (formerly
-swww), so it works on Hyprland, Sway, niri and other wlroots compositors.
+change with the time of day. Backdrop draws the wallpaper itself on the background layer
+(wlr-layer-shell), so it works on Hyprland, Sway, niri and other wlroots compositors with no other
+wallpaper program.
 
 - **Picture**, the default: one wallpaper that stays on. Click another one and the screen plays an
   effect: grow, wave, wipe or fade. The preview in the window plays it too.
@@ -18,9 +19,7 @@ swww), so it works on Hyprland, Sway, niri and other wlroots compositors.
 - **Day ribbon**: the whole day of a set in one strip, with a line at the current time.
 - **Use as picture**: keep one image of a set on and stop the changes.
 - **Lock screen link**: a symlink that always points at the shown image, for hyprlock and others.
-- **Keeps your setup**: the first run reads the image awww shows now. A folder named by hour becomes
-  the timed set and the folder above it the library. Any other image stays on as the picture. A
-  `current.*` symlink in the library becomes the lock screen link.
+- **Sharp on every screen**: one picture per screen at its real pixels, also at fractional scales.
 - **Themes**: Rosé Pine (main, moon, dawn), Catppuccin Mocha and Latte, Tokyo Night,
   Gruvbox Dark, Nord and Dracula. *System*, the default, follows your GTK theme.
 
@@ -37,28 +36,29 @@ From source (Rust 1.88 or newer), in the repository root:
 scripts/install.sh backdrop
 ```
 
-## Keep it on time
+## Start it with your session
 
-The window sets the wallpaper when you change something. *Changes with time* starts the rotation
-when it does not run yet. The rotation runs as
-`backdrop --daemon`: it checks every 30 seconds and at each change, so it also catches suspend
-and resume. Only one runs at a time. Start it with your session, for example in Hyprland:
+`backdrop --daemon` draws the wallpaper on every screen and plays the effects. It also keeps a
+timed set in step with the clock: it checks every 30 seconds and at each change, so it also catches
+suspend and resume. Only one runs at a time. The window and `--apply` start it when it does not
+run. Start it with your session, for example in Hyprland:
 
 ```lua
 hl.on("hyprland.start", function()
-  hl.exec_cmd("awww-daemon")
   hl.exec_cmd("backdrop --daemon")
 end)
 ```
 
-`backdrop --apply` sets the image for this time once and exits. Use it where a one-shot fits
-better, for example in hypridle's `on-resume` or from cron.
+Coming from awww, swww, hyprpaper or swaybg: remove their start lines. Backdrop does not need them.
+
+`backdrop --apply` shows the image for this time and exits. The window and `--apply` talk to the
+daemon over `$XDG_RUNTIME_DIR/backdrop.sock`.
 
 | Command             | What it does                                                    |
 | ------------------- | --------------------------------------------------------------- |
 | `backdrop`          | Opens the window                                                |
 | `backdrop --apply`  | Sets the image for now, prints its path                         |
-| `backdrop --daemon` | Keeps the image in step with the clock                          |
+| `backdrop --daemon` | Draws the wallpaper and keeps it in step with the clock         |
 | `backdrop --status` | Prints the picture or set, the image for now and the next change |
 | `--at 20:30`        | Pretends the clock shows 20:30 (status and window)              |
 
@@ -94,7 +94,8 @@ theme=system
 ```
 
 `mode` is `picture` or `timed`. `picture` is a path, or `builtin:` and a built-in name. `effect` is
-`grow`, `wave`, `wipe`, `fade` or `none`; the timed rotation always fades. `set` is a folder in the
+`grow`, `wave`, `wipe`, `fade` or `none`; the timed rotation always fades. On macOS the system
+draws the picture, without effects. `set` is a folder in the
 library, or `Ridges` or `Fjord`. `every` is in minutes and applies to cycling sets only. An empty
 `link` is off. Backdrop also writes `pin`, so a 0.2 rotation that still runs shows the picture.
 

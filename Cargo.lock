@@ -331,8 +331,10 @@ dependencies = [
  "image",
  "libc",
  "png",
+ "smithay-client-toolkit 0.20.0",
  "soroi-desktop-mac",
  "soroi-desktop-theme",
+ "wayland-client",
 ]
 
 [[package]]

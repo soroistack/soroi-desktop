@@ -6,7 +6,7 @@ description = "A wallpaper manager for Wayland with built-in wallpapers and sets
 license.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["wallpaper", "wayland", "hyprland", "awww", "egui"]
+keywords = ["wallpaper", "wayland", "hyprland", "layer-shell", "egui"]
 categories = ["gui"]
 
 [dependencies]
@@ -16,7 +16,11 @@ eframe.workspace = true
 libc.workspace = true
 png.workspace = true
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
-image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+smithay-client-toolkit = "0.20.0"
+wayland-client = "0.31.15"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 soroi-desktop-mac.workspace = true

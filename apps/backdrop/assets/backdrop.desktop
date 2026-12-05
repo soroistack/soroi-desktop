@@ -7,5 +7,5 @@ Exec=backdrop
 Icon=backdrop
 Terminal=false
 Categories=Settings;DesktopSettings;
-Keywords=wallpaper;background;awww;swww;hyprpaper;dynamic;time;
+Keywords=wallpaper;background;desktop;hyprpaper;swaybg;dynamic;time;
 StartupWMClass=backdrop

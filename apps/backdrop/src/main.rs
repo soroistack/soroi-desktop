@@ -1,6 +1,8 @@
 mod app;
 mod backend;
 mod builtin;
+#[cfg(not(target_os = "macos"))]
+mod ipc;
 mod library;
 mod paint;
 mod rotation;
@@ -8,6 +10,8 @@ mod settings;
 mod theme;
 mod thumbs;
 mod views;
+#[cfg(not(target_os = "macos"))]
+mod wall;
 
 use eframe::egui;
 
@@ -21,7 +25,7 @@ const USAGE: &str = "usage: backdrop [--apply | --daemon | --status] [--at HH:MM
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
 
-Settings: ~/.config/backdrop/settings. The first run keeps the wallpaper awww shows now.";
+Settings: ~/.config/backdrop/settings.";
 
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();

@@ -1,5 +1,6 @@
 use std::os::fd::AsRawFd;
 use std::path::PathBuf;
+#[cfg(target_os = "macos")]
 use std::time::Duration;
 
 use chrono::{DateTime, Local};
@@ -33,18 +34,27 @@ pub fn plan(s: &Settings, now: DateTime<Local>) -> Result<Plan, String> {
     })
 }
 
-/// Shows the planned image now. Waits up to 5 seconds for awww-daemon, which may still be starting.
+/// Shows the planned image now.
 pub fn apply_now(now: DateTime<Local>) -> Result<PathBuf, String> {
     let s = Settings::load();
     let p = plan(&s, now)?;
-    for _ in 0..25 {
-        if backend::running() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(200));
-    }
     backend::apply(&p.image, s.link.as_deref(), Effect::Fade)?;
     Ok(p.image)
+}
+
+/// Starts `backdrop --daemon` in its own process group, so it outlives the caller.
+#[cfg(not(target_os = "macos"))]
+pub fn spawn_daemon() -> std::io::Result<()> {
+    use std::os::unix::process::CommandExt;
+    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("backdrop"));
+    std::process::Command::new(exe)
+        .arg("--daemon")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .process_group(0)
+        .spawn()
+        .map(|_| ())
 }
 
 fn lock_path() -> PathBuf {
@@ -54,7 +64,7 @@ fn lock_path() -> PathBuf {
 }
 
 /// Takes the rotation lock. None when another `backdrop --daemon` holds it.
-fn take_lock() -> Option<std::fs::File> {
+pub fn take_lock() -> Option<std::fs::File> {
     let f = std::fs::File::create(lock_path()).ok()?;
     let ok = unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0;
     ok.then_some(f)
@@ -66,8 +76,15 @@ pub fn daemon_running() -> bool {
     take_lock().is_none()
 }
 
+/// Draws the wallpaper and keeps it in step with the clock.
+#[cfg(not(target_os = "macos"))]
+pub fn daemon() -> Result<(), String> {
+    crate::wall::run()
+}
+
 /// Keeps the planned image on screen. It reads the settings on every check, so changes from the
 /// app show at once. It checks at least every 30 seconds, which also covers suspend and resume.
+#[cfg(target_os = "macos")]
 pub fn daemon() -> Result<(), String> {
     let Some(_lock) = take_lock() else {
         eprintln!("backdrop: the rotation already runs");
@@ -104,6 +121,7 @@ pub fn daemon() -> Result<(), String> {
 }
 
 /// Prints an error once, not on every check.
+#[cfg(target_os = "macos")]
 fn report(last: &mut String, e: String) {
     if *last != e {
         eprintln!("backdrop: {e}");

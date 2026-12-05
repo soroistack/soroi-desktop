@@ -618,7 +618,7 @@ export const APPS: DesktopApp[] = [
     job: "Wallpapers",
     group: "desktop",
     summary:
-      "Pick a wallpaper and watch it grow over the old one. Backdrop comes with 8 pictures and 2 sets that change with the time of day. It draws through awww, so it works on Hyprland, Sway, niri and others.",
+      "Pick a wallpaper and watch it grow over the old one. Backdrop comes with 8 pictures and 2 sets that change with the time of day. It draws the wallpaper itself, on Hyprland, Sway, niri and others.",
     facts: [
       ["Picture", "One wallpaper that stays on. A change plays grow, wave, wipe or fade."],
       ["By hour", "Name the files by hour, like 07-sunrise.jpg, and each image starts at its hour."],

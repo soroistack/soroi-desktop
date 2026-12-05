@@ -486,7 +486,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     ],
     example:
       "mode=picture\npicture=builtin:mist\neffect=grow\nlibrary=~/Pictures/Wallpapers\nset=lakeside\nevery=60\nlink=~/Pictures/Wallpapers/current.jpg\ntheme=system",
-    note: "On the first start, Backdrop keeps the wallpaper that awww shows now. A folder named by hour becomes the timed set.",
+    note: "`backdrop --daemon` draws the wallpaper. The window and `backdrop --apply` reach it over `$XDG_RUNTIME_DIR/backdrop.sock`.",
     files: [
       { paths: ["~/.cache/backdrop/thumbs/"], holds: "Thumbnails." },
       { paths: ["~/.local/share/backdrop/"], holds: "The built-in wallpapers, painted on first use." },

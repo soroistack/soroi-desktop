@@ -251,7 +251,7 @@ impl App {
         }
     }
 
-    /// Saves the settings and shows the planned image. awww runs on a thread, so the UI never waits.
+    /// Saves the settings and shows the planned image on a thread, so the UI never waits.
     fn commit(&mut self, effect: Effect) {
         if self.shot.is_some() {
             return;
@@ -281,20 +281,11 @@ impl App {
         }
     }
 
-    /// Starts `backdrop --daemon` in its own process group, so it outlives this window.
+    /// Starts `backdrop --daemon`, which draws the wallpaper.
     #[cfg(not(target_os = "macos"))]
     pub fn start_rotation(&mut self) {
-        use std::os::unix::process::CommandExt;
-        let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("backdrop"));
-        let r = std::process::Command::new(exe)
-            .arg("--daemon")
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .process_group(0)
-            .spawn();
-        match r {
-            Ok(_) => {
+        match rotation::spawn_daemon() {
+            Ok(()) => {
                 self.rotating = true;
                 self.say("Rotation started", false);
             }

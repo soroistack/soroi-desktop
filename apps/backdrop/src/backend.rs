@@ -1,9 +1,7 @@
-//! Talks to awww (formerly swww), the daemon that draws the wallpaper.
-//! On macOS it sets the desktop picture through System Events instead.
+//! Shows a wallpaper. On Linux it asks `backdrop --daemon`, which draws it (see `wall`). On macOS
+//! it sets the desktop picture through System Events.
 
 use std::path::{Path, PathBuf};
-#[cfg(not(target_os = "macos"))]
-use std::process::Command;
 
 /// How the screen moves to a new picture. macOS has no effects.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,51 +45,8 @@ impl Effect {
             Effect::None => "None",
         }
     }
-
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
-    fn args(self) -> Vec<&'static str> {
-        let (kind, extra, secs): (&str, &[&str], &str) = match self {
-            Effect::Grow => ("grow", &["--transition-pos", "center"], "1.4"),
-            Effect::Wave => (
-                "wave",
-                &["--transition-angle", "30", "--transition-wave", "40,24"],
-                "1.6",
-            ),
-            Effect::Wipe => ("wipe", &["--transition-angle", "30"], "1.2"),
-            Effect::Fade => ("fade", &[], "1.2"),
-            Effect::None => return vec!["-t", "none"],
-        };
-        let mut a = vec!["-t", kind];
-        a.extend_from_slice(extra);
-        a.extend([
-            "--transition-duration",
-            secs,
-            "--transition-fps",
-            "60",
-            "--transition-bezier",
-            ".65,0,.35,1",
-        ]);
-        a
-    }
 }
 
-#[cfg(not(target_os = "macos"))]
-fn tool() -> &'static str {
-    static TOOL: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
-    TOOL.get_or_init(|| {
-        let found = |name: &str| {
-            std::env::var_os("PATH")
-                .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(name).is_file()))
-        };
-        if !found("awww") && found("swww") {
-            "swww"
-        } else {
-            "awww"
-        }
-    })
-}
-
-/// Shows `image` on every screen and points `link` at it.
 #[cfg(target_os = "macos")]
 pub fn apply(image: &Path, link: Option<&Path>, _effect: Effect) -> Result<(), String> {
     crate::builtin::ensure(image)?;
@@ -104,28 +59,26 @@ pub fn apply(image: &Path, link: Option<&Path>, _effect: Effect) -> Result<(), S
 }
 
 /// Shows `image` on every output and points `link` at it.
-/// Paints a built-in picture first when it is not on disk yet.
+/// Asks `backdrop --daemon` to show `image` with `effect`. Starts the daemon when it does not run.
+/// The daemon also points the lock screen link at the image.
 #[cfg(not(target_os = "macos"))]
-pub fn apply(image: &Path, link: Option<&Path>, effect: Effect) -> Result<(), String> {
+pub fn apply(image: &Path, _link: Option<&Path>, effect: Effect) -> Result<(), String> {
     crate::builtin::ensure(image)?;
-    let out = Command::new(tool())
-        .arg("img")
-        .args(effect.args())
-        .arg(image)
-        .output()
-        .map_err(|e| format!("cannot run {}: {e}", tool()))?;
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("{} img failed: {}", tool(), err.trim()));
+    if !running() {
+        crate::rotation::spawn_daemon()
+            .map_err(|e| format!("cannot start backdrop --daemon: {e}"))?;
+        for _ in 0..50 {
+            if running() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
     }
-    if let Some(link) = link {
-        relink(link, image).map_err(|e| format!("cannot update {}: {e}", link.display()))?;
-    }
-    Ok(())
+    crate::ipc::show(image, effect)
 }
 
 /// Replaces the symlink in one step, so a lock screen never sees it missing.
-fn relink(link: &Path, target: &Path) -> std::io::Result<()> {
+pub fn relink(link: &Path, target: &Path) -> std::io::Result<()> {
     if link.exists() && !link.symlink_metadata()?.file_type().is_symlink() {
         return Err(std::io::Error::other("it is a real file, not a symlink"));
     }
@@ -155,40 +108,14 @@ pub fn running() -> bool {
     true
 }
 
-/// The image each output shows now. Outputs that show a color are left out.
+/// The image each screen shows now.
 #[cfg(not(target_os = "macos"))]
 pub fn query() -> Vec<PathBuf> {
-    let Ok(out) = Command::new(tool()).arg("query").output() else {
-        return Vec::new();
-    };
-    parse_query(&String::from_utf8_lossy(&out.stdout))
+    crate::ipc::query().into_iter().map(|(_, p)| p).collect()
 }
 
-#[cfg_attr(target_os = "macos", allow(dead_code))]
-fn parse_query(text: &str) -> Vec<PathBuf> {
-    text.lines()
-        .filter_map(|l| l.split_once("currently displaying: image: "))
-        .map(|(_, p)| PathBuf::from(p.trim()))
-        .collect()
-}
-
-/// True when awww-daemon answers.
+/// True when `backdrop --daemon` answers.
 #[cfg(not(target_os = "macos"))]
 pub fn running() -> bool {
-    Command::new(tool())
-        .arg("query")
-        .output()
-        .is_ok_and(|o| o.status.success())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reads_query_output() {
-        let text = ": DP-3: 2560x1440, scale: 1, currently displaying: image: /w/lakeside/14.jpg\n\
-                    : DP-1: 1920x1080, scale: 1, currently displaying: color: 000000\n";
-        assert_eq!(parse_query(text), [PathBuf::from("/w/lakeside/14.jpg")]);
-    }
+    crate::ipc::running()
 }

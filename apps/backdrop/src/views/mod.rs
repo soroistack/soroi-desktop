@@ -203,7 +203,7 @@ fn reveal(ui: &Ui, app: &mut App, path: &Path, rect: Rect) -> bool {
     true
 }
 
-/// The new picture in a circle that grows from the middle, like awww's grow effect.
+/// The new picture in a circle that grows from the middle, like the grow effect on the desktop.
 fn grow(ui: &Ui, tex: &TextureHandle, rect: Rect, corner: f32, k: f32) {
     let half = rect.size() / 2.0;
     let r = k * half.length();

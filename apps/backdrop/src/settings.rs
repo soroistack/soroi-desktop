@@ -112,7 +112,7 @@ fn path() -> Option<PathBuf> {
 }
 
 impl Settings {
-    /// Reads the settings file. On the first run, it imports the setup that awww shows now and saves it.
+    /// Reads the settings file. On the first run, it keeps the wallpaper the daemon shows and saves it.
     pub fn load() -> Settings {
         match path().and_then(|p| std::fs::read_to_string(p).ok()) {
             Some(text) => Settings::parse(&text),
