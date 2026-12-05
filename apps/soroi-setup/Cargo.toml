@@ -1,6 +1,6 @@
 [package]
 name = "soroi-setup"
-version = "0.4.1"
+version = "0.4.2"
 edition.workspace = true
 description = "First-run setup for Soroi Desktop: installs the apps, writes the Hyprland autostart and binds, and sets one theme"
 license.workspace = true
