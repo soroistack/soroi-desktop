@@ -3,24 +3,24 @@
 class Earshot < Formula
   desc "Volume control for every output and input"
   homepage "https://desktop.soroi.dev/earshot"
-  version "0.2.0"
+  version "0.2.1"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/earshot-v0.2.0/earshot-v0.2.0-aarch64-apple-darwin.tar.gz"
-      sha256 "88e876eec87a0f8fa8fcb7192f7600946e13b273fff23dcc64f04bb9940b51c4"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/earshot-v0.2.1/earshot-v0.2.1-aarch64-apple-darwin.tar.gz"
+      sha256 "347696a0889c67af647fb7c9f24180c64b9eab62479c203c9dcb4776f6f2f06b"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/earshot-v0.2.0/earshot-v0.2.0-x86_64-apple-darwin.tar.gz"
-      sha256 "0ef494a9263a63f73a3ddcd8350be696284f07d8e8614e6e795a85ccc9528a29"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/earshot-v0.2.1/earshot-v0.2.1-x86_64-apple-darwin.tar.gz"
+      sha256 "ae71d88671a648f689266ce877af199242f183df99c351568b7daeac26fa485f"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/earshot-v0.2.0/earshot-v0.2.0-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "9e8d22629607e2ee14cb4531b22cc671dc0418c77bef87ddbc5d876bc8ed2250"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/earshot-v0.2.1/earshot-v0.2.1-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "2d0bc84b5e395d4afe2bac03f2066d04ae3e9a840078ca8e533b8a0344b8efd8"
     end
   end
 
