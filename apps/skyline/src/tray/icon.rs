@@ -6,8 +6,9 @@ use std::sync::OnceLock;
 
 use crate::model::Icon;
 
-/// Icons are drawn at 16 logical pixels; this size stays sharp at scale 2.
-const WANT: u32 = 32;
+/// Icons are drawn at about 16 logical pixels and shrunk with a proper filter, so a bigger source
+/// stays sharp at scale 2 and above.
+const WANT: u32 = 64;
 
 /// Picks the pixmap closest to WANT (bigger wins over smaller) and converts it from ARGB32 in
 /// network byte order to premultiplied RGBA.
@@ -145,12 +146,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn picks_the_size_near_32_and_premultiplies() {
+    fn picks_the_size_near_64_and_premultiplies() {
         let px = |a: u8, r: u8| [a, r, 0, 0];
         let small = (16, 16, px(255, 255).repeat(256));
-        let big = (48, 48, px(128, 255).repeat(48 * 48));
+        let big = (96, 96, px(128, 255).repeat(96 * 96));
         let icon = from_pixmaps(&[small, big]).unwrap();
-        assert_eq!((icon.width, icon.height), (48, 48));
+        assert_eq!((icon.width, icon.height), (96, 96));
         assert_eq!(&icon.rgba[..4], &[128, 0, 0, 128]);
     }
 
