@@ -1,6 +1,6 @@
 [package]
 name = "soroi-notes"
-version = "0.2.1"
+version = "0.2.2"
 edition.workspace = true
 description = "Notes: pages, links and images on this computer, with optional Soroi sync"
 license.workspace = true
