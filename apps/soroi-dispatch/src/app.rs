@@ -1458,6 +1458,23 @@ impl Drop for App {
 }
 
 impl eframe::App for App {
+    /// Ctrl+Shift+C/X/V copy, cut and paste like in a terminal. egui-winit maps only Ctrl+C/X/V.
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        for e in &mut raw_input.events {
+            let egui::Event::Key { key, pressed: true, modifiers, .. } = *e else { continue };
+            if !(modifiers.command && modifiers.shift && !modifiers.alt) {
+                continue;
+            }
+            match key {
+                egui::Key::C => *e = egui::Event::Copy,
+                egui::Key::X => *e = egui::Event::Cut,
+                // The clipboard text (or image) comes as a Paste event in the next frame.
+                egui::Key::V => ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaste),
+                _ => {}
+            }
+        }
+    }
+
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let t = self.palette(&ctx).theme();
