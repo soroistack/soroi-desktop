@@ -184,32 +184,29 @@ impl Helper {
         }
     }
 
-    /// The upgrade without a terminal: no questions, and root through pkexec. `None` without pkexec.
-    pub fn background_upgrade(self) -> Option<String> {
-        if self == Helper::Brew {
-            return Some("brew upgrade".into());
-        }
-        if !system::has("pkexec") {
-            return None;
-        }
-        Some(match self {
+    /// The upgrade without a terminal and without questions. `sudo` is Upkeep's own, so the window asks for the password.
+    pub fn background_upgrade(self) -> String {
+        match self {
             Helper::Yay => format!("yay -Syu {YAY_QUIET}"),
             Helper::Paru => format!("paru -Syu {PARU_QUIET}"),
-            Helper::Pacman => "pkexec pacman -Syu --noconfirm --color never".into(),
-            Helper::Apt { .. } => apt_background("full-upgrade"),
-            Helper::Brew => unreachable!("handled above"),
-        })
+            Helper::Pacman => "sudo pacman -Syu --noconfirm --color never".into(),
+            Helper::Apt { .. } => apt_background("full-upgrade", true),
+            Helper::Brew => "brew upgrade".into(),
+        }
     }
 }
 
-/// yay and paru build as the person and call pkexec only to install. Review menus get their default answers.
-pub const YAY_QUIET: &str = "--noconfirm --color never --sudo pkexec --answerdiff None --answerclean None --answeredit None";
-pub const PARU_QUIET: &str = "--noconfirm --color never --sudo pkexec --skipreview";
+/// yay and paru build as the person and call sudo only to install. `--sudo sudo` skips a doas or pkexec
+/// from their own config, so Upkeep's sudo asks. Review menus get their default answers.
+pub const YAY_QUIET: &str = "--noconfirm --color never --sudo sudo --answerdiff None --answerclean None --answeredit None";
+pub const PARU_QUIET: &str = "--noconfirm --color never --sudo sudo --skipreview";
 
 /// apt without questions. Changed config files keep the person's version, like the default answer.
-pub fn apt_background(args: &str) -> String {
+/// `update` first gets new package lists: the repos delete old files.
+pub fn apt_background(args: &str, update: bool) -> String {
+    let lists = if update { "apt-get update && " } else { "" };
     format!(
-        "pkexec env DEBIAN_FRONTEND=noninteractive sh -c 'apt-get update && apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold {args}'"
+        "sudo env DEBIAN_FRONTEND=noninteractive sh -c '{lists}apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold {args}'"
     )
 }
 

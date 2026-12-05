@@ -32,16 +32,19 @@ page searches the repos and the AUR, and installs and removes packages. In the s
     - a long gap since the last upgrade
 - **Safe to check**: the check syncs a temporary copy of the package databases, like
   `checkupdates`. The system database stays as it is, so a check never causes a partial upgrade.
-- **Upgrade in a terminal**: the Upgrade button opens your terminal with `yay -Syu`
-  (or `paru -Syu`, or `sudo pacman -Syu`). Pacman asks its questions there, and Upkeep checks
-  again when the window closes.
-- **In the background**: with `pkexec` installed, the upgrade and single-package updates run
-  without a terminal. Your desktop's polkit agent asks for the password, a card shows the output,
-  and on a failure the card stays open with the whole log. pacman takes the default answer to
-  every question (`--noconfirm`); yay and paru build as you and use pkexec only to install
-  (`--sudo pkexec`). On Debian and Ubuntu, apt keeps your changed config files. **Use terminal**
-  in the dialog runs it in a terminal instead, so you can answer the questions yourself.
-  Install and remove always use the terminal.
+- **Upgrade in the window**: the Upgrade button runs the upgrade in Upkeep, without a terminal.
+  When pacman needs root, Upkeep asks for your password in its own dialog and keeps it only until
+  the job ends, so yay, makepkg and pacman ask once. A progress view shows the stages (prepare,
+  download, build, check, install, finish), one tile per package, and the raw output on request.
+  Hide it to keep using the window. On a failure it stays open with the whole output.
+- **How the password works**: jobs run with Upkeep's own `sudo` first on `PATH`. It runs the real
+  `sudo -A`, and sudo asks `upkeep --askpass`, which gets the password from the window over a
+  socket in `$XDG_RUNTIME_DIR`. The socket answers only processes of the running job. Without
+  sudo, `pkexec` and your desktop's polkit agent ask instead.
+- **No questions**: pacman takes the default answer to every question (`--noconfirm`); yay and
+  paru build as you and skip their review menus. On Debian and Ubuntu, apt keeps your changed
+  config files. **Use terminal** in the dialog runs the job in a terminal instead, so you can
+  answer the questions yourself.
 - **Update one package**: select a package and press Update (Ctrl Shift U) to update only that
   one, on the Updates page or for an outdated package on the Packages page. Repo packages run
   `sudo pacman -Sy --needed repo/name`, AUR packages `yay -S --aur --needed name` (paru, or
@@ -51,7 +54,7 @@ page searches the repos and the AUR, and installs and removes packages. In the s
   as you type, and lists the installed packages. Select a package for its details: dependencies,
   what requires it, and for the AUR the maintainer, votes and the PKGBUILD. Install runs
   `sudo pacman -S repo/name`, or `yay -S --aur name` (paru, or `makepkg -si` without a helper).
-  Remove runs `sudo pacman -Rs name`. Both open your terminal like the upgrade, after a dialog
+  Remove runs `sudo pacman -Rs name`. Both run in the window like the upgrade, after a dialog
   that warns about packages the system needs, packages other packages require, orphaned or
   out-of-date AUR packages, and pending updates.
 - **Themes**: the same palettes as Lookout. *System*, the default, follows your GTK theme.
@@ -83,9 +86,9 @@ parts do not show.
   keeps back, config files you changed (dpkg asks which version to keep), a new kernel, libc or
   systemd (restart), a restart an earlier upgrade asked for, leftover `.dpkg-dist` and `.dpkg-old`
   files, and on Ubuntu, phased updates that wait for this machine's turn.
-- **Upgrade, install, remove** open your terminal with `sudo apt update && sudo apt full-upgrade`,
-  `sudo apt update && sudo apt install name` and `sudo apt remove --autoremove name`. Without sudo,
-  they use `su -c`.
+- **Upgrade, install, remove** run in the window with `apt-get update && apt-get full-upgrade`,
+  `apt-get install name` and `apt-get remove --autoremove name`. Upkeep asks for the sudo
+  password. Without sudo, pkexec asks. **Use terminal** runs them with `sudo apt` or `su -c`.
 
 ## Use
 

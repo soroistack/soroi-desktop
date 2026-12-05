@@ -1,4 +1,5 @@
 mod app;
+mod auth;
 mod browse;
 mod check;
 mod date;
@@ -6,6 +7,7 @@ mod demo;
 mod format;
 mod list;
 mod pm;
+mod progress;
 mod risk;
 mod settings;
 mod theme;
@@ -35,6 +37,7 @@ fn main() -> Result<(), String> {
             println!("{USAGE}");
             return Ok(());
         }
+        Some("--askpass") => std::process::exit(auth::askpass()),
         Some("-V" | "--version") => {
             println!("upkeep {}", env!("CARGO_PKG_VERSION"));
             return Ok(());

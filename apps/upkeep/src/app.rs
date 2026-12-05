@@ -8,10 +8,12 @@ use eframe::egui::{
     Stroke, StrokeKind, Ui, ViewportCommand, pos2, vec2,
 };
 
+use crate::auth;
 use crate::browse::{self, Browse, Found, Scope, Update};
 use crate::check::{self, Helper, Level, Msg, Note, Pkg, Report};
 use crate::list::{self, SortKey, Tab};
 use crate::pm;
+use crate::progress::{Plan, Progress};
 use crate::settings::Settings;
 use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{self, Choice, Palette, Theme, W};
@@ -37,6 +39,8 @@ pub struct Options {
     pub query: Option<String>,
     pub scope: Option<Scope>,
     pub ask: Option<Ask>,
+    /// With `--demo`: opens the password dialog, for screenshots.
+    pub password: bool,
 }
 
 impl Options {
@@ -55,6 +59,7 @@ impl Options {
                 "--run" => o.run = true,
                 "--theme-menu" => o.theme_menu = true,
                 "--demo" => o.demo = true,
+                "--password" => o.password = true,
                 "--page" => o.page = Some(Page::from_key(&value()?).ok_or("unknown page")?),
                 "--query" => o.query = Some(value()?),
                 "--scope" => o.scope = Some(Scope::from_key(&value()?).ok_or("unknown scope")?),
@@ -126,6 +131,17 @@ pub struct JobLog {
     pub lines: Vec<String>,
     /// `None` while it runs, then whether it finished well.
     pub ok: Option<bool>,
+    pub progress: Progress,
+    /// The raw output shows under the progress.
+    pub details: bool,
+    /// Folded into a small card in the corner, so the person can use the window.
+    pub hidden: bool,
+}
+
+/// sudo waits for the password the person types in the window.
+pub struct PasswordAsk {
+    pub ask: auth::Ask,
+    pub text: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -208,6 +224,9 @@ pub struct App {
     pub log: Option<JobLog>,
     run_at_once: bool,
     pub terminal: Option<upgrade::Terminal>,
+    pub root: Option<auth::Root>,
+    auth: Option<auth::Auth>,
+    pub password: Option<PasswordAsk>,
     pub page: Page,
     pub browse: Browse,
     ask: Option<Ask>,
@@ -275,6 +294,9 @@ impl App {
             log: None,
             run_at_once: opts.run && opts.demo,
             terminal: upgrade::find(),
+            root: auth::Root::detect(matches!(Helper::detect(), Helper::Apt { sudo: false })),
+            auth: None,
+            password: opts.password.then(|| PasswordAsk { ask: auth::Ask::demo(), text: String::new() }).filter(|_| opts.demo),
             page: opts.page.unwrap_or(Page::Updates),
             browse: Browse::new(opts.query.unwrap_or_default(), opts.scope.unwrap_or(Scope::All)),
             ask: opts.ask,
@@ -430,6 +452,7 @@ impl App {
                     match m {
                         upgrade::Out::Line(l) => {
                             if let Some(log) = &mut self.log {
+                                log.progress.feed(&l);
                                 log.lines.push(l);
                                 // Long AUR builds print a lot. The start and the end tell what happened.
                                 if log.lines.len() > 4000 {
@@ -458,8 +481,20 @@ impl App {
                 }
             }
             Run::Idle => {
+                if let Some(p) = self.password.take() {
+                    p.ask.answer(None);
+                }
                 if self.shot.is_none() && self.checked_at.is_some_and(|t| t.elapsed() > STALE) {
                     self.check(ctx);
+                }
+            }
+        }
+        if let Some(a) = &self.auth {
+            while let Ok(ask) = a.asks.try_recv() {
+                match &self.password {
+                    // sudo asks one at a time. A second request at once gets no password.
+                    Some(_) => ask.answer(None),
+                    None => self.password = Some(PasswordAsk { ask, text: String::new() }),
                 }
             }
         }
@@ -544,7 +579,7 @@ impl App {
 
     fn keys(&mut self, ctx: &egui::Context) {
         let tab = std::mem::take(&mut self.tab_pressed);
-        if self.confirm.is_some() {
+        if self.confirm.is_some() || self.password.is_some() {
             return;
         }
         let press = |k: Key, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
@@ -738,22 +773,33 @@ impl App {
         self.report.as_ref().map_or(check::Helper::detect(), |r| r.helper).command()
     }
 
-    /// The job without a terminal, when this machine can do it: pkexec, and yay or paru for the AUR.
+    /// The job without a terminal. `None` when this machine has no way to get root: no sudo and no pkexec.
     fn background_command(&self, job: &Job) -> Option<String> {
+        let h = self.helper();
+        if h != Helper::Brew && self.root.is_none() && !self.demo {
+            return None;
+        }
         match job {
-            Job::Upgrade => self.helper().background_upgrade(),
-            Job::Update(u) => browse::update_background(u, self.helper()),
-            // Homebrew asks no questions and needs no password, so it never needs the terminal.
-            Job::Install(f) if self.helper() == check::Helper::Brew => browse::install_command(f, check::Helper::Brew),
-            Job::Remove(f) if self.helper() == check::Helper::Brew => browse::remove_command(f, check::Helper::Brew),
-            Job::Install(_) | Job::Remove(_) => None,
+            Job::Upgrade => Some(h.background_upgrade()),
+            Job::Update(u) => browse::update_background(u, h),
+            Job::Install(f) => browse::install_background(f, h),
+            Job::Remove(f) => browse::remove_background(f, h),
+        }
+    }
+
+    /// Answers sudo. `None` cancels: sudo stops and the job fails.
+    pub fn answer_password(&mut self, password: Option<String>) {
+        if let Some(p) = self.password.take() {
+            p.ask.answer(password);
         }
     }
 
     fn finish_background(&mut self, ctx: &egui::Context, code: Option<i32>, what: &str) {
-        if upgrade::auth_failed(code) {
+        let cancelled = self.auth.as_ref().is_some_and(auth::Auth::end);
+        self.answer_password(None);
+        if cancelled || upgrade::auth_failed(code) {
             self.log = None;
-            self.toast(false, &format!("{what} not started"), "The password dialog was closed");
+            self.toast(false, &format!("{what} stopped"), "No password was given");
         } else if code == Some(0) {
             self.log = None;
             self.toast(true, &format!("{what} finished"), "Checking again");
@@ -773,9 +819,33 @@ impl App {
     fn start_background(&mut self, ctx: &egui::Context, job: Job, cmd: &str) {
         self.confirm = None;
         let script = if self.demo { crate::demo::JOB_SCRIPT } else { cmd };
-        match upgrade::run_background(script, ctx.clone()) {
-            Ok(rx) => {
-                self.log = Some(JobLog { title: job.doing(), lines: vec![format!("$ {cmd}")], ok: None });
+        // Homebrew needs no root. Every other job gets Upkeep's sudo.
+        if self.auth.is_none() && self.helper() != Helper::Brew && !self.demo && let Some(root) = &self.root {
+            match auth::Auth::start(root, ctx.clone()) {
+                Ok(a) => self.auth = Some(a),
+                Err(e) => return self.toast(false, "Cannot ask for the password", &e),
+            }
+        }
+        let env = self.auth.as_ref().map(auth::Auth::env).unwrap_or_default();
+        match upgrade::run_background(script, env, ctx.clone()) {
+            Ok((rx, pid)) => {
+                if let Some(a) = &self.auth {
+                    a.begin(pid);
+                }
+                let plan = match &job {
+                    Job::Upgrade if self.report.as_ref().is_some_and(|r| r.pkgs.iter().any(Pkg::is_aur)) => Plan::Mixed,
+                    Job::Install(f) if f.is_aur() => Plan::Aur,
+                    Job::Update(u) if u.aur => Plan::Aur,
+                    _ => Plan::Repo,
+                };
+                self.log = Some(JobLog {
+                    title: job.doing(),
+                    lines: vec![format!("$ {cmd}")],
+                    ok: None,
+                    progress: Progress::new(plan),
+                    details: false,
+                    hidden: false,
+                });
                 self.run = Run::Background { rx, job: Box::new(job), since: Instant::now() };
             }
             Err(e) => self.toast(false, &format!("Cannot start the {}", job.noun().to_lowercase()), &e),
@@ -878,11 +948,13 @@ impl App {
                 ui.label(egui::RichText::new(&c.title).font(theme::font(W::SemiBold, 16.0)).color(t.text));
                 let body = match (&bg, &self.terminal) {
                     (Some(_), _) if pm::brew() => "Runs in the background. The log shows what Homebrew does.".to_string(),
-                    (Some(_), _) => format!(
-                        "Runs in the background and takes the default answer to every question {} asks. \
-                         Your desktop asks for the password. To answer the questions yourself, use the terminal.",
-                        pm::name()
-                    ),
+                    (Some(_), _) => {
+                        let who = match self.root {
+                            Some(auth::Root::Pkexec) => "Your desktop asks for the password when it needs it.".to_string(),
+                            _ => format!("Upkeep asks for your password when {} needs it.", pm::name()),
+                        };
+                        format!("Runs here and takes the default answer to every question {} asks. {who}", pm::name())
+                    }
                     (None, Some(term)) => format!("Opens {} and runs the command below. {}", term.name, c.body),
                     (None, None) => "No terminal found. Copy the command and run it in a terminal.".into(),
                 };
@@ -959,7 +1031,7 @@ impl App {
                     attention_head: "Read these first",
                     other_head: "After the upgrade",
                     link: None,
-                    action: "Open terminal",
+                    action: if self.background_command(job).is_some() { "Upgrade" } else { "Open terminal" },
                     anyway: "Upgrade anyway",
                 }
             }
@@ -1050,7 +1122,7 @@ impl App {
 
     fn screenshot(&mut self, ctx: &egui::Context) {
         let running = match &self.run {
-            Run::Background { .. } => self.log.as_ref().is_none_or(|l| l.lines.len() < 12),
+            Run::Background { .. } => self.log.as_ref().is_none_or(|l| l.progress.done() < 5),
             _ => false,
         };
         let ready = !self.checking() && !running && (self.page == Page::Updates || !self.browse.loading()) && self.ask.is_none();
@@ -1120,6 +1192,7 @@ impl eframe::App for App {
         }
         self.show_confirm(&ctx, &t);
         views::joblog::show(&ctx, &t, self);
+        views::password::show(&ctx, &t, self);
         self.show_toast(&ctx, &t);
         self.screenshot(&ctx);
     }

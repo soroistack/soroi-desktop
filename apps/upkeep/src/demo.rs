@@ -8,14 +8,24 @@ use crate::risk;
 
 pub const HOST: &str = "workstation";
 
-/// Made-up pacman output for `--demo --run`. It waits at the end, so a screenshot catches it running.
-pub const JOB_SCRIPT: &str = "printf '%s\\n' \
-    ':: Synchronizing package databases...' ' core downloading...' ' extra downloading...' \
-    'resolving dependencies...' 'looking for conflicting packages...' '' \
-    'Packages (1) linux-7.3.6.arch1-1' '' 'Total Download Size:   145.20 MiB' \
-    'Total Installed Size:  152.00 MiB' 'Net Upgrade Size:        4.60 MiB' '' \
-    ':: Retrieving packages...' ' linux-7.3.6.arch1-1-x86_64 downloading...' \
-    '(1/1) checking keys in keyring' '(1/1) checking package integrity'; sleep 4";
+/// Made-up yay output for `--demo --run`: PKGBUILDs, the repo packages, then the AUR builds.
+/// It waits after 14 installs, so a screenshot catches it running.
+pub const JOB_SCRIPT: &str = r#"P='openssl openssl-3 icu python pacman mkinitcpio wireplumber linux glibc systemd mesa hyprland linux-firmware linux-firmware-amdgpu coreutils curl fakeroot ffmpeg git docker github-cli go python-dateutil clang bluez dbus qt6-base vlc-plugin-ffmpeg vlc-plugin-pulse waybar lib32-mesa'
+A='brave-bin slack-desktop mailpit-bin sqlit'
+n=$(echo $P | wc -w)
+echo ':: Synchronizing package databases...'; echo ' core downloading...'; echo ' extra downloading...'
+i=0; for a in $A; do i=$((i+1)); echo ":: ($i/4) Downloaded PKGBUILD: $a"; done
+echo 'resolving dependencies...'; echo 'looking for conflicting packages...'
+printf 'Packages (%s)' "$n"; for p in $P; do printf ' %s-1.0-1' "$p"; done; echo
+echo ':: Retrieving packages...'
+for p in $P; do echo " $p-1.0-1-x86_64 downloading..."; sleep 0.01; done
+i=0; for p in $P; do i=$((i+1)); echo "($i/$n) checking package integrity"; done
+echo ':: Processing package changes...'
+i=0; for p in $P; do i=$((i+1)); echo "($i/$n) upgrading $p"; sleep 0.04; [ $i -eq 14 ] && sleep 30; done
+echo ':: Running post-transaction hooks...'; echo '(1/2) Arming ConditionNeedsUpdate...'
+for a in $A; do echo "==> Making package: $a 1.0-1"; echo '==> Retrieving sources...'; sleep 1; echo "==> Finished making: $a 1.0-1"; done
+i=0; for a in $A; do i=$((i+1)); echo "($i/4) upgrading $a"; done
+echo ':: Running post-transaction hooks...'; echo '(1/1) Updating desktop file MIME type cache...'"#;
 const MIB: u64 = 1024 * 1024;
 const DAY: i64 = 86_400;
 

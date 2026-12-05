@@ -608,26 +608,46 @@ pub fn update_command(u: &Update, helper: Helper) -> Option<String> {
     })
 }
 
-/// `update_command` without a terminal. `None` without pkexec, or for an AUR package without yay or paru.
+/// `update_command` without a terminal and without questions. `sudo` is Upkeep's own, so the window asks for the password.
 pub fn update_background(u: &Update, helper: Helper) -> Option<String> {
     let cmd = update_command(u, helper)?;
-    // Homebrew needs no root and asks no questions, so its command runs as it is.
-    if helper == Helper::Brew {
-        return Some(cmd);
-    }
-    if !crate::check::system::has("pkexec") {
-        return None;
-    }
-    if let Helper::Apt { .. } = helper {
-        return Some(crate::check::apt_background(&format!("install --only-upgrade {}", apt::bare(&u.name))));
-    }
-    if !u.aur {
-        return Some(format!("pkexec pacman -Sy --needed --noconfirm --color never {}/{}", u.repo, u.name));
-    }
+    Some(match helper {
+        Helper::Brew => cmd,
+        Helper::Apt { .. } => crate::check::apt_background(&format!("install --only-upgrade {}", apt::bare(&u.name)), true),
+        _ if !u.aur => format!("sudo pacman -Sy --needed --noconfirm --color never {}/{}", u.repo, u.name),
+        _ => aur_background("-S --aur --needed", &u.name, &u.base, helper),
+    })
+}
+
+/// `install_command` without a terminal and without questions.
+pub fn install_background(f: &Found, helper: Helper) -> Option<String> {
+    let cmd = install_command(f, helper)?;
+    Some(match helper {
+        Helper::Brew => cmd,
+        Helper::Apt { .. } => crate::check::apt_background(&format!("install {}", apt::bare(&f.name)), true),
+        _ if !f.is_aur() => format!("sudo pacman -S --noconfirm --color never {}/{}", f.repo, f.name),
+        _ => aur_background("-S --aur", &f.name, f.base(), helper),
+    })
+}
+
+/// `remove_command` without a terminal and without questions.
+pub fn remove_background(f: &Found, helper: Helper) -> Option<String> {
+    let cmd = remove_command(f, helper)?;
+    Some(match helper {
+        Helper::Brew => cmd,
+        Helper::Apt { .. } => crate::check::apt_background(&format!("remove --autoremove {}", f.name), false),
+        _ => format!("sudo pacman -Rs --noconfirm --color never {}", f.name),
+    })
+}
+
+/// makepkg calls `sudo` to install the dependencies and the package, so Upkeep's sudo asks there too.
+fn aur_background(args: &str, name: &str, base: &str, helper: Helper) -> String {
     match helper {
-        Helper::Yay => Some(format!("yay -S --aur --needed {} {}", crate::check::YAY_QUIET, u.name)),
-        Helper::Paru => Some(format!("paru -S --aur --needed {} {}", crate::check::PARU_QUIET, u.name)),
-        _ => None,
+        Helper::Yay => format!("yay {args} {} {name}", crate::check::YAY_QUIET),
+        Helper::Paru => format!("paru {args} {} {name}", crate::check::PARU_QUIET),
+        _ => format!(
+            "cd \"$(mktemp -d)\" && git clone https://aur.archlinux.org/{base}.git && cd {base} && makepkg -si --noconfirm"
+        ),
     }
 }
 
@@ -794,17 +814,20 @@ mod tests {
     }
 
     #[test]
-    fn background_updates() {
-        if !crate::check::system::has("pkexec") {
-            return;
-        }
+    fn background_jobs() {
         let u = Update::from_pkg(&Pkg::new("vim", "extra", Some("9.1-1"), "9.1-2")).unwrap();
-        assert_eq!(update_background(&u, Helper::Yay).as_deref(), Some("pkexec pacman -Sy --needed --noconfirm --color never extra/vim"));
-        let aur = Update { aur: true, ..u };
-        assert!(update_background(&aur, Helper::Yay).unwrap().starts_with("yay -S --aur --needed --noconfirm --color never --sudo pkexec"));
-        assert!(update_background(&aur, Helper::Pacman).is_none());
+        assert_eq!(update_background(&u, Helper::Yay).as_deref(), Some("sudo pacman -Sy --needed --noconfirm --color never extra/vim"));
+        let aur = Update { aur: true, base: "vim-git".into(), ..u };
+        assert!(update_background(&aur, Helper::Yay).unwrap().starts_with("yay -S --aur --needed --noconfirm --color never --sudo sudo"));
+        assert!(update_background(&aur, Helper::Pacman).unwrap().ends_with("cd vim-git && makepkg -si --noconfirm"));
         let deb = Update::from_pkg(&Pkg::new("curl", "bookworm", Some("1"), "2")).unwrap();
         assert!(update_background(&deb, Helper::Apt { sudo: false }).unwrap().ends_with("install --only-upgrade curl'"));
+        let vim = Found::new("vim", "extra", "9.1-2");
+        assert_eq!(install_background(&vim, Helper::Pacman).as_deref(), Some("sudo pacman -S --noconfirm --color never extra/vim"));
+        assert_eq!(remove_background(&vim, Helper::Yay).as_deref(), Some("sudo pacman -Rs --noconfirm --color never vim"));
+        assert!(install_background(&Found::new("x'; rm -rf ~", "extra", "1"), Helper::Pacman).is_none());
+        let deb = Found::new("vim", "bookworm", "2:9.0-1");
+        assert!(!remove_background(&deb, Helper::Apt { sudo: true }).unwrap().contains("apt-get update"));
     }
 
     #[test]

@@ -28,6 +28,7 @@ pub enum Icon {
     Up,
     Down,
     Trash,
+    Minus,
 }
 
 /// Paints an icon in a 16 px box scaled to `size`.
@@ -99,6 +100,7 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
             line(&[(6.8, 6.5), (6.8, 11.0)]);
             line(&[(9.2, 6.5), (9.2, 11.0)]);
         }
+        Icon::Minus => line(&[(4.0, 8.0), (12.0, 8.0)]),
     }
 }
 

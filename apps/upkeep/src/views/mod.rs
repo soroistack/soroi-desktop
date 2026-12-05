@@ -1,6 +1,7 @@
 pub mod browse;
 pub mod card;
 pub mod joblog;
+pub mod password;
 pub mod packages;
 pub mod side;
 

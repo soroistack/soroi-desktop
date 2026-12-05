@@ -1,5 +1,5 @@
-//! Runs pacman in a terminal: the upgrade, an install or a removal. Pacman asks questions there, so the person answers them, not Upkeep.
-//! On macOS Homebrew asks nothing, so every job runs in the background and the terminal code stays unused.
+//! Runs a job: the upgrade, an install, an update or a removal. Jobs run in the background with default answers.
+//! The terminal stays for people who want to answer pacman's questions themselves.
 #![cfg_attr(target_os = "macos", allow(dead_code, unused_imports))]
 
 use std::path::Path;
@@ -88,9 +88,9 @@ pub enum Out {
     Done(Option<i32>),
 }
 
-/// Runs `cmd` without a terminal and sends each output line. Root steps go through pkexec,
-/// so the desktop's polkit agent asks for the password.
-pub fn run_background(cmd: &str, ctx: egui::Context) -> Result<Receiver<Out>, String> {
+/// Runs `cmd` without a terminal and sends each output line. `env` puts Upkeep's `sudo` first on PATH,
+/// so root steps ask for the password in the window. Returns the shell's process id too.
+pub fn run_background(cmd: &str, env: Vec<(String, String)>, ctx: egui::Context) -> Result<(Receiver<Out>, u32), String> {
     use std::io::{BufRead, BufReader};
     use std::process::Stdio;
     let mut child = Command::new("sh")
@@ -100,9 +100,11 @@ pub fn run_background(cmd: &str, ctx: egui::Context) -> Result<Receiver<Out>, St
         .stdout(Stdio::piped())
         .env("LC_ALL", "C")
         .envs(mac_env())
+        .envs(env)
         .spawn()
         .map_err(|e| format!("cannot run sh: {e}"))?;
     let out = child.stdout.take().ok_or("no output pipe")?;
+    let pid = child.id();
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         for line in BufReader::new(out).split(b'\n').map_while(Result::ok) {
@@ -118,7 +120,7 @@ pub fn run_background(cmd: &str, ctx: egui::Context) -> Result<Receiver<Out>, St
         let _ = tx.send(Out::Done(code));
         ctx.request_repaint();
     });
-    Ok(rx)
+    Ok((rx, pid))
 }
 
 /// macOS: an app started from Finder or the Dock gets a short PATH without Homebrew's folder,
