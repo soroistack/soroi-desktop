@@ -214,7 +214,9 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             if held {
                 v.insert(0, ("Ctrl K", "Stop the background job, go on here"));
             }
-            v.extend([("\u{2191}", "Sent messages"), ("PgUp PgDn", "Scroll"), ("Ctrl R", "Rename")]);
+            let unread = app.selected.is_some_and(|id| !app.unread(id).is_empty());
+            let up = if unread { "Edit unread message" } else { "Sent messages" };
+            v.extend([("\u{2191}", up), ("PgUp PgDn", "Scroll"), ("Ctrl R", "Rename")]);
             if app.accounts.len() > 1 {
                 v.push(("Ctrl L", "Other login"));
             }

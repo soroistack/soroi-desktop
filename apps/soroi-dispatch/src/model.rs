@@ -307,6 +307,26 @@ pub fn image_line(path: &std::path::Path) -> String {
     format!("[image: {}]", path.display())
 }
 
+/// A sent message back as a draft: its image lines go, and its `[Image #N]` tags count on from
+/// `before` images already pasted. Returns the draft and its image files in tag order.
+pub fn retag_images(text: &str, before: usize) -> (String, Vec<PathBuf>) {
+    let (mut rest, paths) = split_images(text);
+    // reply() adds image N only while its tag is in the text, so tags and files share an order.
+    let mut tags: Vec<usize> =
+        rest.split("[Image #").skip(1).filter_map(|s| s.split_once(']').and_then(|(n, _)| n.parse().ok())).collect();
+    tags.sort_unstable();
+    tags.dedup();
+    tags.truncate(paths.len());
+    for (k, old) in tags.iter().enumerate() {
+        rest = rest.replace(&format!("[Image #{old}]"), &format!("\u{0}{k}\u{0}"));
+    }
+    for k in 0..tags.len() {
+        rest = rest.replace(&format!("\u{0}{k}\u{0}"), &format!("[Image #{}]", before + k + 1));
+    }
+    let n = tags.len();
+    (rest, paths.into_iter().take(n).collect())
+}
+
 /// The message text without its image lines, and the image files in order.
 pub fn split_images(text: &str) -> (String, Vec<PathBuf>) {
     let mut paths = Vec::new();
@@ -421,6 +441,14 @@ pub fn tool_summary(tool: &str, input: &Value, cwd: &std::path::Path) -> String 
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn retag_images_counts_on() {
+        let sent = "see [Image #3] and [Image #1]\n[image: /tmp/a.png]\n[image: /tmp/b.png]";
+        let (text, imgs) = retag_images(sent, 1);
+        assert_eq!(text, "see [Image #3] and [Image #2]");
+        assert_eq!(imgs, vec![PathBuf::from("/tmp/a.png"), PathBuf::from("/tmp/b.png")]);
+    }
 
     #[test]
     fn reads_the_marker_line() {

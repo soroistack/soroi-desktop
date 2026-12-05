@@ -83,7 +83,16 @@ pub enum Event {
     /// A background task ended.
     TaskEnded(String),
     /// The runner had closed Claude Code's stdin when this message came. It needs a new run.
-    Dropped(String),
+    Dropped {
+        text: String,
+        uuid: String,
+    },
+    /// Claude Code's state of a message you sent: `queued`, `started` (Claude took it in),
+    /// `completed` or `cancelled`.
+    Lifecycle {
+        uuid: String,
+        state: String,
+    },
 }
 
 pub struct Spec {
@@ -160,8 +169,20 @@ impl Run {
     }
 }
 
+/// A random v4 UUID. Claude Code names a message by it in `command_lifecycle` and `cancel_async_message`.
+pub fn new_uuid() -> String {
+    let mut b = [0u8; 16];
+    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+        let _ = f.read_exact(&mut b);
+    }
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
+    format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..])
+}
+
 /// Pasted images go to Claude as image blocks next to the text, like a paste in Claude Code.
-fn user_message(text: &str) -> Value {
+fn user_message(text: &str, uuid: &str) -> Value {
     let (rest, paths) = crate::model::split_images(text);
     let content = if paths.is_empty() {
         json!(text)
@@ -182,6 +203,7 @@ fn user_message(text: &str) -> Value {
     };
     json!({
         "type": "user",
+        "uuid": uuid,
         "message": { "role": "user", "content": content },
         "parent_tool_use_id": null,
         "session_id": "",
@@ -198,7 +220,7 @@ pub fn start(spec: Spec, task: u64, tx: Sender<(u64, Event)>, ctx: egui::Context
         "cwd": spec.cwd,
         "args": spec.args(),
         "config_dir": spec.config_dir.as_ref().map(|d| d.display().to_string()).unwrap_or_default(),
-        "message": user_message(&spec.message),
+        "message": user_message(&spec.message, &new_uuid()),
     });
     std::fs::write(dir.join("spec.json"), file.to_string()).map_err(|e| e.to_string())?;
     runner::mkfifo(&dir.join("in"))?;
@@ -292,7 +314,18 @@ pub fn attach(
                     }
                     Some("dispatch_dropped") => {
                         let text = message_text(v.pointer("/message/message/content").unwrap_or(&Value::Null));
-                        events.push(Event::Dropped(text));
+                        let uuid = v.pointer("/message/uuid").and_then(Value::as_str).unwrap_or_default().to_string();
+                        events.push(Event::Dropped { text, uuid });
+                    }
+                    Some("command_lifecycle") => {
+                        let field = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+                        let (uuid, state) = (field("command_uuid"), field("state"));
+                        // A withdrawn message gets no result.
+                        if state == "cancelled" {
+                            runner::take(&open, 1);
+                        }
+                        // Not held with a result: a message you took back goes into the box at once.
+                        send(Event::Lifecycle { uuid, state });
                     }
                     _ => {}
                 }
@@ -346,14 +379,24 @@ impl Run {
         !self.closed.load(Ordering::SeqCst) && write_pipe(&self.dir, &v)
     }
 
-    /// False when this turn already ended. Then the app starts a new run with `--resume`.
-    pub fn send(&self, text: &str) -> bool {
+    /// The message's uuid, or None when this turn already ended. Then the app starts a new run with `--resume`.
+    pub fn send(&self, text: &str) -> Option<String> {
+        let uuid = new_uuid();
         self.open.fetch_add(1, Ordering::SeqCst);
-        let ok = self.write(user_message(text));
+        let ok = self.write(user_message(text, &uuid));
         if !ok {
             self.open.fetch_sub(1, Ordering::SeqCst);
         }
-        ok
+        ok.then_some(uuid)
+    }
+
+    /// Asks Claude Code to drop a message it has not taken in yet. A `cancelled` lifecycle event confirms it.
+    pub fn withdraw(&self, uuid: &str) -> bool {
+        self.write(json!({
+            "type": "control_request",
+            "request_id": format!("dispatch-withdraw-{uuid}"),
+            "request": { "subtype": "cancel_async_message", "message_uuid": uuid },
+        }))
     }
 
     pub fn answer(&self, ask: &Ask, a: Answer) -> bool {

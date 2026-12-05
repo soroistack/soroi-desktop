@@ -119,6 +119,13 @@ pub fn main(dir: &Path) -> i32 {
                 }
                 let v = serde_json::from_str::<Value>(&line).unwrap_or_default();
                 let result = v.get("type").and_then(Value::as_str) == Some("result");
+                // A withdrawn message gets no result. Claude Code drops only messages that wait
+                // behind a running turn, so that turn's own result still comes.
+                if v.get("type").and_then(Value::as_str) == Some("command_lifecycle")
+                    && v.get("state").and_then(Value::as_str) == Some("cancelled")
+                {
+                    take(&open, 1);
+                }
                 if v.get("subtype").and_then(Value::as_str) == Some("background_tasks_changed") {
                     let n = v.get("tasks").and_then(Value::as_array).map_or(0, Vec::len);
                     background.store(n, Ordering::SeqCst);

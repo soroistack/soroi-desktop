@@ -141,7 +141,11 @@ pub struct App {
     waited: HashMap<u64, String>,
     /// Messages for a run that no longer takes them. They start a new run once the old one ends,
     /// so two Claude Code processes never work on one session.
-    queued: HashMap<u64, String>,
+    queued: HashMap<u64, Vec<String>>,
+    /// Messages Claude Code has queued but not taken in yet, by uuid, oldest first. Up can still edit them.
+    waiting: HashMap<u64, Vec<(String, String)>>,
+    /// Uuids of waiting messages that Up asked Claude Code to drop.
+    pulling: HashSet<String>,
     /// Images pasted into a task's reply box, in paste order. `[Image #N]` in the draft names one.
     pasted: HashMap<u64, Vec<std::path::PathBuf>>,
     /// When the inbox folder was last read.
@@ -236,6 +240,8 @@ impl App {
             waits: HashMap::new(),
             waited: HashMap::new(),
             queued: HashMap::new(),
+            waiting: HashMap::new(),
+            pulling: HashSet::new(),
             pasted: HashMap::new(),
             inbox_at: None,
             previews: HashMap::new(),
@@ -381,7 +387,9 @@ impl App {
         match c {
             Column::Working => v.sort_by_key(|t| (t.entered, t.id)),
             // The newest card on top, so a task that just needs you is the first you see.
-            Column::NeedsYou | Column::Done => v.sort_by_key(|t| (std::cmp::Reverse(t.entered), std::cmp::Reverse(t.id))),
+            Column::NeedsYou | Column::Done => {
+                v.sort_by_key(|t| (std::cmp::Reverse(t.entered), std::cmp::Reverse(t.id)))
+            }
         }
         v
     }
@@ -630,7 +638,8 @@ impl App {
             t.push(Kind::You, &text);
         }
         if let Some(run) = self.runs.get(&id) {
-            let status = if run.send(&text) {
+            let status = if let Some(uuid) = run.send(&text) {
+                self.waiting.entry(id).or_default().push((uuid, text));
                 "Reading your reply"
             } else {
                 self.queue(id, text);
@@ -645,11 +654,69 @@ impl App {
     }
 
     fn queue(&mut self, id: u64, text: String) {
-        let q = self.queued.entry(id).or_default();
-        if !q.is_empty() {
-            q.push_str("\n\n");
+        self.queued.entry(id).or_default().push(text);
+    }
+
+    /// Your messages that Claude has not read yet, oldest first.
+    pub fn unread(&self, id: u64) -> Vec<&str> {
+        let waiting = self.waiting.get(&id).into_iter().flatten().map(|(_, t)| t.as_str());
+        waiting.chain(self.queued.get(&id).into_iter().flatten().map(String::as_str)).collect()
+    }
+
+    /// Takes your unread messages back into the reply box, like Up in Claude Code. A message
+    /// Claude Code holds comes back once it confirms the drop. False: nothing to take back.
+    fn edit_unread(&mut self, id: u64) -> bool {
+        let mut any = false;
+        for text in self.queued.remove(&id).unwrap_or_default() {
+            self.restore(id, &text);
+            any = true;
         }
-        q.push_str(&text);
+        if let Some(run) = self.runs.get(&id) {
+            for (uuid, _) in self.waiting.get(&id).into_iter().flatten() {
+                if !self.pulling.contains(uuid) && run.withdraw(uuid) {
+                    self.pulling.insert(uuid.clone());
+                    any = true;
+                }
+            }
+        }
+        any
+    }
+
+    /// Puts a message you took back into the reply box and out of the transcript. Its images
+    /// come back as pasted images with new `[Image #N]` tags.
+    fn restore(&mut self, id: u64, text: &str) {
+        if let Some(t) = self.task_mut(id)
+            && let Some(i) = t.log.iter().rposition(|e| e.kind == Kind::You && e.text == text.trim_end())
+        {
+            t.log.remove(i);
+        }
+        let list = self.pasted.entry(id).or_default();
+        let (rest, paths) = crate::model::retag_images(text, list.len());
+        list.extend(paths);
+        let draft = self.drafts.entry(id).or_default();
+        if !draft.trim().is_empty() {
+            draft.push_str("\n\n");
+        }
+        draft.push_str(&rest);
+        let end = draft.chars().count();
+        self.history_at = None;
+        self.focus_reply = true;
+        cursor_to(&self.ctx, views::task::reply_id(id), end);
+    }
+
+    /// Claude Code took a message in, finished it or dropped it. A drop you asked for brings it back.
+    fn took_in(&mut self, id: u64, uuid: &str, state: &str) {
+        let Some(w) = self.waiting.get_mut(&id) else { return };
+        let Some(i) = w.iter().position(|(u, _)| u == uuid) else { return };
+        let (_, text) = w.remove(i);
+        if !self.pulling.remove(uuid) {
+            return;
+        }
+        if state == "cancelled" {
+            self.restore(id, &text);
+        } else {
+            self.say("Claude already read that message");
+        }
     }
 
     pub fn answer(&mut self, id: u64, a: Answer) {
@@ -883,8 +950,17 @@ impl App {
                 self.waits.get_mut(&id).map(|w| w.remove(job));
                 return;
             }
-            E::Dropped(text) => {
+            E::Dropped { text, uuid } => {
+                if let Some(w) = self.waiting.get_mut(&id) {
+                    w.retain(|(u, _)| u != uuid);
+                }
                 self.queue(id, text.clone());
+                return;
+            }
+            E::Lifecycle { uuid, state } => {
+                if state != "queued" {
+                    self.took_in(id, uuid, state);
+                }
                 return;
             }
             _ => {}
@@ -964,13 +1040,15 @@ impl App {
                     t.updated = format::now();
                 } else {
                     let outcome = crate::model::outcome(&text);
-                    let explicit =
-                        matches!(outcome, Outcome::Needs(_) | Outcome::Failed(_)) && !outcome.asks_nothing();
+                    let explicit = matches!(outcome, Outcome::Needs(_) | Outcome::Failed(_)) && !outcome.asks_nothing();
                     if matches!(outcome, Outcome::Waiting(_)) || (waiting && !explicit) {
                         // Claude goes on by itself when its background wait ends.
                         let what = outcome.text();
-                        let status =
-                            if what.to_lowercase().starts_with("wait") { what.to_string() } else { format!("Waiting: {what}") };
+                        let status = if what.to_lowercase().starts_with("wait") {
+                            what.to_string()
+                        } else {
+                            format!("Waiting: {what}")
+                        };
                         t.set(Column::Working, Need::None, &status);
                         self.waited.insert(id, status);
                     } else {
@@ -1012,13 +1090,16 @@ impl App {
                 self.runs.remove(&id);
                 self.stopping.remove(&id);
                 self.waits.remove(&id);
+                for (uuid, _) in self.waiting.remove(&id).unwrap_or_default() {
+                    self.pulling.remove(&uuid);
+                }
             }
-            E::WaitStarted(_) | E::TaskEnded(_) | E::Dropped(_) => {}
+            E::WaitStarted(_) | E::TaskEnded(_) | E::Dropped { .. } | E::Lifecycle { .. } => {}
             E::Read(pos) => t.run_offset = pos,
         }
         if exited {
             match self.queued.remove(&id) {
-                Some(text) if resend => self.spawn(id, text),
+                Some(texts) if resend => self.spawn(id, texts.join("\n\n")),
                 _ => {}
             }
         }
@@ -1230,6 +1311,15 @@ impl App {
             .map_or(draft.chars().count(), |r| r.primary.index.0);
         let first_line = !draft.chars().take(cursor).any(|c| c == '\n');
         let last_line = !draft.chars().skip(cursor).any(|c| c == '\n');
+        // Up in an empty box first takes back what Claude has not read yet, like Claude Code.
+        if draft.is_empty()
+            && at.is_none()
+            && ctx.input(|i| i.key_pressed(K::ArrowUp) && i.modifiers.is_none())
+            && self.edit_unread(id)
+        {
+            take(ctx, K::ArrowUp, Modifiers::NONE);
+            return;
+        }
         let next = if first_line
             && (at.is_some() || draft.is_empty())
             && !sent.is_empty()
@@ -1246,9 +1336,7 @@ impl App {
         let end = text.chars().count();
         self.drafts.insert(id, text);
         // The cursor goes to the end, so the next Up first walks the lines of a long message.
-        let mut state = egui::TextEdit::load_state(ctx, box_id).unwrap_or_default();
-        state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(end))));
-        state.store(ctx, box_id);
+        cursor_to(ctx, box_id, end);
     }
 
     pub fn open(&mut self, id: u64) {
@@ -1375,6 +1463,12 @@ impl App {
             self.focus_reply = true;
         }
     }
+}
+
+fn cursor_to(ctx: &egui::Context, box_id: egui::Id, at: usize) {
+    let mut state = egui::TextEdit::load_state(ctx, box_id).unwrap_or_default();
+    state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(at))));
+    state.store(ctx, box_id);
 }
 
 fn save_png(path: &std::path::Path, img: &egui::ColorImage) -> Result<(), String> {

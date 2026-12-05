@@ -106,6 +106,11 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
             return None;
         }
         let last_you = task.log.iter().rposition(|e| e.kind == Kind::You);
+        let unread: Vec<String> = app.unread(task.id).into_iter().map(|s| s.trim_end().to_string()).collect();
+        // Unread messages are among the last ones you sent.
+        let recent: Vec<usize> =
+            task.log.iter().enumerate().filter(|(_, e)| e.kind == Kind::You).map(|(i, _)| i).collect();
+        let recent = &recent[recent.len().saturating_sub(unread.len())..];
         let mut mine = None;
         let mut prev: Option<Kind> = None;
         for (i, e) in task.log.iter().enumerate() {
@@ -117,6 +122,10 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
                     let r = you(ui, t, app, &e.text);
                     if Some(i) == last_you {
                         mine = Some((r, e.text.clone()));
+                    }
+                    if recent.contains(&i) && unread.contains(&e.text) {
+                        ui.add_space(4.0);
+                        note(ui, t, "Not read yet. Up in an empty reply box takes it back to edit.");
                     }
                 }
                 Kind::Claude => {
@@ -357,6 +366,9 @@ fn reply_box(ui: &mut Ui, t: &Theme, app: &mut App, task: &Task) {
     let hint = match (task.column, task.ask.is_some()) {
         (_, true) => "Tell Claude what to do instead. Enter denies with this.",
         _ if !task.started() => "Or write a different first message. Enter starts.",
+        (Column::Working, _) if !app.unread(task.id).is_empty() => {
+            "Add something while Claude works. Up edits what Claude has not read."
+        }
         (Column::Working, _) => "Add something while Claude works. Enter sends.",
         _ => "Reply to Claude. Enter sends, Shift+Enter adds a line.",
     };
