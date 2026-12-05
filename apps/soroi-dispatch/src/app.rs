@@ -510,16 +510,6 @@ impl App {
         }
     }
 
-    pub fn copy_title(&mut self, ctx: &egui::Context, id: u64) {
-        if let Some(t) = self.task(id) {
-            // A title made from the first message is cut to fit the card. Copy that line in full.
-            let first = t.prompt.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or_default();
-            let cut = t.title.strip_suffix('…').filter(|s| first.starts_with(*s));
-            ctx.copy_text(if cut.is_some() { first.to_string() } else { t.title.clone() });
-            self.say("Copied the title");
-        }
-    }
-
     pub fn submit_rename(&mut self) {
         let Some(r) = self.rename.take() else { return };
         let title = r.title.trim().to_string();
@@ -1365,7 +1355,10 @@ impl App {
             }
         }
         if let Some(id) = self.selected {
-            if take(ctx, K::Enter, Modifiers::NONE) || take(ctx, K::O, Modifiers::NONE) || take(ctx, K::R, Modifiers::NONE) {
+            if take(ctx, K::Enter, Modifiers::NONE)
+                || take(ctx, K::O, Modifiers::NONE)
+                || take(ctx, K::R, Modifiers::NONE)
+            {
                 self.open(id);
             }
             self.card_keys(ctx, id, true, None);
@@ -1391,13 +1384,11 @@ impl App {
     }
 
     /// Card actions with the same letter on the board and in the task view: plain on the board, Ctrl+letter in both.
-    /// `plain` is false while the reply box has the cursor. Ctrl+C and Ctrl+X act only when `field` has no selected text.
+    /// `plain` is false while the reply box has the cursor. Ctrl+X acts only when `field` has no selected text.
     fn card_keys(&mut self, ctx: &egui::Context, id: u64, plain: bool, field: Option<egui::Id>) -> bool {
         let hit = |k| take(ctx, k, Modifiers::COMMAND) || (plain && take(ctx, k, Modifiers::NONE));
         if take(ctx, K::Enter, Modifiers::COMMAND) {
             self.mark_done(id);
-        } else if take_clip(ctx, &Event::Copy, field) {
-            self.copy_title(ctx, id);
         } else if take_clip(ctx, &Event::Cut, field) || (plain && take(ctx, K::X, Modifiers::NONE)) {
             self.stop_or_archive(id);
         } else if plain && take(ctx, K::X, Modifiers::SHIFT) {
@@ -1683,7 +1674,7 @@ fn take(ctx: &egui::Context, key: K, m: Modifiers) -> bool {
     })
 }
 
-/// Takes a Ctrl+C or Ctrl+X that has no selected text in `field` to copy or cut, so it can act on the card.
+/// Takes a Ctrl+X that has no selected text in `field` to cut, so it can act on the card.
 fn take_clip(ctx: &egui::Context, event: &Event, field: Option<egui::Id>) -> bool {
     if !ctx.input(|i| i.events.contains(event)) {
         return false;

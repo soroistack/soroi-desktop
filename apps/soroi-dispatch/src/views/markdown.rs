@@ -7,8 +7,8 @@ use std::sync::Arc;
 use eframe::egui::text::{LayoutJob, TextFormat};
 use eframe::egui::text_selection::LabelSelectionState;
 use eframe::egui::{
-    self, Color32, CursorIcon, FontData, FontFamily, FontId, FontInsert, FontPriority, InsertFontFamily, Label, Margin,
-    Sense, Stroke, Ui, vec2,
+    self, Color32, CornerRadius, CursorIcon, FontData, FontFamily, FontId, FontInsert, FontPriority, InsertFontFamily,
+    Label, Margin, Rect, Sense, Stroke, Ui, pos2, vec2,
 };
 
 use crate::theme::{Theme, W, font};
@@ -138,12 +138,37 @@ fn quote(ui: &mut Ui, t: &Theme, rest: &str, size: f32) {
     });
 }
 
+/// A code block with a Copy button in its top right corner. The text keeps clear of the button.
 fn code_block(ui: &mut Ui, t: &Theme, code: &str, size: f32) {
-    egui::Frame::NONE.fill(t.surface).corner_radius(8).inner_margin(Margin::symmetric(12, 9)).show(ui, |ui| {
+    let margin = Margin { left: 12, right: 72, top: 9, bottom: 9 };
+    let frame = egui::Frame::NONE.fill(t.surface).corner_radius(8).inner_margin(margin).show(ui, |ui| {
         ui.set_width(ui.available_width());
         let job = LayoutJob::simple(code.to_string(), font(W::Mono, size - 1.0), t.text, ui.available_width());
         paint(ui, job, &[], t.text, true);
     });
+    let r = frame.response.rect;
+    let button = Rect::from_min_size(pos2(r.max.x - 66.0, r.min.y + 6.0), vec2(60.0, 24.0));
+    let id = frame.response.id.with("copy code");
+    let resp = ui.interact(button, id, Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+    let now = ui.input(|i| i.time);
+    if resp.clicked() {
+        ui.ctx().copy_text(code.to_string());
+        ui.ctx().data_mut(|d| d.insert_temp(id, now));
+    }
+    let copied = ui.ctx().data(|d| d.get_temp::<f64>(id)).is_some_and(|at| now - at < 1.5);
+    if copied {
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(300));
+    }
+    let p = ui.painter();
+    if resp.hovered() {
+        p.rect_filled(button, CornerRadius::same(6), t.overlay);
+    }
+    let (label, c) = if copied {
+        ("Copied", t.readable(t.foam, t.surface))
+    } else {
+        ("Copy", if resp.hovered() { t.text } else { t.muted })
+    };
+    p.text(button.center(), egui::Align2::CENTER_CENTER, label, font(W::Medium, 12.0), c);
 }
 
 /// Tables line up because the font is monospace: each column is as wide as its widest cell.
