@@ -31,6 +31,14 @@ export const Route = createRootRoute({
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
       { rel: "apple-touch-icon", href: "/icon.png" },
     ],
+    // Soroi Analytics counts only visits on desktop.soroi.dev, so local builds send nothing.
+    scripts: [
+      {
+        src: "https://analytics.soroi.dev/script.js",
+        defer: true,
+        "data-site": "97e06d37-9253-4f9a-8f65-c6c64b1579fc",
+      },
+    ],
   }),
   shellComponent: RootDocument,
 });
