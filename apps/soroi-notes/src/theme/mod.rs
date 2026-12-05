@@ -270,12 +270,13 @@ impl Theme {
         hl_high: hex(0x665c54),
     };
 
-    /// Nord. Polar Night for the surfaces, Frost and Aurora for the accents.
+    /// Nord, with the darker Nordic surfaces. Plain Polar Night (2e3440 page) looked too light.
+    /// Frost and Aurora give the accents.
     pub const NORD: Theme = Theme {
         dark: true,
-        base: hex(0x2e3440),
-        surface: hex(0x3b4252),
-        overlay: hex(0x434c5e),
+        base: hex(0x242933),
+        surface: hex(0x2e3440),
+        overlay: hex(0x3b4252),
         // Brightened nord3. The original is too dark for small text.
         muted: hex(0x7b88a1),
         subtle: hex(0xa3abb9),
@@ -287,9 +288,9 @@ impl Theme {
         foam: hex(0x8fbcbb),
         // Nord's own main accent is frost (nord8). Its purple (nord15) is too gray for buttons and selection.
         iris: hex(0x88c0d0),
-        hl_low: hex(0x353b49),
-        hl_med: hex(0x4c566a),
-        hl_high: hex(0x5a657c),
+        hl_low: hex(0x292e39),
+        hl_med: hex(0x434c5e),
+        hl_high: hex(0x4c566a),
     };
 
     pub const DRACULA: Theme = Theme {

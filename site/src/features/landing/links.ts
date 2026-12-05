@@ -13,6 +13,6 @@ export const THEMES = [
   { name: "Catppuccin Latte", key: "catppuccin-latte", colors: ["#e6e9ef", "#8839ef", "#179299", "#d20f39", "#df8e1d"] },
   { name: "Tokyo Night", key: "tokyo-night", colors: ["#16161e", "#bb9af7", "#7dcfff", "#f7768e", "#e0af68"] },
   { name: "Gruvbox Dark", key: "gruvbox-dark", colors: ["#1d2021", "#d3869b", "#8ec07c", "#fb4934", "#fabd2f"] },
-  { name: "Nord", key: "nord", colors: ["#2e3440", "#88c0d0", "#8fbcbb", "#bf616a", "#ebcb8b"] },
+  { name: "Nord", key: "nord", colors: ["#242933", "#88c0d0", "#8fbcbb", "#bf616a", "#ebcb8b"] },
   { name: "Dracula", key: "dracula", colors: ["#21222c", "#bd93f9", "#8be9fd", "#ff5555", "#f1fa8c"] },
 ];
