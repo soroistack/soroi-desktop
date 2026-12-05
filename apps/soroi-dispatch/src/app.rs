@@ -366,6 +366,14 @@ impl App {
         self.running(id) && self.task(id).is_some_and(|t| t.column == Column::Working)
     }
 
+    /// Claude is in a turn: it works, waits on your answer to a permission question, or has a
+    /// message of yours to answer. A run that only keeps background commands alive is not.
+    pub fn in_turn(&self, id: u64) -> bool {
+        self.working(id)
+            || self.task(id).is_some_and(|t| t.ask.is_some() && self.running(id))
+            || self.runs.get(&id).is_some_and(|r| r.busy())
+    }
+
     /// The cards of one column, top first. The order changes only when a card comes or goes, never
     /// while Claude works: Working and Needs you put the oldest on top, Done the newest.
     pub fn column(&self, c: Column) -> Vec<&Task> {
@@ -665,13 +673,17 @@ impl App {
 
     /// Stops a running turn, or archives a card that does not run.
     pub fn stop_or_archive(&mut self, id: u64) {
+        let in_turn = self.in_turn(id);
         if let Some(run) = self.runs.get(&id) {
             self.stopping.insert(id);
-            if !run.interrupt() {
+            // An interrupt does nothing between turns, so end the process and its background commands.
+            if !in_turn || !run.interrupt() {
                 run.kill();
             }
-            self.say("Stopping");
-            return;
+            if in_turn {
+                self.say("Stopping");
+                return;
+            }
         }
         let next = self.neighbor(id);
         if let Some(t) = self.task_mut(id) {
@@ -732,7 +744,7 @@ impl App {
 
     /// Done means the whole task is ready, so only you put a card there.
     pub fn mark_done(&mut self, id: u64) {
-        if self.running(id) {
+        if self.in_turn(id) {
             self.say("Claude still works on it. Stop it first (Ctrl D).");
             return;
         }
@@ -792,21 +804,21 @@ impl App {
         if self.demo {
             return;
         }
-        let mine: Vec<(u64, String, u64, std::path::PathBuf)> = self
+        let mine: Vec<(u64, String, u64, std::path::PathBuf, bool)> = self
             .board
             .tasks
             .iter()
             .filter(|t| !t.run.is_empty())
-            .map(|t| (t.id, t.run.clone(), t.run_offset, t.cwd.clone()))
+            .map(|t| (t.id, t.run.clone(), t.run_offset, t.cwd.clone(), t.column == Column::Working))
             .collect();
-        for (id, dir, offset, cwd) in &mine {
-            let run = claude::attach(dir.into(), *id, *offset, cwd.clone(), self.tx.clone(), self.ctx.clone());
+        for (id, dir, offset, cwd, busy) in &mine {
+            let run = claude::attach(dir.into(), *id, *offset, *busy, cwd.clone(), self.tx.clone(), self.ctx.clone());
             self.runs.insert(*id, run);
         }
         let Some(root) = crate::runner::runs_dir() else { return };
         for e in std::fs::read_dir(root).into_iter().flatten().flatten() {
             let p = e.path();
-            let used = mine.iter().any(|(_, d, _, _)| std::path::Path::new(d) == p);
+            let used = mine.iter().any(|(_, d, ..)| std::path::Path::new(d) == p);
             if !used && !crate::runner::alive(&p, "runner.pid") {
                 let _ = std::fs::remove_dir_all(&p);
             }

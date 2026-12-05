@@ -202,14 +202,23 @@ pub fn start(spec: Spec, task: u64, tx: Sender<(u64, Event)>, ctx: egui::Context
     runner::mkfifo(&dir.join("in"))?;
     std::fs::File::create(dir.join("out.jsonl")).map_err(|e| e.to_string())?;
     runner::spawn(&dir)?;
-    Ok(attach(dir, task, 0, spec.cwd, tx, ctx))
+    Ok(attach(dir, task, 0, true, spec.cwd, tx, ctx))
 }
 
-/// Follows a runner's output from `offset` on. Dispatch calls it again after a restart.
-pub fn attach(dir: PathBuf, task: u64, offset: u64, cwd: PathBuf, tx: Sender<(u64, Event)>, ctx: egui::Context) -> Run {
+/// Follows a runner's output from `offset` on. Dispatch calls it again after a restart. `busy`: a
+/// message of yours still waits for its result.
+pub fn attach(
+    dir: PathBuf,
+    task: u64,
+    offset: u64,
+    busy: bool,
+    cwd: PathBuf,
+    tx: Sender<(u64, Event)>,
+    ctx: egui::Context,
+) -> Run {
     let run = Run {
         dir: dir.clone(),
-        open: Arc::new(AtomicUsize::new(1)),
+        open: Arc::new(AtomicUsize::new(busy.into())),
         closed: Arc::new(AtomicBool::new(false)),
         write_lock: Arc::new(Mutex::new(())),
     };
