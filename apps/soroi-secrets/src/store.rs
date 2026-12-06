@@ -2,6 +2,7 @@
 //! `account.json` (the account row plus the local secret key box) and `vault.json` (vaults,
 //! grants, items and item history).
 
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -33,8 +34,6 @@ pub struct AccountFile {
 #[serde(rename_all = "camelCase")]
 pub struct LocalCopy {
     #[serde(default)]
-    pub cursor: Option<String>,
-    #[serde(default)]
     pub vaults: Vec<VaultRow>,
     #[serde(default)]
     pub grants: Vec<GrantRow>,
@@ -42,9 +41,48 @@ pub struct LocalCopy {
     pub items: Vec<ItemRow>,
     #[serde(default)]
     pub versions: Vec<VersionRow>,
-    /// Item ids changed here and not pushed yet.
+    /// Sync state per vault. A vault missing here is not on the server yet.
     #[serde(default)]
-    pub pending: Vec<String>,
+    pub remote: BTreeMap<String, RemoteVault>,
+    /// The newest version of each item that the server has. Newer local versions wait for a push.
+    #[serde(default)]
+    pub synced: BTreeMap<String, u32>,
+    /// Items deleted from the trash here. A full pull does not bring them back.
+    #[serde(default)]
+    pub purged: Vec<String>,
+    /// Projects on the server that wait for their move to end-to-end encryption on the web.
+    #[serde(default)]
+    pub waiting: Vec<String>,
+    /// The keyset and recovery keyset the server has. A password change or a new kit differs.
+    #[serde(default)]
+    pub sent_keyset: String,
+    /// The first `sigPublic` seen for each person (trust on first use). A changed key is refused.
+    #[serde(default)]
+    pub pins: BTreeMap<String, String>,
+}
+
+/// What the last pull said about a vault, past the fields a backup keeps.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteVault {
+    pub cursor: u64,
+    pub can_edit: bool,
+    #[serde(default)]
+    pub rotate_due: bool,
+    #[serde(default)]
+    pub member_ids: Vec<String>,
+    /// People with access and keys of their own, but no copy of the current vault key.
+    #[serde(default)]
+    pub pending_members: Vec<Member>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Member {
+    pub user_id: String,
+    pub enc_public: String,
+    pub sig_public: String,
+    pub key_bundle_sig: String,
 }
 
 #[derive(Clone, Debug)]

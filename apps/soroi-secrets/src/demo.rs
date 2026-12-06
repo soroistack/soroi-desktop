@@ -28,7 +28,7 @@ pub fn session() -> Result<Session, String> {
     let _ = std::fs::remove_dir_all(&dir);
     // SAFETY: set once at start, before other threads read the environment.
     unsafe { std::env::set_var("SOROI_SECRETS_NO_KEYRING", "1") };
-    let (mut s, _) = Session::create(Store::at(&dir), "demo master password")?;
+    let (mut s, _) = Session::create(Store::at(&dir), "demo master password", None)?;
     let secret = |id: &str, label: &str, v: &str| Field::new(id, label, "secret", v);
     let items = [
         item(
@@ -71,7 +71,7 @@ pub fn session() -> Result<Session, String> {
             "OpenFreeMap token",
             "",
             "",
-            vec![secret("password", "Key", "ofm_demo_4f9a8c7e2b")],
+            vec![secret("key", "Key", "ofm_demo_4f9a8c7e2b")],
             "",
         ),
         item(
@@ -91,8 +91,12 @@ pub fn session() -> Result<Session, String> {
             "Office Wi-Fi",
             "",
             "",
-            vec![],
-            "Network: Kontor 5G\nPassword: on the fridge",
+            vec![secret(
+                "text",
+                "Text",
+                "Network: Kontor 5G\nPassword: on the fridge",
+            )],
+            "",
         ),
         item(
             Kind::Login,

@@ -25,6 +25,14 @@ the browser button or the browser menu. It never fills or submits on its own.
 - **Commands**: `soroi-secrets run -- <command>` fills `secret://` values from `.env` after you
   approve the command. Output that shows a secret prints `***`, also when it is base64, base64url,
   URL-encoded or hex.
+- **Sync with Soroi** (optional): Settings > Soroi > Connect, or "Sign in with Soroi" on the first
+  screen. Items sync with the web app and your other computers. Soroi gets only encrypted data.
+  On a new computer you sign in with the secret key and master password. Items made here before
+  you connected move into your Personal vault (a backup file of them is saved first). When two
+  computers change the same item, each changed field is kept.
+- **AI agents**: while Secrets is open, unlocked and connected, your agent can use the Soroi MCP
+  tools: find items (names and `secret://` references, never values) and change items. Moving to
+  the trash and undoing an agent's changes open a window that asks you first.
 - **Backups**: one encrypted backup file a day, the newest 30 kept. `soroi-secrets backup open
   <file>` reads one without the app or a server.
 
@@ -92,6 +100,7 @@ remember the command for this folder. A changed `.env` that asks for other secre
 - `~/.local/share/soroi-secrets/backups/`: daily backup files.
 - `~/.config/soroi-secrets/settings`: theme, lock time, clipboard time, backups.
 - `~/.config/soroi-secrets/run-allowed`: commands that may use secrets without asking.
+- `~/.config/soroi-secrets/connection`: the Soroi API token and this computer's device id (mode 600).
 
 The encryption follows `packages/secrets-crypto/SPEC.md` in the Soroi web repo. The Rust side is
 `crates/secrets-crypto`, tested against the web app's test vectors.
@@ -103,6 +112,11 @@ cargo run -p soroi-secrets -- --demo     # a made-up vault in a temp folder, for
 cargo test -p soroi-secrets -p soroi-secrets-crypto
 extension/build.sh                       # extension/dist/chrome and extension/dist/firefox
 ```
+
+`SOROI_SECRETS_SERVER` points Connect at a local Secrets web app. The live tests run against one:
+`SOROI_SECRETS_LIVE=<dir> SOROI_SECRETS_LIVE_MCP=<cmd> cargo test -p soroi-secrets live -- --ignored`,
+where `<dir>` holds two connection files (`conn-a`, `conn-b`) of a test user and `<cmd> <tool> <json>`
+calls one MCP tool.
 
 `extension/test/login.html` is a local login page for fill tests. Never test fill or typing on
 real accounts.

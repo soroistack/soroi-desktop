@@ -4,6 +4,7 @@ use eframe::egui::{self, Align2, Id, Key, Ui, UiBuilder, pos2, vec2};
 
 use crate::app::{App, Done, Gate};
 use crate::backup::Backup;
+use crate::connect::Link;
 use crate::kit;
 use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Theme, W};
@@ -56,7 +57,16 @@ fn busy_line(ui: &mut Ui, t: &Theme, app: &App, text: &str) {
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let mut gate = std::mem::replace(&mut app.gate, Gate::Welcome);
     let next = match &mut gate {
-        Gate::Welcome => welcome(ui, t),
+        Gate::Welcome => welcome(ui, t, app),
+        Gate::Busy(text) => {
+            column(ui, t, "Secrets", "", |ui| {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    parts::small(ui, t, text);
+                });
+            });
+            None
+        }
         Gate::Create { password, repeat } => create(ui, t, app, password, repeat),
         Gate::Restore {
             file,
@@ -85,28 +95,34 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     }
 }
 
-fn welcome(ui: &mut Ui, t: &Theme) -> Option<Gate> {
+fn welcome(ui: &mut Ui, t: &Theme, app: &mut App) -> Option<Gate> {
     let mut next = None;
+    let ctx = ui.ctx().clone();
     column(
         ui,
         t,
         "Secrets",
         "Passwords, API keys and env files. Encrypted on this computer before they are saved.",
         |ui| {
-            if parts::button(ui, t, "Create a vault", Btn::Primary, Some(Icon::Plus)).clicked() {
+            let link = &app.link;
+            let signing_in = !matches!(link, Link::Idle | Link::Upload { .. });
+            if !signing_in
+                && parts::button(ui, t, "Create a vault", Btn::Primary, Some(Icon::Plus)).clicked()
+            {
                 next = Some(Gate::Create {
                     password: String::new(),
                     repeat: String::new(),
                 });
             }
-            if parts::button(
-                ui,
-                t,
-                "Restore from a backup file",
-                Btn::Secondary,
-                Some(Icon::File),
-            )
-            .clicked()
+            if matches!(app.link, Link::Idle)
+                && parts::button(
+                    ui,
+                    t,
+                    "Restore from a backup file",
+                    Btn::Secondary,
+                    Some(Icon::File),
+                )
+                .clicked()
             {
                 let file = crate::backup::newest(&crate::settings::Settings::load().backup_dir)
                     .map(|p| p.display().to_string())
@@ -116,6 +132,18 @@ fn welcome(ui: &mut Ui, t: &Theme) -> Option<Gate> {
                     password: String::new(),
                     secret: String::new(),
                 });
+            }
+            if !super::link::steps(ui, t, app)
+                && parts::button(
+                    ui,
+                    t,
+                    "Sign in with Soroi",
+                    Btn::Secondary,
+                    Some(Icon::Globe),
+                )
+                .clicked()
+            {
+                app.connect(&ctx);
             }
             ui.add_space(6.0);
             parts::small(
@@ -183,11 +211,15 @@ fn create(
                     })
                     .inner;
                 if (go.clicked() || enter) && ready && !app.busy() {
-                    let (store, pw) = (app.store.clone(), password.clone());
-                    app.spawn(&ctx, move || match Session::create(store, &pw) {
-                        Ok((s, kit)) => Done::Created(s, kit),
-                        Err(e) => Done::Failed(e),
-                    });
+                    if matches!(app.link, crate::connect::Link::Upload { .. }) {
+                        app.create_and_upload(&ctx, password.clone());
+                    } else {
+                        let (store, pw) = (app.store.clone(), password.clone());
+                        app.spawn(&ctx, move || match Session::create(store, &pw, None) {
+                            Ok((s, kit)) => Done::Created(s, kit),
+                            Err(e) => Done::Failed(e),
+                        });
+                    }
                 }
                 if parts::button(ui, t, "Back", Btn::Ghost, None).clicked() {
                     next = Some(Gate::Welcome);

@@ -130,13 +130,10 @@ pub fn resolve(s: &Session, r: &Ref) -> Result<Resolved, String> {
         }
     };
     let is_env = e.data.kind() == Some(Kind::Env);
-    let field_id = r.field.clone().unwrap_or_else(|| {
-        if is_env {
-            "env".into()
-        } else {
-            "password".into()
-        }
-    });
+    let field_id = r
+        .field
+        .clone()
+        .unwrap_or_else(|| e.data.kind().unwrap_or(Kind::Login).main_field().0.into());
     let label = format!(
         "{} / {} / {}",
         s.vault_names.get(&vault_id).cloned().unwrap_or_default(),
