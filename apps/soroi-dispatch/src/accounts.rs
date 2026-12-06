@@ -49,6 +49,12 @@ impl Account {
     pub fn projects(&self, home: &Path) -> PathBuf {
         self.dir.clone().unwrap_or_else(|| home.join(".claude")).join("projects")
     }
+
+    /// The transcript of a session of this login, in any project folder.
+    pub fn session_file(&self, session: &str, home: &Path) -> Option<PathBuf> {
+        let file = format!("{session}.jsonl");
+        std::fs::read_dir(self.projects(home)).ok()?.flatten().map(|e| e.path().join(&file)).find(|p| p.is_file())
+    }
 }
 
 /// Claude Code's own config of the login: `.claude.json` in its folder, or `~/.claude.json`.
@@ -171,11 +177,8 @@ fn aliases(text: &str, home: &Path) -> Vec<(String, PathBuf)> {
 pub fn carry_session(session: &str, from: &Account, to: &Account, home: &Path) -> bool {
     let file = format!("{session}.jsonl");
     let (src, dst) = (from.projects(home), to.projects(home));
-    let found =
-        std::fs::read_dir(&src).into_iter().flatten().flatten().map(|e| e.path().join(&file)).find(|p| p.is_file());
-    let Some(found) = found else {
-        let there = std::fs::read_dir(&dst).into_iter().flatten().flatten().any(|e| e.path().join(&file).is_file());
-        return there;
+    let Some(found) = from.session_file(session, home) else {
+        return to.session_file(session, home).is_some();
     };
     let folder = found.parent().and_then(Path::file_name).map(PathBuf::from).unwrap_or_default();
     let target = dst.join(folder).join(&file);

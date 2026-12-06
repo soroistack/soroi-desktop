@@ -101,6 +101,9 @@ pub fn main(dir: &Path) -> i32 {
         // Claude Code refuses to start inside another Claude Code session.
         .env_remove("CLAUDECODE")
         .env_remove("CLAUDE_CODE_ENTRYPOINT")
+        // Waits for the MCP servers before the first request. A server that connects late changes
+        // the tool list, and then the whole resumed context is written to the prompt cache again.
+        .env("MCP_CONNECTION_NONBLOCKING", "0")
         .args(&args)
         .current_dir(s("cwd"))
         .stdin(Stdio::piped())

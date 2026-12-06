@@ -1,6 +1,7 @@
 mod accounts;
 mod app;
 mod claude;
+mod cleanup;
 mod demo;
 mod format;
 mod model;

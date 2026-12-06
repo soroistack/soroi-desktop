@@ -149,6 +149,8 @@ pub struct Task {
     pub archived: bool,
     /// Claude cleans up after the task. A `result:` then deletes the card.
     pub cleanup: bool,
+    /// The cleanup turn's own short session. The task's `session` stays as it was.
+    pub cleanup_session: Option<String>,
     /// Not saved: a permission question lives only as long as its process.
     pub ask: Option<Ask>,
 }
@@ -159,6 +161,11 @@ const LOG_MAX: usize = 600;
 
 impl Task {
     /// False for a card from an older board that was saved to Todo and never sent.
+    /// The session the next turn resumes: the cleanup's own one during a cleanup.
+    pub fn live_session(&self) -> Option<&String> {
+        if self.cleanup { self.cleanup_session.as_ref() } else { self.session.as_ref() }
+    }
+
     pub fn started(&self) -> bool {
         self.session.is_some() || self.log.iter().any(|e| e.kind == Kind::You)
     }
@@ -189,6 +196,7 @@ impl Task {
             cost: 0.0,
             archived: false,
             cleanup: false,
+            cleanup_session: None,
             ask: None,
         }
     }

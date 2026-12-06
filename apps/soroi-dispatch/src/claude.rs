@@ -44,20 +44,6 @@ you check a deploy) and you go on by yourself when it finishes, end with this li
 waiting: <what you wait for>\n\
 Never write a needs input line when you need nothing from the user.";
 
-/// The message of a cleanup turn. Dispatch deletes the card when the turn ends with `result:`.
-pub const CLEANUP: &str = "Dispatch cleanup. This task has been in Done for a while and the user \
-does not need it any more. Remove what this task left behind, and only that:\n\
-- Stop the dev servers, watchers and other background processes this task started.\n\
-- Remove the git worktrees and branches this task made when their work is merged (check against \
-origin's default branch, or the PR or MR state for a squash merge) or when they hold no work.\n\
-- Remove dependencies, packages, containers, databases, test data and temporary files you added \
-only for this task, when nothing else uses them.\n\
-Follow the cleanup rules in CLAUDE.md and in your memory. Never lose unmerged commits or \
-uncommitted changes, and never touch the main checkout or what other tasks or the user still use. \
-Do not commit, push, release or deploy. When you are not sure, keep it.\n\
-End with result: <what you removed> when nothing is left that needs the user. Dispatch then \
-deletes this card. End with needs input: when the user must decide, like unmerged work.";
-
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     Session(String),

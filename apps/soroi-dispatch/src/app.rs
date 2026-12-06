@@ -5,7 +5,8 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Event, Key as K, Margin, Modifiers, Ui};
 
 use crate::accounts::{self, Account};
-use crate::claude::{self, Answer, CLEANUP, Run, Spec};
+use crate::claude::{self, Answer, Run, Spec};
+use crate::cleanup;
 use crate::model::{Column, Kind, Need, Outcome, Task};
 use crate::settings::{CLEANUP_DAYS, EFFORTS, MODELS, MODES, Settings};
 use crate::store::{self, Board, Usage};
@@ -364,14 +365,18 @@ impl App {
         let Some(t) = self.task(id) else { return };
         let from = self.account_of(t).clone();
         let to = step(&self.accounts, &from, 1);
-        let session = t.session.clone();
+        let session = t.live_session().cloned();
         let carried =
             self.demo || session.as_deref().is_none_or(|s| accounts::carry_session(s, &from, &to, &self.home));
         let Some(t) = self.task_mut(id) else { return };
         t.account = to.name.clone();
         t.push(Kind::Note, &format!("Moved to {}", to.shown()));
         if !carried {
-            t.session = None;
+            if t.cleanup {
+                t.cleanup_session = None;
+            } else {
+                t.session = None;
+            }
             t.push(Kind::Note, "The session file is gone, so the next turn starts a new session");
         }
         if t.need == Need::Failed && t.status.contains("usage limit") {
@@ -611,7 +616,7 @@ impl App {
         let spec = Spec {
             program: self.settings.program(),
             cwd: t.cwd.clone(),
-            resume: t.session.clone(),
+            resume: t.live_session().cloned(),
             model: self.settings.model.clone(),
             effort: self.settings.effort.clone(),
             permission_mode: self.settings.permission_mode.clone(),
@@ -954,6 +959,7 @@ impl App {
         }
         // Done by hand ends a cleanup that asked you something. The card waits for the next one.
         t.cleanup = false;
+        t.cleanup_session = None;
         let status = if t.status.is_empty() { "Marked done".to_string() } else { t.status.clone() };
         t.set(Column::Done, Need::None, &status);
         self.say("Marked done");
@@ -991,8 +997,8 @@ impl App {
         }
     }
 
-    /// Resumes the task with a cleanup message, because only its session knows what the task made.
-    /// A card with no session or folder has nothing to clean and goes at once.
+    /// Starts a new short session with what the task's transcript says it made. Without the
+    /// transcript it resumes the task's own session. A card with no session or folder goes at once.
     pub fn clean_up(&mut self, id: u64) {
         if self.in_turn(id) {
             self.say("Claude still works on it. Stop it first.");
@@ -1003,11 +1009,18 @@ impl App {
             self.remove(id);
             return;
         }
+        let days = (format::now() - t.entered) / 86_400;
+        let brief = t
+            .session
+            .as_deref()
+            .and_then(|s| self.account_of(t).session_file(s, &self.home))
+            .and_then(|f| cleanup::brief(t, &f, days));
         if let Some(t) = self.task_mut(id) {
             t.cleanup = true;
+            t.cleanup_session = if brief.is_some() { None } else { t.session.clone() };
             t.push(Kind::Note, "Cleanup: Claude removes what this task left behind. The card goes when it ends.");
         }
-        self.deliver(id, CLEANUP.to_string());
+        self.deliver(id, brief.unwrap_or_else(cleanup::resumed));
         if let Some(t) = self.task_mut(id).filter(|t| t.column == Column::Working) {
             t.status = "Cleaning up".into();
         }
@@ -1233,6 +1246,7 @@ impl App {
         let mut stopped = false;
         let Some(t) = self.task_mut(id) else { return };
         match e {
+            E::Session(s) if t.cleanup => t.cleanup_session = Some(s),
             E::Session(s) => t.session = Some(s),
             E::Model(m) => {
                 if let Some(effort) = own_effort {

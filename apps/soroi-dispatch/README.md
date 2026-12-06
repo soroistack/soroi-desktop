@@ -32,8 +32,11 @@ and says in one line what it needs from you. Keyboard only.
   `account`, a reply goes on in that Claude Code session.
 - **Local**: tasks are saved in `~/.local/share/soroi-dispatch/tasks.json`. Nothing syncs.
 - **Cleanup**: a card that stays in Done for 7 days (Settings: 1, 3, 7, 14 days or never) gets a
-  cleanup turn. Dispatch resumes the task's session and asks Claude to stop its dev servers and
-  remove its merged worktrees and branches and the extras it added only for this task. The card
+  cleanup turn. Dispatch starts a new short session with what the task's transcript says it made
+  (its prompt, Claude's last message, and the commands that can leave something behind), so the
+  old context is not read again. Claude stops the task's dev servers and removes its merged
+  worktrees and branches and the extras it added only for this task. Without the transcript,
+  Dispatch resumes the task's session instead. The card
   moves to Working, and when Claude ends with `result:` the card is deleted for good. Unmerged
   work or a question puts it in Needs you instead. One cleanup runs at a time, and none while
   the login is over 80 % of its 5-hour or 90 % of its 7-day limit. `Shift+X` cleans up a card now.
@@ -112,7 +115,9 @@ Claude Code waits a minute after its last result, so a quick reply goes on in th
 It also stays while one of its background commands runs (a dev server, a wait before a deploy
 check), because it goes on by itself when that command ends. After that the process ends, so a
 task that waits for you uses no memory. A later reply starts `claude --resume <session>`, also
-after a restart of Dispatch. A reply that comes while the old process is still ending waits for
+after a restart of Dispatch. Each new process waits for its MCP servers before the first request
+(`MCP_CONNECTION_NONBLOCKING=0`), so the tool list stays the same and the resumed context is
+read from the prompt cache instead of written to it again. A reply that comes while the old process is still ending waits for
 it, so two Claude Code processes never work on one session. Stopping a working card stops the
 turn like `Esc` in Claude Code; the session stays, the card waits for your reply, and messages
 Claude has not read yet come back into the reply box. If Claude Code does not stop within 5
