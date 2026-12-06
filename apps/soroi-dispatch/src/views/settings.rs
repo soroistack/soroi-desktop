@@ -104,14 +104,9 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         gap(ui);
 
         modal::label(ui, t, "Effort");
-        let own = a.map(|a| a.effort.as_str()).filter(|e| !e.is_empty());
         let effort = if f.effort.is_empty() { "default" } else { f.effort.as_str() };
-        let note = match (f.effort.is_empty(), own) {
-            (true, Some(e)) => format!("the login's own setting: {e}"),
-            (true, None) => "Claude Code's default for the model".to_string(),
-            _ => "--effort for each turn".to_string(),
-        };
-        if picker(ui, t, f.row == EFFORT_ROW, effort, true, &note) {
+        let note = if f.effort.is_empty() { "the login's own setting for the model" } else { "--effort for each turn" };
+        if picker(ui, t, f.row == EFFORT_ROW, effort, true, note) {
             clicked = Some(EFFORT_ROW);
         }
         gap(ui);

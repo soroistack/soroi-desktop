@@ -70,6 +70,14 @@ pub fn model_name(id: &str) -> String {
     name
 }
 
+/// An effort level as Claude Code names it, like "High" or "XHigh".
+pub fn effort_name(level: &str) -> String {
+    match level.trim() {
+        "xhigh" => "XHigh".to_string(),
+        l => l.chars().take(1).flat_map(char::to_uppercase).chain(l.chars().skip(1)).collect(),
+    }
+}
+
 /// Time until `at` (Unix seconds), like "1h 30m" or "2d 4h". Empty when it has passed.
 pub fn until(at: i64, now: i64) -> String {
     let s = at - now;
@@ -111,6 +119,9 @@ mod tests {
         assert_eq!(model_name("claude-haiku-5-5[1m]"), "Haiku 5.5");
         assert_eq!(model_name("claude-sonnet-4-5-20250929"), "Sonnet 4.5");
         assert_eq!(model_name("gpt"), "gpt");
+        assert_eq!(effort_name("high"), "High");
+        assert_eq!(effort_name("xhigh"), "XHigh");
+        assert_eq!(effort_name(""), "");
         assert_eq!(until(100 + 5400, 100), "1h 30m");
         assert_eq!(until(100 + 2 * 86400 + 4 * 3600, 100), "2d 4h");
         assert_eq!(until(50, 100), "");

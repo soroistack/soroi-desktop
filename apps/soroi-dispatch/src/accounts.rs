@@ -13,8 +13,6 @@ pub struct Account {
     pub dir: Option<PathBuf>,
     /// The login's e-mail, from Claude Code's own config. Empty when it is not logged in.
     pub email: String,
-    /// `effortLevel` from the login's settings.json. Empty: Claude Code's default.
-    pub effort: String,
     /// The name you gave the login in Settings, like "Work". Empty: `name`.
     pub label: String,
 }
@@ -22,11 +20,17 @@ pub struct Account {
 impl Account {
     fn new(name: &str, dir: Option<PathBuf>, home: &Path) -> Account {
         let email = email(dir.as_deref(), home);
-        let settings = dir.clone().unwrap_or_else(|| home.join(".claude")).join("settings.json");
+        Account { name: name.to_string(), dir, email, label: String::new() }
+    }
+
+    /// The login's own effort for a model, from its settings.json. Read on each call, so a
+    /// change there counts at once. Empty: Claude Code's default.
+    pub fn effort(&self, model: &str) -> String {
+        let home = dirs::home_dir().unwrap_or_default();
+        let file = self.dir.clone().unwrap_or_else(|| home.join(".claude")).join("settings.json");
         let v: Value =
-            std::fs::read_to_string(settings).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-        let effort = v.get("effortLevel").and_then(Value::as_str).unwrap_or_default().to_string();
-        Account { name: name.to_string(), dir, email, effort, label: String::new() }
+            std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        effort_in(&v, model)
     }
 
     /// The name to show: your own name for the login, else the alias or folder name.
@@ -54,6 +58,14 @@ fn config(dir: Option<&Path>, home: &Path) -> Value {
         None => home.join(".claude.json"),
     };
     std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+/// Claude Code keeps effort per model in `modelSettings.<model id>.effortLevel`, and the old
+/// single `effortLevel` at the top level.
+fn effort_in(settings: &Value, model: &str) -> String {
+    let id = model.split('[').next().unwrap_or(model).trim();
+    let own = settings.get("modelSettings").and_then(|m| m.get(id)).and_then(|m| m.get("effortLevel"));
+    own.or_else(|| settings.get("effortLevel")).and_then(Value::as_str).unwrap_or_default().to_string()
 }
 
 fn email(dir: Option<&Path>, home: &Path) -> String {
@@ -189,6 +201,19 @@ mod tests {
                 ("cw".into(), expand("~/.claude-work")),
             ]
         );
+    }
+
+    #[test]
+    fn reads_effort_per_model() {
+        let v: Value = serde_json::from_str(
+            r#"{"effortLevel":"low","modelSettings":{"claude-opus-5-5":{"effortLevel":"high"},"claude-opus-5":{"effortLevel":"xhigh"}}}"#,
+        )
+        .unwrap();
+        assert_eq!(effort_in(&v, "claude-opus-5-5"), "high");
+        assert_eq!(effort_in(&v, "claude-opus-5-5[1m]"), "high");
+        assert_eq!(effort_in(&v, "claude-opus-5"), "xhigh");
+        assert_eq!(effort_in(&v, "claude-haiku-5-5"), "low");
+        assert_eq!(effort_in(&Value::Null, "claude-opus-5-5"), "");
     }
 
     #[test]

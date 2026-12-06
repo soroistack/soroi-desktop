@@ -219,6 +219,12 @@ impl App {
             if t.run.is_empty() {
                 t.ask = None;
             }
+            // Cards from before Dispatch read the login's effort per model.
+            if t.effort.is_empty() && !t.model.is_empty() && settings.effort.is_empty() {
+                let find = |name: &str| accounts.iter().find(|a| a.name == name);
+                let account = find(&t.account).or_else(|| find(&settings.account));
+                t.effort = account.map(|a| a.effort(&t.model)).unwrap_or_default();
+            }
             // Cards from before Dispatch knew this error: find the job in the saved status.
             if t.job.is_empty()
                 && let Some(job) = crate::model::background_job(&t.status)
@@ -615,7 +621,7 @@ impl App {
             message,
         };
         let effort =
-            if self.settings.effort.is_empty() { account.effort.clone() } else { self.settings.effort.clone() };
+            if self.settings.effort.is_empty() { account.effort(&t.model) } else { self.settings.effort.clone() };
         self.limited.remove(&id);
         if let Some(t) = self.task_mut(id) {
             t.account = account.name;
@@ -1218,12 +1224,22 @@ impl App {
         });
         // A message you sent while Claude worked gets its own result after this one.
         let busy = self.runs.get(&id).is_some_and(|r| r.busy());
+        // The model is known only now, and the login's effort can differ per model.
+        let own_effort = match &e {
+            E::Model(m) if self.settings.effort.is_empty() => self.task(id).map(|t| self.account_of(t).effort(m)),
+            _ => None,
+        };
         let mut cleaned = false;
         let mut stopped = false;
         let Some(t) = self.task_mut(id) else { return };
         match e {
             E::Session(s) => t.session = Some(s),
-            E::Model(m) => t.model = m,
+            E::Model(m) => {
+                if let Some(effort) = own_effort {
+                    t.effort = effort;
+                }
+                t.model = m;
+            }
             E::ApiKey(source) => {
                 t.push(Kind::Error, &format!("This turn bills an API key ({source}), not your Claude subscription"))
             }

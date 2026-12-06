@@ -75,14 +75,9 @@ fn header(ui: &Ui, t: &Theme, task: &Task, running: bool, login: &str, r: Rect) 
         x = sr.max.x + 14.0;
     }
     // The login, model and effort of the last turn, like the Claude Code status line.
-    let mut run = vec![login.to_string()];
-    if !task.model.is_empty() {
-        run.push(format::model_name(&task.model));
-    }
-    if !task.effort.is_empty() {
-        run.push(task.effort.clone());
-    }
-    let run = run.join("  \u{00b7}  ");
+    let model = format!("{} {}", format::model_name(&task.model), format::effort_name(&task.effort));
+    let model = model.trim();
+    let run = if model.is_empty() { login.to_string() } else { format!("{login}  \u{00b7}  {model}") };
     parts::text(p, pos2(x, y), Align2::LEFT_CENTER, &run, W::MonoMedium, 11.0, t.subtle);
     p.line_segment([pos2(r.min.x, r.max.y), pos2(r.max.x, r.max.y)], (1.0, t.hl_low));
     (r.min, title)
