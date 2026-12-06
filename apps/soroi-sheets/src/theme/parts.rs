@@ -6,6 +6,7 @@ use eframe::egui::{
 };
 
 use super::{Theme, W, font, motion};
+use crate::formula::format::Fill;
 
 pub fn text(p: &Painter, pos: Pos2, anchor: Align2, s: &str, w: W, size: f32, c: Color32) -> Rect {
     p.text(pos, anchor, s, font(w, size), c)
@@ -25,6 +26,13 @@ pub enum Icon {
     Undo,
     Redo,
     Bold,
+    Italic,
+    AlignLeft,
+    AlignCenter,
+    AlignRight,
+    Fill,
+    ClearFormat,
+    Share,
     RowAdd,
     RowDel,
     ColAdd,
@@ -105,6 +113,38 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
             line(&bottom);
             line(&[(9.0, 13.0), (5.0, 13.0)]);
         }
+        Icon::Italic => {
+            line(&[(7.0, 3.0), (12.0, 3.0)]);
+            line(&[(4.0, 13.0), (9.0, 13.0)]);
+            line(&[(9.5, 3.0), (6.5, 13.0)]);
+        }
+        Icon::AlignLeft | Icon::AlignCenter | Icon::AlignRight => {
+            let short = |w: f32| match ic {
+                Icon::AlignLeft => (2.5, 2.5 + w),
+                Icon::AlignRight => (13.5 - w, 13.5),
+                _ => (8.0 - w / 2.0, 8.0 + w / 2.0),
+            };
+            for (y, w) in [(3.5, 11.0), (6.5, 7.0), (9.5, 11.0), (12.5, 7.0)] {
+                let (a, b) = short(w);
+                line(&[(a, y), (b, y)]);
+            }
+        }
+        Icon::Fill => {
+            closed(&[(7.0, 2.5), (12.5, 8.0), (8.0, 12.5), (2.5, 7.0)]);
+            line(&[(2.5, 7.0), (12.5, 7.0)]);
+            line(&[(13.5, 10.5), (12.6, 12.4), (13.5, 13.5), (14.4, 12.4), (13.5, 10.5)]);
+        }
+        Icon::ClearFormat => {
+            line(&[(3.0, 3.0), (12.0, 3.0)]);
+            line(&[(7.5, 3.0), (5.5, 13.0)]);
+            line(&[(9.5, 9.5), (13.5, 13.5)]);
+            line(&[(13.5, 9.5), (9.5, 13.5)]);
+        }
+        Icon::Share => {
+            line(&[(5.0, 6.5), (2.5, 6.5), (2.5, 13.5), (13.5, 13.5), (13.5, 6.5), (11.0, 6.5)]);
+            line(&[(8.0, 2.0), (8.0, 10.0)]);
+            line(&[(5.0, 5.0), (8.0, 2.0), (11.0, 5.0)]);
+        }
         Icon::RowAdd | Icon::RowDel => {
             closed(&[(2.0, 8.5), (10.0, 8.5), (10.0, 13.5), (2.0, 13.5)]);
             line(&[(6.0, 8.5), (6.0, 13.5)]);
@@ -150,6 +190,20 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
             line(&[(2.5, 8.0), (13.5, 8.0)]);
         }
     }
+}
+
+/// A cell fill, the same tones as the web app's light and dark themes.
+pub fn fill_color(t: &Theme, f: Fill) -> Color32 {
+    let (light, dark) = match f {
+        Fill::Yellow => (0xffefb1, 0x4e420d),
+        Fill::Green => (0xd0f3d0, 0x284529),
+        Fill::Blue => (0xd3ebff, 0x1d3d58),
+        Fill::Red => (0xffd8d7, 0x5d2d2e),
+        Fill::Purple => (0xecddff, 0x433058),
+        Fill::Gray => (0xe5e8eb, 0x33353b),
+    };
+    let v: u32 = if t.dark { dark } else { light };
+    Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
 }
 
 /// The app mark, like assets/icon.svg: a grid with a picked cell, on a dark tile.

@@ -1,6 +1,7 @@
 //! Made-up workbooks for `--demo` and screenshots. The same data as the web app's seed.
 
 use crate::formula::Cell;
+use crate::formula::format::{Align, Fill, NumberFormat};
 use crate::formula::address::{key, parse_cell_name};
 use crate::model::{SyncState, Tab, Workbook, now_ms};
 
@@ -10,7 +11,7 @@ fn tab(name: &str, widths: &[(u32, f32)], bold: &[&str], rows: &[&[&str]]) -> Ta
     for (r, row) in rows.iter().enumerate() {
         for (c, input) in row.iter().enumerate() {
             if !input.is_empty() {
-                t.cells.insert(key(r as u32, c as u32), Cell { input: (*input).to_string(), bold: false });
+                t.cells.insert(key(r as u32, c as u32), Cell::text((*input).to_string()));
             }
         }
     }
@@ -22,6 +23,17 @@ fn tab(name: &str, widths: &[(u32, f32)], bold: &[&str], rows: &[&[&str]]) -> Ta
     t
 }
 
+/// Changes the look of every cell in a range like "B2:E8", empty ones too.
+fn style(t: &mut Tab, range: &str, change: impl Fn(&mut Cell)) {
+    let (a, b) = range.split_once(':').unwrap_or((range, range));
+    let (Some(a), Some(b)) = (parse_cell_name(a), parse_cell_name(b)) else { return };
+    for r in a.0..=b.0 {
+        for c in a.1..=b.1 {
+            change(t.cells.entry(key(r, c)).or_default());
+        }
+    }
+}
+
 fn book(title: &str, tabs: Vec<Tab>, minutes_ago: u64) -> Workbook {
     let mut wb = Workbook::new(title);
     wb.tabs = tabs;
@@ -31,7 +43,7 @@ fn book(title: &str, tabs: Vec<Tab>, minutes_ago: u64) -> Workbook {
 }
 
 pub fn books() -> Vec<Workbook> {
-    let budget = tab(
+    let mut budget = tab(
         "Budget",
         &[(0, 180.0), (4, 120.0)],
         &["A1", "B1", "C1", "D1", "E1", "A10", "B10", "C10", "D10", "E10"],
@@ -50,6 +62,11 @@ pub fn books() -> Vec<Workbook> {
             &["Over 10 000?", "=IF(B10>10000,\"yes\",\"no\")", "=IF(C10>10000,\"yes\",\"no\")", "=IF(D10>10000,\"yes\",\"no\")"],
         ],
     );
+    style(&mut budget, "A1:E1", |c| c.fill = Some(Fill::Gray));
+    style(&mut budget, "B1:E1", |c| c.align = Some(Align::Right));
+    style(&mut budget, "B2:E10", |c| c.number_format = Some(NumberFormat::Euro));
+    style(&mut budget, "A10:E10", |c| c.fill = Some(Fill::Yellow));
+    style(&mut budget, "A11:D11", |c| c.italic = true);
     let prices = tab(
         "Prices",
         &[(0, 160.0)],
@@ -81,7 +98,7 @@ pub fn books() -> Vec<Workbook> {
     for (i, (d, what, sum)) in lines.iter().enumerate() {
         let r = i as u32 + 1;
         for (c, v) in [d, what, sum].iter().enumerate() {
-            sales.cells.insert(key(r, c as u32), Cell { input: (*v).to_string(), bold: false });
+            sales.cells.insert(key(r, c as u32), Cell::text((*v).to_string()));
         }
     }
     let mut local = book("Bank export November", vec![sales], 60 * 26);

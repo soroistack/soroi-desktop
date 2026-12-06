@@ -63,9 +63,11 @@ pub struct Workbook {
     /// Counts changes in this run of the app. Sync uses it to see edits made while it ran.
     pub rev: u64,
     pub sync: SyncState,
+    /// The id of the public read-only link on the server, as last seen here.
+    pub share_id: Option<String>,
 }
 
-/// One cell change: where, and the cell after it. An empty input without bold removes the cell.
+/// One cell change: where, and the cell after it. An empty input without a format removes the cell.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Change {
     pub row: u32,
@@ -121,6 +123,7 @@ impl Workbook {
             updated: now_ms(),
             rev: 0,
             sync: SyncState::default(),
+            share_id: None,
         }
     }
 
@@ -160,7 +163,7 @@ impl Workbook {
                 continue;
             }
             undo.push(Change { row: ch.row, col: ch.col, cell: before });
-            if ch.cell.input.is_empty() && !ch.cell.bold {
+            if ch.cell.is_empty() {
                 cells.remove(&k);
             } else {
                 cells.insert(k, ch.cell.clone());
@@ -311,7 +314,7 @@ impl Workbook {
         for (r, row) in rows.iter().enumerate().take(MAX_ROWS as usize) {
             for (c, field) in row.iter().enumerate().take(MAX_COLS as usize) {
                 if !field.is_empty() {
-                    tab.cells.insert(key(r as u32, c as u32), Cell { input: field.clone(), bold: false });
+                    tab.cells.insert(key(r as u32, c as u32), Cell::text(field.clone()));
                 }
             }
         }
@@ -338,7 +341,7 @@ mod tests {
     use super::*;
 
     fn put(wb: &mut Workbook, tab: usize, row: u32, col: u32, input: &str) {
-        wb.set_cells(tab, &[Change { row, col, cell: Cell { input: input.into(), bold: false } }]);
+        wb.set_cells(tab, &[Change { row, col, cell: Cell::text(input) }]);
     }
 
     fn input(wb: &Workbook, tab: usize, row: u32, col: u32) -> String {
@@ -357,9 +360,9 @@ mod tests {
     fn undo_restores_cells() {
         let mut wb = Workbook::new("t");
         put(&mut wb, 0, 0, 0, "1");
-        let undo = wb.set_cells(0, &[Change { row: 0, col: 0, cell: Cell { input: "2".into(), bold: true } }]);
+        let undo = wb.set_cells(0, &[Change { row: 0, col: 0, cell: Cell { bold: true, ..Cell::text("2") } }]);
         wb.set_cells(0, &undo);
-        assert_eq!(wb.tabs[0].cell(0, 0), Some(&Cell { input: "1".into(), bold: false }));
+        assert_eq!(wb.tabs[0].cell(0, 0), Some(&Cell::text("1")));
     }
 
     #[test]

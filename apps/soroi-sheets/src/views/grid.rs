@@ -1,16 +1,18 @@
 //! The cell grid. Paints only the rows and columns in view, with headers that stay on screen.
 
-use eframe::egui::text::{CCursor, CCursorRange};
+use eframe::egui::text::{CCursor, CCursorRange, LayoutJob};
 use eframe::egui::text_edit::TextEditState;
 use eframe::egui::{
-    self, Align2, Color32, CursorIcon, Frame, Id, Pos2, Rect, ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui, pos2, vec2,
+    self, Align2, Color32, CursorIcon, Frame, Id, Pos2, Rect, ScrollArea, Sense, Stroke, StrokeKind, TextEdit, TextFormat, Ui, pos2, vec2,
 };
 
 use crate::app::{App, CELL_EDIT, Drag, Mode, Resize, Source};
 use crate::formula::address::{MAX_COLS, MAX_ROWS, col_name, key, key_col};
+use crate::formula::format::{Align, format_number_as};
 use crate::formula::values::{Value, display};
 use crate::model::MIN_COL_W;
 use crate::sel::{self, Pos, Selection};
+use crate::theme::parts::fill_color;
 use crate::theme::{Theme, W, font};
 
 pub const ROW_H: f32 = 26.0;
@@ -288,11 +290,18 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         );
         let visible_sel = area.bottom >= first_row && area.top <= last_row && area.right >= first_col && area.left <= last_col;
         let multi = area.top != area.bottom || area.left != area.right;
+        let grid = p.with_clip_rect(cells_clip);
+        for r in first_row..=last_row {
+            for (&k, cell) in tab.cells.range(key(r, first_col)..=key(r, last_col)) {
+                if let Some(f) = cell.fill {
+                    grid.rect_filled(cell_rect(r, key_col(k)), 0.0, fill_color(t, f));
+                }
+            }
+        }
         if visible_sel && multi {
-            p.with_clip_rect(cells_clip).rect_filled(sel_rect, 0.0, Theme::tint(t.iris, 0.10));
+            grid.rect_filled(sel_rect, 0.0, Theme::tint(t.iris, 0.10));
         }
         let line = Stroke::new(1.0, if t.dark { t.hl_med } else { t.hl_low });
-        let grid = p.with_clip_rect(cells_clip);
         // Lines on pixel centers stay sharp at fractional scales.
         for c in first_col..=last_col + 1 {
             let x = grid.round_to_pixel_center(origin.x + HEAD_W + edges[(c as usize).min(cols as usize)]);
@@ -306,19 +315,30 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             for (&k, cell) in tab.cells.range(key(r, first_col)..=key(r, last_col)) {
                 let c = key_col(k);
                 let value = v.values.get(&k).cloned().unwrap_or(Value::Empty);
-                let text = display(&value);
+                let text = match (&value, cell.number_format) {
+                    (Value::Num(n), Some(f)) => format_number_as(*n, f),
+                    _ => display(&value),
+                };
                 if text.is_empty() {
                     continue;
                 }
                 let rect = cell_rect(r, c);
-                let (anchor, x) = match value {
-                    Value::Num(_) => (Align2::RIGHT_CENTER, rect.max.x - 6.0),
-                    Value::Bool(_) => (Align2::CENTER_CENTER, rect.center().x),
-                    _ => (Align2::LEFT_CENTER, rect.min.x + 6.0),
+                let natural = match value {
+                    Value::Num(_) => Align::Right,
+                    Value::Bool(_) => Align::Center,
+                    _ => Align::Left,
+                };
+                let (anchor, x) = match cell.align.unwrap_or(natural) {
+                    Align::Right => (Align2::RIGHT_CENTER, rect.max.x - 6.0),
+                    Align::Center => (Align2::CENTER_CENTER, rect.center().x),
+                    Align::Left => (Align2::LEFT_CENTER, rect.min.x + 6.0),
                 };
                 let color = if value.is_err() { t.readable(t.love, t.surface) } else { t.text };
                 let w = if cell.bold { W::Bold } else { W::Regular };
-                p.with_clip_rect(rect.shrink(1.0).intersect(cells_clip)).text(pos2(x, rect.center().y), anchor, text, font(w, 13.0), color);
+                let format = TextFormat { font_id: font(w, 13.0), color, italics: cell.italic, ..Default::default() };
+                let galley = p.layout_job(LayoutJob::single_section(text, format));
+                let at = anchor.anchor_size(pos2(x, rect.center().y), galley.size()).min;
+                p.with_clip_rect(rect.shrink(1.0).intersect(cells_clip)).galley(at, galley, color);
             }
         }
         if visible_sel {

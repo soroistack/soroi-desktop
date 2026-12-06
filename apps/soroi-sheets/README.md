@@ -1,6 +1,6 @@
 # Sheets
 
-Spreadsheets on this computer: sheets with tabs, cells with a value or a formula, bold, column
+Spreadsheets on this computer: sheets with tabs, cells with a value or a formula, formats, column
 widths, CSV in and out. Every sheet is saved on this computer first, with no account. Connect
 Soroi in Settings to use the same sheets in the web app at [sheets.soroi.dev](https://sheets.soroi.dev)
 and on your other computers.
@@ -17,6 +17,10 @@ and on your other computers.
   Every reference in the formula gets a colored box in the grid.
 - **References keep pointing at the same cells** when you insert or delete rows and columns or
   rename a tab.
+- **Formats**: bold, italic, left, center or right, number, percent or euro (`1 234.50 €`), six
+  fill colours, and clear formatting. They look the same in the web app.
+- **Share**: when connected, Share copies a public read-only link to the sheet. Anyone with it
+  sees every tab in the browser. Turn the link off from the same menu; the old link stops working.
 - **CSV**: open CSV, TSV and semicolon files (drop them on the window, or Ctrl+O) as a new sheet.
   Save the open tab as CSV.
 - **Sync**: off until you connect. Sheets syncs whole sheets every minute and a few seconds after
@@ -45,7 +49,7 @@ soroi-sheets --book "Budget"    # open a sheet by its title or id
 | Delete                    | Clears the selection                      |
 | Ctrl+C, Ctrl+X, Ctrl+V    | Copy, cut and paste. Formulas move along  |
 | Ctrl+D, Ctrl+R            | Fill down, fill right                     |
-| Ctrl+B                    | Bold                                      |
+| Ctrl+B, Ctrl+I            | Bold, italic                              |
 | Ctrl+Z, Ctrl+Y            | Undo, redo                                |
 | Ctrl+N, Ctrl+O            | New sheet, open a CSV file                |
 

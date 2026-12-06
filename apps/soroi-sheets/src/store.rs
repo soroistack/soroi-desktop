@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 use crate::formula::Cell;
+use crate::formula::format::{Align, Fill, NumberFormat};
 use crate::formula::address::{MAX_COLS, MAX_ROWS, key, key_col, key_row};
 use crate::model::{SyncState, Tab, Workbook};
 
@@ -21,11 +22,18 @@ pub fn encode(wb: &Workbook) -> Value {
         "updated": wb.updated,
         "base": wb.sync.base,
         "dirty": wb.sync.dirty,
+        "shareId": wb.share_id,
         "tabs": wb.tabs.iter().map(|t| json!({
             "id": t.id,
             "name": t.name,
             "colWidths": t.col_widths.iter().map(|(c, w)| (c.to_string(), json!(w))).collect::<serde_json::Map<_, _>>(),
-            "cells": t.cells.iter().map(|(&k, c)| json!([key_row(k), key_col(k), c.input, c.bold])).collect::<Vec<_>>(),
+            "cells": t.cells.iter().map(|(&k, c)| {
+                let mut a = json!([key_row(k), key_col(k), c.input, c.bold]);
+                if c.italic || c.align.is_some() || c.number_format.is_some() || c.fill.is_some() {
+                    a.as_array_mut().into_iter().for_each(|a| a.push(format_json(c)));
+                }
+                a
+            }).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
     })
 }
@@ -62,24 +70,43 @@ pub fn decode(v: &Value) -> Option<Workbook> {
         updated: v["updated"].as_u64().unwrap_or(0),
         rev: 0,
         sync: SyncState { base: v["base"].as_str().map(str::to_string), dirty: v["dirty"].as_bool().unwrap_or(true) },
+        share_id: v["shareId"].as_str().map(str::to_string),
     })
 }
 
-/// Cells as `[row, col, input, bold]` arrays, or the server's `{ row, col, input, bold }` objects.
+/// The format fields beside bold, named as in the web app's API.
+pub fn format_json(c: &Cell) -> Value {
+    json!({
+        "italic": c.italic,
+        "align": c.align.map(Align::key),
+        "numberFormat": c.number_format.map(NumberFormat::key),
+        "fill": c.fill.map(Fill::key),
+    })
+}
+
+fn read_format(v: &Value, cell: &mut Cell) {
+    cell.italic = v["italic"].as_bool().unwrap_or(false);
+    cell.align = v["align"].as_str().and_then(Align::from_key);
+    cell.number_format = v["numberFormat"].as_str().and_then(NumberFormat::from_key);
+    cell.fill = v["fill"].as_str().and_then(Fill::from_key);
+}
+
+/// Cells as `[row, col, input, bold, format?]` arrays, or the server's `{ row, col, input, bold, … }` objects.
 pub fn cells_of(v: &Value) -> BTreeMap<u64, Cell> {
     let mut out = BTreeMap::new();
     for c in v.as_array().map(Vec::as_slice).unwrap_or_default() {
-        let (row, col, input, bold) = if c.is_array() {
-            (c[0].as_u64(), c[1].as_u64(), c[2].as_str(), c[3].as_bool())
+        let (row, col, input, bold, format) = if c.is_array() {
+            (c[0].as_u64(), c[1].as_u64(), c[2].as_str(), c[3].as_bool(), &c[4])
         } else {
-            (c["row"].as_u64(), c["col"].as_u64(), c["input"].as_str(), c["bold"].as_bool())
+            (c["row"].as_u64(), c["col"].as_u64(), c["input"].as_str(), c["bold"].as_bool(), c)
         };
         let (Some(row), Some(col)) = (row, col) else { continue };
         if row >= u64::from(MAX_ROWS) || col >= u64::from(MAX_COLS) {
             continue;
         }
-        let cell = Cell { input: input.unwrap_or("").to_string(), bold: bold.unwrap_or(false) };
-        if !cell.input.is_empty() || cell.bold {
+        let mut cell = Cell { bold: bold.unwrap_or(false), ..Cell::text(input.unwrap_or("")) };
+        read_format(format, &mut cell);
+        if !cell.is_empty() {
             out.insert(key(row as u32, col as u32), cell);
         }
     }
@@ -177,9 +204,20 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("soroi-sheets-test-{}", crate::model::random_u64()));
         let store = Store::new(Some(dir.clone()));
         let mut wb = Workbook::new("Budget");
-        wb.set_cells(0, &[Change { row: 2, col: 3, cell: Cell { input: "=1+1".into(), bold: true } }]);
+        let styled = Cell {
+            italic: true,
+            align: Some(Align::Center),
+            number_format: Some(NumberFormat::Euro),
+            fill: Some(Fill::Green),
+            ..Cell::text("")
+        };
+        wb.set_cells(0, &[
+            Change { row: 2, col: 3, cell: Cell { bold: true, ..Cell::text("=1+1") } },
+            Change { row: 4, col: 0, cell: styled },
+        ]);
         wb.set_width(0, 3, 150.0);
         wb.sync.base = Some("2026-12-03T10:00:00.000Z".into());
+        wb.share_id = Some("abcdefghijkl".into());
         store.save(&wb).unwrap();
         let loaded = store.load_all();
         // The revision counts changes of one run only.
@@ -189,5 +227,18 @@ mod tests {
         assert!(store.load_all().is_empty());
         assert_eq!(store.deleted(), vec![wb.id.clone()]);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn reads_server_cells_with_formats_and_drops_empty_ones() {
+        let cells = cells_of(&json!([
+            { "row": 0, "col": 0, "input": "5", "bold": false, "italic": false, "align": "right", "numberFormat": "percent", "fill": null },
+            { "row": 1, "col": 0, "input": "", "bold": false, "italic": false, "align": null, "numberFormat": null, "fill": null },
+            { "row": 2, "col": 0, "input": "", "bold": false, "italic": false, "align": null, "numberFormat": null, "fill": "red" },
+        ]));
+        assert_eq!(cells.len(), 2);
+        assert_eq!(cells[&key(0, 0)].number_format, Some(NumberFormat::Percent));
+        assert_eq!(cells[&key(0, 0)].align, Some(Align::Right));
+        assert_eq!(cells[&key(2, 0)].fill, Some(Fill::Red));
     }
 }

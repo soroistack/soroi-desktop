@@ -197,6 +197,12 @@ struct Link {
     last: Option<Instant>,
 }
 
+/// The server's answer to turning a sheet's public link on or off.
+struct Shared {
+    book: String,
+    result: Result<Option<String>, String>,
+}
+
 struct Toast {
     ok: bool,
     text: String,
@@ -236,6 +242,9 @@ pub struct App {
     picked_rx: Receiver<Picked>,
     toast: Option<Toast>,
     shot: Option<Shot>,
+    shared_tx: Sender<Shared>,
+    shared_rx: Receiver<Shared>,
+    pub sharing: bool,
 }
 
 impl App {
@@ -252,6 +261,7 @@ impl App {
         let account = if demo { None } else { Account::load() };
         let (tx, rx) = mpsc::channel();
         let (picked_tx, picked_rx) = mpsc::channel();
+        let (shared_tx, shared_rx) = mpsc::channel();
         let mut app = App {
             books,
             store,
@@ -271,6 +281,9 @@ impl App {
             picked_tx,
             picked_rx,
             toast: None,
+            shared_tx,
+            shared_rx,
+            sharing: false,
             shot: opts.screenshot.map(|path| Shot {
                 path,
                 frames: 0,
@@ -481,7 +494,7 @@ impl App {
             let a = v.sel.anchor;
             let old = self.cell_at(a).unwrap_or_default();
             if old.input != e.text {
-                self.write(&[Change { row: a.0, col: a.1, cell: Cell { input: e.text, bold: old.bold } }]);
+                self.write(&[Change { row: a.0, col: a.1, cell: old.with_input(e.text) }]);
             }
         }
         if let Some((dr, dc)) = mv
@@ -517,32 +530,59 @@ impl App {
         let Some(v) = &self.view else { return };
         let changes: Vec<Change> = sel::cells_in(v.area())
             .filter_map(|p| self.cell_at(p).filter(|c| !c.input.is_empty()).map(|c| (p, c)))
-            .map(|(p, c)| Change { row: p.0, col: p.1, cell: Cell { input: String::new(), bold: c.bold } })
+            .map(|(p, c)| Change { row: p.0, col: p.1, cell: c.with_input("") })
             .collect();
         self.write(&changes);
     }
 
-    pub fn toggle_bold(&mut self) {
-        let Some(v) = &self.view else { return };
+    /// The cells a format change touches. Whole rows or columns: only the cells that exist.
+    fn format_targets(&self) -> Vec<Pos> {
+        let Some(v) = &self.view else { return Vec::new() };
         let area = v.area();
-        // Whole rows or columns: only the cells that exist.
-        let cells: Vec<Pos> = if (area.bottom - area.top + 1) as u64 * (area.right - area.left + 1) as u64 > 20_000 {
+        if (area.bottom - area.top + 1) as u64 * (area.right - area.left + 1) as u64 > 20_000 {
             self.book().map_or(Vec::new(), |wb| {
                 wb.tabs[v.tab].cells.keys().map(|&k| (crate::formula::address::key_row(k), crate::formula::address::key_col(k))).filter(|&(r, c)| area.contains(r, c)).collect()
             })
         } else {
             sel::cells_in(area).collect()
-        };
-        let bold = !cells.iter().all(|&p| self.cell_at(p).is_some_and(|c| c.bold));
-        let changes: Vec<Change> = cells
+        }
+    }
+
+    /// Changes the look of the selected cells and keeps their text.
+    pub fn set_format(&mut self, change: impl Fn(&mut Cell)) {
+        let changes: Vec<Change> = self
+            .format_targets()
             .into_iter()
-            .map(|p| Change { row: p.0, col: p.1, cell: Cell { input: self.cell_at(p).map(|c| c.input).unwrap_or_default(), bold } })
+            .map(|p| {
+                let mut cell = self.cell_at(p).unwrap_or_default();
+                change(&mut cell);
+                Change { row: p.0, col: p.1, cell }
+            })
             .collect();
         self.write(&changes);
     }
 
-    pub fn active_bold(&self) -> bool {
-        self.view.as_ref().and_then(|v| self.cell_at(v.sel.anchor)).is_some_and(|c| c.bold)
+    /// Turns bold or italic on for all selected cells, or off when all have it.
+    pub fn toggle(&mut self, flag: fn(&mut Cell) -> &mut bool) {
+        let on = !self.format_targets().into_iter().all(|p| self.cell_at(p).is_some_and(|mut c| *flag(&mut c)));
+        self.set_format(|c| *flag(c) = on);
+    }
+
+    pub fn toggle_bold(&mut self) {
+        self.toggle(|c| &mut c.bold);
+    }
+
+    pub fn toggle_italic(&mut self) {
+        self.toggle(|c| &mut c.italic);
+    }
+
+    pub fn clear_format(&mut self) {
+        self.set_format(|c| *c = Cell::text(c.input.clone()));
+    }
+
+    /// The look of the active cell, for the toolbar.
+    pub fn active_format(&self) -> Cell {
+        self.view.as_ref().and_then(|v| self.cell_at(v.sel.anchor)).unwrap_or_default()
     }
 
     pub fn fill(&mut self, down: bool) {
@@ -586,7 +626,7 @@ impl App {
             None => (
                 crate::csv::parse(text, '\t')
                     .into_iter()
-                    .map(|l| l.into_iter().map(|input| Some(Cell { input, bold: false })).collect())
+                    .map(|l| l.into_iter().map(|input| Some(Cell::text(input))).collect())
                     .collect(),
                 None,
             ),
@@ -774,6 +814,8 @@ impl App {
         }
         if press(Key::B, Modifiers::COMMAND) {
             self.toggle_bold();
+        } else if press(Key::I, Modifiers::COMMAND) {
+            self.toggle_italic();
         } else if press(Key::Z, Modifiers::COMMAND | Modifiers::SHIFT) || press(Key::Y, Modifiers::COMMAND) {
             self.undo(true);
         } else if press(Key::Z, Modifiers::COMMAND) {
@@ -876,6 +918,49 @@ impl App {
             {
                 self.toast(false, e);
             }
+        }
+    }
+
+    /// Turns the open sheet's public link on (and copies it) or off. Needs a Soroi connection and a
+    /// sheet the server already has.
+    pub fn share(&mut self, ctx: &egui::Context, on: bool) {
+        let Some(account) = &self.account else {
+            self.toast(false, "Connect to Soroi in Settings to share a sheet.");
+            return;
+        };
+        let Some(wb) = self.book() else { return };
+        if wb.sync.base.is_none() {
+            self.sync_now();
+            self.toast(false, "The sheet is not on Soroi yet. Try again after the sync.");
+            return;
+        }
+        let api = Api::new(&account.server, &account.token);
+        let (book, tx, ctx) = (wb.id.clone(), self.shared_tx.clone(), ctx.clone());
+        self.sharing = true;
+        std::thread::spawn(move || {
+            let result = api.set_shared(&book, on).map_err(|e| e.to_string());
+            let _ = tx.send(Shared { book, result });
+            ctx.request_repaint();
+        });
+    }
+
+    fn poll_shared(&mut self, ctx: &egui::Context) {
+        let Ok(done) = self.shared_rx.try_recv() else { return };
+        self.sharing = false;
+        let share_id = match done.result {
+            Ok(id) => id,
+            Err(e) => return self.toast(false, e),
+        };
+        if let Some(wb) = self.books.iter_mut().find(|b| b.id == done.book) {
+            wb.share_id = share_id.clone();
+            self.unsaved.insert(done.book);
+        }
+        match (share_id, &self.account) {
+            (Some(id), Some(a)) => {
+                ctx.copy_text(crate::api::share_url(&a.server, &id));
+                self.toast(true, "Public link copied");
+            }
+            _ => self.toast(true, "Public link turned off"),
         }
     }
 
@@ -1128,6 +1213,7 @@ impl eframe::App for App {
             ctx.request_repaint_after(SAVE_AFTER);
         }
         self.tick_sync(&ctx);
+        self.poll_shared(&ctx);
         self.show_toast(&ctx, &t);
         self.screenshot(&ctx);
     }

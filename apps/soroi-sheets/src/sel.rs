@@ -80,7 +80,7 @@ pub fn fill(a: Area, down: bool, get: impl Fn(Pos) -> Option<Cell>) -> Vec<Chang
             let from = if down { (source, c) } else { (r, source) };
             let cell = get(from).unwrap_or_default();
             let input = shift_formula(&cell.input, i64::from(r) - i64::from(from.0), i64::from(c) - i64::from(from.1));
-            Change { row: r, col: c, cell: Cell { input, bold: cell.bold } }
+            Change { row: r, col: c, cell: cell.with_input(input) }
         })
         .collect()
 }
@@ -107,9 +107,9 @@ pub fn paste(target: Area, rows: &[Vec<Option<Cell>>], origin: Option<Pos>) -> V
                     i64::from(row) - i64::from(o.0 + r),
                     i64::from(col) - i64::from(o.1 + c),
                 ),
-                None => cell.input,
+                None => cell.input.clone(),
             };
-            out.push(Change { row, col, cell: Cell { input, bold: cell.bold } });
+            out.push(Change { row, col, cell: cell.with_input(input) });
         }
     }
     out
@@ -162,7 +162,7 @@ mod tests {
     use super::*;
 
     fn cell(s: &str) -> Option<Cell> {
-        Some(Cell { input: s.into(), bold: false })
+        Some(Cell::text(s))
     }
 
     #[test]
@@ -177,7 +177,7 @@ mod tests {
     #[test]
     fn fills_down_with_moved_references() {
         let a = Area { top: 0, bottom: 2, left: 1, right: 1 };
-        let out = fill(a, true, |p| (p == (0, 1)).then(|| Cell { input: "=A1*2".into(), bold: true }).or(None));
+        let out = fill(a, true, |p| (p == (0, 1)).then(|| Cell { bold: true, ..Cell::text("=A1*2") }).or(None));
         assert_eq!(out.iter().map(|c| c.cell.input.as_str()).collect::<Vec<_>>(), ["=A2*2", "=A3*2"]);
         assert!(out.iter().all(|c| c.cell.bold));
     }

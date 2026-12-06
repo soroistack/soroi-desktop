@@ -109,6 +109,7 @@ pub fn workbook_of(v: &Value) -> Workbook {
         updated: crate::model::now_ms(),
         rev: 0,
         sync: SyncState { base: Some(s(v, "updatedAt")), dirty: false },
+        share_id: v["shareId"].as_str().map(str::to_string),
     }
 }
 
@@ -121,12 +122,14 @@ pub fn put_input(wb: &Workbook, base: Option<&str>) -> Value {
             "id": t.id,
             "name": t.name,
             "colWidths": t.col_widths.iter().map(|(c, w)| (c.to_string(), json!(w))).collect::<serde_json::Map<_, _>>(),
-            "cells": t.cells.iter().map(|(&k, c)| json!({
-                "row": crate::formula::address::key_row(k),
-                "col": crate::formula::address::key_col(k),
-                "input": c.input,
-                "bold": c.bold,
-            })).collect::<Vec<_>>(),
+            "cells": t.cells.iter().map(|(&k, c)| {
+                let mut o = crate::store::format_json(c);
+                o["row"] = json!(crate::formula::address::key_row(k));
+                o["col"] = json!(crate::formula::address::key_col(k));
+                o["input"] = json!(c.input);
+                o["bold"] = json!(c.bold);
+                o
+            }).collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
     })
 }
@@ -170,6 +173,18 @@ impl Api {
         let body = resp.body_mut().with_config().limit(64 * 1024 * 1024).read_to_string().map_err(|e| ApiError::Network(e.to_string()))?;
         trpc_result(status, &body)
     }
+}
+
+impl Api {
+    /// Turns the public read-only link on or off. Returns the link's id while it is on.
+    pub fn set_shared(&self, workbook_id: &str, shared: bool) -> Result<Option<String>> {
+        let v = self.mutate("workbooks.setShared", json!({ "workbookId": workbook_id, "shared": shared }))?;
+        Ok(v.as_str().map(str::to_string))
+    }
+}
+
+pub fn share_url(server: &str, share_id: &str) -> String {
+    format!("{}/v/{share_id}", server.trim_end_matches('/'))
 }
 
 impl Remote for Api {

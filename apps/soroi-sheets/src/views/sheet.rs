@@ -1,11 +1,12 @@
 use eframe::egui::{
-    self, Align2, CornerRadius, CursorIcon, Frame, Id, Rect, Sense, Stroke, TextEdit, Ui, UiBuilder, pos2,
-    vec2,
+    self, Align, Align2, CornerRadius, CursorIcon, Frame, Id, Layout, Popup, Rect, Response, Sense, Stroke, TextEdit,
+    Ui, UiBuilder, pos2, vec2,
 };
 
 use crate::app::{App, BAR_EDIT, Mode, Source};
+use crate::formula::format::{self, Fill, NumberFormat};
 use crate::formula::refs::Axis;
-use crate::theme::parts::{self, Icon};
+use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Theme, W, font};
 use crate::views::{grid, separator};
 
@@ -39,7 +40,7 @@ fn tool(ui: &mut Ui, t: &Theme, ic: Icon, on: bool, enabled: bool, tip: &str) ->
 fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
     let ctx = ui.ctx().clone();
     let (can_undo, can_redo) = app.view.as_ref().map_or((false, false), |v| (v.can_undo(), v.can_redo()));
-    let bold = app.active_bold();
+    let f = app.active_format();
     let k = parts::key_hint;
     ui.horizontal_centered(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
@@ -50,8 +51,27 @@ fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
             app.undo(true);
         }
         separator(ui, t);
-        if tool(ui, t, Icon::Bold, bold, true, &format!("Bold ({})", k("Ctrl+B"))) {
+        if tool(ui, t, Icon::Bold, f.bold, true, &format!("Bold ({})", k("Ctrl+B"))) {
             app.toggle_bold();
+        }
+        if tool(ui, t, Icon::Italic, f.italic, true, &format!("Italic ({})", k("Ctrl+I"))) {
+            app.toggle_italic();
+        }
+        for &align in format::Align::ALL {
+            let (ic, tip) = match align {
+                format::Align::Left => (Icon::AlignLeft, "Align left"),
+                format::Align::Center => (Icon::AlignCenter, "Align center"),
+                format::Align::Right => (Icon::AlignRight, "Align right"),
+            };
+            let on = f.align == Some(align);
+            if tool(ui, t, ic, on, true, tip) {
+                app.set_format(|c| c.align = (!on).then_some(align));
+            }
+        }
+        number_menu(ui, t, app, f.number_format);
+        fill_menu(ui, t, app, f.fill);
+        if tool(ui, t, Icon::ClearFormat, false, true, "Clear formatting") {
+            app.clear_format();
         }
         separator(ui, t);
         if tool(ui, t, Icon::RowAdd, false, true, "Insert rows above") {
@@ -73,7 +93,132 @@ fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
         if tool(ui, t, Icon::Export, false, true, "Download this tab as CSV") {
             app.export_csv(&ctx);
         }
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| share_menu(ui, t, app));
     });
+}
+
+/// One row of a toolbar menu, with a check mark on the chosen one.
+fn menu_row(ui: &mut Ui, t: &Theme, label: &str, on: bool) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(200.0, 28.0), Sense::click());
+    let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+    let p = ui.painter();
+    if resp.hovered() {
+        p.rect_filled(rect, CornerRadius::same(6), t.hl_low);
+    }
+    if on {
+        parts::icon(p, pos2(rect.min.x + 14.0, rect.center().y), Icon::Check, 13.0, t.iris);
+    }
+    parts::text(p, pos2(rect.min.x + 30.0, rect.center().y), Align2::LEFT_CENTER, label, W::Medium, 12.5, t.text);
+    resp
+}
+
+/// A toolbar button with a painted chevron, since the UI font has no arrow glyphs.
+fn drop_button(ui: &mut Ui, t: &Theme, label: &str) -> Response {
+    let ts = parts::text_size(ui.painter(), label, W::SemiBold, 12.0);
+    let (rect, resp) = ui.allocate_exact_size(vec2(ts.x + 34.0, 29.0), Sense::click());
+    let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+    let p = ui.painter();
+    let hover = resp.hovered() || Popup::is_id_open(ui.ctx(), Popup::default_response_id(&resp));
+    if hover {
+        p.rect_filled(rect, CornerRadius::same(8), t.hl_low);
+    }
+    let c = if hover { t.text } else { t.subtle };
+    parts::text(p, pos2(rect.min.x + 10.0, rect.center().y), Align2::LEFT_CENTER, label, W::SemiBold, 12.0, c);
+    let x = rect.max.x - 14.0;
+    let y = rect.center().y;
+    p.line(vec![pos2(x - 3.5, y - 1.5), pos2(x, y + 2.0), pos2(x + 3.5, y - 1.5)], Stroke::new(1.5, c));
+    resp
+}
+
+fn number_menu(ui: &mut Ui, t: &Theme, app: &mut App, current: Option<NumberFormat>) {
+    let label = match current {
+        None => "Automatic",
+        Some(NumberFormat::Number) => "Number",
+        Some(NumberFormat::Percent) => "Percent",
+        Some(NumberFormat::Euro) => "Euro",
+    };
+    let resp = drop_button(ui, t, label).on_hover_text("Number format");
+    let mut picked = None;
+    Popup::menu(&resp).frame(parts::float_frame(t).inner_margin(6)).show(|ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        if menu_row(ui, t, "Automatic", current.is_none()).clicked() {
+            picked = Some(None);
+        }
+        for &nf in NumberFormat::ALL {
+            if menu_row(ui, t, nf.label(), current == Some(nf)).clicked() {
+                picked = Some(Some(nf));
+            }
+        }
+        if picked.is_some() {
+            ui.close();
+        }
+    });
+    if let Some(nf) = picked {
+        app.set_format(|c| c.number_format = nf);
+    }
+}
+
+fn fill_menu(ui: &mut Ui, t: &Theme, app: &mut App, current: Option<Fill>) {
+    let resp = ui.add(|ui: &mut Ui| parts::icon_button(ui, t, Icon::Fill, current.is_some())).on_hover_text("Fill colour");
+    let mut picked = None;
+    Popup::menu(&resp).frame(parts::float_frame(t).inner_margin(8)).show(|ui| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            for &fill in Fill::ALL {
+                let (rect, r) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::click());
+                let r = r.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(fill.key());
+                let color = parts::fill_color(t, fill);
+                let color = if r.hovered() { color.lerp_to_gamma(t.text, 0.08) } else { color };
+                ui.painter().rect_filled(rect, CornerRadius::same(6), color);
+                if current == Some(fill) {
+                    parts::icon(ui.painter(), rect.center(), Icon::Check, 13.0, t.text);
+                }
+                if r.clicked() {
+                    picked = Some(Some(fill));
+                }
+            }
+        });
+        ui.add_space(4.0);
+        if menu_row(ui, t, "No fill", current.is_none()).clicked() {
+            picked = Some(None);
+        }
+        if picked.is_some() {
+            ui.close();
+        }
+    });
+    if let Some(fill) = picked {
+        app.set_format(|c| c.fill = fill);
+    }
+}
+
+fn share_menu(ui: &mut Ui, t: &Theme, app: &mut App) {
+    let shared = app.book().is_some_and(|b| b.share_id.is_some());
+    let resp = ui
+        .add_enabled_ui(!app.sharing, |ui| parts::button(ui, t, if shared { "Shared" } else { "Share" }, Btn::Ghost, Some(Icon::Share), None))
+        .inner;
+    let ctx = ui.ctx().clone();
+    let mut act = None;
+    Popup::menu(&resp).frame(parts::float_frame(t).inner_margin(10)).show(|ui| {
+        ui.set_max_width(260.0);
+        ui.spacing_mut().item_spacing.y = 6.0;
+        ui.label(
+            egui::RichText::new("Anyone with the link can see every tab of the sheet, but not change it. Turning it off kills the link for good.")
+                .font(font(W::Regular, 12.0))
+                .color(t.subtle),
+        );
+        if parts::button(ui, t, "Copy public link", Btn::Primary, None, None).clicked() {
+            act = Some(true);
+        }
+        if shared && parts::button(ui, t, "Turn the link off", Btn::Secondary, None, None).clicked() {
+            act = Some(false);
+        }
+        if act.is_some() {
+            ui.close();
+        }
+    });
+    if let Some(on) = act {
+        app.share(&ctx, on);
+    }
 }
 
 fn formula_bar(ui: &mut Ui, t: &Theme, app: &mut App) {

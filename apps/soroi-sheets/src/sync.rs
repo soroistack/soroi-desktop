@@ -43,6 +43,7 @@ fn conflict_copy(wb: &Workbook) -> Workbook {
     }
     copy.title = format!("{} (this computer)", wb.title);
     copy.sync = SyncState { base: None, dirty: true };
+    copy.share_id = None;
     copy.updated = now_ms();
     copy
 }
@@ -209,7 +210,7 @@ mod tests {
             let at = self.stamp();
             let mut books = self.books.borrow_mut();
             let wb = books.iter_mut().find(|b| b.id == id).unwrap();
-            wb.tabs[0].cells.insert(0, Cell { input: input.into(), bold: false });
+            wb.tabs[0].cells.insert(0, Cell::text(input));
             wb.sync.base = Some(at);
         }
     }
@@ -243,7 +244,7 @@ mod tests {
     }
 
     fn edit(wb: &mut Workbook, input: &str) {
-        wb.set_cells(0, &[Change { row: 0, col: 0, cell: Cell { input: input.into(), bold: false } }]);
+        wb.set_cells(0, &[Change { row: 0, col: 0, cell: Cell::text(input) }]);
     }
 
     fn a1(wb: &Workbook) -> String {

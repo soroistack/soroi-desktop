@@ -29,7 +29,7 @@ Sheets are saved in ~/.local/share/soroi-sheets. Connect Soroi in Settings to sy
 the web app at sheets.soroi.dev.
 
 Keys: arrows move, Shift selects, Ctrl+arrow jumps, Enter or F2 edits, typing replaces, Tab,
-Delete clears, Ctrl+B bold, Ctrl+D fill down, Ctrl+R fill right, Ctrl+Z undo, Ctrl+Y redo,
+Delete clears, Ctrl+B bold, Ctrl+I italic, Ctrl+D fill down, Ctrl+R fill right, Ctrl+Z undo, Ctrl+Y redo,
 Ctrl+C/X/V copy, cut and paste, Ctrl+N new sheet, Ctrl+O open a CSV file.";
 
 fn main() -> Result<(), String> {

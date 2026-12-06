@@ -3,16 +3,43 @@
 
 pub mod address;
 pub mod evaluate;
+pub mod format;
 pub mod parse;
 pub mod refs;
 pub mod tokens;
 pub mod values;
 
-/// What a person typed in a cell, and whether it is bold.
+use format::{Align, Fill, NumberFormat};
+
+/// What a person typed in a cell, and how it looks.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Cell {
     pub input: String,
     pub bold: bool,
+    pub italic: bool,
+    pub align: Option<Align>,
+    pub number_format: Option<NumberFormat>,
+    pub fill: Option<Fill>,
+}
+
+impl Cell {
+    pub fn text(input: impl Into<String>) -> Cell {
+        Cell { input: input.into(), ..Cell::default() }
+    }
+
+    /// The same look with other text.
+    pub fn with_input(&self, input: impl Into<String>) -> Cell {
+        Cell { input: input.into(), ..self.clone() }
+    }
+
+    pub fn is_plain(&self) -> bool {
+        !self.bold && !self.italic && self.align.is_none() && self.number_format.is_none() && self.fill.is_none()
+    }
+
+    /// A cell row exists only while it has text or a format.
+    pub fn is_empty(&self) -> bool {
+        self.input.is_empty() && self.is_plain()
+    }
 }
 
 #[cfg(test)]
@@ -44,7 +71,7 @@ mod tests {
                     .iter()
                     .map(|(addr, input)| {
                         let (row, col) = parse_cell_name(addr).unwrap();
-                        (key(row, col), Cell { input: input.as_str().unwrap().to_string(), bold: false })
+                        (key(row, col), Cell::text(input.as_str().unwrap().to_string()))
                     })
                     .collect();
                 (name.clone(), cells)
@@ -102,9 +129,9 @@ mod tests {
     #[test]
     fn long_chains_in_row_order_do_not_overflow() {
         let mut cells = BTreeMap::new();
-        cells.insert(key(0, 0), Cell { input: "1".into(), bold: false });
+        cells.insert(key(0, 0), Cell::text("1"));
         for row in 1..5000 {
-            cells.insert(key(row, 0), Cell { input: format!("=A{row}+1"), bold: false });
+            cells.insert(key(row, 0), Cell::text(format!("=A{row}+1")));
         }
         let mut ev = Evaluator::new(vec![("Sheet1", &cells)]);
         let values = ev.tab_values(0);
