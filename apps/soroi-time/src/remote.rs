@@ -6,7 +6,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
 
-use crate::model::{Entry, Project, State, Work};
+use crate::model::{Entry, Project, Rule, State, Work};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ApiError {
@@ -58,6 +58,11 @@ impl Api {
 
     pub fn stop(&self) -> Result<State, ApiError> {
         self.post("/stop", json!({}))
+    }
+
+    /// Fixes this week's entries with the person's "Fix times" rule from the web.
+    pub fn fix(&self) -> Result<State, ApiError> {
+        self.post("/fix", json!({}))
     }
 
     fn post(&self, path: &str, body: Value) -> Result<State, ApiError> {
@@ -121,11 +126,18 @@ pub fn parse_state(v: &Value, now: DateTime<Utc>) -> Option<State> {
                     name: p["name"].as_str()?.to_string(),
                     client: p["client"].as_str().map(str::to_string),
                     color: p["color"].as_str().unwrap_or("slate").to_string(),
+                    bill_percent: 100,
                 })
             })
             .collect(),
         today: list("today").iter().filter_map(entry).collect(),
         week_closed_ms: (week_ms - running_ms).max(0),
+        week_billed_ms: None,
+        // Older servers send no fixRule. Then "Fix times" has nothing to do.
+        rule: Rule {
+            min_minutes: v["fixRule"]["minMinutes"].as_u64().unwrap_or(0) as u32,
+            round_minutes: v["fixRule"]["roundMinutes"].as_u64().unwrap_or(0) as u32,
+        },
         running,
     })
 }
@@ -143,6 +155,7 @@ mod tests {
             "today": [{ "id": "e1", "description": "Code review", "projectId": "p1", "startedAt": "2026-12-04T08:00:00.000Z", "endedAt": null }],
             "todayMs": 3_600_000,
             "weekMs": 7_200_000,
+            "fixRule": { "minMinutes": 30, "roundMinutes": 15 },
         });
         let now = time(&json!("2026-12-04T09:00:00Z")).unwrap();
         let s = parse_state(&v, now).unwrap();
@@ -150,5 +163,7 @@ mod tests {
         assert_eq!(s.week_closed_ms, 3_600_000);
         assert_eq!(s.week_ms(now), 7_200_000);
         assert_eq!(s.label(&s.recent[0]), "Code review · Website");
+        assert_eq!(s.rule, Rule { min_minutes: 30, round_minutes: 15 });
+        assert_eq!(s.week_billed_ms, None);
     }
 }

@@ -8,7 +8,7 @@ use chrono::Utc;
 
 use crate::account::Account;
 use crate::local::Data;
-use crate::model::State;
+use crate::model::{Rule, State};
 use crate::remote::{Api, ApiError};
 
 pub enum Backend {
@@ -55,6 +55,10 @@ impl Backend {
                 Cmd::Start { description, project_id } => api.start(description, project_id.as_deref()),
                 Cmd::Stop => api.stop(),
                 Cmd::AddProject(_) => Err(ApiError::Server("Make projects in Soroi Time on the web.".into())),
+                Cmd::FixTimes => api.fix(),
+                Cmd::SetRule(_) | Cmd::SetMultiplier(..) => {
+                    Err(ApiError::Server("Owners and admins set billing in Soroi Time on the web.".into()))
+                }
             };
             return res.map_err(|e| if e == ApiError::Unauthorized { Failure::SignedOut } else { Failure::Other(e.to_string()) });
         }
@@ -74,6 +78,11 @@ impl Backend {
             Cmd::AddProject(name) => self.local(|d| {
                 d.add_project(name);
             }),
+            Cmd::FixTimes => self.local(|d| {
+                d.fix_week(now);
+            }),
+            Cmd::SetRule(rule) => self.local(|d| d.rule = *rule),
+            Cmd::SetMultiplier(id, percent) => self.local(|d| d.set_multiplier(id, *percent)),
         }
     }
 }
@@ -84,6 +93,10 @@ pub enum Cmd {
     Start { description: String, project_id: Option<String> },
     Stop,
     AddProject(String),
+    /// Makes this week's short entries as long as the rule asks.
+    FixTimes,
+    SetRule(Rule),
+    SetMultiplier(String, u32),
 }
 
 #[derive(Clone, Debug, PartialEq)]

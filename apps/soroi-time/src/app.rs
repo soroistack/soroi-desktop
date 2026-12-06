@@ -10,7 +10,7 @@ use eframe::egui::{
 
 use crate::account::Account;
 use crate::backend::{self, Backend, Cmd, Failure, Job, Reply};
-use crate::model::{Entry, State, Work, clock, hours, local_time, project_color};
+use crate::model::{Entry, MAX_MIN_MINUTES, ROUND_STEPS, Rule, State, Work, clock, hours, local_time, project_color};
 use crate::settings::Settings;
 use crate::signin;
 use crate::theme::{Choice, Palette, Theme, W, font};
@@ -47,6 +47,20 @@ pub struct App {
     demo: bool,
     /// Moves the clock for `--demo`, so screenshots show a working afternoon at any hour.
     shift: chrono::Duration,
+    /// "Fix times" waits for a second click.
+    confirm_fix: bool,
+    /// The week's finished time before "Fix times", to say how much it added.
+    fix_from: Option<i64>,
+    notice: Option<String>,
+    /// Settings' billing form: the rule and each project's multiplier, saved with one button.
+    billing: Option<Billing>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Billing {
+    rule: Rule,
+    /// Project id, name and multiplier.
+    multipliers: Vec<(String, String, f64)>,
 }
 
 impl App {
@@ -91,6 +105,10 @@ impl App {
             next_refresh: Instant::now() + LOCAL_REFRESH,
             demo: opts.demo,
             shift,
+            confirm_fix: false,
+            fix_from: None,
+            notice: None,
+            billing: None,
         }
     }
 
@@ -118,6 +136,14 @@ impl App {
                         && !state.projects.iter().any(|x| &x.id == p)
                     {
                         self.project = None;
+                    }
+                    if let Some(before) = self.fix_from.take() {
+                        let added = state.week_closed_ms - before;
+                        self.notice = Some(if added > 0 {
+                            format!("Fix times added {} to this week.", hours(added))
+                        } else {
+                            "Nothing to fix this week.".to_string()
+                        });
                     }
                     self.state = Some(state);
                     self.error = None;
@@ -366,7 +392,7 @@ impl App {
         }
     }
 
-    fn today(&self, ui: &mut Ui, t: &Theme, state: &State) {
+    fn today(&mut self, ui: &mut Ui, t: &Theme, state: &State) {
         let now = self.now();
         ui.add_space(6.0);
         ui.horizontal(|ui| {
@@ -388,6 +414,59 @@ impl App {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.label(RichText::new(hours(state.week_ms(now))).font(font(W::MonoMedium, 14.0)));
             });
+        });
+        if let Some(billed) = state.billed_ms(now).filter(|b| *b != state.week_ms(now)) {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Billed").color(t.subtle));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.label(RichText::new(hours(billed)).font(font(W::MonoMedium, 14.0)).color(accent(t)));
+                });
+            });
+        }
+        self.fix_row(ui, t, state);
+    }
+
+    fn fix_row(&mut self, ui: &mut Ui, t: &Theme, state: &State) {
+        ui.add_space(6.0);
+        if !state.rule.is_set() {
+            let hint = if self.soroi {
+                "Fix times: set your rule with Fix times on the web first."
+            } else {
+                "Fix times: set a billing rule in Settings first."
+            };
+            ui.label(RichText::new(hint).color(t.muted).font(font(W::Regular, 12.0)));
+            return;
+        }
+        if let Some(n) = &self.notice {
+            ui.label(RichText::new(n).color(accent(t)).font(font(W::Regular, 12.0)));
+        }
+        ui.horizontal(|ui| {
+            if self.confirm_fix {
+                ui.label(RichText::new("Make this week's short entries longer?").font(font(W::Regular, 13.0)));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let a = accent(t);
+                    if button(ui, "Fix", a, t.on_accent(a)).clicked() {
+                        self.confirm_fix = false;
+                        self.fix_from = Some(state.week_closed_ms);
+                        self.notice = None;
+                        self.send(Cmd::FixTimes);
+                    }
+                    if ui.button("Cancel").clicked() {
+                        self.confirm_fix = false;
+                    }
+                });
+            } else {
+                ui.label(RichText::new(state.rule.text()).color(t.subtle).font(font(W::Regular, 12.0)));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if button(ui, "Fix times", t.hl_low, t.text)
+                        .on_hover_text("Ends of this week's short entries move later. Starts stay.")
+                        .clicked()
+                    {
+                        self.confirm_fix = true;
+                        self.notice = None;
+                    }
+                });
+            }
         });
     }
 
@@ -438,6 +517,12 @@ impl App {
         ui.add_space(8.0);
         card(t).show(ui, |ui| {
             ui.set_width(ui.available_width());
+            ui.label(label("Billing", t));
+            self.billing_settings(ui, t);
+        });
+        ui.add_space(8.0);
+        card(t).show(ui, |ui| {
+            ui.set_width(ui.available_width());
             ui.label(label("Soroi Time", t));
             if let Some(a) = self.account.clone() {
                 ui.label(format!("Connected to {} as {} in {}.", a.server, a.email, a.workspace));
@@ -481,6 +566,90 @@ impl App {
     }
 }
 
+impl App {
+    fn billing_settings(&mut self, ui: &mut Ui, t: &Theme) {
+        let Some(state) = self.state.clone() else {
+            return;
+        };
+        if self.soroi {
+            ui.label(
+                RichText::new(
+                    "Owners and admins set billed time and project multipliers in Soroi Time on the web. Fix times uses your own rule from the web.",
+                )
+                .color(t.subtle),
+            );
+            ui.label(format!("Your Fix times rule: {}", state.rule.text()));
+            return;
+        }
+        let saved = Billing {
+            rule: state.rule,
+            multipliers: state
+                .projects
+                .iter()
+                .map(|p| (p.id.clone(), p.name.clone(), p.bill_percent as f64 / 100.0))
+                .collect(),
+        };
+        let form = self.billing.get_or_insert_with(|| saved.clone());
+        ui.label(
+            RichText::new(
+                "Billed hours count each entry at least this long. Fix times makes the entries this long too.",
+            )
+            .color(t.subtle),
+        );
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.label("Minimum per entry");
+            ui.add(egui::DragValue::new(&mut form.rule.min_minutes).range(0..=MAX_MIN_MINUTES).suffix(" min"));
+        });
+        ui.horizontal(|ui| {
+            ui.label("Round up to");
+            let text = |m: u32| {
+                if m == 0 { "No rounding".to_string() } else { format!("{m} min") }
+            };
+            egui::ComboBox::from_id_salt("round").selected_text(text(form.rule.round_minutes)).show_ui(ui, |ui| {
+                for step in ROUND_STEPS {
+                    ui.selectable_value(&mut form.rule.round_minutes, step, text(step));
+                }
+            });
+        });
+        if !form.multipliers.is_empty() {
+            ui.add_space(6.0);
+            ui.label(label("Billed hours per worked hour", t));
+            for (_, name, value) in &mut form.multipliers {
+                ui.horizontal(|ui| {
+                    ui.add(egui::Label::new(name.as_str()).truncate());
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.add(
+                            egui::DragValue::new(value).range(0.1..=10.0).speed(0.05).fixed_decimals(2).prefix("× "),
+                        );
+                    });
+                });
+            }
+        }
+        let changed = *form != saved;
+        let form = form.clone();
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            let a = accent(t);
+            let save = ui.add_enabled(changed, egui::Button::new(RichText::new("Save").color(t.on_accent(a))).fill(a));
+            if save.clicked() {
+                if form.rule != saved.rule {
+                    self.send(Cmd::SetRule(form.rule));
+                }
+                for ((id, _, value), (_, _, before)) in form.multipliers.iter().zip(&saved.multipliers) {
+                    if value != before {
+                        self.send(Cmd::SetMultiplier(id.clone(), (value * 100.0).round() as u32));
+                    }
+                }
+                self.billing = None;
+            }
+            let examples: Vec<String> =
+                [10, 40].iter().map(|m| format!("{m} min is billed {}", hours(form.rule.apply(m * 60_000)))).collect();
+            ui.label(RichText::new(examples.join(", ")).color(t.muted).font(font(W::Regular, 12.0)));
+        });
+    }
+}
+
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
@@ -507,6 +676,7 @@ impl eframe::App for App {
                     let text = if self.settings_open { "Done" } else { "Settings" };
                     if ui.button(text).clicked() {
                         self.settings_open = !self.settings_open;
+                        self.billing = None;
                     }
                 });
             });

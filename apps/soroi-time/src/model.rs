@@ -10,6 +10,55 @@ pub struct Project {
     pub client: Option<String>,
     /// A colour id of the web app: teal, blue, violet, pink, red, orange, yellow, green or slate.
     pub color: String,
+    /// Billed hours per worked hour, in percent: 150 bills 1 h as 1.5 h. Local projects only; Soroi keeps it on the web.
+    pub bill_percent: u32,
+}
+
+/// A minimum length per entry and a step to round up to, in minutes. 0 turns a part off.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Rule {
+    pub min_minutes: u32,
+    pub round_minutes: u32,
+}
+
+pub const ROUND_STEPS: [u32; 7] = [0, 5, 6, 10, 15, 30, 60];
+pub const MAX_MIN_MINUTES: u32 = 480;
+/// Shorter entries are clicks by mistake. The rule leaves them alone, as the web app does.
+const SHORT_ENTRY_MS: i64 = 60_000;
+
+impl Rule {
+    pub fn is_set(&self) -> bool {
+        self.min_minutes > 0 || self.round_minutes > 0
+    }
+
+    /// The length after the rule. The same sum as `ruledMs` in the web app.
+    pub fn apply(&self, ms: i64) -> i64 {
+        if ms < SHORT_ENTRY_MS {
+            return ms;
+        }
+        let mut out = ms.max(self.min_minutes as i64 * 60_000);
+        if self.round_minutes > 0 {
+            let step = self.round_minutes as i64 * 60_000;
+            out = (out + step - 1) / step * step;
+        }
+        out
+    }
+
+    /// "At least 30 min per entry, rounded up to 15 min."
+    pub fn text(&self) -> String {
+        let mut parts = Vec::new();
+        if self.min_minutes > 0 {
+            parts.push(format!("at least {} min per entry", self.min_minutes));
+        }
+        if self.round_minutes > 0 {
+            parts.push(format!("rounded up to {} min", self.round_minutes));
+        }
+        if parts.is_empty() {
+            return "No rule.".to_string();
+        }
+        let text = parts.join(", ");
+        format!("{}{}.", text[..1].to_uppercase(), &text[1..])
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -44,6 +93,10 @@ pub struct State {
     pub today: Vec<Entry>,
     /// The week's finished entries. The running timer adds to it on screen.
     pub week_closed_ms: i64,
+    /// The week's finished entries after the rule and the multipliers. Local only: Soroi bills on the web.
+    pub week_billed_ms: Option<i64>,
+    /// The rule "Fix times" uses. Local: the billing rule of this computer. Soroi: the person's rule from the web.
+    pub rule: Rule,
 }
 
 impl State {
@@ -58,6 +111,15 @@ impl State {
 
     pub fn week_ms(&self, now: DateTime<Utc>) -> i64 {
         self.week_closed_ms + self.running.as_ref().map_or(0, |e| e.length_ms(now))
+    }
+
+    /// The week's billed time, the running timer included. None with Soroi: it bills on the web.
+    pub fn billed_ms(&self, now: DateTime<Utc>) -> Option<i64> {
+        let running = self.running.as_ref().map_or(0, |e| {
+            let percent = self.project(e.project_id.as_deref()).map_or(100, |p| p.bill_percent) as i64;
+            (self.rule.apply(e.length_ms(now)) * percent + 50) / 100
+        });
+        self.week_billed_ms.map(|closed| closed + running)
     }
 
     /// "Code review · Website" for the tray and the menu bar.
@@ -127,5 +189,17 @@ mod tests {
         assert_eq!(clock(3_723_000), "1:02:03");
         assert_eq!(clock(-5), "0:00:00");
         assert_eq!(hours(5_400_000), "1:30");
+    }
+
+    #[test]
+    fn rule_raises_and_rounds_like_the_web_app() {
+        let min = 60_000;
+        let rule = Rule { min_minutes: 30, round_minutes: 15 };
+        assert_eq!(rule.apply(10 * min), 30 * min);
+        assert_eq!(rule.apply(31 * min), 45 * min);
+        assert_eq!(rule.apply(45 * min), 45 * min);
+        assert_eq!(rule.apply(20_000), 20_000);
+        assert_eq!(rule.text(), "At least 30 min per entry, rounded up to 15 min.");
+        assert_eq!(Rule::default().text(), "No rule.");
     }
 }

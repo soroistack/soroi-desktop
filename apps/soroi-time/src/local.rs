@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Datelike, Duration, Local, NaiveTime, TimeZone, Utc};
 use serde_json::{Value, json};
 
-use crate::model::{COLOR_IDS, Entry, Project, State, Work, new_id};
+use crate::model::{COLOR_IDS, Entry, Project, Rule, State, Work, new_id};
 
 const RECENT_DAYS: i64 = 60;
 const RECENT_MAX: usize = 8;
@@ -15,6 +15,8 @@ const RECENT_MAX: usize = 8;
 pub struct Data {
     pub projects: Vec<Project>,
     pub entries: Vec<Entry>,
+    /// The billing rule on this computer. "Fix times" uses it too.
+    pub rule: Rule,
 }
 
 pub fn default_path() -> Option<PathBuf> {
@@ -27,6 +29,21 @@ fn time(v: &Value) -> Option<DateTime<Utc>> {
 
 fn text(v: &Value) -> Option<String> {
     v.as_str().map(str::to_string)
+}
+
+fn minutes(v: &Value) -> u32 {
+    v.as_u64().map_or(0, |m| m.min(crate::model::MAX_MIN_MINUTES as u64) as u32)
+}
+
+/// Midnight of a local day, as UTC.
+fn midnight(d: chrono::NaiveDate, now: DateTime<Utc>) -> DateTime<Utc> {
+    Local.from_local_datetime(&d.and_time(NaiveTime::MIN)).earliest().map_or(now, |t| t.with_timezone(&Utc))
+}
+
+/// Monday 00:00 of this week, in local time.
+fn week_start(now: DateTime<Utc>) -> DateTime<Utc> {
+    let local = now.with_timezone(&Local);
+    midnight(local.date_naive() - Duration::days(local.weekday().num_days_from_monday() as i64), now)
 }
 
 impl Data {
@@ -47,6 +64,7 @@ impl Data {
                         name: text(&p["name"])?,
                         client: None,
                         color: text(&p["color"]).unwrap_or_else(|| "slate".into()),
+                        bill_percent: p["billPercent"].as_u64().map_or(100, |b| b.clamp(10, 1000) as u32),
                     })
                 })
                 .collect(),
@@ -62,12 +80,17 @@ impl Data {
                     })
                 })
                 .collect(),
+            rule: Rule {
+                min_minutes: minutes(&v["billing"]["minMinutes"]),
+                round_minutes: minutes(&v["billing"]["roundMinutes"]),
+            },
         })
     }
 
     pub fn save(&self, path: &Path) -> Result<(), String> {
         let v = json!({
-            "projects": self.projects.iter().map(|p| json!({ "id": p.id, "name": p.name, "color": p.color })).collect::<Vec<_>>(),
+            "projects": self.projects.iter().map(|p| json!({ "id": p.id, "name": p.name, "color": p.color, "billPercent": p.bill_percent })).collect::<Vec<_>>(),
+            "billing": { "minMinutes": self.rule.min_minutes, "roundMinutes": self.rule.round_minutes },
             "entries": self.entries.iter().map(|e| json!({
                 "id": e.id,
                 "description": e.description,
@@ -113,17 +136,37 @@ impl Data {
         }
         let id = new_id();
         let color = COLOR_IDS[self.projects.len() % COLOR_IDS.len()].to_string();
-        self.projects.push(Project { id: id.clone(), name: name.to_string(), client: None, color });
+        self.projects.push(Project { id: id.clone(), name: name.to_string(), client: None, color, bill_percent: 100 });
         Some(id)
     }
 
+    pub fn set_multiplier(&mut self, project_id: &str, percent: u32) {
+        if let Some(p) = self.projects.iter_mut().find(|p| p.id == project_id) {
+            p.bill_percent = percent.clamp(10, 1000);
+        }
+    }
+
+    /// "Fix times": this week's finished entries get as long as the rule asks. Starts stay, ends move later.
+    /// Returns the time added.
+    pub fn fix_week(&mut self, now: DateTime<Utc>) -> i64 {
+        let monday = week_start(now);
+        let rule = self.rule;
+        let mut added = 0;
+        for e in self.entries.iter_mut().filter(|e| e.started_at >= monday) {
+            let Some(end) = e.ended_at else { continue };
+            let ms = (end - e.started_at).num_milliseconds();
+            let fixed = rule.apply(ms);
+            if fixed > ms {
+                e.ended_at = Some(e.started_at + Duration::milliseconds(fixed));
+                added += fixed - ms;
+            }
+        }
+        added
+    }
+
     pub fn state(&self, now: DateTime<Utc>) -> State {
-        let local = now.with_timezone(&Local);
-        let midnight = |d: chrono::NaiveDate| {
-            Local.from_local_datetime(&d.and_time(NaiveTime::MIN)).earliest().map_or(now, |t| t.with_timezone(&Utc))
-        };
-        let today = midnight(local.date_naive());
-        let monday = midnight(local.date_naive() - Duration::days(local.weekday().num_days_from_monday() as i64));
+        let today = midnight(now.with_timezone(&Local).date_naive(), now);
+        let monday = week_start(now);
         let mut newest: Vec<&Entry> = self.entries.iter().collect();
         newest.sort_by_key(|e| std::cmp::Reverse(e.started_at));
         let mut recent: Vec<Work> = Vec::new();
@@ -136,17 +179,24 @@ impl Data {
                 recent.push(work);
             }
         }
+        let week_closed: Vec<&Entry> =
+            self.entries.iter().filter(|e| e.started_at >= monday && e.ended_at.is_some()).collect();
+        let percent = |id: Option<&str>| {
+            id.and_then(|id| self.projects.iter().find(|p| p.id == id)).map_or(100, |p| p.bill_percent) as i64
+        };
         State {
             running: self.entries.iter().find(|e| e.ended_at.is_none()).cloned(),
             recent,
             projects: self.projects.clone(),
             today: newest.iter().filter(|e| e.started_at >= today).map(|e| (*e).clone()).collect(),
-            week_closed_ms: self
-                .entries
-                .iter()
-                .filter(|e| e.started_at >= monday && e.ended_at.is_some())
-                .map(|e| e.length_ms(now))
-                .sum(),
+            week_closed_ms: week_closed.iter().map(|e| e.length_ms(now)).sum(),
+            week_billed_ms: Some(
+                week_closed
+                    .iter()
+                    .map(|e| (self.rule.apply(e.length_ms(now)) * percent(e.project_id.as_deref()) + 50) / 100)
+                    .sum(),
+            ),
+            rule: self.rule,
         }
     }
 }
@@ -178,11 +228,31 @@ mod tests {
     }
 
     #[test]
+    fn bills_and_fixes_the_week() {
+        let mut data = Data::default();
+        let site = data.add_project("Website").unwrap();
+        data.set_multiplier(&site, 150);
+        data.rule = Rule { min_minutes: 30, round_minutes: 0 };
+        data.start("Header", Some(site), at(9, 0));
+        data.start("Call", None, at(9, 10));
+        data.stop(at(10, 10));
+        let state = data.state(at(11, 0));
+        assert_eq!(state.week_closed_ms, 70 * 60_000);
+        // 30 min * 1.5 + 60 min
+        assert_eq!(state.week_billed_ms, Some(105 * 60_000));
+        assert_eq!(data.fix_week(at(11, 0)), 20 * 60_000);
+        assert_eq!(data.entries[0].ended_at, Some(at(9, 30)));
+        assert_eq!(data.fix_week(at(11, 0)), 0);
+    }
+
+    #[test]
     fn saves_and_loads() {
         let dir = std::env::temp_dir().join(format!("soroi-time-test-{}", new_id()));
         let path = dir.join("time.json");
         let mut data = Data::default();
         let id = data.add_project("Support");
+        data.set_multiplier(id.as_deref().unwrap(), 125);
+        data.rule = Rule { min_minutes: 15, round_minutes: 5 };
         data.start("Calls", id, at(8, 0));
         data.save(&path).unwrap();
         assert_eq!(Data::load(&path).unwrap(), data);

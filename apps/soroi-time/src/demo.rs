@@ -4,7 +4,7 @@
 use chrono::{Duration, Local, NaiveTime, TimeZone, Utc};
 
 use crate::local::Data;
-use crate::model::{Entry, Project};
+use crate::model::{Entry, Project, Rule};
 
 pub fn data() -> (Data, Duration) {
     let today = Local::now().date_naive();
@@ -21,6 +21,7 @@ pub fn data() -> (Data, Duration) {
         name: name.into(),
         client: None,
         color: color.into(),
+        bill_percent: if id == "site" { 150 } else { 100 },
     };
     let entry = |id: &str, what: &str, p: &str, from: (i64, u32, u32), to: Option<(i64, u32, u32)>| Entry {
         id: id.into(),
@@ -42,8 +43,10 @@ pub fn data() -> (Data, Duration) {
             entry("c", "Barcode scanner", "app", (1, 15, 0), Some((1, 17, 30))),
             entry("d", "Calendar widget", "site", (0, 8, 45), Some((0, 11, 15))),
             entry("e", "Weekly sync", "sync", (0, 11, 30), Some((0, 12, 15))),
+            entry("g", "Reply about prices", "help", (0, 12, 40), Some((0, 12, 52))),
             entry("f", "Offline mode", "app", (0, 13, 5), None),
         ],
+        rule: Rule { min_minutes: 30, round_minutes: 0 },
     };
     (data, shift)
 }
