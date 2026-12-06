@@ -206,7 +206,7 @@ fn card(
     let status = parts::wrapped(&p, &status, W::Medium, 12.0, sc, sw, 2);
     let ask = selected && task.ask.is_some();
     let h = PAD + 14.0 + 8.0 + title.size().y + 6.0 + status.size().y + if ask { 30.0 } else { 0.0 } + PAD;
-    let (r, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
+    let (r, resp) = ui.allocate_exact_size(vec2(w, h), Sense::CLICK);
     // The highlight fades between cards instead of jumping.
     let on = crate::theme::motion::toggle(ui.ctx(), eframe::egui::Id::unique(("card-on", task.id)), selected);
     // No border: the selected card shows by its fill.

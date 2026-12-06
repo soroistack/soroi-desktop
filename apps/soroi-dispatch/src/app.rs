@@ -1465,8 +1465,9 @@ impl App {
             drop_text(ctx);
             return;
         }
+        // The board has no text field. A widget with focus would make every board key look like typing.
         if typing {
-            return;
+            ctx.memory_mut(|m| m.stop_text_input());
         }
         if take(ctx, K::C, Modifiers::NONE) {
             self.open_new();
