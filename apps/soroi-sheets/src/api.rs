@@ -106,7 +106,7 @@ pub fn workbook_of(v: &Value) -> Workbook {
                 cells: cells_of(&t["cells"]),
             })
             .collect(),
-        updated: crate::model::now_ms(),
+        updated: crate::model::ms_of_iso(&s(v, "updatedAt")).unwrap_or_else(crate::model::now_ms),
         rev: 0,
         sync: SyncState { base: Some(s(v, "updatedAt")), dirty: false },
         share_id: v["shareId"].as_str().map(str::to_string),

@@ -79,6 +79,22 @@ pub fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
+/// Milliseconds since 1970 of a UTC time like `2026-12-06T19:09:34.195Z`.
+pub fn ms_of_iso(s: &str) -> Option<u64> {
+    let n = |r: std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();
+    let (y, m, d) = (n(0..4)?, n(5..7)?, n(8..10)?);
+    let (hh, mm, ss) = (n(11..13)?, n(14..16)?, n(17..19)?);
+    let ms = s.get(19..).and_then(|r| r.strip_prefix('.')).map_or(0, |r| r.chars().take_while(char::is_ascii_digit).collect::<String>().get(..3).and_then(|v| v.parse().ok()).unwrap_or(0));
+    // Days from civil date, Howard Hinnant's algorithm.
+    let y2 = if m <= 2 { y - 1 } else { y };
+    let era = y2.div_euclid(400);
+    let yoe = y2 - era * 400;
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    u64::try_from(((days * 24 + hh) * 60 + mm) * 60 + ss).ok().map(|t| t * 1000 + ms)
+}
+
 pub fn random_u64() -> u64 {
     use std::io::Read;
     let mut buf = [0u8; 8];
@@ -411,5 +427,13 @@ mod tests {
         assert_eq!(input(&wb, 0, 1, 1), "12,5");
         assert_eq!(wb.tabs[0].cell(2, 0), None);
         assert_eq!(wb.to_csv(0), "Date,Sum\n2026-12-01,\"12,5\"\n,2");
+    }
+
+    #[test]
+    fn reads_server_times() {
+        assert_eq!(ms_of_iso("1970-01-01T00:00:00.000Z"), Some(0));
+        assert_eq!(ms_of_iso("2026-12-06T19:09:34.195Z"), Some(1_796_584_174_195));
+        assert_eq!(ms_of_iso("2024-02-29T00:00:01Z"), Some(1_709_164_801_000));
+        assert_eq!(ms_of_iso("soon"), None);
     }
 }
