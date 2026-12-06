@@ -41,6 +41,10 @@ done
 for f in "$from"/*.service; do
   if [ -f "$f" ]; then install -Dm644 "$f" "$root/usr/share/dbus-1/services/$(basename "$f")"; fi
 done
+if [ -d "$from/extension" ]; then
+  mkdir -p "$root/usr/share/$app"
+  cp -r "$from/extension" "$root/usr/share/$app/extension"
+fi
 # Debian builds every PAM service on the common-* files, not on login.
 if [ "$app" = latch ]; then
   install -dm755 "$root/etc/pam.d"

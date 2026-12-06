@@ -4346,6 +4346,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "soroi-secrets"
+version = "0.1.0"
+dependencies = [
+ "arboard",
+ "chrono",
+ "data-encoding",
+ "dirs",
+ "eframe",
+ "hmac",
+ "libc",
+ "png",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2",
+ "soroi-desktop-keys",
+ "soroi-desktop-theme",
+ "soroi-secrets-crypto",
+ "wayland-client",
+ "wayland-protocols-misc",
+ "zeroize",
+]
+
+[[package]]
 name = "soroi-secrets-crypto"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,4 @@
+Section: utils
+Depends: ${gui:Depends}
+Recommends: xdotool
+Description: end-to-end encrypted password manager with fill on request and secret:// for commands

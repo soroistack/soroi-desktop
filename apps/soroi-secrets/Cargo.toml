@@ -1,0 +1,33 @@
+[package]
+name = "soroi-secrets"
+version = "0.1.0"
+edition.workspace = true
+description = "Secrets: an end-to-end encrypted password manager that fills only when you ask"
+license.workspace = true
+repository.workspace = true
+homepage = "https://secrets.soroi.dev"
+readme = "README.md"
+keywords = ["passwords", "secrets", "soroi", "gui", "egui"]
+categories = ["gui", "cryptography"]
+
+[dependencies]
+soroi-desktop-theme.workspace = true
+soroi-secrets-crypto.workspace = true
+dirs.workspace = true
+eframe.workspace = true
+libc.workspace = true
+png.workspace = true
+serde_json.workspace = true
+serde = { version = "1.0.229", features = ["derive"] }
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+hmac = "0.13.0"
+sha1 = "0.11.0"
+sha2 = "0.11.3"
+data-encoding = "2.11.1"
+zeroize = "1.9.2"
+arboard = { version = "3.7.0", default-features = false, features = ["wayland-data-control"] }
+soroi-desktop-keys.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+wayland-client = "0.31.15"
+wayland-protocols-misc = { version = "0.3.12", features = ["client"] }

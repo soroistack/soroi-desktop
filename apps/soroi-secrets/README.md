@@ -1,0 +1,111 @@
+# Secrets
+
+A password manager for logins, API keys, env files and notes. Everything is encrypted on this
+computer before it is saved. It works without an account. It fills only when you ask: a shortcut,
+the browser button or the browser menu. It never fills or submits on its own.
+
+![An item](docs/item.png)
+
+- **Create a vault**: pick a master password. Secrets makes a secret key and a recovery code and
+  saves them in a recovery kit PDF. Print it or keep it offline. You need the master password and
+  the secret key to open the vault on a new computer or from a backup.
+- **Unlock**: type the master password once. Until the next restart (at most 14 days) one click
+  unlocks again. The unlock key is kept in the kernel keyring (Linux) or the login keychain (macOS),
+  never on disk.
+- **Items**: logins (websites, username, password, one-time code), API keys, env files and notes.
+  Search with Ctrl+F. Every save is a version: open History to see and restore an older one.
+  Deleted items stay in Trash for 30 days.
+- **Fill in the browser**: press Ctrl+Shift+L, the toolbar button or "Fill with Secrets" in the
+  page menu. The picker is the Secrets window, and it shows the page's origin. Only items saved for
+  exactly that origin are offered. Each press fills the next step: username, then password, then
+  the one-time code. Nothing is submitted for you. "Save this login" and "Generate" save the item
+  before they fill it, so a failed fill never loses a password.
+- **Fill in other windows**: the same shortcut in a terminal or another app opens the picker and
+  types the next step into that window.
+- **Commands**: `soroi-secrets run -- <command>` fills `secret://` values from `.env` after you
+  approve the command. Output that shows a secret prints `***`, also when it is base64, base64url,
+  URL-encoded or hex.
+- **Backups**: one encrypted backup file a day, the newest 30 kept. `soroi-secrets backup open
+  <file>` reads one without the app or a server.
+
+![The fill picker](docs/fill.png)
+
+## Use
+
+```
+soroi-secrets                      # open Secrets
+soroi-secrets run -- npm run dev   # start a command with the secrets from .env
+soroi-secrets fill                 # the fill shortcut for windows that are not a browser
+soroi-secrets browsers             # connect the installed browsers (native messaging)
+soroi-secrets backup open <file>   # print a plain export of a backup file
+```
+
+| Key           | Does                         |
+| ------------- | ---------------------------- |
+| Ctrl+F        | Search                       |
+| Ctrl+N        | New item                     |
+| Ctrl+S, Esc   | Save, cancel the edit        |
+| Ctrl+L        | Lock                         |
+| Ctrl+Shift+L  | Fill (browser and other windows) |
+
+### Browser extension
+
+1. In Secrets, open Settings > Browsers and press Connect browsers (or run `soroi-secrets browsers`).
+2. Load the extension: Chrome, Chromium, Brave, Edge and Vivaldi: `chrome://extensions`, Developer
+   mode, Load unpacked, pick `extension/chrome`. Firefox: `about:debugging`, Load Temporary Add-on,
+   pick `extension/firefox/manifest.json`. Settings shows the folder.
+
+The extension asks for `activeTab` only. It reads a page only when you press fill. See
+`extension/PROTOCOL.md` for the messages.
+
+### Fill shortcut outside the browser
+
+Settings > Fill shortcut adds this line to `~/.config/hypr/hyprland.lua`:
+
+```lua
+hl.bind("CTRL + SHIFT + L", hl.dsp.exec_cmd("soroi-secrets fill"), { non_consuming = true })
+```
+
+`non_consuming` lets the browser get the same key. In a browser, `soroi-secrets fill` does nothing
+and the extension fills. Other desktops: bind `soroi-secrets fill` to the same key. Wayland typing
+uses the virtual keyboard protocol (Hyprland, Sway, niri). X11 uses `xdotool`.
+
+### Commands
+
+```
+# .env
+DATABASE_URL=secret://Personal/Staging Postgres/password
+STRIPE_KEY=secret://Personal/Stripe test key
+ACME=secret://Personal/acme-api .env  # an env file item sets every variable in it
+```
+
+`secret://<vault>/<item>/<field>`. The field defaults to `password`, or to every variable for an
+env file item. `--vault Work` fills `secret:///<item>` from that vault. The approval window can
+remember the command for this folder. A changed `.env` that asks for other secrets asks again.
+
+![Run approval](docs/run.png)
+
+## Files
+
+- `~/.local/share/soroi-secrets/account.json`: the encrypted keys of the account.
+- `~/.local/share/soroi-secrets/vault.json`: the encrypted items, versions and trash.
+- `~/.local/share/soroi-secrets/backups/`: daily backup files.
+- `~/.config/soroi-secrets/settings`: theme, lock time, clipboard time, backups.
+- `~/.config/soroi-secrets/run-allowed`: commands that may use secrets without asking.
+
+The encryption follows `packages/secrets-crypto/SPEC.md` in the Soroi web repo. The Rust side is
+`crates/secrets-crypto`, tested against the web app's test vectors.
+
+## Develop
+
+```
+cargo run -p soroi-secrets -- --demo     # a made-up vault in a temp folder, for screenshots
+cargo test -p soroi-secrets -p soroi-secrets-crypto
+extension/build.sh                       # extension/dist/chrome and extension/dist/firefox
+```
+
+`extension/test/login.html` is a local login page for fill tests. Never test fill or typing on
+real accounts.
+
+Environment overrides for tests: `SOROI_SECRETS_HOME` (store), `SOROI_SECRETS_CONFIG`,
+`SOROI_SECRETS_SOCKET`, `SOROI_SECRETS_NO_KEYRING=1`, `SOROI_SECRETS_EXTENSION`.

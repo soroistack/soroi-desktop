@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Secrets test login</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; background: #191724; color: #e0def4; margin: 0; padding: 2rem; }
+  main { max-width: 28rem; margin: 0 auto; }
+  nav { display: flex; gap: 0.5rem; margin-bottom: 1.5rem; }
+  nav button { background: #26233a; color: #e0def4; border: 0; padding: 0.5rem 1rem; border-radius: 0.5rem; cursor: pointer; }
+  nav button.active { background: #403d52; }
+  section { background: #1f1d2e; padding: 1.5rem; border-radius: 0.75rem; }
+  label { display: block; margin: 0.75rem 0 0.25rem; color: #908caa; }
+  input { width: 100%; box-sizing: border-box; padding: 0.5rem; border: 0; border-radius: 0.375rem; background: #26233a; color: #e0def4; font: inherit; }
+  input:focus { outline: none; background: #403d52; }
+  .actions { margin-top: 1rem; }
+  .actions button { background: #f6c177; color: #191724; border: 0; padding: 0.5rem 1rem; border-radius: 0.375rem; font: inherit; cursor: pointer; }
+  .hidden { display: none; }
+  #log { margin-top: 1.5rem; color: #908caa; font: 13px/1.4 ui-monospace, monospace; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<main>
+  <nav>
+    <button id="show-login" class="active" type="button">Sign in</button>
+    <button id="show-signup" type="button">Sign up</button>
+  </nav>
+
+  <section id="step-username">
+    <h1>Sign in</h1>
+    <form data-next="step-password">
+      <label for="login">Email or username</label>
+      <input id="login" name="login" autocomplete="username">
+      <div class="actions"><button type="submit">Next</button></div>
+    </form>
+  </section>
+
+  <section id="step-password" class="hidden">
+    <h1>Password</h1>
+    <form data-next="step-code">
+      <input class="hidden" name="username" autocomplete="username" tabindex="-1">
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password">
+      <div class="actions"><button type="submit">Next</button></div>
+    </form>
+  </section>
+
+  <section id="step-code" class="hidden">
+    <h1>Two-step code</h1>
+    <form data-next="step-done">
+      <label for="otp">6-digit code</label>
+      <input id="otp" name="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+      <div class="actions"><button type="submit">Sign in</button></div>
+    </form>
+  </section>
+
+  <section id="step-done" class="hidden">
+    <h1>Signed in</h1>
+    <p>This is a fake page. Nothing was sent anywhere.</p>
+  </section>
+
+  <section id="signup" class="hidden">
+    <h1>Create account</h1>
+    <form data-next="step-done">
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" autocomplete="email">
+      <label for="new-password">Password</label>
+      <input id="new-password" name="new-password" type="password" autocomplete="new-password">
+      <label for="confirm-password">Repeat password</label>
+      <input id="confirm-password" name="confirm-password" type="password" autocomplete="new-password">
+      <div class="actions"><button type="submit">Create account</button></div>
+    </form>
+  </section>
+
+  <div id="log"></div>
+</main>
+<script>
+  const sections = ["step-username", "step-password", "step-code", "step-done", "signup"];
+  const show = (id) => sections.forEach((s) => document.getElementById(s).classList.toggle("hidden", s !== id));
+  const log = (text) => { document.getElementById("log").textContent += text + "\n"; };
+
+  document.getElementById("show-login").onclick = () => { show("step-username"); setActive("show-login"); };
+  document.getElementById("show-signup").onclick = () => { show("signup"); setActive("show-signup"); };
+  function setActive(id) {
+    document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("active", b.id === id));
+  }
+
+  for (const form of document.querySelectorAll("form")) {
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      log(`submitted ${form.closest("section").id}`);
+      show(form.dataset.next);
+    });
+  }
+
+  for (const input of document.querySelectorAll("input")) {
+    const name = input.name;
+    input.addEventListener("input", () => log(`input  ${name} (${input.value.length} chars)`));
+    input.addEventListener("change", () => log(`change ${name}`));
+  }
+</script>
+</body>
+</html>
