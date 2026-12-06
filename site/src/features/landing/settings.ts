@@ -384,7 +384,37 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
         holds: "The Soroi server and API token, after you connect. Only you can read it.",
       },
     ],
-  },  time: {
+  },
+  secrets: {
+    file: "~/.config/soroi-secrets/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      { key: "lock_minutes", default: "10", meaning: "Locks the vault after this many minutes without use. `0` never locks on its own." },
+      { key: "clear_clipboard_secs", default: "30", meaning: "Clears a copied value from the clipboard after this many seconds. `0` leaves it there." },
+      { key: "backups", default: "on", meaning: "`on` writes one encrypted backup file a day and keeps the newest 30. `off` writes none." },
+      {
+        key: "backup_dir",
+        default: "~/.local/share/soroi-secrets/backups",
+        meaning: "The folder for the daily backup files. A synced folder keeps a copy off this computer.",
+      },
+    ],
+    files: [
+      {
+        paths: ["~/.local/share/soroi-secrets/account.json", "~/.local/share/soroi-secrets/vault.json"],
+        holds: "The account keys and the items, versions and trash. Everything in them is encrypted with your master password and secret key.",
+      },
+      {
+        paths: ["~/.config/soroi-secrets/run-allowed"],
+        holds: "Commands that may use secrets without asking: one line per folder, command and list of `secret://` references.",
+      },
+      {
+        paths: ["~/.config/hypr/hyprland.lua"],
+        holds: "Settings > Fill shortcut adds the Ctrl+Shift+L line that runs `soroi-secrets fill`.",
+      },
+    ],
+  },
+  time: {
     file: "~/.config/soroi-time/settings",
     writes: true,
     keys: [

@@ -17,4 +17,11 @@ if [ -f "$dir/assets/$app.desktop" ]; then
   done
   install -Dm644 "$dir/assets/icon.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/$app.svg"
 fi
+# Secrets ships its browser extension. The app finds it in ~/.local/share/<app>/extension.
+if [ -x "$dir/extension/build.sh" ]; then
+  "$dir/extension/build.sh" >/dev/null
+  rm -rf "$HOME/.local/share/$app/extension"
+  mkdir -p "$HOME/.local/share/$app"
+  cp -r "$dir/extension/dist" "$HOME/.local/share/$app/extension"
+fi
 echo "Installed $HOME/.local/bin/$app"
