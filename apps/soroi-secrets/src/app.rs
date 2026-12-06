@@ -414,8 +414,12 @@ impl App {
         self.work.is_some()
     }
 
-    /// Locks now: drops the keys and every opened item.
+    /// Locks now: drops the keys and every opened item. It also forgets the keyring unlock, so
+    /// a person at an unlocked computer cannot open a locked vault with one click.
     pub fn lock(&mut self) {
+        if let Some(s) = &self.session {
+            s.forget_quick();
+        }
         self.cloud.stop();
         self.session = None;
         self.draft = None;

@@ -9,9 +9,10 @@ the browser button or the browser menu. It never fills or submits on its own.
 - **Create a vault**: pick a master password. Secrets makes a secret key and a recovery code and
   saves them in a recovery kit PDF. Print it or keep it offline. You need the master password and
   the secret key to open the vault on a new computer or from a backup.
-- **Unlock**: type the master password once. Until the next restart (at most 14 days) one click
-  unlocks again. The unlock key is kept in the kernel keyring (Linux) or the login keychain (macOS),
-  never on disk.
+- **Unlock**: type the master password. When you quit the app while it is unlocked, one click
+  opens it again until the next restart (at most 14 days). Locking (Ctrl+L, the lock button or
+  the idle timer) forgets that, so the next unlock needs the master password. The unlock key is
+  kept in the kernel keyring (Linux) or the login keychain (macOS), never on disk.
 - **Items**: logins (websites, username, password, one-time code), API keys, env files and notes.
   Search with Ctrl+F. Every save is a version: open History to see and restore an older one.
   Deleted items stay in Trash for 30 days.

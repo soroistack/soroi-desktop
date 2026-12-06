@@ -159,23 +159,8 @@ fn security(ui: &mut Ui, t: &Theme, app: &mut App) {
         ) {
             app.settings.save();
         }
-        if parts::button(
-            ui,
-            t,
-            "Lock now and ask for the master password",
-            Btn::Secondary,
-            Some(Icon::Lock),
-        )
-        .clicked()
-        {
-            if let Some(s) = &app.session {
-                s.forget_quick();
-            }
+        if parts::button(ui, t, "Lock now", Btn::Secondary, Some(Icon::Lock)).clicked() {
             app.lock();
-            app.gate = Gate::Lock {
-                password: String::new(),
-                use_password: true,
-            };
         }
     });
     section(ui, t, "Master password and recovery kit", |ui| {
