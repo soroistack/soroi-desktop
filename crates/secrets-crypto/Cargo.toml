@@ -1,0 +1,24 @@
+[package]
+name = "soroi-secrets-crypto"
+version = "0.1.0"
+description = "Soroi Secrets end-to-end format: keys, boxes and text codes (SPEC.md v1)"
+publish = false
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+argon2 = "0.6.0"
+chacha20poly1305 = "0.11.0"
+data-encoding = "2.11.1"
+ed25519-dalek = "3.0.0"
+getrandom = "0.4.3"
+hkdf = "0.13.0"
+serde_json.workspace = true
+sha2 = "0.11.3"
+unicode-normalization = "0.1.26"
+x25519-dalek = { version = "3.0.0", features = ["static_secrets"] }
+zeroize = "1.9.2"
+
+[dev-dependencies]
+data-encoding = "2.11.1"
