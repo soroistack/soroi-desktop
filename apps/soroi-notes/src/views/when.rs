@@ -295,7 +295,7 @@ fn starts(ui: &mut Ui, t: &Theme, menu: &mut Menu, plan: &mut Plan, today: Naive
     if clicked {
         menu.picking_end = false;
     }
-    if time_field(ui, t, time_rect(r, 6.0), "start", &mut menu.start, "All day") {
+    if time_field(ui, t, time_rect(r, 6.0), "start", &mut menu.start, "Any time") {
         let time = parse_time(&menu.start);
         let w = plan.when.or_else(|| time.map(|_| When::on(today)));
         plan.when = w.map(|w| {

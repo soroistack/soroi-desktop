@@ -66,7 +66,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             if !editing && !enter && ui.memory(|m| m.focused().is_none()) {
                 title.request_focus();
             }
-            if !editing && targets.len() > 1 {
+            if !editing && !targets.is_empty() {
                 ui.add_space(4.0);
                 label(ui, "Calendar");
                 ui.horizontal_wrapped(|ui| {
@@ -87,8 +87,9 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                     f.all_day = !f.all_day;
                 }
                 ui.add_space(4.0);
-                let (r, _) = ui.allocate_exact_size(vec2(80.0, 24.0), Sense::hover());
-                parts::text(ui.painter(), r.left_center(), eframe::egui::Align2::LEFT_CENTER, "All day", W::Medium, 13.0, t.subtle);
+                let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
+                let label = parts::text(ui.painter(), r.left_center(), eframe::egui::Align2::LEFT_CENTER, "Any time", W::Medium, 13.0, t.subtle);
+                parts::text(ui.painter(), eframe::egui::pos2(label.max.x + 8.0, r.center().y), eframe::egui::Align2::LEFT_CENTER, "No set time, shows at the top of the day", W::Regular, 12.0, t.muted);
             });
             if !f.all_day {
                 ui.horizontal(|ui| {

@@ -281,7 +281,7 @@ pub fn hover_card(resp: eframe::egui::Response, i: &Instance, cal: &str, hint: O
     let when = if i.all_day {
         let last = i.end.date() - Duration::days(1);
         if last == i.start.date() {
-            "All day".to_string()
+            "Any time".to_string()
         } else {
             format!("{} – {}", i.start.format("%-d %b"), last.format("%-d %b"))
         }

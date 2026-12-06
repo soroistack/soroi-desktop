@@ -73,7 +73,9 @@ fn tooltip(list: &[Instance], now: NaiveDateTime) -> String {
             out.push_str("\nNothing planned");
         }
         for i in items {
-            let when = if i.all_day || i.start.date() != day {
+            let when = if i.all_day {
+                "Any time".to_string()
+            } else if i.start.date() != day {
                 "All day".to_string()
             } else {
                 i.start.format("%H:%M").to_string()
