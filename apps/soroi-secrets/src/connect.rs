@@ -46,7 +46,7 @@ pub fn server() -> String {
 impl App {
     pub fn connect(&mut self, ctx: &egui::Context) {
         let (tx, rx) = mpsc::channel();
-        match signin::start(&server(), ctx.clone(), tx) {
+        match signin::start(&server(), self.palette(ctx).theme(), ctx.clone(), tx) {
             Ok(pending) => self.link = Link::Browser { pending, rx },
             Err(e) => self.toast(false, e),
         }
