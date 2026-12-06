@@ -472,14 +472,27 @@ impl Run {
 
 /// A background command that ends by itself, like a test run, a build or a wait, by its
 /// description. A dev server or a watcher does not end, so Claude does not go on after it.
+/// "start" and "launch" mean a server only when no job word follows, so "Run the launch
+/// roles test" is a wait.
 fn ends_by_itself(description: &str) -> bool {
     let d = description.to_lowercase();
     if ["wait", "sleep", "poll", "until"].iter().any(|w| d.contains(w)) {
         return true;
     }
-    !["server", "serve", "dev", "start", "launch", "watch", "preview", "daemon", "listen", "tunnel", "emulator", "tail"]
-        .iter()
-        .any(|w| d.contains(w))
+    let words: Vec<&str> = d.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let has = |set: &[&str]| words.iter().any(|w| set.iter().any(|s| w.starts_with(s)));
+    let server = [
+        "server", "servers", "serve", "serving", "dev", "watch", "watcher", "watching", "preview", "daemon", "listen",
+        "listener", "tunnel", "emulator", "tail",
+    ];
+    if words.iter().any(|w| server.contains(w)) {
+        return false;
+    }
+    if has(&["test", "build", "check", "lint", "compile", "install", "migrat", "deploy", "release", "script", "suite"])
+    {
+        return true;
+    }
+    !has(&["start", "launch"])
 }
 
 /// Turns one stream-json line into app events.
@@ -674,6 +687,11 @@ mod tests {
         assert!(parse(&task("Start split dev server", true), cwd).is_empty());
         assert!(parse(&task("Run vite in watch mode", true), cwd).is_empty());
         assert!(parse(&task("Wait for the release", false), cwd).is_empty());
+        assert_eq!(parse(&task("Run the launch roles test", true), cwd), vec![Event::WaitStarted("b1".into())]);
+        assert_eq!(parse(&task("Build the device image", true), cwd), vec![Event::WaitStarted("b1".into())]);
+        assert!(parse(&task("Start the app", true), cwd).is_empty());
+        assert!(parse(&task("Launch Expo", true), cwd).is_empty());
+        assert!(parse(&task("Start test server", true), cwd).is_empty());
         let end = json!({"type": "system", "subtype": "task_notification", "task_id": "b1", "status": "completed"});
         assert_eq!(parse(&end, cwd), vec![Event::TaskEnded("b1".into())]);
     }
