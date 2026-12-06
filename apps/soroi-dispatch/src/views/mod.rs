@@ -1,5 +1,6 @@
 pub mod board;
 pub mod markdown;
+pub mod mcp;
 pub mod modal;
 pub mod new;
 pub mod rename;
@@ -203,6 +204,7 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             if app.accounts.len() > 1 {
                 v.push(("u", "Other login"));
             }
+            v.push(("m", "MCP servers"));
             v.push((",", "Settings"));
             v
         }
@@ -239,6 +241,7 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             if app.accounts.len() > 1 {
                 v.push(("Ctrl U", "Other login"));
             }
+            v.push(("Ctrl M", "MCP servers"));
             v.push(("Ctrl ,", "Settings"));
             v
         }

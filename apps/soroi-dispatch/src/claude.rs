@@ -49,6 +49,11 @@ pub enum Event {
     Session(String),
     /// The model id the turn runs on, like `claude-opus-5-5`.
     Model(String),
+    /// The turn's MCP servers at its start: how many wait for a sign-in and how many failed.
+    Mcp {
+        sign_in: usize,
+        failed: usize,
+    },
     Text(String),
     Tool {
         name: String,
@@ -491,6 +496,10 @@ pub fn parse(v: &Value, cwd: &Path) -> Vec<Event> {
             let model = s(v, "model");
             if !model.is_empty() {
                 out.push(Event::Model(model));
+            }
+            if let Some(servers) = v.get("mcp_servers").and_then(Value::as_array) {
+                let n = |status: &str| servers.iter().filter(|x| s(x, "status") == status).count();
+                out.push(Event::Mcp { sign_in: n("needs-auth"), failed: n("failed") });
             }
             let key = s(v, "apiKeySource");
             if !key.is_empty() && key != "none" {

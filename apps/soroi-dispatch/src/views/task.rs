@@ -27,7 +27,17 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, id: u64) {
 
     let head = Rect::from_min_size(rect.min, vec2(w, 58.0));
     let login = app.account_of(&task).shown().to_string();
-    let (at, title) = header(ui, t, &task, app.working(id), &login, head);
+    let mcp = app.mcp_trouble.get(&id).and_then(|&(sign_in, failed)| {
+        let mut parts = Vec::new();
+        if sign_in > 0 {
+            parts.push(format!("{sign_in} to sign in"));
+        }
+        if failed > 0 {
+            parts.push(format!("{failed} failed"));
+        }
+        (!parts.is_empty()).then(|| format!("MCP {}  Ctrl M", parts.join(", ")))
+    });
+    let (at, title) = header(ui, t, &task, app.working(id), &login, mcp.as_deref(), head);
     ui.scope_builder(UiBuilder::new().max_rect(Rect::from_min_size(at, title.size())), |ui| {
         ui.add(egui::Label::new(title).selectable(true));
     });
@@ -48,7 +58,15 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, id: u64) {
 
 /// Draws the header around the title. Gives the title's place and text, so it can be shown as a
 /// selectable label.
-fn header(ui: &Ui, t: &Theme, task: &Task, running: bool, login: &str, r: Rect) -> (egui::Pos2, Arc<egui::Galley>) {
+fn header(
+    ui: &Ui,
+    t: &Theme,
+    task: &Task,
+    running: bool,
+    login: &str,
+    mcp: Option<&str>,
+    r: Rect,
+) -> (egui::Pos2, Arc<egui::Galley>) {
     let p = ui.painter();
     let title = parts::wrapped(p, &task.title, W::Bold, 20.0, t.text, r.width() - 140.0, 1);
     let label = if running && task.column == Column::Working { "Working" } else { task.column.label() };
@@ -78,7 +96,11 @@ fn header(ui: &Ui, t: &Theme, task: &Task, running: bool, login: &str, r: Rect) 
     let model = format!("{} {}", format::model_name(&task.model), format::effort_name(&task.effort));
     let model = model.trim();
     let run = if model.is_empty() { login.to_string() } else { format!("{login}  \u{00b7}  {model}") };
-    parts::text(p, pos2(x, y), Align2::LEFT_CENTER, &run, W::MonoMedium, 11.0, t.subtle);
+    let rr = parts::text(p, pos2(x, y), Align2::LEFT_CENTER, &run, W::MonoMedium, 11.0, t.subtle);
+    if let Some(mcp) = mcp {
+        let c = t.readable(t.gold, t.base);
+        parts::text(p, pos2(rr.max.x + 14.0, y), Align2::LEFT_CENTER, mcp, W::MonoMedium, 11.0, c);
+    }
     p.line_segment([pos2(r.min.x, r.max.y), pos2(r.max.x, r.max.y)], (1.0, t.hl_low));
     (r.min, title)
 }

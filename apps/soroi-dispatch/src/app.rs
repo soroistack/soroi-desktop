@@ -80,6 +80,21 @@ pub struct SettingsForm {
     pub error: Option<String>,
 }
 
+/// The MCP servers view while it is open. The servers come from `App::mcp`.
+pub struct McpForm {
+    pub row: usize,
+    /// The "add a server" line while you type it.
+    pub adding: Option<String>,
+    /// The server Del asked about. A second Del on it removes it.
+    pub confirm_remove: Option<String>,
+    pub message: Option<crate::mcp::Note>,
+    pub focus: bool,
+    /// Scrolls the list to the selected row on the next frame.
+    pub scroll: bool,
+    /// A server to select once the list has it, like the one you just added.
+    pub select: Option<String>,
+}
+
 pub const FOLDER_ROW: usize = 0;
 pub const ACCOUNT_ROW: usize = 1;
 pub const NAME_ROW: usize = 2;
@@ -120,6 +135,12 @@ pub struct App {
     pub new: Option<NewForm>,
     pub rename: Option<Rename>,
     pub settings_form: Option<SettingsForm>,
+    pub mcp_form: Option<McpForm>,
+    /// The Claude Code process that lists the MCP servers. It stays after the view closes only
+    /// while a sign-in waits for the browser.
+    pub mcp: Option<crate::mcp::Manager>,
+    /// Per task: MCP servers that waited for a sign-in and ones that failed at its last turn's start.
+    pub mcp_trouble: HashMap<u64, (usize, usize)>,
     /// Unsent replies per task.
     pub drafts: HashMap<u64, String>,
     pub focus_reply: bool,
@@ -247,6 +268,9 @@ impl App {
             new: None,
             rename: None,
             settings_form: None,
+            mcp_form: None,
+            mcp: None,
+            mcp_trouble: HashMap::new(),
             drafts: HashMap::new(),
             focus_reply: false,
             blur_reply: false,
@@ -572,6 +596,158 @@ impl App {
             focus: true,
             error: None,
         });
+    }
+
+    /// Opens the MCP servers of a login in a folder: the task's own, or the default login in the start folder.
+    pub fn open_mcp(&mut self, task: Option<u64>) {
+        let (account, folder) = match task.and_then(|id| self.task(id)) {
+            Some(t) if t.cwd.is_dir() => (self.account_of(t).clone(), t.cwd.clone()),
+            _ => (self.default_account().clone(), self.settings.folder_path()),
+        };
+        self.mcp_form = Some(McpForm {
+            row: 0,
+            adding: None,
+            confirm_remove: None,
+            message: None,
+            focus: false,
+            scroll: false,
+            select: None,
+        });
+        self.start_mcp(&account, &folder);
+    }
+
+    fn start_mcp(&mut self, account: &Account, folder: &std::path::Path) {
+        // Drop the old process first: a new one for the same login would race it for the config.
+        self.mcp = None;
+        match crate::mcp::Manager::start(&self.settings.program(), account, folder, &self.ctx) {
+            Ok(m) => self.mcp = Some(m),
+            Err(e) => {
+                if let Some(f) = &mut self.mcp_form {
+                    f.message = Some(crate::mcp::error(e));
+                }
+            }
+        }
+    }
+
+    fn close_mcp(&mut self) {
+        self.mcp_form = None;
+        if self.mcp.as_ref().is_some_and(|m| !m.any_signing_in()) {
+            self.mcp = None;
+        }
+    }
+
+    /// Polls the MCP process, opens sign-in pages and shows its notes. Runs every frame.
+    fn tick_mcp(&mut self) {
+        let Some(m) = &mut self.mcp else { return };
+        m.tick();
+        if let Some(url) = m.take_open() {
+            views::markdown::open(&url);
+        }
+        let restart = m.take_restart();
+        let message = m.take_message();
+        let done = self.mcp_form.is_none() && !m.any_signing_in();
+        let (name, folder) = (m.account.clone(), m.folder.clone());
+        if let Some(msg) = message {
+            match &mut self.mcp_form {
+                Some(f) => f.message = Some(msg),
+                None => self.say(&msg.text),
+            }
+        }
+        if done {
+            self.mcp = None;
+        } else if restart && let Some(a) = self.accounts.iter().find(|a| a.name == name).cloned() {
+            self.start_mcp(&a, &folder);
+        }
+    }
+
+    fn mcp_keys(&mut self, ctx: &egui::Context) {
+        let Some(f) = &mut self.mcp_form else { return };
+        if let Some(line) = &f.adding {
+            if take(ctx, K::Escape, Modifiers::NONE) {
+                f.adding = None;
+                ctx.memory_mut(|m| m.stop_text_input());
+            } else if take(ctx, K::Enter, Modifiers::NONE) {
+                let line = line.clone();
+                match self.mcp.as_ref().map(|m| m.add(&line)) {
+                    Some(Ok(())) => {
+                        f.select = line.split_whitespace().next().map(str::to_string);
+                        f.adding = None;
+                        f.message = Some(crate::mcp::info("Adding\u{2026}"));
+                        ctx.memory_mut(|m| m.stop_text_input());
+                    }
+                    Some(Err(e)) => f.message = Some(crate::mcp::error(e)),
+                    None => {}
+                }
+            }
+            return;
+        }
+        if take(ctx, K::Escape, Modifiers::NONE) {
+            self.close_mcp();
+            return;
+        }
+        let Some(m) = &mut self.mcp else {
+            drop_text(ctx);
+            return;
+        };
+        let servers = m.servers();
+        let n = servers.len();
+        let mut mv = 0isize;
+        for (k, d) in [(K::ArrowUp, -1), (K::K, -1), (K::ArrowDown, 1), (K::J, 1)] {
+            if take(ctx, k, Modifiers::NONE) {
+                mv = d;
+            }
+        }
+        if mv != 0 && n > 0 {
+            f.row = (f.row as isize + mv).rem_euclid(n as isize) as usize;
+            f.scroll = true;
+            f.confirm_remove = None;
+            f.message = None;
+        }
+        let s = servers.get(f.row).cloned();
+        if take(ctx, K::A, Modifiers::NONE) {
+            f.adding = Some(String::new());
+            f.focus = true;
+            f.message = None;
+        } else if take(ctx, K::Tab, Modifiers::NONE) || take(ctx, K::Tab, Modifiers::SHIFT) {
+            let names: Vec<String> = self.accounts.iter().map(|a| a.name.clone()).collect();
+            if names.len() > 1 {
+                let next = step(&names, &m.account, 1);
+                let folder = m.folder.clone();
+                f.row = 0;
+                f.message = None;
+                if let Some(a) = self.accounts.iter().find(|a| a.name == next).cloned() {
+                    self.start_mcp(&a, &folder);
+                }
+            }
+        } else if let Some(s) = s {
+            if take(ctx, K::Enter, Modifiers::NONE) {
+                f.message = None;
+                match s.status.as_str() {
+                    "needs-auth" => {
+                        m.sign_in(&s.name);
+                    }
+                    "disabled" => f.message = Some(crate::mcp::info(format!("{} is off. Space turns it on.", s.name))),
+                    _ => m.reconnect(&s.name),
+                }
+            } else if take(ctx, K::Space, Modifiers::NONE) {
+                m.toggle(&s);
+                f.message = None;
+            } else if take(ctx, K::R, Modifiers::NONE) && !s.disabled() {
+                m.reconnect(&s.name);
+            } else if take(ctx, K::O, Modifiers::NONE) && s.signs_out() {
+                m.sign_out(&s.name);
+            } else if take(ctx, K::Delete, Modifiers::NONE) && s.removable() {
+                if f.confirm_remove.as_deref() == Some(s.name.as_str()) {
+                    m.remove(&s);
+                    f.confirm_remove = None;
+                    f.message = Some(crate::mcp::info(format!("Removing {}\u{2026}", s.name)));
+                } else {
+                    f.confirm_remove = Some(s.name.clone());
+                    f.message = Some(crate::mcp::info(format!("Press Del again to remove {} from this login", s.name)));
+                }
+            }
+        }
+        drop_text(ctx);
     }
 
     pub fn submit_settings(&mut self) {
@@ -1242,12 +1418,17 @@ impl App {
             E::Model(m) if self.settings.effort.is_empty() => self.task(id).map(|t| self.account_of(t).effort(m)),
             _ => None,
         };
+        if let E::Mcp { sign_in, failed } = e {
+            self.mcp_trouble.insert(id, (sign_in, failed));
+            return;
+        }
         let mut cleaned = false;
         let mut stopped = false;
         let Some(t) = self.task_mut(id) else { return };
         match e {
             E::Session(s) if t.cleanup => t.cleanup_session = Some(s),
             E::Session(s) => t.session = Some(s),
+            E::Mcp { .. } => {}
             E::Model(m) => {
                 if let Some(effort) = own_effort {
                     t.effort = effort;
@@ -1408,6 +1589,11 @@ impl App {
 
     fn keys(&mut self, ctx: &egui::Context) {
         let in_task = matches!(self.screen, Screen::Task(_));
+        if self.mcp_form.is_some() {
+            self.mcp_keys(ctx);
+            self.focus_reply |= in_task && self.mcp_form.is_none();
+            return;
+        }
         if self.settings_form.is_some() {
             self.settings_keys(ctx);
             self.focus_reply |= in_task && self.settings_form.is_none();
@@ -1489,6 +1675,9 @@ impl App {
         if take(ctx, K::Comma, Modifiers::NONE) || take(ctx, K::Comma, Modifiers::COMMAND) {
             self.open_settings();
         }
+        if take(ctx, K::M, Modifiers::NONE) || take(ctx, K::M, Modifiers::COMMAND) {
+            self.open_mcp(None);
+        }
         if take(ctx, K::Tab, Modifiers::NONE) {
             match self.next_needing_you() {
                 Some(n) => {
@@ -1556,6 +1745,8 @@ impl App {
             self.start(id);
         } else if hit(K::Comma) {
             self.open_settings();
+        } else if hit(K::M) {
+            self.open_mcp(Some(id));
         } else {
             return false;
         }
@@ -1926,6 +2117,7 @@ impl eframe::App for App {
         self.take_inbox();
         self.sweep_done();
         self.check_stops();
+        self.tick_mcp();
         if std::mem::take(&mut self.blur_reply)
             && let Screen::Task(id) = self.screen
             && self.drafts.get(&id).is_none_or(|d| d.trim().is_empty())
@@ -1962,6 +2154,9 @@ impl eframe::App for App {
         }
         if self.settings_form.is_some() {
             views::settings::show(&ctx, &t, self);
+        }
+        if self.mcp_form.is_some() {
+            views::mcp::show(&ctx, &t, self);
         }
         self.show_toast(&ctx, &t);
     }

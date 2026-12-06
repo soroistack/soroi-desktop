@@ -115,6 +115,15 @@ pub fn error(ui: &mut Ui, t: &Theme, e: Option<&str>) {
     ui.painter().galley(r.min, g, t.love);
 }
 
+/// A muted line in the place of `error`, for what happened.
+pub fn note(ui: &mut Ui, t: &Theme, s: &str) {
+    let w = ui.available_width();
+    ui.add_space(6.0);
+    let g = parts::wrapped(ui.painter(), s, W::Medium, 12.0, t.subtle, w, 2);
+    let (r, _) = ui.allocate_exact_size(vec2(w, g.size().y.max(16.0)), Sense::hover());
+    ui.painter().galley(r.min, g, t.subtle);
+}
+
 pub fn hints(ui: &mut Ui, t: &Theme, items: &[(&str, &str)]) {
     ui.add_space(8.0);
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());

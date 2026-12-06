@@ -4,6 +4,7 @@ mod claude;
 mod cleanup;
 mod demo;
 mod format;
+mod mcp;
 mod model;
 mod runner;
 mod settings;

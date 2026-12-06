@@ -66,6 +66,7 @@ the letter also work on the board.
 | `k`          | `Ctrl+K`     | Stop the Claude Code background job that holds the card's session, go on here |
 | `Ctrl+C`     | `Ctrl+C`     | Copy the card's title                                           |
 | `Ctrl+Enter` | `Ctrl+Enter` | Mark the task done                                              |
+| `m`          | `Ctrl+M`     | MCP servers                                                     |
 | `,`          | `Ctrl+,`     | Settings                                                        |
 
 In the task view, `Ctrl+C` and `Ctrl+X` copy and cut as usual when text is selected in the reply
@@ -147,6 +148,25 @@ The top bar shows every login's use like the claude-hud status line: the 5-hour 
 the time left in the 5-hour window and the day and time the 7-day window starts over. Dispatch reads it with `claude -p /usage` at start and
 every 5 minutes. That command sends no prompt and uses none of your limit. The task view shows the login, model and effort of the
 last turn. When a login reaches its limit, the card says so and `u` moves the task.
+
+## MCP servers
+
+`m` (`Ctrl+M` in the task view) shows the MCP servers of a login, like `/mcp` in Claude Code: each
+server's state (tools, needs sign-in, failed, off) and where it runs. From the board it shows the
+default login in the start folder, from a task that task's login and folder. `Tab` goes to the next login.
+
+| Key      | Does                                                                          |
+| -------- | ----------------------------------------------------------------------------- |
+| `Enter`  | Sign in (opens the sign-in page in the browser), or reconnect                 |
+| `Space`  | Turn the server off or on for this folder, like `/mcp` does                   |
+| `o`      | Sign out of an HTTP server                                                    |
+| `Delete` | Remove a server of your own config (press twice)                              |
+| `a`      | Add a server to the login: a name, then a URL (`linear https://mcp.linear.app/mcp`) or a command (`files npx -y @scope/server`) |
+
+Dispatch asks a `claude -p` process with no prompt, so the list uses none of your limit. Changes go
+to Claude Code's own config, so the terminal sees them too. New turns use them; a running turn keeps
+the servers it started with. When a turn starts with a server that needs sign-in or failed, the task
+header says so.
 
 ## Settings
 
