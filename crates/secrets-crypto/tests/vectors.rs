@@ -21,7 +21,9 @@ fn hex(v: &Value, key: &str) -> Vec<u8> {
 }
 
 fn arr<const N: usize>(v: &Value, key: &str) -> [u8; N] {
-    hex(v, key).try_into().unwrap_or_else(|_| panic!("{key} is not {N} bytes"))
+    hex(v, key)
+        .try_into()
+        .unwrap_or_else(|_| panic!("{key} is not {N} bytes"))
 }
 
 #[test]
@@ -37,13 +39,25 @@ fn kdf_auk_and_recovery() {
 
     let v = &all["auk"];
     let k2 = secret_key_part(&arr(v, "secretKey"), s(v, "accountId"));
-    assert_eq!(HEXLOWER.encode(&auk(&arr(v, "k1"), &k2, s(v, "accountId"))[..]), s(v, "auk"));
+    assert_eq!(
+        HEXLOWER.encode(&auk(&arr(v, "k1"), &k2, s(v, "accountId"))[..]),
+        s(v, "auk")
+    );
 
-    let full = unlock_key(s(&all["kdf"], "masterPassword"), &arr(v, "secretKey"), &hex(&all["kdf"], "salt"), s(v, "accountId")).unwrap();
+    let full = unlock_key(
+        s(&all["kdf"], "masterPassword"),
+        &arr(v, "secretKey"),
+        &hex(&all["kdf"], "salt"),
+        s(v, "accountId"),
+    )
+    .unwrap();
     assert_eq!(HEXLOWER.encode(&full[..]), s(v, "auk"));
 
     let v = &all["recovery"];
-    assert_eq!(HEXLOWER.encode(&recovery_key(&arr(v, "recoveryCode"), s(v, "accountId"))[..]), s(v, "rk"));
+    assert_eq!(
+        HEXLOWER.encode(&recovery_key(&arr(v, "recoveryCode"), s(v, "accountId"))[..]),
+        s(v, "rk")
+    );
 }
 
 #[test]
@@ -54,8 +68,18 @@ fn key_text() {
     assert_eq!(*secret.text(), s(v, "secretKeyText"));
     let recovery = Code::from_bytes(CodeKind::Recovery, arr(v, "recoveryCode"));
     assert_eq!(*recovery.text(), s(v, "recoveryCodeText"));
-    assert_eq!(&Code::parse(CodeKind::SecretKey, s(v, "secretKeyText")).unwrap().bytes[..], &hex(v, "secretKey")[..]);
-    assert_eq!(&Code::parse(CodeKind::Recovery, s(v, "recoveryCodeText")).unwrap().bytes[..], &hex(v, "recoveryCode")[..]);
+    assert_eq!(
+        &Code::parse(CodeKind::SecretKey, s(v, "secretKeyText"))
+            .unwrap()
+            .bytes[..],
+        &hex(v, "secretKey")[..]
+    );
+    assert_eq!(
+        &Code::parse(CodeKind::Recovery, s(v, "recoveryCodeText"))
+            .unwrap()
+            .bytes[..],
+        &hex(v, "recoveryCode")[..]
+    );
 }
 
 #[test]
@@ -63,13 +87,27 @@ fn sym_and_public_boxes() {
     let all = vectors();
     let v = &all["sealSym"];
     let key: [u8; 32] = arr(v, "key");
-    let boxed = seal_sym_with(&key, s(v, "plaintextUtf8").as_bytes(), s(v, "context"), arr(v, "nonce"));
+    let boxed = seal_sym_with(
+        &key,
+        s(v, "plaintextUtf8").as_bytes(),
+        s(v, "context"),
+        arr(v, "nonce"),
+    );
     assert_eq!(boxed, s(v, "boxed"));
-    assert_eq!(&open_sym(&key, s(v, "boxed"), s(v, "context")).unwrap()[..], s(v, "plaintextUtf8").as_bytes());
+    assert_eq!(
+        &open_sym(&key, s(v, "boxed"), s(v, "context")).unwrap()[..],
+        s(v, "plaintextUtf8").as_bytes()
+    );
 
     let v = &all["sealTo"];
     let recipient: [u8; 32] = arr(v, "recipientPublic");
-    let boxed = seal_to_with(&recipient, s(v, "plaintextUtf8").as_bytes(), s(v, "context"), arr(v, "ephemeralPrivate"), arr(v, "nonce"));
+    let boxed = seal_to_with(
+        &recipient,
+        s(v, "plaintextUtf8").as_bytes(),
+        s(v, "context"),
+        arr(v, "ephemeralPrivate"),
+        arr(v, "nonce"),
+    );
     assert_eq!(boxed, s(v, "boxed"));
     let opened = open_sealed(&arr(v, "recipientPrivate"), s(v, "boxed"), s(v, "context")).unwrap();
     assert_eq!(&opened[..], s(v, "plaintextUtf8").as_bytes());
@@ -79,22 +117,41 @@ fn sym_and_public_boxes() {
 fn keyset_and_key_bundle() {
     let all = vectors();
     let v = &all["keyset"];
-    let ks = Keyset { enc_private: Zeroizing::new(arr(v, "encPrivate")), sig_private: Zeroizing::new(arr(v, "sigPrivate")) };
+    let ks = Keyset {
+        enc_private: Zeroizing::new(arr(v, "encPrivate")),
+        sig_private: Zeroizing::new(arr(v, "sigPrivate")),
+    };
     let key: [u8; 32] = arr(v, "auk");
     let context = format!("keyset:{}", s(v, "accountId"));
     assert_eq!(*ks.to_json(), s(v, "json"));
-    assert_eq!(seal_sym_with(&key, ks.to_json().as_bytes(), &context, arr(v, "nonce")), s(v, "keyset"));
+    assert_eq!(
+        seal_sym_with(&key, ks.to_json().as_bytes(), &context, arr(v, "nonce")),
+        s(v, "keyset")
+    );
     let back = Keyset::from_json(&open_sym(&key, s(v, "keyset"), &context).unwrap()).unwrap();
     assert_eq!(back.enc_public(), ks.enc_public());
 
     let v = &all["keyBundle"];
-    let ks = Keyset { enc_private: Zeroizing::new([0; 32]), sig_private: Zeroizing::new(arr(v, "sigPrivate")) };
+    let ks = Keyset {
+        enc_private: Zeroizing::new([0; 32]),
+        sig_private: Zeroizing::new(arr(v, "sigPrivate")),
+    };
     assert_eq!(HEXLOWER.encode(&ks.sig_public()), s(v, "sigPublic"));
     let msg = key_bundle_message(s(v, "accountId"), &arr(v, "encPublic"));
-    assert_eq!(b64(&sign(&ks.sig_private, msg.as_bytes())), s(v, "signature"));
-    assert!(verify(&arr(v, "sigPublic"), msg.as_bytes(), &unb64(s(v, "signature")).unwrap()));
+    assert_eq!(
+        b64(&sign(&ks.sig_private, msg.as_bytes())),
+        s(v, "signature")
+    );
+    assert!(verify(
+        &arr(v, "sigPublic"),
+        msg.as_bytes(),
+        &unb64(s(v, "signature")).unwrap()
+    ));
     assert_eq!(fingerprint(&arr(v, "sigPublic")), s(v, "fingerprint"));
-    let enc = Keyset { enc_private: Zeroizing::new(arr(&all["keyset"], "encPrivate")), sig_private: Zeroizing::new([0; 32]) };
+    let enc = Keyset {
+        enc_private: Zeroizing::new(arr(&all["keyset"], "encPrivate")),
+        sig_private: Zeroizing::new([0; 32]),
+    };
     assert_eq!(HEXLOWER.encode(&enc.enc_public()), s(v, "encPublic"));
 }
 
@@ -102,10 +159,23 @@ fn keyset_and_key_bundle() {
 fn item_blob() {
     let all = vectors();
     let v = &all["item"];
-    let context = format!("item:{}:{}:{}", s(v, "vaultId"), s(v, "itemId"), v["version"]);
+    let context = format!(
+        "item:{}:{}:{}",
+        s(v, "vaultId"),
+        s(v, "itemId"),
+        v["version"]
+    );
     let opened = open_with(&arr(v, "vaultKey"), None, s(v, "blob"), &context).unwrap();
     let data: Value = serde_json::from_slice(&opened).unwrap();
     assert_eq!(data, v["data"]);
     assert_eq!(&opened[..], s(v, "json").as_bytes());
-    assert_eq!(seal_sym_with(&arr(v, "vaultKey"), s(v, "json").as_bytes(), &context, arr(v, "nonce")), s(v, "blob"));
+    assert_eq!(
+        seal_sym_with(
+            &arr(v, "vaultKey"),
+            s(v, "json").as_bytes(),
+            &context,
+            arr(v, "nonce")
+        ),
+        s(v, "blob")
+    );
 }

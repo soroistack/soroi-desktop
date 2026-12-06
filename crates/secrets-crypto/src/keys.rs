@@ -11,7 +11,9 @@ use crate::{Error, Key, b64, crockford, unb64};
 /// HKDF-SHA256 with a 32-byte output.
 pub fn hkdf(ikm: &[u8], salt: &[u8], info: &str) -> Key {
     let mut out = Zeroizing::new([0u8; 32]);
-    Hkdf::<Sha256>::new(Some(salt), ikm).expand(info.as_bytes(), &mut out[..]).expect("32 bytes is a valid HKDF length");
+    Hkdf::<Sha256>::new(Some(salt), ikm)
+        .expand(info.as_bytes(), &mut out[..])
+        .expect("32 bytes is a valid HKDF length");
     out
 }
 
@@ -28,7 +30,11 @@ pub fn kdf(master_password: &str, salt: &[u8]) -> Result<Key, Error> {
 
 /// `k2` in the spec: the secret key's half of the account unlock key.
 pub fn secret_key_part(secret_key: &[u8; 16], account_id: &str) -> Key {
-    hkdf(secret_key, account_id.as_bytes(), "soroi-secrets/v1/secret-key")
+    hkdf(
+        secret_key,
+        account_id.as_bytes(),
+        "soroi-secrets/v1/secret-key",
+    )
 }
 
 /// The account unlock key from `k1 = kdf(...)` and `k2 = secret_key_part(...)`.
@@ -40,14 +46,23 @@ pub fn auk(k1: &[u8; 32], k2: &[u8; 32], account_id: &str) -> Key {
 }
 
 /// The full unlock: master password + secret key + account salt.
-pub fn unlock_key(master_password: &str, secret_key: &[u8; 16], salt: &[u8], account_id: &str) -> Result<Key, Error> {
+pub fn unlock_key(
+    master_password: &str,
+    secret_key: &[u8; 16],
+    salt: &[u8],
+    account_id: &str,
+) -> Result<Key, Error> {
     let k1 = kdf(master_password, salt)?;
     let k2 = secret_key_part(secret_key, account_id);
     Ok(auk(&k1, &k2, account_id))
 }
 
 pub fn recovery_key(recovery_code: &[u8; 16], account_id: &str) -> Key {
-    hkdf(recovery_code, account_id.as_bytes(), "soroi-secrets/v1/recovery")
+    hkdf(
+        recovery_code,
+        account_id.as_bytes(),
+        "soroi-secrets/v1/recovery",
+    )
 }
 
 /// The account's X25519 (`enc`) and Ed25519 (`sig`) private keys.
@@ -59,7 +74,10 @@ pub struct Keyset {
 
 impl Keyset {
     pub fn new() -> Result<Keyset, Error> {
-        Ok(Keyset { enc_private: crate::random_key()?, sig_private: crate::random_key()? })
+        Ok(Keyset {
+            enc_private: crate::random_key()?,
+            sig_private: crate::random_key()?,
+        })
     }
 
     pub fn enc_public(&self) -> [u8; 32] {
@@ -67,7 +85,9 @@ impl Keyset {
     }
 
     pub fn sig_public(&self) -> [u8; 32] {
-        SigningKey::from_bytes(&self.sig_private).verifying_key().to_bytes()
+        SigningKey::from_bytes(&self.sig_private)
+            .verifying_key()
+            .to_bytes()
     }
 
     /// `{"encPrivate": b64, "sigPrivate": b64}`, the plaintext of `keyset` and `recoveryKeyset`.
@@ -80,13 +100,21 @@ impl Keyset {
     }
 
     pub fn from_json(json: &[u8]) -> Result<Keyset, Error> {
-        let v: serde_json::Value = serde_json::from_slice(json).map_err(|_| Error::Format("keyset json"))?;
+        let v: serde_json::Value =
+            serde_json::from_slice(json).map_err(|_| Error::Format("keyset json"))?;
         let field = |name: &'static str| -> Result<Zeroizing<[u8; 32]>, Error> {
-            let raw = Zeroizing::new(unb64(v.get(name).and_then(|x| x.as_str()).ok_or(Error::Format(name))?)?);
+            let raw = Zeroizing::new(unb64(
+                v.get(name)
+                    .and_then(|x| x.as_str())
+                    .ok_or(Error::Format(name))?,
+            )?);
             let arr: [u8; 32] = raw.as_slice().try_into().map_err(|_| Error::Format(name))?;
             Ok(Zeroizing::new(arr))
         };
-        Ok(Keyset { enc_private: field("encPrivate")?, sig_private: field("sigPrivate")? })
+        Ok(Keyset {
+            enc_private: field("encPrivate")?,
+            sig_private: field("sigPrivate")?,
+        })
     }
 }
 
@@ -102,7 +130,10 @@ pub fn x25519_public(private: &[u8; 32]) -> [u8; 32] {
 }
 
 pub fn key_bundle_message(account_id: &str, enc_public: &[u8; 32]) -> String {
-    format!("soroi-secrets/v1/key-bundle:{account_id}:{}", b64(enc_public))
+    format!(
+        "soroi-secrets/v1/key-bundle:{account_id}:{}",
+        b64(enc_public)
+    )
 }
 
 pub fn sign(sig_private: &[u8; 32], message: &[u8]) -> [u8; 64] {
@@ -110,8 +141,12 @@ pub fn sign(sig_private: &[u8; 32], message: &[u8]) -> [u8; 64] {
 }
 
 pub fn verify(sig_public: &[u8; 32], message: &[u8], signature: &[u8]) -> bool {
-    let Ok(key) = VerifyingKey::from_bytes(sig_public) else { return false };
-    let Ok(sig) = ed25519_dalek::Signature::from_slice(signature) else { return false };
+    let Ok(key) = VerifyingKey::from_bytes(sig_public) else {
+        return false;
+    };
+    let Ok(sig) = ed25519_dalek::Signature::from_slice(signature) else {
+        return false;
+    };
     key.verify_strict(message, &sig).is_ok()
 }
 

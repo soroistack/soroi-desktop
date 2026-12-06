@@ -21,6 +21,11 @@ fi
 for extra in "$dir"/assets/*.policy "$dir"/assets/*.service; do
   if [ -f "$extra" ]; then cp "$extra" "$name/"; fi
 done
+# Secrets ships its browser extension. The app finds it in ../share/<app>/extension.
+if [ -x "$dir/extension/build.sh" ]; then
+  "$dir/extension/build.sh" >/dev/null
+  cp -r "$dir/extension/dist" "$name/extension"
+fi
 tar czf "$name.tar.gz" "$name"
 # macOS has shasum. The Debian build container has only sha256sum.
 if command -v sha256sum >/dev/null; then sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"; else shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"; fi

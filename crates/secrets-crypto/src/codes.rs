@@ -9,7 +9,9 @@ pub fn b64(bytes: &[u8]) -> String {
 }
 
 pub fn unb64(text: &str) -> Result<Vec<u8>, Error> {
-    BASE64URL_NOPAD.decode(text.as_bytes()).map_err(|_| Error::Format("base64url"))
+    BASE64URL_NOPAD
+        .decode(text.as_bytes())
+        .map_err(|_| Error::Format("base64url"))
 }
 
 static CROCKFORD: LazyLock<Encoding> = LazyLock::new(|| {
@@ -49,11 +51,17 @@ pub struct Code {
 
 impl Code {
     pub fn new(kind: CodeKind) -> Result<Code, Error> {
-        Ok(Code { kind, bytes: Zeroizing::new(crate::random::<16>()?) })
+        Ok(Code {
+            kind,
+            bytes: Zeroizing::new(crate::random::<16>()?),
+        })
     }
 
     pub fn from_bytes(kind: CodeKind, bytes: [u8; 16]) -> Code {
-        Code { kind, bytes: Zeroizing::new(bytes) }
+        Code {
+            kind,
+            bytes: Zeroizing::new(bytes),
+        }
     }
 
     pub fn text(&self) -> Zeroizing<String> {
@@ -71,9 +79,14 @@ impl Code {
     /// Reads a code as typed. Dashes, spaces and case are ignored.
     pub fn parse(kind: CodeKind, text: &str) -> Result<Code, Error> {
         let clean: Zeroizing<String> = Zeroizing::new(
-            text.chars().filter(|c| *c != '-' && !c.is_whitespace()).map(|c| c.to_ascii_uppercase()).collect(),
+            text.chars()
+                .filter(|c| *c != '-' && !c.is_whitespace())
+                .map(|c| c.to_ascii_uppercase())
+                .collect(),
         );
-        let body = clean.strip_prefix(kind.prefix()).ok_or(Error::Format("code prefix"))?;
+        let body = clean
+            .strip_prefix(kind.prefix())
+            .ok_or(Error::Format("code prefix"))?;
         if body.len() != 26 {
             return Err(Error::Format("code length"));
         }
@@ -87,8 +100,15 @@ impl Code {
                 })
                 .collect(),
         );
-        let raw = Zeroizing::new(CROCKFORD.decode(body.as_bytes()).map_err(|_| Error::Format("code characters"))?);
-        let bytes: [u8; 16] = raw.as_slice().try_into().map_err(|_| Error::Format("code length"))?;
+        let raw = Zeroizing::new(
+            CROCKFORD
+                .decode(body.as_bytes())
+                .map_err(|_| Error::Format("code characters"))?,
+        );
+        let bytes: [u8; 16] = raw
+            .as_slice()
+            .try_into()
+            .map_err(|_| Error::Format("code length"))?;
         Ok(Code::from_bytes(kind, bytes))
     }
 }
@@ -109,12 +129,23 @@ mod tests {
         let text = code.text();
         assert_eq!(text.len(), 3 + 26 + 4);
         let parts: Vec<&str> = text.split('-').collect();
-        assert_eq!(parts.iter().map(|p| p.len()).collect::<Vec<_>>(), vec![2, 6, 6, 6, 6, 2]);
+        assert_eq!(
+            parts.iter().map(|p| p.len()).collect::<Vec<_>>(),
+            vec![2, 6, 6, 6, 6, 2]
+        );
         let typed = text.to_lowercase().replace('-', " ");
-        assert_eq!(*Code::parse(CodeKind::SecretKey, &typed).unwrap().bytes, [0xab; 16]);
+        assert_eq!(
+            *Code::parse(CodeKind::SecretKey, &typed).unwrap().bytes,
+            [0xab; 16]
+        );
         assert!(Code::parse(CodeKind::Recovery, &text).is_err());
-        let zero = Code::from_bytes(CodeKind::Recovery, [0; 16]).text().replace('0', "o");
-        assert_eq!(*Code::parse(CodeKind::Recovery, &zero).unwrap().bytes, [0; 16]);
+        let zero = Code::from_bytes(CodeKind::Recovery, [0; 16])
+            .text()
+            .replace('0', "o");
+        assert_eq!(
+            *Code::parse(CodeKind::Recovery, &zero).unwrap().bytes,
+            [0; 16]
+        );
     }
 
     #[test]

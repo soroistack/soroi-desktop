@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "Soroi Secrets",
+  "version": "0.1.0",
+  "description": "Fills logins from the Soroi Secrets desktop app when you ask.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAk4CEOB8DZFlOmDSkzt/szNiga6xnXuCPlGaUF+JcY58whIdTOaitnjvg4edohBLXwF6mkRa6DsBox14zUa45V83R7v6ml6k0gOniP83puV1C7ryE7SYtkCakcliV4snVCmZIrtBP6Evgknfpq4Ty1g2ihpKL2KcJQFCoRWweeBcffuIlNPLpMK57xJxwKUo0GpxKDlF8h1RJJkAatpQfYzFBoyNWrDde2nNQoUj5On/+lb2jrAo+bkxxsTCTT0fqMa+nCEljROlgw3QeDu2MD/hCfh+zb+VEJGRkyFpWpN4kG6dkLISfnmIviKYqX/MhWdLbUAnUgZDkAB9PZ2+sxwIDAQAB",
+  "minimum_chrome_version": "116",
+  "permissions": ["activeTab", "scripting", "nativeMessaging", "contextMenus", "storage"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Fill with Secrets",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "commands": {
+    "fill": {
+      "suggested_key": { "default": "Ctrl+Shift+L" },
+      "description": "Fill the next field with Secrets"
+    }
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  }
+}
