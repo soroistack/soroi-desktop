@@ -29,10 +29,10 @@ pub struct NewAccount {
 pub struct Session {
     pub store: Store,
     pub account: AccountFile,
-    keyset: Keyset,
-    secret_key: Zeroizing<[u8; 16]>,
-    vault_keys: HashMap<(String, u32), Key>,
-    inbox_keys: HashMap<(String, u32), Key>,
+    pub(crate) keyset: Keyset,
+    pub(crate) secret_key: Zeroizing<[u8; 16]>,
+    pub(crate) vault_keys: HashMap<(String, u32), Key>,
+    pub(crate) inbox_keys: HashMap<(String, u32), Key>,
     pub copy: LocalCopy,
     pub entries: Vec<Entry>,
     pub vault_names: HashMap<String, String>,
@@ -66,13 +66,13 @@ fn err(e: crypto::Error) -> String {
     e.to_string()
 }
 
-struct Unlocked {
+pub(crate) struct Unlocked {
     keyset: Keyset,
     auk: Key,
     secret_key: Zeroizing<[u8; 16]>,
 }
 
-fn open_with_password(a: &AccountFile, password: &str) -> Result<Unlocked, String> {
+pub(crate) fn open_with_password(a: &AccountFile, password: &str) -> Result<Unlocked, String> {
     let salt = unb64(&a.salt).map_err(err)?;
     let k1 = crypto::kdf(password, &salt).map_err(err)?;
     let sk_raw = open_sym(
@@ -97,7 +97,7 @@ fn open_with_password(a: &AccountFile, password: &str) -> Result<Unlocked, Strin
 }
 
 /// Builds the account fields for a password and secret key. Used on create, password change and recovery.
-fn seal_account(
+pub(crate) fn seal_account(
     a: &mut AccountFile,
     keyset: &Keyset,
     password: &str,
@@ -122,7 +122,11 @@ fn seal_account(
     Ok(auk)
 }
 
-fn seal_recovery(a: &mut AccountFile, keyset: &Keyset, code: &Code) -> Result<(), String> {
+pub(crate) fn seal_recovery(
+    a: &mut AccountFile,
+    keyset: &Keyset,
+    code: &Code,
+) -> Result<(), String> {
     let rk = crypto::recovery_key(&code.bytes, &a.account_id);
     a.recovery_keyset = seal_sym(
         &rk,
@@ -131,6 +135,21 @@ fn seal_recovery(a: &mut AccountFile, keyset: &Keyset, code: &Code) -> Result<()
     )
     .map_err(err)?;
     Ok(())
+}
+
+/// Opens a keyset with the master password and secret key, for an account from the server.
+pub(crate) fn open_keyset(
+    a: &AccountFile,
+    password: &str,
+    secret_key: &[u8; 16],
+) -> Result<Keyset, String> {
+    let salt = unb64(&a.salt).map_err(err)?;
+    let k1 = crypto::kdf(password, &salt).map_err(err)?;
+    let k2 = crypto::secret_key_part(secret_key, &a.account_id);
+    let auk = crypto::auk(&k1, &k2, &a.account_id);
+    let json = open_sym(&auk, &a.keyset, &format!("keyset:{}", a.account_id))
+        .map_err(|_| "Wrong master password or secret key".to_string())?;
+    Keyset::from_json(&json).map_err(err)
 }
 
 pub fn check_password(password: &str) -> Result<(), String> {
@@ -142,7 +161,12 @@ pub fn check_password(password: &str) -> Result<(), String> {
 
 impl Session {
     /// A new account with a personal vault, saved locally. The codes go into the recovery kit.
-    pub fn create(store: Store, password: &str) -> Result<(Session, NewAccount), String> {
+    /// `user_id` is the Soroi user id when the account goes to Soroi next.
+    pub fn create(
+        store: Store,
+        password: &str,
+        user_id: Option<&str>,
+    ) -> Result<(Session, NewAccount), String> {
         check_password(password)?;
         if store.has_account() {
             return Err("This computer already has a Secrets account".into());
@@ -150,7 +174,7 @@ impl Session {
         let keyset = Keyset::new().map_err(err)?;
         let secret_key = Code::new(CodeKind::SecretKey).map_err(err)?;
         let recovery_code = Code::new(CodeKind::Recovery).map_err(err)?;
-        let account_id = new_id();
+        let account_id = user_id.map_or_else(new_id, str::to_string);
         let enc_public = keyset.enc_public();
         let bundle = crypto::key_bundle_message(&account_id, &enc_public);
         let mut a = AccountFile {
@@ -272,6 +296,28 @@ impl Session {
         )
     }
 
+    /// A session for an account that was just written to `store`.
+    pub(crate) fn open_new(
+        store: Store,
+        account: AccountFile,
+        keyset: Keyset,
+        secret_key: Zeroizing<[u8; 16]>,
+        auk: Key,
+    ) -> Result<Session, String> {
+        let _ = keystore::put(&account.account_id, &auk, &secret_key);
+        let copy = store.load_copy()?;
+        Session::open(
+            store,
+            account,
+            Unlocked {
+                keyset,
+                auk,
+                secret_key,
+            },
+            copy,
+        )
+    }
+
     fn open(
         store: Store,
         account: AccountFile,
@@ -298,7 +344,10 @@ impl Session {
         Ok(s)
     }
 
-    fn load_keys(&mut self) {
+    pub(crate) fn load_keys(&mut self) {
+        self.vault_keys.clear();
+        self.inbox_keys.clear();
+        self.vault_names.clear();
         let me = self.account.account_id.clone();
         for g in self.copy.grants.iter().filter(|g| g.user_id == me) {
             let context = format!("vault-key:{}:{}", g.vault_id, g.key_version);
@@ -310,35 +359,63 @@ impl Session {
             }
         }
         for v in &self.copy.vaults {
-            let Some(current) = self.vault_keys.get(&(v.id.clone(), v.key_version)).cloned() else {
-                continue;
-            };
-            for h in &v.history {
+            // Each older key is sealed with the one above it.
+            let mut history: Vec<_> = v.history.iter().collect();
+            history.sort_by_key(|h| std::cmp::Reverse(h.key_version));
+            for h in history {
+                let Some(above) = self
+                    .vault_keys
+                    .get(&(v.id.clone(), h.key_version + 1))
+                    .cloned()
+                else {
+                    continue;
+                };
                 let context = format!("vault-key-history:{}:{}", v.id, h.key_version);
-                if let Ok(raw) = open_sym(&current, &h.key, &context)
+                if let Ok(raw) = open_sym(&above, &h.key, &context)
                     && let Ok(key) = <[u8; 32]>::try_from(raw.as_slice())
                 {
                     self.vault_keys
                         .insert((v.id.clone(), h.key_version), Zeroizing::new(key));
                 }
             }
-            if let Ok(raw) = open_sym(
-                &current,
-                &v.inbox_private,
-                &format!("vault-inbox:{}:{}", v.id, v.key_version),
-            ) && let Ok(key) = <[u8; 32]>::try_from(raw.as_slice())
+            let current = self.vault_keys.get(&(v.id.clone(), v.key_version)).cloned();
+            if let Some(current) = &current
+                && let Ok(raw) = open_sym(
+                    current,
+                    &v.inbox_private,
+                    &format!("vault-inbox:{}:{}", v.id, v.key_version),
+                )
+                && let Ok(key) = <[u8; 32]>::try_from(raw.as_slice())
             {
                 self.inbox_keys
                     .insert((v.id.clone(), v.key_version), Zeroizing::new(key));
             }
-            let name = open_sym(&current, &v.name, &format!("vault-name:{}", v.id))
-                .map(|n| String::from_utf8_lossy(&n).into_owned())
-                .unwrap_or_else(|_| "Vault".into());
+            let name = if v.name.starts_with("x1.") {
+                current
+                    .and_then(|k| open_sym(&k, &v.name, &format!("vault-name:{}", v.id)).ok())
+                    .map(|n| String::from_utf8_lossy(&n).into_owned())
+                    .unwrap_or_else(|| "Vault".into())
+            } else {
+                v.name.clone()
+            };
             self.vault_names.insert(v.id.clone(), name);
         }
     }
 
-    fn open_blob(
+    /// True when the vault is on the server and this account may change it.
+    pub fn can_edit(&self, vault_id: &str) -> bool {
+        self.copy
+            .remote
+            .get(vault_id)
+            .is_none_or(|r| r.can_edit && !r.rotate_due)
+    }
+
+    /// Local versions newer than the server's, waiting for a push.
+    pub fn unsynced(&self, row: &ItemRow) -> bool {
+        row.version > self.copy.synced.get(&row.id).copied().unwrap_or(0)
+    }
+
+    pub(crate) fn open_blob(
         &self,
         vault_id: &str,
         item_id: &str,
@@ -361,7 +438,7 @@ impl Session {
         serde_json::from_slice(&json).map_err(|e| e.to_string())
     }
 
-    fn open_items(&mut self) -> Result<(), String> {
+    pub(crate) fn open_items(&mut self) -> Result<(), String> {
         self.entries.clear();
         self.broken.clear();
         let mut agent_writes = vec![];
@@ -390,8 +467,15 @@ impl Session {
             let Some(e) = self.entries.iter().find(|e| e.row.id == id) else {
                 continue;
             };
-            let (data, source) = (e.data.clone(), e.row.source.clone());
-            self.write(&id, data, &source)?;
+            if !self.can_edit(&e.row.vault_id) {
+                continue;
+            }
+            let (data, source, deleted) = (
+                e.data.clone(),
+                e.row.source.clone(),
+                e.row.deleted_at.clone(),
+            );
+            self.write_version(&id, data, &source, deleted, false)?;
         }
         Ok(())
     }
@@ -440,7 +524,7 @@ impl Session {
         self.entries.iter().find(|e| e.row.id == id)
     }
 
-    fn save(&self) -> Result<(), String> {
+    pub(crate) fn save(&self) -> Result<(), String> {
         if self.read_only {
             return Err("A backup opens read-only".into());
         }
@@ -513,12 +597,6 @@ impl Session {
         Session::unlock_password(store, password)
     }
 
-    fn mark_pending(&mut self, id: &str) {
-        if !self.copy.pending.iter().any(|p| p == id) {
-            self.copy.pending.push(id.to_string());
-        }
-    }
-
     /// A new item in the personal vault (or `vault_id`). Returns its id.
     pub fn add(&mut self, vault_id: Option<&str>, data: ItemData) -> Result<String, String> {
         let vault = match vault_id {
@@ -527,6 +605,9 @@ impl Session {
         }
         .ok_or("No vault")?
         .clone();
+        if !self.can_edit(&vault.id) {
+            return Err("You can read this vault, but not change it".into());
+        }
         let key = self
             .vault_keys
             .get(&(vault.id.clone(), vault.key_version))
@@ -554,9 +635,10 @@ impl Session {
             value_changed_at: now,
             blob,
         };
-        self.copy.versions.push(version_row(&row));
+        let mut version = version_row(&row);
+        version.value_changed = true;
+        self.copy.versions.push(version);
         self.copy.items.push(row.clone());
-        self.mark_pending(&id);
         self.save()?;
         self.entries.push(Entry { row, data });
         Ok(id)
@@ -564,10 +646,19 @@ impl Session {
 
     /// Writes `data` as the next version of an item.
     pub fn update(&mut self, id: &str, data: ItemData) -> Result<(), String> {
-        self.write(id, data, "user")
+        let deleted = self.entry(id).and_then(|e| e.row.deleted_at.clone());
+        self.write_version(id, data, "user", deleted, true)
     }
 
-    fn write(&mut self, id: &str, data: ItemData, source: &str) -> Result<(), String> {
+    /// Seals `data` as the next version. `check` refuses vaults this account may only read.
+    pub(crate) fn write_version(
+        &mut self,
+        id: &str,
+        data: ItemData,
+        source: &str,
+        deleted_at: Option<String>,
+        check: bool,
+    ) -> Result<(), String> {
         let i = self
             .copy
             .items
@@ -575,6 +666,9 @@ impl Session {
             .position(|r| r.id == id)
             .ok_or("No such item")?;
         let mut row = self.copy.items[i].clone();
+        if check && !self.can_edit(&row.vault_id) {
+            return Err("You can read this vault, but not change it".into());
+        }
         let vault = self
             .copy
             .vaults
@@ -597,12 +691,14 @@ impl Session {
         row.updated_at = now_iso();
         row.updated_by = self.account.account_id.clone();
         row.source = source.into();
+        row.deleted_at = deleted_at;
         if changed {
             row.value_changed_at = row.updated_at.clone();
         }
-        self.copy.versions.push(version_row(&row));
+        let mut version = version_row(&row);
+        version.value_changed = changed;
+        self.copy.versions.push(version);
         self.copy.items[i] = row.clone();
-        self.mark_pending(id);
         self.save()?;
         match self.entries.iter_mut().find(|e| e.row.id == id) {
             Some(e) => *e = Entry { row, data },
@@ -611,21 +707,24 @@ impl Session {
         Ok(())
     }
 
-    /// Moves to trash, or back out of it.
+    /// Moves to trash, or back out of it. Both are a new version, as on the server.
     pub fn set_trashed(&mut self, id: &str, trashed: bool) -> Result<(), String> {
-        let at = trashed.then(now_iso);
-        for r in self.copy.items.iter_mut().filter(|r| r.id == id) {
-            r.deleted_at = at.clone();
-        }
-        for e in self.entries.iter_mut().filter(|e| e.row.id == id) {
-            e.row.deleted_at = at.clone();
-        }
-        self.mark_pending(id);
-        self.save()
+        let e = self.entry(id).ok_or("No such item")?;
+        let data = e.data.clone();
+        let at = if trashed {
+            Some(e.row.deleted_at.clone().unwrap_or_else(now_iso))
+        } else {
+            None
+        };
+        self.write_version(id, data, "user", at, true)
     }
 
     /// Deletes an item from trash and its history, on this computer.
     pub fn purge(&mut self, id: &str) -> Result<(), String> {
+        if !self.copy.purged.iter().any(|p| p == id) {
+            self.copy.purged.push(id.to_string());
+        }
+        self.copy.synced.remove(id);
         self.copy.items.retain(|r| r.id != id);
         self.copy.versions.retain(|v| v.item_id != id);
         self.entries.retain(|e| e.row.id != id);
@@ -661,7 +760,7 @@ impl Session {
             .find(|(v, _)| v.version == version)
             .ok_or("No such version")?
             .1?;
-        self.write(id, data, "user")
+        self.update(id, data)
     }
 
     pub fn change_password(&mut self, current: &str, new: &str) -> Result<(), String> {
@@ -691,7 +790,7 @@ impl Session {
     }
 }
 
-fn version_row(row: &ItemRow) -> VersionRow {
+pub(crate) fn version_row(row: &ItemRow) -> VersionRow {
     VersionRow {
         item_id: row.id.clone(),
         version: row.version,
@@ -700,11 +799,13 @@ fn version_row(row: &ItemRow) -> VersionRow {
         updated_at: row.updated_at.clone(),
         updated_by: row.updated_by.clone(),
         source: row.source.clone(),
+        deleted: row.deleted_at.is_some(),
+        value_changed: false,
     }
 }
 
 /// A vault with key version 1, a grant for the account and an inbox key for agent writes.
-fn new_vault(
+pub(crate) fn new_vault(
     copy: &mut LocalCopy,
     a: &AccountFile,
     kind: &str,
@@ -717,7 +818,7 @@ fn new_vault(
     copy.vaults.push(VaultRow {
         id: id.clone(),
         kind: kind.into(),
-        name: seal_sym(&key, name.as_bytes(), &format!("vault-name:{id}")).map_err(err)?,
+        name: name.into(),
         key_version: 1,
         inbox_public: b64(&crypto::x25519_public(&inbox_private)),
         inbox_private: seal_sym(&key, &inbox_private[..], &format!("vault-inbox:{id}:1"))
@@ -728,7 +829,7 @@ fn new_vault(
         vault_id: id.clone(),
         user_id: a.account_id.clone(),
         key_version: 1,
-        role: "owner".into(),
+        role: "edit".into(),
         grant: seal_to(&enc_public, &key[..], &format!("vault-key:{id}:1")).map_err(err)?,
     });
     Ok(id)
@@ -760,7 +861,7 @@ pub mod tests {
     #[test]
     fn create_unlock_edit_history_trash() {
         let store = temp_store("flow");
-        let (mut s, kit) = Session::create(store.clone(), "correct horse battery").unwrap();
+        let (mut s, kit) = Session::create(store.clone(), "correct horse battery", None).unwrap();
         let id = s
             .add(None, login("GitHub", "https://github.com", "kaarel", "pw1"))
             .unwrap();
@@ -776,11 +877,12 @@ pub mod tests {
         assert_eq!(e.data.password(), Some("pw2"));
         assert!(e.row.deleted_at.is_some());
         let h = s.history(&id);
-        assert_eq!(h.len(), 2);
-        assert_eq!(h[1].1.as_ref().unwrap().password(), Some("pw1"));
+        assert_eq!(h.len(), 3, "trash is a version too");
+        assert!(h[0].0.deleted);
+        assert_eq!(h[2].1.as_ref().unwrap().password(), Some("pw1"));
         s.restore_version(&id, 1).unwrap();
         assert_eq!(s.entry(&id).unwrap().data.password(), Some("pw1"));
-        assert_eq!(s.entry(&id).unwrap().row.version, 3);
+        assert_eq!(s.entry(&id).unwrap().row.version, 4);
         drop(s);
 
         let s = Session::recover(
@@ -804,7 +906,7 @@ pub mod tests {
     #[test]
     fn agent_write_is_resealed() {
         let store = temp_store("agent");
-        let (s, _) = Session::create(store.clone(), "correct horse battery").unwrap();
+        let (s, _) = Session::create(store.clone(), "correct horse battery", None).unwrap();
         let v = s.personal_vault().unwrap().clone();
         let mut copy = s.copy.clone();
         drop(s);

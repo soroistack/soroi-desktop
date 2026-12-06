@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
 use crate::backup;
+use crate::cloud::{Cloud, Connection};
+use crate::connect::Link;
 use crate::generate::{self, Recipe};
 use crate::ipc::{self, Ask, Pending};
 use crate::model::{ItemData, Kind};
@@ -79,6 +81,8 @@ pub enum Gate {
         password: String,
         repeat: String,
     },
+    /// Work that needs the vault closed for a moment, like the first upload to Soroi.
+    Busy(String),
     /// The codes to save after create or restore. `restored` means the old recovery code is gone.
     Kit {
         kit: Option<NewAccount>,
@@ -97,6 +101,13 @@ pub struct Draft {
 pub enum Done {
     Session(Session),
     Created(Session, NewAccount),
+    /// Connected to Soroi, or tried to. `kit` holds new codes when the account changed id.
+    Linked {
+        session: Session,
+        conn: Option<Connection>,
+        kit: Option<NewAccount>,
+        error: Option<String>,
+    },
     Failed(String),
 }
 
@@ -215,6 +226,11 @@ pub struct App {
     last_backup_check: Option<Instant>,
     pub main_shown: bool,
     pub listening: Result<(), String>,
+    pub cloud: Cloud,
+    pub link: Link,
+    /// The connect step to show again when the work for it fails.
+    pub link_retry: Option<Link>,
+    pub relay: crate::relay::Relay,
 }
 
 impl App {
@@ -271,6 +287,10 @@ impl App {
             last_backup_check: None,
             main_shown: !opts.serve,
             listening,
+            cloud: Cloud::new(if opts.demo { None } else { Connection::load() }),
+            link: Link::Idle,
+            link_retry: None,
+            relay: Default::default(),
         };
         // The first request came in before the window, on the same socket.
         if let Some(p) = first {
@@ -367,7 +387,21 @@ impl App {
                 };
                 self.after_unlock();
             }
-            Done::Failed(e) => self.toast(false, e),
+            Done::Linked {
+                session,
+                conn,
+                kit,
+                error,
+            } => {
+                self.finish_link(session, conn, kit, error);
+                self.after_unlock();
+            }
+            Done::Failed(e) => {
+                if let Some(l) = self.link_retry.take() {
+                    self.link = l;
+                }
+                self.toast(false, e)
+            }
         }
     }
 
@@ -382,6 +416,7 @@ impl App {
 
     /// Locks now: drops the keys and every opened item.
     pub fn lock(&mut self) {
+        self.cloud.stop();
         self.session = None;
         self.draft = None;
         self.revealed.clear();
@@ -528,6 +563,24 @@ impl eframe::App for App {
             self.applied = Some(t);
         }
         self.poll_work();
+        self.poll_link(&ctx);
+        if let Some(s) = self.session.as_mut() {
+            self.cloud.tick(&ctx, s);
+        }
+        // A request window started by the browser or a shortcut does not answer agents.
+        if !self.serve && !self.demo {
+            let conn = self
+                .cloud
+                .conn
+                .as_ref()
+                .filter(|_| !matches!(self.cloud.status, crate::cloud::Status::SignedOut(_)));
+            if let Some(e) = self.relay.tick(&ctx, conn, self.session.as_mut()) {
+                self.toast(false, e);
+            }
+            if std::mem::take(&mut self.relay.changed) {
+                self.cloud.soon();
+            }
+        }
         self.take_requests(&ctx);
         self.auto_lock(&ctx);
         self.clear_clipboard(&ctx);
@@ -538,6 +591,9 @@ impl eframe::App for App {
             views::shell(ui, &t, self);
             if !self.queue.is_empty() {
                 views::request::window(&ctx, &t, self);
+            }
+            if !self.relay.waiting.is_empty() {
+                views::agent::window(&ctx, &t, self);
             }
         } else {
             views::request::root(ui, &t, self);

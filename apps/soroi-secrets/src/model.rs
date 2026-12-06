@@ -37,6 +37,16 @@ impl Kind {
         }
     }
 
+    /// The kind's main field, as in the web app: what `secret://<vault>/<item>` gives.
+    pub fn main_field(self) -> (&'static str, &'static str) {
+        match self {
+            Kind::Login => ("password", "Password"),
+            Kind::ApiKey => ("key", "Key"),
+            Kind::Env => ("env", "Contents"),
+            Kind::Note => ("text", "Text"),
+        }
+    }
+
     pub fn plural(self) -> &'static str {
         match self {
             Kind::Login => "Logins",
@@ -115,12 +125,8 @@ impl Drop for ItemData {
 
 impl ItemData {
     pub fn new(kind: Kind) -> ItemData {
-        let fields = match kind {
-            Kind::Login => vec![Field::new("password", "Password", "secret", "")],
-            Kind::ApiKey => vec![Field::new("password", "Key", "secret", "")],
-            Kind::Env => vec![Field::new("env", "Env file", "secret", "")],
-            Kind::Note => vec![],
-        };
+        let (id, label) = kind.main_field();
+        let fields = vec![Field::new(id, label, "secret", "")];
         ItemData {
             kind: kind.key().into(),
             name: String::new(),
@@ -143,6 +149,7 @@ impl ItemData {
 
     pub fn password(&self) -> Option<&str> {
         self.field("password")
+            .or_else(|| self.field("key"))
             .map(|f| f.value.as_str())
             .filter(|v| !v.is_empty())
     }
@@ -232,12 +239,13 @@ pub fn origin(url: &str) -> Option<String> {
 pub struct VaultRow {
     pub id: String,
     pub kind: String,
-    /// `sealSym(vaultKey, name, "vault-name:<vaultId>")`.
+    /// Plain: "Personal", or the team vault's name. Copies made before the spec change hold
+    /// `sealSym(vaultKey, name, "vault-name:<vaultId>")`; `load_keys` still opens those.
     pub name: String,
     pub key_version: u32,
     pub inbox_public: String,
     pub inbox_private: String,
-    /// Older vault keys, each sealed with the current one.
+    /// The key chain: key n-1 sealed with key n, as `previousKey` of key n in the pull.
     #[serde(default)]
     pub history: Vec<KeyHistoryRow>,
 }
@@ -287,6 +295,10 @@ pub struct VersionRow {
     pub updated_at: String,
     pub updated_by: String,
     pub source: String,
+    #[serde(default)]
+    pub deleted: bool,
+    #[serde(default)]
+    pub value_changed: bool,
 }
 
 pub fn item_context(vault_id: &str, item_id: &str, version: u32) -> String {

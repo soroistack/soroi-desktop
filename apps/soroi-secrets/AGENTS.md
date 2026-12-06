@@ -1,8 +1,8 @@
 # AGENTS.md
 
 Rules the code does not show. Secrets is an end-to-end encrypted password manager. It is local-first: the
-vault works with no account. Sync with Soroi Secrets (`apps/secrets` in the Soroi web repo, ~/Code/soroi) comes
-later through the `e2e.*` API.
+vault works with no account. Sync with Soroi Secrets (`apps/secrets` in the Soroi web repo, ~/Code/soroi) uses
+the `e2e.*` API and is optional.
 
 ## Before you finish
 
@@ -30,10 +30,26 @@ the CLAUDE.md at the repository root.
   token is defense in depth, not a boundary.
 - Never test fill or auto-type on real accounts. Use `extension/test/login.html`.
 
+## Sync and relay
+
+- Network calls run on worker threads (`cloud`, `relay`). Crypto and the local copy stay on the UI thread.
+- Each local version goes up on its own, so the server history matches. A conflict merges per field
+  (`sync::merge`); when both sides changed a field, the newer change wins.
+- The account id is the Soroi user id. A local-only account gets the user id on its first upload, which
+  makes a new recovery code (the id is part of the recovery key). Show the new kit.
+- A local-only account that signs in to an existing server account writes a `before-connect-*.json` backup
+  first and builds the new copy in `joining/` before it replaces the files.
+- The relay answers agents only while the app is open, unlocked and connected, never from `--serve`. It
+  sends no field value. Trash and undo wait for the approval window. Pushes for a request carry its
+  `relayRequestId`, so the server records the agent as the source.
+- Never test with the owner's real Soroi account. Use a local web app with a test user.
+
 ## Structure
 
 - Rust 2024, eframe/egui 0.37, painted widgets. `src/theme/` follows the other Soroi Desktop apps. No borders.
 - `vault` (session, keys, items), `store` (files), `keystore` (quick unlock), `ipc` (socket), `requests`
-  (answers without a window), `nativehost` (browser messages), `autotype`, `run` + `mask` + `refs`, `backup`, `kit`.
+  (answers without a window), `nativehost` (browser messages), `autotype`, `run` + `mask` + `refs`, `backup`, `kit`,
+  `api` (tRPC client), `sync` (pull, push, merge, keys), `cloud` (sync loop), `connect` + `signin` (Soroi
+  sign-in), `relay` (MCP requests from agents).
 - One process owns the vault. Other calls (`run`, `fill`, the native host) talk to it over the socket. When none
   runs, they start `soroi-secrets --serve`, which answers fast requests and opens a window only when needed.

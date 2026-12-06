@@ -4364,6 +4364,7 @@ dependencies = [
  "soroi-desktop-keys",
  "soroi-desktop-theme",
  "soroi-secrets-crypto",
+ "ureq",
  "wayland-client",
  "wayland-protocols-misc",
  "zeroize",

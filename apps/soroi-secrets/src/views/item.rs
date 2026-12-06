@@ -298,7 +298,10 @@ fn fields(ui: &mut Ui, t: &Theme, app: &mut App, d: &ItemData) {
                     false,
                 ),
             }
-        } else if f.kind == "secret" && d.kind() == Some(Kind::Env) {
+        } else if f.kind == "secret"
+            && ((d.kind() == Some(Kind::Env) && f.id == "env")
+                || (d.kind() == Some(Kind::Note) && f.id == "text"))
+        {
             env_block(ui, t, app, f);
         } else {
             value_row(
@@ -345,9 +348,18 @@ fn fields(ui: &mut Ui, t: &Theme, app: &mut App, d: &ItemData) {
     }
 }
 
+/// A multi-line secret: an env file (values hidden per line) or a note's text.
 fn env_block(ui: &mut Ui, t: &Theme, app: &mut App, f: &Field) {
     let shown = app.revealed.iter().any(|r| r == &f.id);
-    let lines = crate::refs::parse_dotenv(&f.value);
+    let env = f.id == "env";
+    let lines: Vec<(String, zeroize::Zeroizing<String>)> = if env {
+        crate::refs::parse_dotenv(&f.value)
+    } else {
+        f.value
+            .lines()
+            .map(|l| (String::new(), zeroize::Zeroizing::new(l.to_string())))
+            .collect()
+    };
     egui::Frame::NONE
         .fill(t.overlay)
         .corner_radius(8)
@@ -355,11 +367,16 @@ fn env_block(ui: &mut Ui, t: &Theme, app: &mut App, f: &Field) {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                parts::small(ui, t, &format!("Env file · {} variables", lines.len()));
+                let title = if env {
+                    format!("Env file · {} variables", lines.len())
+                } else {
+                    f.label.clone()
+                };
+                parts::small(ui, t, &title);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if parts::icon_button(ui, t, Icon::Copy, "Copy file").clicked() {
+                    if parts::icon_button(ui, t, Icon::Copy, "Copy").clicked() {
                         let ctx = ui.ctx().clone();
-                        app.copy(&ctx, &f.value, "Env file");
+                        app.copy(&ctx, &f.value, if env { "Env file" } else { "Text" });
                     }
                     if parts::icon_button(
                         ui,
@@ -377,15 +394,27 @@ fn env_block(ui: &mut Ui, t: &Theme, app: &mut App, f: &Field) {
                     }
                 });
             });
+            if !env && !shown {
+                ui.label(
+                    egui::RichText::new("•".repeat(10))
+                        .font(crate::theme::font(W::Mono, 13.0))
+                        .color(t.text),
+                );
+                return;
+            }
             for (k, v) in &lines {
                 let value = if shown {
                     v.to_string()
                 } else {
                     "•".repeat(10)
                 };
+                let line = if env { format!("{k}={value}") } else { value };
                 ui.label(
-                    egui::RichText::new(format!("{k}={value}"))
-                        .font(crate::theme::font(W::Mono, 13.0))
+                    egui::RichText::new(line)
+                        .font(crate::theme::font(
+                            if env { W::Mono } else { W::Regular },
+                            13.0,
+                        ))
                         .color(t.text),
                 );
             }
@@ -553,6 +582,11 @@ fn editor(ui: &mut Ui, t: &Theme, app: &mut App) {
             if kind == Some(Kind::Env) && f.id == "env" {
                 parts::small(ui, t, "Env file. soroi-secrets run fills every variable when a .env line points here.");
                 parts::area(ui, t, Id::unique(("ed-env", i)), &mut f.value, "KEY=value", 8, true);
+                continue;
+            }
+            if kind == Some(Kind::Note) && f.id == "text" {
+                parts::small(ui, t, "Text. Kept hidden until you show it.");
+                parts::area(ui, t, Id::unique(("ed-text", i)), &mut f.value, "Text", 6, false);
                 continue;
             }
             ui.horizontal(|ui| {

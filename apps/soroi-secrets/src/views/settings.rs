@@ -433,16 +433,5 @@ fn commands(ui: &mut Ui, t: &Theme, app: &mut App) {
 }
 
 fn account(ui: &mut Ui, t: &Theme, app: &mut App) {
-    section(ui, t, "Soroi", |ui| {
-        let local = app.session.as_ref().is_none_or(|s| s.account.local);
-        if local {
-            parts::small(
-                ui,
-                t,
-                "Saved on this computer only. Sync with your phone and the web app comes with Soroi Secrets end-to-end encryption; the server will only ever see encrypted data.",
-            );
-        } else {
-            parts::small(ui, t, "Connected to Soroi.");
-        }
-    });
+    section(ui, t, "Soroi", |ui| super::link::settings(ui, t, app));
 }

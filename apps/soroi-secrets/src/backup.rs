@@ -72,12 +72,10 @@ impl Backup {
             created_at: crate::model::now_iso(),
         };
         let copy = LocalCopy {
-            cursor: None,
             vaults: self.vaults.clone(),
             grants: self.grants.clone(),
             items: self.items.clone(),
-            versions: vec![],
-            pending: vec![],
+            ..Default::default()
         };
         (account, copy)
     }
@@ -175,7 +173,7 @@ mod tests {
     #[test]
     fn backup_opens_without_the_store_and_restores() {
         let store = temp_store("backup");
-        let (mut s, kit) = Session::create(store.clone(), "correct horse battery").unwrap();
+        let (mut s, kit) = Session::create(store.clone(), "correct horse battery", None).unwrap();
         s.add(None, login("GitHub", "https://github.com", "kaarel", "pw1"))
             .unwrap();
         let dir = store.dir.join("backups");
