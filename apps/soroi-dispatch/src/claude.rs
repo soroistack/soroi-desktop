@@ -115,6 +115,8 @@ pub struct Spec {
     pub config_dir: Option<PathBuf>,
     /// `--chrome`: the login turned Claude in Chrome on.
     pub chrome: bool,
+    /// The login's name. A chat Claude makes with `--spawn` gets it too.
+    pub account: String,
     pub message: String,
 }
 
@@ -145,6 +147,7 @@ impl Spec {
             a.push("--chrome".into());
         }
         let mut system = SYSTEM.to_string();
+        system.push_str(&spawn_help(&runner::program()));
         if let Some(dir) = &self.previews {
             system.push_str(&format!("\nSave preview screenshots in {}.", dir.display()));
             a.extend(["--add-dir".into(), dir.display().to_string()]);
@@ -155,6 +158,23 @@ impl Spec {
         }
         a
     }
+}
+
+/// Tells Claude how to make another chat on the board. The current chat stays open.
+fn spawn_help(program: &Path) -> String {
+    format!(
+        "\nWhen the user asks for another chat or a new task for something (\"make another chat for this\"), \
+make it with this command, with a brief on stdin:\n\
+{} --spawn <<'EOF'\n\
+<the brief>\n\
+EOF\n\
+The new chat cannot see this one. Write the brief as the user's first message to a new Claude: the goal \
+in the first line (it becomes the card title), then what you know that it needs: folders, branches, files, \
+decisions so far and what is still open. Add --title \"<title>\" for another card title. The new card \
+starts at once in your current folder on the same login. This chat stays open: say in one line what you \
+handed off and go on with this task, or end the turn when nothing else is left.",
+        program.display()
+    )
 }
 
 pub enum Answer {
@@ -231,6 +251,8 @@ pub fn start(spec: Spec, task: u64, tx: Sender<(u64, Event)>, ctx: egui::Context
         "cwd": spec.cwd,
         "args": spec.args(),
         "config_dir": spec.config_dir.as_ref().map(|d| d.display().to_string()).unwrap_or_default(),
+        "task": task.to_string(),
+        "account": spec.account,
         "message": user_message(&spec.message, &new_uuid()),
     });
     std::fs::write(dir.join("spec.json"), file.to_string()).map_err(|e| e.to_string())?;
@@ -750,6 +772,7 @@ mod tests {
             previews: Some("/cache/p/7".into()),
             config_dir: None,
             chrome: true,
+            account: "work".into(),
             message: "hi".into(),
         };
         let a = spec.args();
@@ -760,6 +783,7 @@ mod tests {
         assert!(a.windows(2).any(|w| w == ["--add-dir", "/cache/p/7"]));
         let system = a.iter().position(|x| x == "--append-system-prompt").map(|i| &a[i + 1]).unwrap();
         assert!(system.contains("preview:") && system.ends_with("in /cache/p/7."));
+        assert!(system.contains(" --spawn <<'EOF'"));
         assert!(!a.iter().any(|x| x == "--permission-mode"));
     }
 }

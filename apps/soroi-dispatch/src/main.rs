@@ -17,6 +17,7 @@ use eframe::egui;
 
 const USAGE: &str = "usage: soroi-dispatch [--theme <name>] [--demo] [--open <task>] [--new]
        soroi-dispatch --list
+       soroi-dispatch --spawn [--title <title>] [<prompt>]
 
   --theme    system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
              catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
@@ -24,6 +25,8 @@ const USAGE: &str = "usage: soroi-dispatch [--theme <name>] [--demo] [--open <ta
   --open     Starts on this task's view.
   --new      Starts with the \"New task\" form open.
   --list     Prints the board as text and exits.
+  --spawn    Adds a task that starts at once, in the current folder. The prompt comes from the
+             argument or stdin. Claude uses it for \"make another chat for this\".
 
 Board keys: n new task, arrows or hjkl move, Enter open, Tab next card that needs you,
 y allow, a always allow, d deny, s start, x stop or archive, Shift+arrows move a card, t theme.
@@ -47,6 +50,9 @@ fn main() -> Result<(), String> {
     if has("-V") || has("--version") {
         println!("soroi-dispatch {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
+    }
+    if has("--spawn") {
+        return spawn(&args);
     }
     if has("--list") {
         list(&if has("--demo") { demo::board() } else { store::load() });
@@ -80,6 +86,50 @@ fn icon() -> Option<egui::IconData> {
     }
     buf.truncate(info.buffer_size());
     Some(egui::IconData { rgba: buf, width: info.width, height: info.height })
+}
+
+/// `--spawn`: puts the task in the inbox, and the window starts it. Inside a Dispatch turn the
+/// runner sets `DISPATCH_TASK` and `DISPATCH_LOGIN`, so the new chat links back and uses the same login.
+fn spawn(args: &[String]) -> Result<(), String> {
+    let mut title = None;
+    let mut words = Vec::new();
+    let mut it = args.iter().filter(|a| *a != "--spawn");
+    while let Some(a) = it.next() {
+        if a == "--title" {
+            title = Some(it.next().ok_or("--title needs a value")?.clone());
+        } else {
+            words.push(a.clone());
+        }
+    }
+    let mut prompt = words.join(" ");
+    if prompt.trim().is_empty() {
+        std::io::Read::read_to_string(&mut std::io::stdin(), &mut prompt).map_err(|e| e.to_string())?;
+    }
+    let prompt = prompt.trim();
+    if prompt.is_empty() {
+        return Err("--spawn needs a prompt, as an argument or on stdin".into());
+    }
+    let title = title.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| model::title_from(prompt));
+    let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
+    let mut task = serde_json::json!({ "title": title.trim(), "cwd": cwd, "prompt": prompt, "start": true });
+    if let Ok(login) = std::env::var("DISPATCH_LOGIN")
+        && !login.is_empty()
+    {
+        task["account"] = login.into();
+    }
+    if let Some(from) = std::env::var("DISPATCH_TASK").ok().and_then(|v| v.parse::<u64>().ok()) {
+        task["from"] = from.into();
+    }
+    let dir = dirs::data_dir().ok_or("no data folder")?.join("soroi-dispatch").join("inbox");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let name = format!("{stamp}-{}", std::process::id());
+    // The window reads only .json files, so it never sees a half-written one.
+    let tmp = dir.join(format!("{name}.tmp"));
+    std::fs::write(&tmp, task.to_string()).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, dir.join(format!("{name}.json"))).map_err(|e| e.to_string())?;
+    println!("Sent \"{}\" to Dispatch. It starts as a new card when Dispatch is open.", title.trim());
+    Ok(())
 }
 
 /// `--list`: one block per column, one line per card.

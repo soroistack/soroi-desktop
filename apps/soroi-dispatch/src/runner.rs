@@ -104,6 +104,9 @@ pub fn main(dir: &Path) -> i32 {
         // Waits for the MCP servers before the first request. A server that connects late changes
         // the tool list, and then the whole resumed context is written to the prompt cache again.
         .env("MCP_CONNECTION_NONBLOCKING", "0")
+        // `soroi-dispatch --spawn` reads them, so a chat Claude makes runs on the same login.
+        .env("DISPATCH_TASK", s("task"))
+        .env("DISPATCH_LOGIN", s("account"))
         .args(&args)
         .current_dir(s("cwd"))
         .stdin(Stdio::piped())
@@ -274,7 +277,7 @@ pub fn spawn(dir: &Path) -> Result<(), String> {
 
 /// This program's file. An update replaces the file while the window runs, and Linux then
 /// names the old one "<path> (deleted)", so take the new file at the same path.
-fn program() -> PathBuf {
+pub fn program() -> PathBuf {
     let exe = std::env::current_exe().unwrap_or_default();
     if exe.exists() {
         return exe;

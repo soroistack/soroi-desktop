@@ -799,6 +799,7 @@ impl App {
             previews: preview_dir(id),
             config_dir: account.dir.clone(),
             chrome: account.chrome(),
+            account: account.name.clone(),
             message,
         };
         let effort =
@@ -1252,10 +1253,13 @@ impl App {
             .collect();
         files.sort();
         let mut added = 0;
+        let mut spawned = Vec::new();
         for f in files {
             let Ok(mut v) = std::fs::read_to_string(&f).map(|t| serde_json::from_str::<serde_json::Value>(&t)) else {
                 continue;
             };
+            let start = v.as_ref().ok().and_then(|v| v.get("start")).and_then(serde_json::Value::as_bool) == Some(true);
+            let from = v.as_ref().ok().and_then(|v| v.get("from")).and_then(serde_json::Value::as_u64);
             let id = self.board.new_id();
             if let Ok(serde_json::Value::Object(o)) = &mut v {
                 o.insert("id".into(), id.into());
@@ -1266,10 +1270,25 @@ impl App {
             }
             let one = serde_json::json!({ "tasks": [v.unwrap_or_default()] }).to_string();
             if let Some(t) = store::parse(&one).tasks.pop() {
+                let title = t.title.clone();
                 self.board.tasks.push(t);
                 added += 1;
+                if start {
+                    spawned.push((id, from, title));
+                }
             }
             let _ = std::fs::remove_file(&f);
+        }
+        for (id, from, title) in spawned {
+            if let Some(parent) = from.and_then(|p| self.task(p)).map(|p| (p.id, p.title.clone())) {
+                if let Some(t) = self.task_mut(parent.0) {
+                    t.push(Kind::Note, &format!("Made a new chat: #{id} {title}"));
+                }
+                if let Some(t) = self.task_mut(id) {
+                    t.push(Kind::Note, &format!("Made from #{} {}", parent.0, parent.1));
+                }
+            }
+            self.start(id);
         }
         if added > 0 {
             self.dirty = true;

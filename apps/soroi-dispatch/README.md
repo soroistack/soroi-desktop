@@ -29,7 +29,10 @@ and says in one line what it needs from you. Keyboard only.
   opens it.
 - **Inbox**: other programs add cards by putting a task JSON file (the same form as in
   `tasks.json`, without `id`) in `~/.local/share/soroi-dispatch/inbox/`. With a `session` and an
-  `account`, a reply goes on in that Claude Code session.
+  `account`, a reply goes on in that Claude Code session. `"start": true` sends the prompt at once.
+- **Another chat**: tell Claude "make another chat for this". Claude writes a brief and runs
+  `soroi-dispatch --spawn`, which adds a new card that starts at once in Claude's folder, on the
+  same login. The current chat stays open, and both chats note the other's number.
 - **Local**: tasks are saved in `~/.local/share/soroi-dispatch/tasks.json`. Nothing syncs.
 - **Cleanup**: a card that stays in Done for 7 days (Settings: 1, 3, 7, 14 days or never) gets a
   cleanup turn. Dispatch starts a new short session with what the task's transcript says it made
