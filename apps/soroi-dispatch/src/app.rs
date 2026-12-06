@@ -91,8 +91,6 @@ pub const THEME_ROW: usize = 8;
 pub const SETTINGS_ROWS: usize = 9;
 /// A stop that Claude Code does not answer with a result in this time ends the process.
 const STOP_WAIT: Duration = Duration::from_secs(5);
-/// x on a stopped card archives it only after this time without another x, so repeated presses only stop.
-const STOP_GUARD: Duration = Duration::from_secs(3);
 
 /// Rows picked with Left and Right. The others are text fields.
 pub fn is_picker(row: usize) -> bool {
@@ -172,8 +170,11 @@ pub struct App {
     pub scroll_to_selected: bool,
     /// Tasks the user stopped, with the time of the interrupt or the last kill. Their next result says "Stopped".
     stopping: HashMap<u64, Instant>,
-    /// Your last x per card. A press soon after a stop does not archive.
-    stop_keys: HashMap<u64, Instant>,
+    /// Runs whose end is no news: Dispatch ended them, or their last turn was stopped or failed.
+    /// Claude Code exits with status 1 after such a turn.
+    quiet_exit: HashSet<u64>,
+    /// Runs Dispatch ended. A reply waits for the exit and starts a new process.
+    ending: HashSet<u64>,
     /// Tasks whose turn Alt+Enter stopped, so Claude Code starts on your waiting messages at once.
     rushing: HashSet<u64>,
     dirty: bool,
@@ -267,7 +268,8 @@ impl App {
             toast: None,
             scroll_to_selected: true,
             stopping: HashMap::new(),
-            stop_keys: HashMap::new(),
+            quiet_exit: HashSet::new(),
+            ending: HashSet::new(),
             rushing: HashSet::new(),
             dirty: false,
             saved: Instant::now(),
@@ -347,10 +349,12 @@ impl App {
             self.say("Only one Claude Code login found");
             return;
         }
-        if self.running(id) {
-            self.say("Stop the task first (x)");
+        if self.in_turn(id) {
+            self.say("Claude still works on it. Stop it first (x, Ctrl X in the task).");
             return;
         }
+        // Claude Code runs on one login, so the next reply starts a new process on the other one.
+        self.end_run(id);
         let Some(t) = self.task(id) else { return };
         let from = self.account_of(t).clone();
         let to = step(&self.accounts, &from, 1);
@@ -674,6 +678,13 @@ impl App {
 
     /// Sends a message to the task's run, or starts a new run when none takes it.
     fn deliver(&mut self, id: u64, text: String) {
+        if self.ending.contains(&id) {
+            self.queue(id, text);
+            if let Some(t) = self.task_mut(id) {
+                t.set(Column::Working, Need::None, "Starting Claude Code");
+            }
+            return;
+        }
         if let Some(run) = self.runs.get(&id) {
             let status = if let Some(uuid) = run.send(&text) {
                 self.waiting.entry(id).or_default().push((uuid, text));
@@ -795,21 +806,26 @@ impl App {
         }
     }
 
-    /// Stops a running turn, like Esc in Claude Code, or archives a card that does not run.
-    pub fn stop_or_archive(&mut self, id: u64) {
-        let pressed = self.stop_keys.insert(id, Instant::now());
+    /// Stops a running turn, like Esc in Claude Code. Between turns it ends Claude Code and the
+    /// background commands it keeps alive.
+    pub fn stop_key(&mut self, id: u64) {
         if self.in_turn(id) {
             self.stop(id);
+        } else if self.running(id) {
+            self.end_run(id);
+            self.say("Ended Claude Code and its background commands");
+        } else {
+            self.say("Nothing runs. Delete archives the card.");
+        }
+    }
+
+    /// Hides the card. Its process ends, because an interrupt does nothing between turns.
+    pub fn archive(&mut self, id: u64) {
+        if self.in_turn(id) {
+            self.say("Claude still works on it. Stop it first (x, Ctrl X in the task).");
             return;
         }
-        if pressed.is_some_and(|at| at.elapsed() < STOP_GUARD) {
-            self.say("Stopped. Reply to go on, or wait a moment and press x again to archive.");
-            return;
-        }
-        // An interrupt does nothing between turns, so end the process and its background commands.
-        if let Some(run) = self.runs.get(&id) {
-            run.kill();
-        }
+        self.end_run(id);
         let next = self.neighbor(id);
         if let Some(t) = self.task_mut(id) {
             t.archived = true;
@@ -819,6 +835,16 @@ impl App {
         self.selected = next;
         if self.screen == Screen::Task(id) {
             self.screen = Screen::Board;
+        }
+    }
+
+    /// Ends the task's Claude Code process. The run goes on its Exit, and a reply before that
+    /// waits for it.
+    fn end_run(&mut self, id: u64) {
+        if let Some(run) = self.runs.get(&id) {
+            run.kill();
+            self.ending.insert(id);
+            self.quiet_exit.insert(id);
         }
     }
 
@@ -996,7 +1022,8 @@ impl App {
         self.pasted.remove(&id);
         self.limited.remove(&id);
         self.stopping.remove(&id);
-        self.stop_keys.remove(&id);
+        self.quiet_exit.remove(&id);
+        self.ending.remove(&id);
         for dir in ["previews", "pasted"].into_iter().filter_map(|k| cache_dir(k, id)) {
             let _ = std::fs::remove_dir_all(dir);
         }
@@ -1168,6 +1195,15 @@ impl App {
             _ => {}
         }
         let waiting = self.waits.get(&id).is_some_and(|w| !w.is_empty());
+        let quiet = match &e {
+            E::Exit { .. } => {
+                self.ending.remove(&id);
+                self.quiet_exit.remove(&id)
+            }
+            E::Result { error, .. } if *error || stopping || rushing => self.quiet_exit.insert(id),
+            E::Result { .. } => self.quiet_exit.remove(&id),
+            _ => false,
+        };
         // Your message waits for this run to end and then starts the next one.
         let exited = matches!(e, E::Exit { .. });
         let ended = exited || matches!(e, E::Result { .. });
@@ -1293,7 +1329,7 @@ impl App {
                         t.push(Kind::Error, &why);
                         t.set(Column::NeedsYou, Need::Failed, &why);
                     }
-                } else if !ok && !detail.is_empty() && !stopping {
+                } else if !ok && !detail.is_empty() && !stopping && !quiet {
                     t.push(Kind::Error, &detail);
                 }
                 if !t.run.is_empty() {
@@ -1461,13 +1497,19 @@ impl App {
     }
 
     /// Card actions with the same letter on the board and in the task view: plain on the board, Ctrl+letter in both.
-    /// `plain` is false while the reply box has the cursor. Ctrl+X acts only when `field` has no selected text.
+    /// `plain` is false while the reply box has the cursor. Ctrl+X acts only when `field` has no selected text,
+    /// Ctrl+Delete only when the reply box is empty, so neither takes a key from your text.
     fn card_keys(&mut self, ctx: &egui::Context, id: u64, plain: bool, field: Option<egui::Id>) -> bool {
         let hit = |k| take(ctx, k, Modifiers::COMMAND) || (plain && take(ctx, k, Modifiers::NONE));
+        let empty = self.drafts.get(&id).is_none_or(|d| d.is_empty());
         if take(ctx, K::Enter, Modifiers::COMMAND) {
             self.mark_done(id);
         } else if take_clip(ctx, &Event::Cut, field) || (plain && take(ctx, K::X, Modifiers::NONE)) {
-            self.stop_or_archive(id);
+            self.stop_key(id);
+        } else if (empty && take(ctx, K::Delete, Modifiers::COMMAND))
+            || (plain && take(ctx, K::Delete, Modifiers::NONE))
+        {
+            self.archive(id);
         } else if plain && take(ctx, K::X, Modifiers::SHIFT) {
             // Board only: Ctrl+Shift+X in the reply box is cut.
             self.clean_up(id);

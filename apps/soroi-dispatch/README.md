@@ -57,7 +57,8 @@ the letter also work on the board.
 | `e`          | `Ctrl+E`     | Rename the card                                                 |
 | `u`          | `Ctrl+U`     | Move the card to your other Claude login                        |
 | `p`          | `Ctrl+P`     | Open the card's newest preview                                  |
-| `x`          | `Ctrl+X`     | Stop a running task, or archive the card                        |
+| `x`          | `Ctrl+X`     | Stop a running task; between turns, end its Claude Code process |
+| `Delete`     | `Ctrl+Delete`| Archive the card (task: reply box empty)                        |
 | `Shift+X`    |              | Clean up after the task, then delete the card                   |
 | `k`          | `Ctrl+K`     | Stop the Claude Code background job that holds the card's session, go on here |
 | `Ctrl+C`     | `Ctrl+C`     | Copy the card's title                                           |
@@ -115,8 +116,9 @@ after a restart of Dispatch. A reply that comes while the old process is still e
 it, so two Claude Code processes never work on one session. Stopping a working card stops the
 turn like `Esc` in Claude Code; the session stays, the card waits for your reply, and messages
 Claude has not read yet come back into the reply box. If Claude Code does not stop within 5
-seconds, Dispatch ends the process. More presses of `x` while it stops do nothing, and `x` archives
-a stopped card only after 3 seconds without another press.
+seconds, Dispatch ends the process. More presses of `x` while it stops do nothing. Between turns,
+`x` ends the process and its background commands. `u` on a card whose process still runs ends it
+too, and the next reply starts Claude Code on the other login.
 
 Claude's text shows in Geist Mono, like Claude Code in a terminal, with its Markdown drawn: bold,
 inline code, lists, quotes, tables, code blocks and links you can click.

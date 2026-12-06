@@ -191,7 +191,12 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             if !done {
                 v.push(("Ctrl Enter", "Mark done"));
             }
-            v.extend([("e", "Rename"), ("x", "Stop or archive")]);
+            let live = app.selected.is_some_and(|id| app.running(id));
+            v.push(("e", "Rename"));
+            if live {
+                v.push(("x", "Stop"));
+            }
+            v.push(("Del", "Archive"));
             if done {
                 v.push(("Shift X", "Clean up and delete"));
             }
@@ -225,7 +230,12 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             let unread = app.selected.is_some_and(|id| !app.unread(id).is_empty());
             let up = if unread { "Edit unread message" } else { "Sent messages" };
             v.extend([("\u{2191}", up), ("PgUp PgDn", "Scroll"), ("Ctrl E", "Rename")]);
-            v.push(("Ctrl X", if running { "Stop" } else { "Archive" }));
+            if app.selected.is_some_and(|id| app.running(id)) {
+                v.push(("Ctrl X", "Stop"));
+            }
+            if !running {
+                v.push(("Ctrl Del", "Archive"));
+            }
             if app.accounts.len() > 1 {
                 v.push(("Ctrl U", "Other login"));
             }
