@@ -1,0 +1,4 @@
+Section: office
+Depends: ${gui:Depends}
+Recommends: xdg-utils, zenity, fonts-liberation
+Description: documents on real pages on this computer, .docx and PDF, with optional Soroi sync

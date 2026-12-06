@@ -1,0 +1,28 @@
+[package]
+name = "soroi-docs"
+version = "0.1.0"
+edition.workspace = true
+description = "Docs: documents on real pages on this computer, .docx and PDF, with optional Soroi sync"
+license.workspace = true
+repository.workspace = true
+homepage = "https://docs.soroi.dev"
+readme = "README.md"
+keywords = ["documents", "docx", "word", "soroi", "egui"]
+categories = ["gui", "text-editors"]
+
+[dependencies]
+soroi-desktop-theme.workspace = true
+crc32fast = "1.5"
+dirs.workspace = true
+eframe.workspace = true
+fontdb = { version = "0.24", default-features = false, features = ["std", "fs"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+libc.workspace = true
+miniz_oxide = "0.8"
+pdf-writer = "0.15"
+png.workspace = true
+roxmltree = "0.21"
+serde_json.workspace = true
+subsetter = "0.2"
+ttf-parser = "0.25"
+ureq = "3.5.2"

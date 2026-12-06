@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Docs
+GenericName=Word Processor
+Comment=Documents on real pages, saved on this computer. Opens and saves Word files. Syncs with Soroi if you connect it
+Exec=soroi-docs %f
+Icon=soroi-docs
+Terminal=false
+Categories=Office;WordProcessor;
+MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;
+Keywords=documents;docs;word;docx;letter;writer;pdf;soroi;
+StartupWMClass=soroi-docs

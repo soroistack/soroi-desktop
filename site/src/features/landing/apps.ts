@@ -3,6 +3,7 @@ import beaconIcon from "~/assets/icons/beacon.svg";
 import burrowIcon from "~/assets/icons/burrow.svg";
 import dayglassIcon from "~/assets/icons/dayglass.svg";
 import dispatchIcon from "~/assets/icons/dispatch.svg";
+import docsIcon from "~/assets/icons/docs.svg";
 import earshotIcon from "~/assets/icons/earshot.svg";
 import gangwayIcon from "~/assets/icons/gangway.svg";
 import headroomIcon from "~/assets/icons/headroom.svg";
@@ -29,6 +30,7 @@ import beaconShot from "~/assets/screenshots/beacon.png";
 import burrowShot from "~/assets/screenshots/burrow.png";
 import dayglassShot from "~/assets/screenshots/dayglass.png";
 import dispatchShot from "~/assets/screenshots/dispatch.png";
+import docsShot from "~/assets/screenshots/docs.png";
 import earshotShot from "~/assets/screenshots/earshot.png";
 import gangwayShot from "~/assets/screenshots/gangway.png";
 import headroomShot from "~/assets/screenshots/headroom.png";
@@ -507,6 +509,30 @@ export const APPS: DesktopApp[] = [
     systems: "Linux and macOS",
     dir: "soroi-sheets",
     install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-sheets`,
+  },
+  {
+    id: "docs",
+    name: "Docs",
+    job: "Word processor",
+    group: "both",
+    summary:
+      "Documents on real pages, saved on your computer with no account. Open a Word file, write, and save it as .docx or PDF. Connect Soroi in Settings if you want the same documents on the web and on your other computers.",
+    facts: [
+      ["Pages", "A4 or Letter, with page breaks at the same places as in the web app. Headings, lists, quotes, six fonts, sizes, colours and alignment."],
+      ["Word and PDF", "Opens .docx files with their headings, lists, tables and images. Saves .docx for Word and a PDF where the text stays text."],
+      ["Share", "When connected, Share copies a read-only link anyone can open in the browser."],
+      ["Sync", "Off until you connect. A document changed in two places keeps both copies, so nothing is lost."],
+    ],
+    icon: docsIcon,
+    shot: {
+      src: docsShot,
+      alt: "Docs: an offer on an A4 page with a heading, a right-aligned date, bullet points and a price table, under a toolbar with styles, fonts and alignment",
+      width: 1600,
+      height: 1058,
+    },
+    systems: "Linux and macOS",
+    dir: "soroi-docs",
+    install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-docs`,
   },
   {
     id: "secrets",

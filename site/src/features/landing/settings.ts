@@ -385,6 +385,36 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       },
     ],
   },
+  docs: {
+    file: "~/.config/soroi-docs/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      {
+        key: "server",
+        default: "https://docs.soroi.dev",
+        meaning: "The Soroi server that Connect uses. Set it in Settings before you connect.",
+      },
+    ],
+    files: [
+      {
+        paths: ["~/.local/share/soroi-docs/documents/"],
+        holds: "One JSON file per document, in the web app's format.",
+      },
+      {
+        paths: ["~/.local/share/soroi-docs/deleted"],
+        holds: "Synced documents you deleted here, so the next sync deletes them on the server. Empty until you connect Soroi.",
+      },
+      {
+        paths: ["~/.cache/soroi-docs/files/"],
+        holds: "Images from the server, kept so documents show them offline.",
+      },
+      {
+        paths: ["~/.config/soroi-docs/account"],
+        holds: "The Soroi server and API token, after you connect. Only you can read it.",
+      },
+    ],
+  },
   secrets: {
     file: "~/.config/soroi-secrets/settings",
     writes: true,

@@ -33,6 +33,7 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Viewfinder](apps/viewfinder)   | Screenshots and recordings: select an area, mark it up or trim it |
 | [Notes](apps/soroi-notes)       | Notes on this computer: pages, page links and images, Soroi sync  |
 | [Sheets](apps/soroi-sheets)     | Spreadsheets on this computer: tabs, formulas, CSV, Soroi sync    |
+| [Docs](apps/soroi-docs)         | Documents on real pages: .docx and PDF in and out, Soroi sync     |
 | [Time](apps/soroi-time)         | A timer for your hours in the tray or menu bar, Soroi Time sync   |
 | [Split](apps/soroi-split)       | Shared expenses from Soroi Split: groups, balances, offline edits |
 | [Secrets](apps/soroi-secrets)   | Passwords and API keys, end-to-end encrypted, fill on request     |
