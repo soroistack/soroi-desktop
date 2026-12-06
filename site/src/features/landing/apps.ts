@@ -113,6 +113,7 @@ export const APPS: DesktopApp[] = [
       ["Bar", "The menu bar on macOS and waybar on Linux show the event that runs now or comes next."],
       ["Offline", "Every feed is cached, so it opens at once and syncs in the background every 10 minutes."],
       ["Reminders", "Remind me on an event sends a desktop notification. Pages with a date in Notes show in the calendar too."],
+      ["Soroi", "Connect Soroi Calendar in Calendars to see your calendars and add events to them from the bar."],
     ],
     icon: dayglassIcon,
     shot: {

@@ -3,7 +3,7 @@ import { SOROI } from "./links";
 const POINTS: [string, string][] = [
   ["Local", "Settings and caches stay in your home folder. There is no telemetry."],
   ["Network", "An app goes online only for its job: a calendar feed, the Arch news, a question for Claude."],
-  ["Sync", "Notes and Dayglass save on your computer first. Notes syncs with your Soroi workspace once you connect it in Settings."],
+  ["Sync", "Notes and Dayglass save on your computer first. Both sync with your Soroi workspace once you connect it in Settings."],
 ];
 
 export function Account() {

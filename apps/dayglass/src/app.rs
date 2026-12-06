@@ -6,12 +6,14 @@ use std::time::{Duration as StdDuration, Instant, SystemTime};
 use chrono::{Datelike, Duration, Local, Months, NaiveDate, NaiveDateTime};
 use eframe::egui::{self, ColorImage, Frame, Key, Margin, Modifiers, Ui, ViewportCommand};
 
+use crate::account::Account;
 use crate::expand::Instance;
 use crate::settings::{Calendar, Settings};
+use crate::soroi::{self, ApiError, Snapshot};
 use crate::store::Store;
 use crate::sync::{self, Done};
 use crate::theme::{self, Choice, Palette, Theme};
-use crate::{demo, local, notes, remind, single, tz, views};
+use crate::{demo, local, notes, remind, signin, single, tz, views};
 
 #[derive(Default)]
 pub struct Options {
@@ -86,6 +88,13 @@ pub struct AddForm {
     pub error: Option<String>,
 }
 
+/// Answers from Soroi Calendar, sent by background threads.
+enum Remote {
+    Synced(Result<Snapshot, ApiError>),
+    /// A save or delete. The day to show after a save.
+    Saved(Result<Option<NaiveDate>, ApiError>),
+}
+
 struct Shot {
     path: PathBuf,
     frames: u32,
@@ -122,6 +131,18 @@ pub struct App {
     last_round: Instant,
     /// When the built-in calendars changed on disk, so a change made in Notes shows at once.
     disk: notes::Stamps,
+    pub account: Option<Account>,
+    pub signin: Option<signin::Pending>,
+    signin_tx: Sender<signin::Event>,
+    signin_rx: Receiver<signin::Event>,
+    /// The last Soroi download: calendar roles and the stored events for edits.
+    pub soroi: Snapshot,
+    remote_tx: Sender<Remote>,
+    remote_rx: Receiver<Remote>,
+    soroi_busy: bool,
+    pub soroi_error: Option<String>,
+    /// A Soroi save or delete is on its way.
+    pub saving: bool,
 }
 
 impl App {
@@ -140,6 +161,14 @@ impl App {
             settings.theme = c;
         }
         let (tx, rx) = channel();
+        let (signin_tx, signin_rx) = channel();
+        let (remote_tx, remote_rx) = channel();
+        let account = if demo { None } else { Account::load() };
+        let soroi = if account.is_some() {
+            soroi::read_cache()
+        } else {
+            Snapshot::default()
+        };
         let store = Store::from_cache(&settings.calendars);
         let now = now();
         let day = opts.date.unwrap_or(now.date());
@@ -177,6 +206,16 @@ impl App {
             }),
             last_round: Instant::now(),
             disk: notes::stamps(),
+            account,
+            signin: None,
+            signin_tx,
+            signin_rx,
+            soroi,
+            remote_tx,
+            remote_rx,
+            soroi_busy: false,
+            soroi_error: None,
+            saving: false,
         };
         // macOS does not activate an app without a Dock icon on its own. Without focus the popover
         // would also never close on blur.
@@ -193,6 +232,7 @@ impl App {
         app.name_from_feeds();
         let stale = app.store.stale(&app.settings.calendars);
         app.sync(&cc.egui_ctx, stale);
+        app.sync_soroi_if_empty(&cc.egui_ctx);
         app
     }
 
@@ -216,6 +256,11 @@ impl App {
     }
 
     pub fn sync(&mut self, ctx: &egui::Context, urls: Vec<String>) {
+        let (remote, urls): (Vec<String>, Vec<String>) =
+            urls.into_iter().partition(|u| soroi::is_soroi(u));
+        if !remote.is_empty() {
+            self.sync_soroi(ctx);
+        }
         if urls.is_empty() {
             return;
         }
@@ -235,6 +280,168 @@ impl App {
             .map(|c| c.url.clone())
             .collect();
         self.sync(ctx, urls);
+        self.sync_soroi(ctx);
+    }
+
+    /// Downloads the Soroi list and events on a background thread. One download at a time.
+    pub fn sync_soroi(&mut self, ctx: &egui::Context) {
+        let Some(account) = self.account.clone() else {
+            return;
+        };
+        if self.soroi_busy {
+            return;
+        }
+        self.soroi_busy = true;
+        for c in &self.settings.calendars {
+            if soroi::is_soroi(&c.url) {
+                self.store.mark_loading(&c.url);
+            }
+        }
+        let (tx, ctx) = (self.remote_tx.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let r = soroi::Api::new(&account).fetch();
+            let _ = tx.send(Remote::Synced(r));
+            ctx.request_repaint();
+        });
+    }
+
+    /// Soroi calendars sync with the feeds when stale. Without any yet, nothing would ask for the list.
+    fn sync_soroi_if_empty(&mut self, ctx: &egui::Context) {
+        if !self.settings.calendars.iter().any(|c| soroi::is_soroi(&c.url)) {
+            self.sync_soroi(ctx);
+        }
+    }
+
+    fn apply_soroi(&mut self, result: Result<Snapshot, ApiError>) {
+        let snap = match result {
+            Ok(snap) => snap,
+            Err(e) => {
+                if e == ApiError::Unauthorized {
+                    self.soroi_error = Some(e.to_string());
+                }
+                for c in self.settings.calendars.clone() {
+                    if soroi::is_soroi(&c.url) {
+                        self.store.apply(Done {
+                            url: c.url,
+                            result: Err(e.to_string()),
+                        });
+                    }
+                }
+                return;
+            }
+        };
+        self.soroi_error = None;
+        let mut next = self.settings.clone();
+        let removed = soroi::reconcile(&mut next, &snap.calendars);
+        if next != self.settings {
+            self.change(|s| *s = next);
+        }
+        for url in removed {
+            self.store.remove(&url);
+            sync::remove_cache(&url);
+        }
+        let zone = tz::local();
+        for cal in &snap.calendars {
+            let url = soroi::url_of(&cal.id);
+            let text = snap.feed(cal, zone);
+            sync::write_cache(&url, &text);
+            self.store.apply(Done {
+                url,
+                result: Ok(text),
+            });
+        }
+        self.soroi = snap;
+    }
+
+    fn take_remote(&mut self, ctx: &egui::Context) {
+        while let Ok(msg) = self.remote_rx.try_recv() {
+            match msg {
+                Remote::Synced(r) => {
+                    self.soroi_busy = false;
+                    self.apply_soroi(r);
+                }
+                Remote::Saved(r) => {
+                    self.saving = false;
+                    match r {
+                        Ok(day) => {
+                            self.event = local::Form::default();
+                            self.view = View::Month;
+                            if let Some(d) = day {
+                                self.go(d);
+                            }
+                            self.sync_soroi(ctx);
+                        }
+                        Err(e) => {
+                            if e == ApiError::Unauthorized {
+                                self.soroi_error = Some(e.to_string());
+                            }
+                            self.event.error = Some(e.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        while let Ok(ev) = self.signin_rx.try_recv() {
+            self.signin = None;
+            match ev {
+                signin::Event::Done(a) => {
+                    if let Err(e) = a.save() {
+                        eprintln!("dayglass: cannot save the Soroi account: {e}");
+                    }
+                    self.account = Some(a);
+                    self.soroi_error = None;
+                    self.sync_soroi(ctx);
+                }
+                signin::Event::Failed(e) => self.soroi_error = Some(e),
+            }
+        }
+    }
+
+    /// Opens the browser to connect this computer to Soroi Calendar.
+    pub fn connect_soroi(&mut self, ctx: &egui::Context) {
+        let server = std::env::var("DAYGLASS_SOROI_URL")
+            .unwrap_or_else(|_| crate::account::DEFAULT_SERVER.to_string());
+        match signin::start(&server, ctx.clone(), self.signin_tx.clone()) {
+            Ok(p) => {
+                self.signin = Some(p);
+                self.soroi_error = None;
+            }
+            Err(e) => self.soroi_error = Some(e),
+        }
+    }
+
+    /// Forgets the token and drops the Soroi calendars from this computer. Soroi keeps them.
+    pub fn disconnect_soroi(&mut self) {
+        Account::forget();
+        self.account = None;
+        self.signin = None;
+        self.soroi_error = None;
+        let urls: Vec<String> = self
+            .settings
+            .calendars
+            .iter()
+            .filter(|c| soroi::is_soroi(&c.url))
+            .map(|c| c.url.clone())
+            .collect();
+        self.change(|s| s.calendars.retain(|c| !soroi::is_soroi(&c.url)));
+        for url in urls {
+            self.store.remove(&url);
+            sync::remove_cache(&url);
+        }
+        soroi::remove_cache();
+        self.soroi = Snapshot::default();
+    }
+
+    /// Calendars a new event can go to: the built-in one, then Soroi calendars the person may change.
+    pub fn writable_calendars(&self) -> Vec<(String, String)> {
+        self.settings
+            .calendars
+            .iter()
+            .filter(|c| {
+                local::is_local(&c.url) || self.soroi.calendar(&c.url).is_some_and(|r| r.writable)
+            })
+            .map(|c| (c.url.clone(), self.display_name(c)))
+            .collect()
     }
 
     pub fn add_calendar(&mut self, ctx: &egui::Context) {
@@ -301,7 +508,12 @@ impl App {
 
     /// What a click on the event does, for its hover card. None when nothing happens.
     pub fn click_hint(&self, i: &Instance) -> Option<&'static str> {
-        if Some(i.cal) == self.local_index() {
+        let url = &self.settings.calendars.get(i.cal)?.url;
+        if soroi::is_soroi(url) {
+            let writable = self.soroi.calendar(url).is_some_and(|c| c.writable);
+            let birthday = self.soroi.event(&i.uid).is_none_or(|e| e.birthday);
+            (writable && !birthday).then_some("Click to edit")
+        } else if Some(i.cal) == self.local_index() {
             Some("Click to edit")
         } else {
             notes::page_id(&i.uid).map(|_| "Click to open in Notes")
@@ -311,7 +523,13 @@ impl App {
     pub fn click_event(&mut self, uid: &str) {
         match notes::page_id(uid) {
             Some(id) => notes::open(id),
-            None => self.edit_event(uid),
+            None => match self.soroi.event(uid) {
+                Some(e) => {
+                    self.event = soroi::form_of(e, tz::local());
+                    self.view = View::Event;
+                }
+                None => self.edit_event(uid),
+            },
         }
     }
 
@@ -337,6 +555,9 @@ impl App {
     }
 
     pub fn save_event(&mut self) {
+        if soroi::is_soroi(&self.event.cal) {
+            return self.save_soroi();
+        }
         let result = self.event.event(tz::local().name()).and_then(|e| {
             let day = match &e.start {
                 Some(crate::ics::Stamp::Date(d)) => *d,
@@ -358,10 +579,49 @@ impl App {
         let Some(uid) = self.event.uid.clone() else {
             return;
         };
+        if soroi::is_soroi(&self.event.cal) {
+            return self.send_soroi(move |api| api.delete(&uid).map(|()| None));
+        }
         match local::delete(&uid) {
             Ok(()) => self.after_local_change(),
             Err(e) => self.event.error = Some(e),
         }
+    }
+
+    fn save_soroi(&mut self) {
+        let zone = tz::local();
+        match soroi::draft_of(&self.event, zone) {
+            Ok(d) => {
+                let day = d.starts_at.with_timezone(&zone).date_naive();
+                let day = if d.all_day {
+                    d.starts_at.date_naive()
+                } else {
+                    day
+                };
+                self.send_soroi(move |api| api.save(&d).map(|()| Some(day)));
+            }
+            Err(e) => self.event.error = Some(e),
+        }
+    }
+
+    /// Runs one change against Soroi on a background thread. The form waits for the answer.
+    fn send_soroi(
+        &mut self,
+        call: impl FnOnce(&soroi::Api) -> Result<Option<NaiveDate>, ApiError> + Send + 'static,
+    ) {
+        let Some(account) = self.account.clone() else {
+            self.event.error = Some("Connect to Soroi in Calendars".into());
+            return;
+        };
+        if self.saving {
+            return;
+        }
+        self.saving = true;
+        self.event.error = None;
+        let tx = self.remote_tx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(Remote::Saved(call(&soroi::Api::new(&account))));
+        });
     }
 
     /// Shows the built-in calendar again, even when it was hidden, so the change is visible.
@@ -586,10 +846,12 @@ impl eframe::App for App {
         }
         self.now = now;
         self.take_done();
+        self.take_remote(&ctx);
         self.watch_disk();
         if self.last_round.elapsed() > sync::STALE {
             let stale = self.store.stale(&self.settings.calendars);
             self.sync(&ctx, stale);
+            self.sync_soroi_if_empty(&ctx);
             self.last_round = Instant::now();
         }
         self.keys(&ctx);

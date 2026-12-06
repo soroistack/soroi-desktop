@@ -1,3 +1,4 @@
+mod account;
 mod app;
 mod demo;
 mod expand;
@@ -9,7 +10,9 @@ mod notes;
 mod notify;
 mod remind;
 mod settings;
+mod signin;
 mod single;
+mod soroi;
 mod store;
 mod sync;
 mod theme;

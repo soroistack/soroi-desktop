@@ -197,6 +197,10 @@ pub struct Form {
     pub remind: Option<u32>,
     pub error: Option<String>,
     pub confirm_delete: bool,
+    /// The calendar's settings link. Empty or `local:` is the built-in calendar.
+    pub cal: String,
+    /// Set for a Soroi event: the stored fields the form does not show.
+    pub keep: Option<crate::soroi::Keep>,
 }
 
 fn time(s: &str) -> Option<chrono::NaiveTime> {

@@ -16,12 +16,19 @@ const DAY_LEADS: [(u32, &str); 2] = [(0, "On the day, 09:00"), (1440, "The day b
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let editing = app.event.uid.is_some();
+    let remote = crate::soroi::is_soroi(&app.event.cal);
+    let targets = app.writable_calendars();
+    let cal_name = targets
+        .iter()
+        .find(|(url, _)| *url == app.event.cal || (!remote && crate::local::is_local(url)))
+        .map_or(crate::local::NAME.to_string(), |(_, name)| name.clone());
+    let saving = app.saving;
     ui.horizontal(|ui| {
         views::title(
             ui,
             t,
             if editing { "Edit event" } else { "New event" },
-            crate::local::NAME,
+            &cal_name,
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if parts::icon_button(ui, t, Icon::X, false)
@@ -59,6 +66,19 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             if !editing && !enter && ui.memory(|m| m.focused().is_none()) {
                 title.request_focus();
             }
+            if !editing && targets.len() > 1 {
+                ui.add_space(4.0);
+                label(ui, "Calendar");
+                ui.horizontal_wrapped(|ui| {
+                    for (url, name) in &targets {
+                        let on = *url == f.cal || (!remote && crate::local::is_local(url));
+                        let kind = if on { Btn::Secondary } else { Btn::Ghost };
+                        if parts::button(ui, t, name, kind, None).clicked() {
+                            f.cal = url.clone();
+                        }
+                    }
+                });
+            }
             ui.add_space(4.0);
             label(ui, "Date");
             enter |= field(ui, &mut f.date, "YYYY-MM-DD", 140.0).lost_focus();
@@ -83,7 +103,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                     });
                 });
             }
-            ui.horizontal(|ui| {
+            // Soroi has no reminders yet, so they stay with events on this computer.
+            if !remote { ui.horizontal(|ui| {
                 if parts::switch(ui, t, f.remind.is_some()).clicked() {
                     f.remind = if f.remind.is_some() { None } else { Some(0) };
                 }
@@ -102,7 +123,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                         }
                     }
                 });
-            }
+            } }
             ui.add_space(4.0);
             label(ui, "Place");
             enter |= field(ui, &mut f.location, "Optional", f32::INFINITY).lost_focus();
@@ -121,7 +142,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             }
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                save |= parts::button(ui, t, if editing { "Save" } else { "Add event" }, Btn::Primary, None).clicked();
+                let text = if saving { "Saving…" } else if editing { "Save" } else { "Add event" };
+                save |= parts::button(ui, t, text, Btn::Primary, None).clicked() && !saving;
                 if parts::button(ui, t, "Cancel", Btn::Ghost, None).clicked() {
                     app.view = View::Month;
                 }
@@ -140,8 +162,13 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                 }
             });
             ui.add_space(10.0);
+            let note = if remote {
+                "Saved in Soroi Calendar, so it shows on the web and your other devices too. A change to a repeating event changes the whole series."
+            } else {
+                "Events you add here stay on this computer. Dayglass keeps them in local.ics in its data folder."
+            };
             ui.label(
-                RichText::new("Events you add here stay on this computer. Dayglass keeps them in local.ics in its data folder.")
+                RichText::new(note)
                     .font(font(W::Regular, 12.0))
                     .color(t.muted),
             );

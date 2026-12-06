@@ -40,6 +40,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                 ui.spacing_mut().item_spacing.y = 6.0;
                 list(ui, t, app);
                 ui.add_space(14.0);
+                soroi(ui, t, app);
+                ui.add_space(14.0);
                 add_form(ui, t, app);
                 ui.add_space(18.0);
                 options(ui, t, app);
@@ -56,6 +58,8 @@ fn list(ui: &mut Ui, t: &Theme, app: &mut App) {
     for (idx, c) in app.settings.calendars.clone().iter().enumerate() {
         let entry = app.store.get(&c.url);
         let builtin = crate::notes::is_builtin(&c.url);
+        let remote = crate::soroi::is_soroi(&c.url);
+        let view_only = remote && app.soroi.calendar(&c.url).is_some_and(|r| !r.writable);
         let (sub, bad) = match entry {
             Some(e) if builtin => (
                 if crate::notes::is_notes(&c.url) {
@@ -70,7 +74,14 @@ fn list(ui: &mut Ui, t: &Theme, app: &mut App) {
             Some(e) => {
                 let n = e.feed.events.len();
                 let when = e.synced.map(ago).unwrap_or_else(|| "never".into());
-                (format!("{n} events · synced {when}"), false)
+                let from = if view_only {
+                    "Soroi, view only · "
+                } else if remote {
+                    "Soroi · "
+                } else {
+                    ""
+                };
+                (format!("{from}{n} events · synced {when}"), false)
             }
             None => ("Not synced yet".into(), false),
         };
@@ -131,7 +142,7 @@ fn list(ui: &mut Ui, t: &Theme, app: &mut App) {
                                 app.confirm_remove = None;
                             }
                         } else {
-                            if builtin {
+                            if builtin || remote {
                                 ui.add_space(28.0);
                             } else if parts::icon_button(ui, t, Icon::X, false)
                                 .on_hover_text("Remove")
@@ -159,6 +170,57 @@ fn list(ui: &mut Ui, t: &Theme, app: &mut App) {
     }
     if let Some(i) = remove {
         app.remove_calendar(i);
+    }
+}
+
+fn soroi(ui: &mut Ui, t: &Theme, app: &mut App) {
+    ui.label(
+        RichText::new("Soroi Calendar")
+            .font(font(W::SemiBold, 14.0))
+            .color(t.text),
+    );
+    let body = |ui: &mut Ui, s: &str| {
+        ui.label(
+            RichText::new(s)
+                .font(font(W::Regular, 12.0))
+                .color(t.subtle),
+        );
+    };
+    let ctx = ui.ctx().clone();
+    if let Some(a) = app.account.clone() {
+        body(ui, &format!("Connected as {} in {}.", a.email, a.workspace));
+        ui.horizontal(|ui| {
+            if parts::button(ui, t, "Sync now", Btn::Secondary, Some(Icon::Refresh)).clicked() {
+                app.sync_soroi(&ctx);
+            }
+            if parts::button(ui, t, "Disconnect", Btn::Ghost, None)
+                .on_hover_text("Removes the Soroi calendars from this computer. Soroi keeps them.")
+                .clicked()
+            {
+                app.disconnect_soroi();
+            }
+        });
+    } else if let Some(url) = app.signin.as_ref().map(|p| p.url.clone()) {
+        body(ui, "Finish in the browser. Dayglass waits for it.");
+        ui.horizontal(|ui| {
+            if parts::button(ui, t, "Open the browser again", Btn::Secondary, None).clicked() {
+                crate::signin::open_url(&url);
+            }
+            if parts::button(ui, t, "Cancel", Btn::Ghost, None).clicked() {
+                app.signin = None;
+            }
+        });
+    } else {
+        body(
+            ui,
+            "Show your calendars from calendar.soroi.dev and add events to them. Changes show on the web and your other devices too.",
+        );
+        if parts::button(ui, t, "Connect to Soroi", Btn::Primary, None).clicked() {
+            app.connect_soroi(&ctx);
+        }
+    }
+    if let Some(e) = &app.soroi_error {
+        ui.label(RichText::new(e).font(font(W::Medium, 12.0)).color(t.love));
     }
 }
 
@@ -228,7 +290,7 @@ fn help(ui: &mut Ui, t: &Theme) {
         head(ui, "Other calendars");
         body(ui, "Any .ics or webcal:// link works: Outlook (Publish a calendar), iCloud (Public calendar), Fastmail, Proton, a sports schedule. A public Google calendar ID works too.");
         ui.add_space(4.0);
-        body(ui, "Dayglass reads feeds and never changes them. Your own events go in Personal, which stays on this computer. Links stay in ~/.config/dayglass/settings, readable only by you.");
+        body(ui, "Dayglass reads feeds and never changes them. Your own events go in Personal, which stays on this computer, or in a Soroi calendar. Links stay in ~/.config/dayglass/settings, readable only by you.");
     });
 }
 

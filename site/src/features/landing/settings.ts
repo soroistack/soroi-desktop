@@ -31,7 +31,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
         key: "calendar",
         default: "local: Personal",
         meaning:
-          "One line per calendar: `<color> <on|off> <url> <name>`. Colors: `iris`, `foam`, `love`, `gold`, `rose` and `pine`.",
+          "One line per calendar: `<color> <on|off> <url> <name>`. Colors: `iris`, `foam`, `love`, `gold`, `rose` and `pine`. Soroi calendars are `soroi:<id>` and come and go with your Soroi list.",
       },
     ],
     example:
@@ -40,7 +40,11 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     files: [
       { paths: ["~/.local/share/dayglass/local.ics"], holds: "The events you add in Dayglass." },
       { paths: ["~/.local/state/dayglass/reminders"], holds: "Which reminders were sent or snoozed." },
-      { paths: ["~/.cache/dayglass/"], holds: "A copy of each feed, so the calendar opens offline." },
+      { paths: ["~/.cache/dayglass/"], holds: "A copy of each feed and of your Soroi calendars, so the calendar opens offline." },
+      {
+        paths: ["~/.config/dayglass/account"],
+        holds: "The Soroi server and API token, after you connect. Only you can read it.",
+      },
       { paths: ["~/.local/share/soroi-notes/pages/"], holds: "Read only: the Notes pages that have a date." },
     ],
   },

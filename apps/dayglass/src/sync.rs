@@ -70,7 +70,7 @@ pub fn read_cache(url: &str) -> Option<(String, SystemTime)> {
     Some((text, at))
 }
 
-fn write_cache(url: &str, text: &str) {
+pub fn write_cache(url: &str, text: &str) {
     let Some(p) = cache_path(url) else { return };
     let tmp = p.with_extension("tmp");
     let ok = p
@@ -93,6 +93,9 @@ pub fn remove_cache(url: &str) {
 pub fn fetch(url: &str) -> Result<String, String> {
     if demo::is_demo(url) {
         return Ok(demo::feed(url));
+    }
+    if crate::soroi::is_soroi(url) {
+        return crate::soroi::fetch_feed(url);
     }
     let text = if let Some(path) = url
         .strip_prefix("file://")
