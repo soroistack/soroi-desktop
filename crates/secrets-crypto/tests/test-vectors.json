@@ -50,6 +50,7 @@
     "encPrivate": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
     "sigPrivate": "e0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
     "nonce": "606162636465666768696a6b6c6d6e6f7071727374757677",
+    "json": "{\"encPrivate\":\"wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t8\",\"sigPrivate\":\"4OHi4-Tl5ufo6err7O3u7_Dx8vP09fb3-Pn6-_z9_v8\"}",
     "keyset": "x1.YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3k_GHEn4pkXIh38-V7tS7PoO8jbrkeynlJ96SM4nWuZrjB_6wXBqBTWLnzHNsnE-I11sRX78qwd8ME1Libz2PlBSPcLAHTlFnqmoYXEfqMuC8EIBhVFyEb8JrgS45AydZJsv-mWH0JDm6lrfx4jdHhZApcKUKLAgW2zvn8kKF_03PU6mVtR7I"
   },
   "keyBundle": {
@@ -84,6 +85,7 @@
       "notes": "",
       "tags": []
     },
+    "json": "{\"kind\":\"login\",\"name\":\"GitHub\",\"urls\":[\"https://github.com\"],\"username\":\"kaarel\",\"fields\":[{\"id\":\"password\",\"label\":\"Password\",\"type\":\"secret\",\"value\":\"hunter2\"}],\"notes\":\"\",\"tags\":[]}",
     "blob": "x1.YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ37lyYDB12wRHf31gdM6z_x95JyNuYQ9xlpgaPguIyfS6cc3JCIZBHZlCbtq_VIGBgYc-geQ2KDfExjeiscWmkH6cdxgVcdTomD2rhiKoLCG1ala8y65yGAbkpBDvxIsUBML7dzhA66HZ3Yff5bqsK4GYwaVAQSLu_1qtVH9K_JHInGP1xTJwFTzgudvSB5o19aMtx6jekkyoCa-fP059owYiRUc8_DU0hR-6ujiXFGMeHFo0Lc3wzSGsEvSu3eGmgTGChtgITUfsp"
   }
 }

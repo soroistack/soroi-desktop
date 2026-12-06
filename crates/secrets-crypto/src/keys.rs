@@ -63,7 +63,7 @@ impl Keyset {
     }
 
     pub fn enc_public(&self) -> [u8; 32] {
-        PublicKey::from(&StaticSecret::from(*self.enc_private)).to_bytes()
+        x25519_public(&self.enc_private)
     }
 
     pub fn sig_public(&self) -> [u8; 32] {
@@ -94,6 +94,11 @@ impl std::fmt::Debug for Keyset {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("Keyset(***)")
     }
+}
+
+/// The X25519 public key of a private key. Vault inbox keys use it.
+pub fn x25519_public(private: &[u8; 32]) -> [u8; 32] {
+    PublicKey::from(&StaticSecret::from(*private)).to_bytes()
 }
 
 pub fn key_bundle_message(account_id: &str, enc_public: &[u8; 32]) -> String {

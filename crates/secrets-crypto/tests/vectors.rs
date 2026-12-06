@@ -82,6 +82,7 @@ fn keyset_and_key_bundle() {
     let ks = Keyset { enc_private: Zeroizing::new(arr(v, "encPrivate")), sig_private: Zeroizing::new(arr(v, "sigPrivate")) };
     let key: [u8; 32] = arr(v, "auk");
     let context = format!("keyset:{}", s(v, "accountId"));
+    assert_eq!(*ks.to_json(), s(v, "json"));
     assert_eq!(seal_sym_with(&key, ks.to_json().as_bytes(), &context, arr(v, "nonce")), s(v, "keyset"));
     let back = Keyset::from_json(&open_sym(&key, s(v, "keyset"), &context).unwrap()).unwrap();
     assert_eq!(back.enc_public(), ks.enc_public());
@@ -105,4 +106,6 @@ fn item_blob() {
     let opened = open_with(&arr(v, "vaultKey"), None, s(v, "blob"), &context).unwrap();
     let data: Value = serde_json::from_slice(&opened).unwrap();
     assert_eq!(data, v["data"]);
+    assert_eq!(&opened[..], s(v, "json").as_bytes());
+    assert_eq!(seal_sym_with(&arr(v, "vaultKey"), s(v, "json").as_bytes(), &context, arr(v, "nonce")), s(v, "blob"));
 }
