@@ -16,7 +16,7 @@ const GAP: f32 = 12.0;
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let host = app.host.clone();
     let sub = format!("{} · pick a disk or a folder to see what fills it", format::count(app.mounts.len() as u64, "filesystem", "filesystems"));
-    topbar(ui, t, app, &host, &sub, false);
+    topbar(ui, t, app, &host, &sub);
     ui.add_space(18.0);
 
     let w = ui.available_width();

@@ -192,7 +192,14 @@ pub struct App {
     pending: (Option<String>, Option<String>),
     /// Paths below the root that went to the trash while a background scan ran.
     trashed: Vec<String>,
+    /// The disk that holds the shown folder, for the free space in the top bar.
+    pub disk: Option<Mount>,
+    disk_for: PathBuf,
+    disk_at: Instant,
 }
+
+/// How often the top bar reads the free space again. Other programs fill and free the disk meanwhile.
+const DISK_EVERY: Duration = Duration::from_secs(5);
 
 pub const PATH_ID: &str = "headroom-path";
 
@@ -231,6 +238,9 @@ impl App {
             shot,
             pending: (opts.focus, opts.select),
             trashed: Vec::new(),
+            disk: None,
+            disk_for: PathBuf::new(),
+            disk_at: Instant::now(),
         };
         if opts.demo && !opts.disks {
             app.show_tree(crate::demo::tree(), 3.4, None);
@@ -297,6 +307,47 @@ impl App {
         }
         let path = v.tree.root_path.clone();
         self.scan(ctx, path);
+    }
+
+    /// Ctrl R: reads the disk list again, and scans the shown folder again on the result screen.
+    pub fn refresh(&mut self, ctx: &egui::Context) {
+        if !self.demo {
+            self.mounts = mounts::list();
+        }
+        self.disk_for = PathBuf::new();
+        if matches!(self.screen, Screen::Result) {
+            self.rescan(ctx);
+        }
+    }
+
+    /// The folder the screen is about. The start screen shows the default disk until a scan exists.
+    fn shown_path(&self) -> PathBuf {
+        match (&self.screen, &self.view) {
+            (Screen::Scanning(s), _) => s.path.clone(),
+            (_, Some(v)) => v.tree.root_path.clone(),
+            _ => mounts::default_disk(&self.mounts),
+        }
+    }
+
+    fn watch_disk(&mut self, ctx: &egui::Context) {
+        ctx.request_repaint_after(DISK_EVERY);
+        let path = self.shown_path();
+        let moved = path != self.disk_for;
+        if !moved && self.disk_at.elapsed() < DISK_EVERY {
+            return;
+        }
+        if moved {
+            self.disk = mounts::holding(&self.mounts, &path).cloned();
+            self.disk_for = path;
+        }
+        self.disk_at = Instant::now();
+        if !self.demo
+            && let Some(d) = &mut self.disk
+            && let Some((total, free)) = mounts::statvfs(&d.path)
+        {
+            d.total = total;
+            d.free = free;
+        }
     }
 
     pub fn open_disks(&mut self) {
@@ -385,6 +436,10 @@ impl App {
             self.theme_menu = false;
             return;
         }
+        if !self.scanning() && (press(Key::F5, Modifiers::NONE) || press(Key::R, Modifiers::COMMAND)) {
+            self.refresh(ctx);
+            return;
+        }
         match &self.screen {
             Screen::Scanning(_) => {
                 if press(Key::Escape, Modifiers::NONE) {
@@ -408,10 +463,6 @@ impl App {
 
     fn result_keys(&mut self, ctx: &egui::Context) {
         let press = |k: Key, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
-        if press(Key::F5, Modifiers::NONE) || press(Key::R, Modifiers::COMMAND) {
-            self.rescan(ctx);
-            return;
-        }
         if press(Key::D, Modifiers::COMMAND) {
             self.open_disks();
             return;
@@ -691,6 +742,7 @@ impl eframe::App for App {
         }
         self.poll(&ctx);
         self.keys(&ctx);
+        self.watch_disk(&ctx);
         if let Some(v) = &mut self.view {
             v.hover_prev = v.hover.take();
         }

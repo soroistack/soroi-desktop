@@ -24,7 +24,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         sub.push(format::count(v.tree.denied, "folder unreadable", "folders unreadable"));
     }
     let name = format::tilde(&v.tree.root_path);
-    topbar(ui, t, app, &name, &sub.join(" · "), true);
+    topbar(ui, t, app, &name, &sub.join(" · "));
     ui.add_space(14.0);
     crumbs(ui, t, app);
     ui.add_space(10.0);

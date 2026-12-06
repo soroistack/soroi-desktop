@@ -25,7 +25,7 @@ const USAGE: &str = "usage: headroom [folder] [--disks] [--theme <name>] [--demo
   --print   Scans the folder, prints its largest items as text and saves the scan.
 
 Keys: click a folder to zoom in, Backspace up, arrows select, Enter open, Ctrl+O show in the
-file manager, Ctrl+C copy path, Del move to trash, F5 scan again, Ctrl+D disks.";
+file manager, Ctrl+C copy path, Del move to trash, Ctrl+R or F5 refresh, Ctrl+D disks.";
 
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();

@@ -86,11 +86,12 @@ pub fn list() -> Vec<Mount> {
 /// `/boot` and other small mounts come later in the list, so the first mount is often the wrong pick.
 pub fn default_disk(mounts: &[Mount]) -> PathBuf {
     let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"));
-    mounts
-        .iter()
-        .filter(|m| home.starts_with(&m.path))
-        .max_by_key(|m| m.path.as_os_str().len())
-        .map_or_else(|| PathBuf::from("/"), |m| m.path.clone())
+    holding(mounts, &home).map_or_else(|| PathBuf::from("/"), |m| m.path.clone())
+}
+
+/// The mount that holds `path`: the deepest mount point above it.
+pub fn holding<'a>(mounts: &'a [Mount], path: &std::path::Path) -> Option<&'a Mount> {
+    mounts.iter().filter(|m| path.starts_with(&m.path)).max_by_key(|m| m.path.as_os_str().len())
 }
 
 /// Mounts that only a container runtime or a package format uses.
@@ -165,6 +166,17 @@ mod tests {
         assert_eq!(default_disk(&mounts), PathBuf::from("/"));
         let mounts = [m("/"), m("/boot"), m(&home.to_string_lossy())];
         assert_eq!(default_disk(&mounts), home);
+    }
+
+    #[test]
+    fn holding_picks_the_deepest_mount() {
+        let m = |p: &str| Mount { path: PathBuf::from(p), device: String::new(), fstype: String::new(), total: 1, free: 0 };
+        let mounts = [m("/"), m("/home"), m("/home2")];
+        let at = |p: &str| holding(&mounts, std::path::Path::new(p)).map(|m| m.path.clone());
+        assert_eq!(at("/home/k/Code"), Some(PathBuf::from("/home")));
+        assert_eq!(at("/home2"), Some(PathBuf::from("/home2")));
+        assert_eq!(at("/var"), Some(PathBuf::from("/")));
+        assert_eq!(holding(&mounts[1..], std::path::Path::new("/var")), None);
     }
 
     #[test]

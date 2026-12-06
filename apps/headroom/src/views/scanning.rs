@@ -19,7 +19,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let bytes = scan.progress.bytes.load(Ordering::Relaxed);
     let current = scan.progress.current.lock().map(|c| c.clone()).unwrap_or_default();
     let host = app.host.clone();
-    topbar(ui, t, app, &host, "scanning", false);
+    topbar(ui, t, app, &host, "scanning");
 
     let area = ui.available_rect_before_wrap();
     ui.allocate_rect(area, Sense::hover());

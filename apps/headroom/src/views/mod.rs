@@ -9,66 +9,95 @@ use std::sync::Arc;
 
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, Frame, Galley, Layout, Margin, Painter, Pos2, Rect, Sense, Stroke, Ui,
-    pos2,
+    UiBuilder, pos2,
     text::{LayoutJob, TextFormat, TextWrapping},
     vec2,
 };
 
-use crate::app::App;
+use crate::app::{App, Screen};
+use crate::mounts::Mount;
 use crate::sunburst::Seg;
 use crate::theme::parts::{self, Icon};
 use crate::theme::{Theme, W, font};
 use crate::tree::{Kind, Tree};
 
-/// Page name in Bold 20 with a muted subtitle on the same baseline.
-pub fn title(ui: &mut Ui, t: &Theme, name: &str, sub: &str) {
-    let p = ui.painter().clone();
-    let max = (ui.available_width() - 260.0).max(200.0);
-    let name_g = elided(&p, name, W::Bold, 20.0, t.text, max * 0.6);
-    let sub_g = elided(&p, sub, W::Medium, 12.0, t.muted, max - name_g.size().x - 10.0);
-    let (r, _) = ui.allocate_exact_size(vec2(name_g.size().x + 10.0 + sub_g.size().x, 30.0), Sense::hover());
-    let n = Rect::from_min_size(pos2(r.min.x, r.center().y - name_g.size().y / 2.0), name_g.size());
+/// Page name in Bold 20 with a muted subtitle on the same baseline, cut to `max` wide.
+fn title(p: &Painter, t: &Theme, left_center: Pos2, max: f32, name: &str, sub: &str) {
+    if max < 40.0 {
+        return;
+    }
+    let name_g = elided(p, name, W::Bold, 20.0, t.text, max * 0.6);
+    let n = Rect::from_min_size(pos2(left_center.x, left_center.y - name_g.size().y / 2.0), name_g.size());
+    let sub_max = max - name_g.size().x - 10.0;
     p.galley(n.min, name_g, t.text);
-    p.galley(pos2(n.max.x + 10.0, n.bottom() - 1.0 - sub_g.size().y), sub_g, t.muted);
+    if sub_max >= 40.0 {
+        let sub_g = elided(p, sub, W::Medium, 12.0, t.muted, sub_max);
+        p.galley(pos2(n.max.x + 10.0, n.bottom() - 1.0 - sub_g.size().y), sub_g, t.muted);
+    }
 }
 
-/// Brand, title and the buttons on the right. `rescan` adds the scan-again and Disks buttons.
-pub fn topbar(ui: &mut Ui, t: &Theme, app: &mut App, name: &str, sub: &str, rescan: bool) {
-    ui.allocate_ui_with_layout(vec2(ui.available_width(), 40.0), Layout::left_to_right(Align::Center), |ui| {
-        ui.spacing_mut().item_spacing.x = 0.0;
-        let (mark, _) = ui.allocate_exact_size(vec2(30.0, 30.0), egui::Sense::hover());
-        parts::brand(ui.painter(), t, mark);
-        ui.add_space(12.0);
-        title(ui, t, name, sub);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = 10.0;
-            let theme = parts::icon_button(ui, t, Icon::Palette, app.theme_menu).on_hover_text("Theme");
-            app.theme_button = theme.rect;
-            if theme.clicked() {
-                app.theme_menu = !app.theme_menu;
-            }
-            if rescan {
-                let busy = app.background.is_some();
-                if parts::icon_button(ui, t, Icon::Refresh, busy).on_hover_text("Scan again (F5)").clicked() {
-                    app.rescan(ui.ctx());
-                }
-                if parts::button(ui, t, "Disks", parts::Btn::Secondary, Some(Icon::Drive), Some(&parts::key_hint("Ctrl D")))
-                    .clicked()
-                {
-                    app.open_disks();
-                }
-                if let Some(bg) = &app.background {
-                    let files = bg.progress.files.load(std::sync::atomic::Ordering::Relaxed);
-                    let label = format!("Updating · {}", crate::format::count(files, "file", "files"));
-                    let p = ui.painter().clone();
-                    let ts = parts::text_size(&p, &label, W::Medium, 12.0);
-                    let (r, _) = ui.allocate_exact_size(vec2(ts.x + 20.0, 20.0), Sense::hover());
-                    let tr = parts::text(&p, r.right_center(), Align2::RIGHT_CENTER, &label, W::Medium, 12.0, t.muted);
-                    spinner(&p, ui.input(|i| i.time), pos2(tr.min.x - 12.0, tr.center().y), 6.0, t.iris);
-                }
-            }
-        });
-    });
+/// Brand and title on the left. On the right the free space of the shown disk, then the buttons.
+/// The result screen adds the Disks button and the progress of a background scan.
+pub fn topbar(ui: &mut Ui, t: &Theme, app: &mut App, name: &str, sub: &str) {
+    let result = matches!(app.screen, Screen::Result);
+    let scanning = matches!(app.screen, Screen::Scanning(_));
+    let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::hover());
+    let p = ui.painter().clone();
+    let mark = Rect::from_min_size(pos2(row.min.x, row.center().y - 15.0), vec2(30.0, 30.0));
+    parts::brand(&p, t, mark);
+
+    let ui = &mut ui.new_child(UiBuilder::new().max_rect(row).layout(Layout::right_to_left(Align::Center)));
+    ui.spacing_mut().item_spacing.x = 10.0;
+    let theme = parts::icon_button(ui, t, Icon::Palette, app.theme_menu).on_hover_text("Theme");
+    app.theme_button = theme.rect;
+    if theme.clicked() {
+        app.theme_menu = !app.theme_menu;
+    }
+    if !scanning {
+        let hint = parts::key_hint("Ctrl R");
+        let tip = if result { "Scan this folder again and read the free space (F5)" } else { "Read the disks again (F5)" };
+        if parts::button(ui, t, "Refresh", parts::Btn::Secondary, Some(Icon::Refresh), Some(&hint)).on_hover_text(tip).clicked() {
+            app.refresh(ui.ctx());
+        }
+    }
+    if result
+        && parts::button(ui, t, "Disks", parts::Btn::Secondary, Some(Icon::Drive), Some(&parts::key_hint("Ctrl D"))).clicked()
+    {
+        app.open_disks();
+    }
+    if let Some(d) = app.disk.clone() {
+        ui.add_space(14.0);
+        free_space(ui, t, &d);
+    }
+    if result && let Some(bg) = &app.background {
+        let files = bg.progress.files.load(std::sync::atomic::Ordering::Relaxed);
+        let label = format!("Updating · {}", crate::format::count(files, "file", "files"));
+        let ts = parts::text_size(&p, &label, W::Medium, 12.0);
+        let (r, _) = ui.allocate_exact_size(vec2(ts.x + 20.0, 20.0), Sense::hover());
+        let tr = parts::text(&p, r.right_center(), Align2::RIGHT_CENTER, &label, W::Medium, 12.0, t.muted);
+        spinner(&p, ui.input(|i| i.time), pos2(tr.min.x - 12.0, tr.center().y), 6.0, t.iris);
+    }
+    let left = mark.max.x + 12.0;
+    title(&p, t, pos2(left, row.center().y), ui.min_rect().min.x - left - 24.0, name, sub);
+}
+
+/// Free space on the disk that holds the shown folder: the number, then a usage bar under it.
+fn free_space(ui: &mut Ui, t: &Theme, d: &Mount) {
+    let p = ui.painter().clone();
+    let free = crate::format::size(d.free);
+    let of = format!("free of {}", crate::format::size(d.total));
+    let fw = parts::text_size(&p, &free, W::MonoMedium, 16.0).x;
+    let ow = parts::text_size(&p, &of, W::Medium, 12.0).x;
+    let w = (fw + 6.0 + ow).max(150.0);
+    let (r, resp) = ui.allocate_exact_size(vec2(w, 34.0), Sense::hover());
+    let frac = d.frac();
+    let full = frac >= 0.85;
+    let y = r.min.y + 20.0;
+    let a = label(&p, pos2(r.min.x, y), Align2::LEFT_BOTTOM, &free, W::MonoMedium, 16.0, if full { t.love } else { t.text });
+    label(&p, pos2(a.max.x + 6.0, y - 1.0), Align2::LEFT_BOTTOM, &of, W::Medium, 12.0, t.muted);
+    bar(&p, t, Rect::from_min_size(pos2(r.min.x, r.max.y - 7.0), vec2(w, 6.0)), frac, t.load(frac));
+    let used = crate::format::percent(d.used(), d.total);
+    resp.on_hover_text(format!("{} · {} · {used} used", d.path.display(), d.device.trim_start_matches("/dev/")));
 }
 
 /// Rounded surface card, like Upkeep's.

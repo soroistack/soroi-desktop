@@ -9,6 +9,8 @@ slice is the space it takes. In the style of [Lookout](../lookout).
 - **Opens on your main disk**: Headroom scans the disk that holds your home folder, not `/boot`
   or whatever mount comes first. The Disks button lists every mounted disk with its used and free
   space, your home folder and a field for any other folder.
+- **Free space always in view**: the top bar shows how much space is left on the disk that holds
+  the folder, with a usage bar. It reads the disk again every 5 seconds.
 - **Opens at once**: every scan is saved. The next time, Headroom shows the saved sizes at once
   and scans again in the background, then swaps in the new sizes and keeps your place. The saved
   copy keeps everything above about a millionth of the scan and merges the rest of each folder
@@ -48,7 +50,7 @@ headroom --print ~       # print the largest items as text and save the scan, no
 | Ctrl+O              | Show the selection in the file manager |
 | Ctrl+C              | Copy the path                       |
 | Del                 | Move to the trash, after a question |
-| F5                  | Scan again                          |
+| Ctrl+R, F5          | Refresh: scan again, read the disks again |
 | Ctrl+D              | Back to the list of disks           |
 
 A scan of ten million files needs about 750 MB of memory.
