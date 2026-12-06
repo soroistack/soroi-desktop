@@ -93,6 +93,8 @@ enum Remote {
     Synced(Result<Snapshot, ApiError>),
     /// A save or delete. The day to show after a save.
     Saved(Result<Option<NaiveDate>, ApiError>),
+    /// Built-in events moved to Soroi. Holds the first error, if any.
+    Moved(Result<(), String>),
 }
 
 struct Shot {
@@ -143,6 +145,8 @@ pub struct App {
     pub soroi_error: Option<String>,
     /// A Soroi save or delete is on its way.
     pub saving: bool,
+    /// Built-in events are on their way to Soroi.
+    moving: bool,
 }
 
 impl App {
@@ -216,6 +220,7 @@ impl App {
             soroi_busy: false,
             soroi_error: None,
             saving: false,
+            moving: false,
         };
         // macOS does not activate an app without a Dock icon on its own. Without focus the popover
         // would also never close on blur.
@@ -307,7 +312,12 @@ impl App {
 
     /// Soroi calendars sync with the feeds when stale. Without any yet, nothing would ask for the list.
     fn sync_soroi_if_empty(&mut self, ctx: &egui::Context) {
-        if !self.settings.calendars.iter().any(|c| soroi::is_soroi(&c.url)) {
+        if !self
+            .settings
+            .calendars
+            .iter()
+            .any(|c| soroi::is_soroi(&c.url))
+        {
             self.sync_soroi(ctx);
         }
     }
@@ -359,6 +369,16 @@ impl App {
                 Remote::Synced(r) => {
                     self.soroi_busy = false;
                     self.apply_soroi(r);
+                    self.move_local(ctx);
+                }
+                Remote::Moved(r) => {
+                    self.moving = false;
+                    self.store.load_cache(local::URL);
+                    if let Err(e) = r {
+                        self.soroi_error =
+                            Some(format!("Cannot move Personal events to Soroi: {e}"));
+                    }
+                    self.sync_soroi(ctx);
                 }
                 Remote::Saved(r) => {
                     self.saving = false;
@@ -401,7 +421,12 @@ impl App {
     pub fn connect_soroi(&mut self, ctx: &egui::Context) {
         let server = std::env::var("DAYGLASS_SOROI_URL")
             .unwrap_or_else(|_| crate::account::DEFAULT_SERVER.to_string());
-        match signin::start(&server, ctx.clone(), self.signin_tx.clone()) {
+        match signin::start(
+            &server,
+            self.palette(ctx).theme(),
+            ctx.clone(),
+            self.signin_tx.clone(),
+        ) {
             Ok(p) => {
                 self.signin = Some(p);
                 self.soroi_error = None;
@@ -432,13 +457,69 @@ impl App {
         self.soroi = Snapshot::default();
     }
 
+    /// The Soroi calendar that replaces the built-in one while connected. See `Snapshot::home`.
+    pub fn home(&self) -> Option<String> {
+        self.account.as_ref()?;
+        let url = soroi::url_of(&self.soroi.home()?.id);
+        self.settings
+            .calendars
+            .iter()
+            .any(|c| c.url == url)
+            .then_some(url)
+    }
+
+    /// The built-in calendar steps aside while Soroi has a home for its events. It shows again
+    /// when it still holds events, for example when moving them failed.
+    pub fn local_hidden(&self) -> bool {
+        self.home().is_some()
+            && self
+                .store
+                .get(local::URL)
+                .is_none_or(|e| e.feed.events.is_empty())
+    }
+
+    /// Moves the built-in events into the home calendar, so one "Personal" stays and it syncs.
+    /// Each event leaves the file only after the server took it.
+    fn move_local(&mut self, ctx: &egui::Context) {
+        if self.moving || self.demo {
+            return;
+        }
+        let (Some(account), Some(home)) = (self.account.clone(), self.soroi.home().cloned()) else {
+            return;
+        };
+        let events = local::events();
+        if events.is_empty() {
+            return;
+        }
+        self.moving = true;
+        let (tx, ctx) = (self.remote_tx.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let api = soroi::Api::new(&account);
+            let zone = tz::local();
+            let mut result = Ok(());
+            for e in events {
+                let moved = soroi::draft_of_local(&e, &home.id, zone)
+                    .and_then(|d| api.save(&d).map_err(|e| e.to_string()))
+                    .and_then(|()| local::delete(&e.uid));
+                if let Err(err) = moved {
+                    eprintln!("dayglass: cannot move {} to Soroi: {err}", e.uid);
+                    result = result.and(Err(err));
+                }
+            }
+            let _ = tx.send(Remote::Moved(result));
+            ctx.request_repaint();
+        });
+    }
+
     /// Calendars a new event can go to: the built-in one, then Soroi calendars the person may change.
     pub fn writable_calendars(&self) -> Vec<(String, String)> {
+        let hidden = self.local_hidden();
         self.settings
             .calendars
             .iter()
             .filter(|c| {
-                local::is_local(&c.url) || self.soroi.calendar(&c.url).is_some_and(|r| r.writable)
+                (local::is_local(&c.url) && !hidden)
+                    || self.soroi.calendar(&c.url).is_some_and(|r| r.writable)
             })
             .map(|c| (c.url.clone(), self.display_name(c)))
             .collect()
@@ -498,11 +579,19 @@ impl App {
             .position(|c| local::is_local(&c.url))
     }
 
+    /// True when a new event has a calendar to go to.
+    pub fn can_add(&self) -> bool {
+        self.local_index().is_some() || self.home().is_some()
+    }
+
     pub fn new_event(&mut self) {
-        if self.local_index().is_none() {
+        if !self.can_add() {
             return;
         }
         self.event = local::Form::new(self.selected, self.now);
+        if let Some(home) = self.home() {
+            self.event.cal = home;
+        }
         self.view = View::Event;
     }
 

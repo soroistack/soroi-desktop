@@ -69,6 +69,8 @@ pub struct RemoteCalendar {
     pub id: String,
     pub name: String,
     pub writable: bool,
+    /// The person's own calendar, not one shared with them.
+    pub owner: bool,
     pub active: bool,
 }
 
@@ -117,6 +119,7 @@ impl Snapshot {
                     id: s(c, "id"),
                     name: s(c, "name"),
                     writable: matches!(c["role"].as_str(), Some("owner" | "edit")),
+                    owner: c["role"] == "owner",
                     active: c["active"] != false,
                 })
                 .filter(|c| !c.id.is_empty())
@@ -150,6 +153,15 @@ impl Snapshot {
 
     pub fn event(&self, id: &str) -> Option<&RemoteEvent> {
         self.events.iter().find(|e| e.id == id)
+    }
+
+    /// The calendar that takes the place of the built-in one: the person's own "Personal", else
+    /// their first own calendar. None when they own none, so nothing goes to a shared calendar.
+    pub fn home(&self) -> Option<&RemoteCalendar> {
+        let own = || self.calendars.iter().filter(|c| c.owner && c.writable);
+        own()
+            .find(|c| c.name == crate::local::NAME)
+            .or_else(|| own().next())
     }
 
     /// The calendar as an iCalendar feed, so the rest of Dayglass reads it like any other.
@@ -525,6 +537,14 @@ pub fn form_of(e: &RemoteEvent, zone: Tz) -> Form {
     f
 }
 
+/// A built-in event as a new event in the Soroi calendar `calendar_id`.
+pub fn draft_of_local(e: &Event, calendar_id: &str, zone: Tz) -> Result<Draft, String> {
+    let mut f = Form::from_event(e);
+    f.uid = None;
+    f.cal = url_of(calendar_id);
+    draft_of(&f, zone)
+}
+
 /// The form as a server event. Whole days go to UTC midnight, times to an instant in `zone`.
 pub fn draft_of(f: &Form, zone: Tz) -> Result<Draft, String> {
     let calendar_id = f
@@ -585,6 +605,7 @@ mod tests {
             id: "c1".into(),
             name: "Work".into(),
             writable: true,
+            owner: true,
             active: true,
         };
         let snap = Snapshot {
@@ -619,6 +640,39 @@ mod tests {
             s.calendar("soroi:c2").map(|c| c.name.as_str()),
             Some("Team")
         );
+    }
+
+    #[test]
+    fn home_is_the_own_personal_calendar() {
+        let cal = |id: &str, name: &str, role: &str| json!({ "id": id, "name": name, "role": role, "listed": true, "active": true });
+        let snap = |cals: Vec<Value>| Snapshot::parse(&json!({ "calendars": cals, "events": [] }));
+        let s = snap(vec![
+            cal("c1", "Team", "edit"),
+            cal("c2", "Work", "owner"),
+            cal("c3", "Personal", "owner"),
+        ]);
+        assert_eq!(s.home().map(|c| c.id.as_str()), Some("c3"));
+        let s = snap(vec![
+            cal("c1", "Personal", "edit"),
+            cal("c2", "Work", "owner"),
+        ]);
+        assert_eq!(s.home().map(|c| c.id.as_str()), Some("c2"));
+        assert!(snap(vec![cal("c1", "Personal", "edit")]).home().is_none());
+    }
+
+    #[test]
+    fn local_events_become_new_soroi_events() {
+        let zone: Tz = "Europe/Tallinn".parse().unwrap();
+        let day = NaiveDate::from_ymd_opt(2026, 12, 7).unwrap();
+        let mut f = Form::new(day, day.and_hms_opt(8, 0, 0).unwrap());
+        f.title = "Saiad".into();
+        f.remind = Some(10);
+        let e = f.event(zone.name()).unwrap();
+        let d = draft_of_local(&e, "c9", zone).unwrap();
+        assert_eq!(d.id, None);
+        assert_eq!(d.calendar_id, "c9");
+        assert_eq!(iso(&d.starts_at), "2026-12-07T07:00:00.000Z");
+        assert_eq!(iso(&d.ends_at), "2026-12-07T08:00:00.000Z");
     }
 
     #[test]
@@ -722,12 +776,14 @@ mod tests {
                 id: "c1".into(),
                 name: "Work".into(),
                 writable: true,
+                owner: true,
                 active: true,
             },
             RemoteCalendar {
                 id: "c2".into(),
                 name: "Team".into(),
                 writable: false,
+                owner: false,
                 active: false,
             },
         ];
@@ -766,13 +822,21 @@ mod tests {
         let zone: Tz = "Europe/Tallinn".parse().unwrap();
         let mut f = Form::new(
             NaiveDate::from_ymd_opt(2026, 12, 9).unwrap(),
-            NaiveDate::from_ymd_opt(2026, 12, 9).unwrap().and_hms_opt(8, 0, 0).unwrap(),
+            NaiveDate::from_ymd_opt(2026, 12, 9)
+                .unwrap()
+                .and_hms_opt(8, 0, 0)
+                .unwrap(),
         );
         f.title = "Dayglass live test".into();
         f.cal = url_of(&cal.id);
         api.save(&draft_of(&f, zone).unwrap()).unwrap();
         let made = api.fetch().unwrap();
-        let e = made.events.iter().find(|e| e.title == "Dayglass live test").unwrap().clone();
+        let e = made
+            .events
+            .iter()
+            .find(|e| e.title == "Dayglass live test")
+            .unwrap()
+            .clone();
         assert_eq!(e.starts_at.to_rfc3339(), "2026-12-09T07:00:00+00:00");
         let mut edit = form_of(&e, zone);
         edit.title = "Dayglass live test, moved".into();
@@ -785,7 +849,10 @@ mod tests {
         assert_eq!(m.starts_at.to_rfc3339(), "2026-12-09T13:00:00+00:00");
         api.delete(&e.id).unwrap();
         assert!(api.fetch().unwrap().event(&e.id).is_none());
-        let bad = Api::new(&Account { token: "sc_wrong".into(), ..account });
+        let bad = Api::new(&Account {
+            token: "sc_wrong".into(),
+            ..account
+        });
         assert_eq!(bad.fetch(), Err(ApiError::Unauthorized));
     }
 }

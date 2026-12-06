@@ -107,7 +107,7 @@ fn task_mark(ui: &Ui, t: &Theme, r: Rect, i: &Instance) {
 fn day_header(ui: &mut Ui, t: &Theme, app: &mut App, day: NaiveDate, count: usize) {
     let full = ui.available_width();
     let (row, _) = ui.allocate_exact_size(vec2(full, 24.0), Sense::hover());
-    let can_add = app.local_index().is_some();
+    let can_add = app.can_add();
     let r = if can_add {
         let add = Rect::from_min_size(pos2(row.max.x - 24.0, row.min.y), vec2(24.0, 24.0));
         let resp = ui
@@ -328,7 +328,7 @@ fn empty(ui: &mut Ui, t: &Theme, app: &mut App, list: &[Instance], day: NaiveDat
         13.0,
         t.muted,
     );
-    if app.local_index().is_some() {
+    if app.can_add() {
         let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
         let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
         if resp.hovered() {

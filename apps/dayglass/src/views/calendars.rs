@@ -38,10 +38,18 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
+                // Until connected, Soroi goes first so the button is easy to find.
+                let connected = app.account.is_some();
+                if !connected {
+                    soroi(ui, t, app);
+                    ui.add_space(14.0);
+                }
                 list(ui, t, app);
                 ui.add_space(14.0);
-                soroi(ui, t, app);
-                ui.add_space(14.0);
+                if connected {
+                    soroi(ui, t, app);
+                    ui.add_space(14.0);
+                }
                 add_form(ui, t, app);
                 ui.add_space(18.0);
                 options(ui, t, app);
@@ -55,7 +63,11 @@ fn list(ui: &mut Ui, t: &Theme, app: &mut App) {
     let mut toggle = None;
     let mut recolor = None;
     let mut remove = None;
+    let hide_local = app.local_hidden();
     for (idx, c) in app.settings.calendars.clone().iter().enumerate() {
+        if hide_local && crate::local::is_local(&c.url) {
+            continue;
+        }
         let entry = app.store.get(&c.url);
         let builtin = crate::notes::is_builtin(&c.url);
         let remote = crate::soroi::is_soroi(&c.url);
@@ -213,7 +225,7 @@ fn soroi(ui: &mut Ui, t: &Theme, app: &mut App) {
     } else {
         body(
             ui,
-            "Show your calendars from calendar.soroi.dev and add events to them. Changes show on the web and your other devices too.",
+            "Sync your events with calendar.soroi.dev, so they show on the web and your phone too. Your Personal events move to your Soroi calendar.",
         );
         if parts::button(ui, t, "Connect to Soroi", Btn::Primary, None).clicked() {
             app.connect_soroi(&ctx);
@@ -290,7 +302,7 @@ fn help(ui: &mut Ui, t: &Theme) {
         head(ui, "Other calendars");
         body(ui, "Any .ics or webcal:// link works: Outlook (Publish a calendar), iCloud (Public calendar), Fastmail, Proton, a sports schedule. A public Google calendar ID works too.");
         ui.add_space(4.0);
-        body(ui, "Dayglass reads feeds and never changes them. Your own events go in Personal, which stays on this computer, or in a Soroi calendar. Links stay in ~/.config/dayglass/settings, readable only by you.");
+        body(ui, "Dayglass reads feeds and never changes them. Your own events go in Personal on this computer, or in your Soroi calendars once connected. Links stay in ~/.config/dayglass/settings, readable only by you.");
     });
 }
 

@@ -9,10 +9,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
+use data_encoding::BASE64;
 use eframe::egui;
 
 use crate::account::Account;
 use crate::soroi::random_u64;
+use crate::theme::{self, Theme, W};
 
 pub enum Event {
     Done(Account),
@@ -48,7 +50,12 @@ pub fn open_url(url: &str) {
 }
 
 /// Starts the listener and opens the browser. Events arrive on `tx`.
-pub fn start(server: &str, ctx: egui::Context, tx: Sender<Event>) -> Result<Pending, String> {
+pub fn start(
+    server: &str,
+    theme: Theme,
+    ctx: egui::Context,
+    tx: Sender<Event>,
+) -> Result<Pending, String> {
     let listener = TcpListener::bind("127.0.0.1:0")
         .map_err(|e| format!("Cannot listen for the browser: {e}"))?;
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
@@ -67,7 +74,7 @@ pub fn start(server: &str, ctx: egui::Context, tx: Sender<Event>) -> Result<Pend
             }
             match listener.accept() {
                 Ok((stream, _)) => {
-                    if let Some(event) = handle(stream, &state, &server) {
+                    if let Some(event) = handle(stream, &state, &server, &theme) {
                         let _ = tx.send(event);
                         ctx.request_repaint();
                         break;
@@ -87,11 +94,71 @@ pub fn start(server: &str, ctx: egui::Context, tx: Sender<Event>) -> Result<Pend
     Ok(Pending { url, cancel })
 }
 
-fn page(title: &str, text: &str) -> String {
+fn hex(c: egui::Color32) -> String {
+    format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b())
+}
+
+fn font_face(name: &str, w: W) -> String {
     format!(
-        "<!doctype html><meta charset=utf-8><title>{title}</title>\
-         <body style=\"font-family:system-ui,sans-serif;max-width:28rem;margin:6rem auto;padding:0 1rem;color:#26233a\">\
-         <h1 style=\"font-weight:500\">{title}</h1><p>{text}</p></body>"
+        "@font-face{{font-family:{name};src:url(data:font/ttf;base64,{}) format('truetype')}}",
+        BASE64.encode(theme::font_bytes(w))
+    )
+}
+
+/// The page the browser shows after the callback, in the app's palette and font.
+/// `ok` draws a check, else a cross.
+fn page(t: &Theme, ok: bool, title: &str, text: &str) -> String {
+    let accent = hex(if ok { t.iris } else { t.love });
+    let mark = if ok {
+        "<path class=mark d='M25 41l10 10 20-22'/>"
+    } else {
+        "<path class=mark d='M29 29l22 22M51 29L29 51'/>"
+    };
+    format!(
+        r#"<!doctype html><html lang=en><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<title>{title} · Dayglass</title>
+<style>
+{regular}{medium}
+:root{{color-scheme:{scheme}}}
+*{{box-sizing:border-box;margin:0}}
+body{{min-height:100vh;display:grid;place-items:center;padding:1.5rem;background:{base};color:{fg};
+font:15px/1.55 GeistR,system-ui,sans-serif;-webkit-font-smoothing:antialiased}}
+.card{{width:100%;max-width:24rem;padding:2.5rem 2rem 2rem;border-radius:1.25rem;background:{surface};
+text-align:center;box-shadow:0 24px 60px -30px rgba(0,0,0,{shadow});animation:rise .6s cubic-bezier(.2,.8,.2,1) both}}
+.icon{{position:relative;width:5rem;height:5rem;margin:0 auto 1.5rem}}
+.icon::before{{content:"";position:absolute;inset:0;border-radius:50%;background:{accent};opacity:0;
+animation:pulse 1.4s .75s ease-out both}}
+svg{{position:relative;width:100%;height:100%;fill:none;stroke:{accent};stroke-width:4;stroke-linecap:round;stroke-linejoin:round}}
+.disc{{fill:{overlay};stroke:none;transform-origin:center;animation:pop .45s .1s cubic-bezier(.3,1.5,.5,1) both}}
+.ring{{stroke-dasharray:214;stroke-dashoffset:214;transform:rotate(-90deg);transform-origin:center;
+animation:draw .7s .2s cubic-bezier(.65,0,.35,1) forwards}}
+.mark{{stroke-dasharray:60;stroke-dashoffset:60;animation:draw .4s .75s cubic-bezier(.65,0,.35,1) forwards}}
+h1{{font:500 1.375rem/1.3 GeistM,system-ui,sans-serif;letter-spacing:-.01em;animation:fade .5s .55s both}}
+p{{margin-top:.5rem;color:{subtle};text-wrap:balance;animation:fade .5s .7s both}}
+.brand{{margin-top:2rem;font-size:.8125rem;color:{muted};animation:fade .5s .9s both}}
+@keyframes rise{{from{{opacity:0;transform:translateY(12px) scale(.98)}}}}
+@keyframes pop{{from{{transform:scale(.4);opacity:0}}}}
+@keyframes draw{{to{{stroke-dashoffset:0}}}}
+@keyframes pulse{{0%{{opacity:.35;transform:scale(1)}}100%{{opacity:0;transform:scale(1.9)}}}}
+@keyframes fade{{from{{opacity:0;transform:translateY(6px)}}}}
+@media (prefers-reduced-motion:reduce){{*,*::before{{animation:none!important}}.ring,.mark{{stroke-dashoffset:0}}}}
+</style>
+<main class=card>
+<div class=icon><svg viewBox="0 0 80 80" aria-hidden=true>
+<circle class=disc cx=40 cy=40 r=34 /><circle class=ring cx=40 cy=40 r=34 />{mark}</svg></div>
+<h1>{title}</h1><p>{text}</p><div class=brand>Dayglass</div>
+</main></html>"#,
+        regular = font_face("GeistR", W::Regular),
+        medium = font_face("GeistM", W::Medium),
+        scheme = if t.dark { "dark" } else { "light" },
+        shadow = if t.dark { ".45" } else { ".14" },
+        base = hex(t.base),
+        surface = hex(t.surface),
+        overlay = hex(t.overlay),
+        fg = hex(t.text),
+        subtle = hex(t.subtle),
+        muted = hex(t.muted),
     )
 }
 
@@ -104,7 +171,7 @@ fn respond(stream: &mut TcpStream, status: &str, body: &str) {
 }
 
 /// Handles one request. Returns an event only for a callback with the right state.
-fn handle(mut stream: TcpStream, state: &str, server: &str) -> Option<Event> {
+fn handle(mut stream: TcpStream, state: &str, server: &str, t: &Theme) -> Option<Event> {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let mut buf = [0u8; 8192];
@@ -121,7 +188,12 @@ fn handle(mut stream: TcpStream, state: &str, server: &str) -> Option<Event> {
         respond(
             &mut stream,
             "404 Not Found",
-            &page("Not found", "This address only takes the sign-in callback."),
+            &page(
+                t,
+                false,
+                "Not found",
+                "This address only takes the sign-in callback.",
+            ),
         );
         return None;
     };
@@ -137,6 +209,8 @@ fn handle(mut stream: TcpStream, state: &str, server: &str) -> Option<Event> {
             &mut stream,
             "400 Bad Request",
             &page(
+                t,
+                false,
                 "Sign-in did not match",
                 "Start again from Calendars in Dayglass.",
             ),
@@ -149,6 +223,8 @@ fn handle(mut stream: TcpStream, state: &str, server: &str) -> Option<Event> {
             &mut stream,
             "400 Bad Request",
             &page(
+                t,
+                false,
                 "Sign-in failed",
                 "The browser sent no token. Start again from Calendars in Dayglass.",
             ),
@@ -159,6 +235,8 @@ fn handle(mut stream: TcpStream, state: &str, server: &str) -> Option<Event> {
         &mut stream,
         "200 OK",
         &page(
+            t,
+            true,
             "Connected",
             "Dayglass syncs with Soroi Calendar now. You can close this tab.",
         ),
@@ -214,7 +292,7 @@ mod tests {
             let mut c = TcpStream::connect(("127.0.0.1", port)).unwrap();
             write!(c, "GET {path} HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
             let (s, _) = listener.accept().unwrap();
-            handle(s, "abcdefabcdefabcd", "http://x")
+            handle(s, "abcdefabcdefabcd", "http://x", &Theme::MAIN)
         };
         assert!(send("/callback?state=wrong&token=sc_1").is_none());
         assert!(send("/favicon.ico").is_none());
