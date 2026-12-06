@@ -1,0 +1,89 @@
+{
+  "about": "Soroi Secrets v1 test vectors. Inputs in hex unless noted. See SPEC.md.",
+  "kdf": {
+    "params": {
+      "m": 65536,
+      "t": 3,
+      "p": 1,
+      "dkLen": 32
+    },
+    "masterPassword": "Pässwörd ﬁx 2026",
+    "salt": "101112131415161718191a1b1c1d1e1f",
+    "k1": "4a10d00b7717f3d41db6ec91335f2d377408b416f059bb7828b20a0d482a8cc9"
+  },
+  "auk": {
+    "k1": "4a10d00b7717f3d41db6ec91335f2d377408b416f059bb7828b20a0d482a8cc9",
+    "secretKey": "202122232425262728292a2b2c2d2e2f",
+    "accountId": "0193b2a4-5c1e-7d2f-9a8b-1c2d3e4f5a6b",
+    "auk": "6e23c3452969af53ad0c1650a738504d57610a4346719dac6bc716a19bd4e98e"
+  },
+  "recovery": {
+    "recoveryCode": "303132333435363738393a3b3c3d3e3f",
+    "accountId": "0193b2a4-5c1e-7d2f-9a8b-1c2d3e4f5a6b",
+    "rk": "f667db64ec77184b8486ef5395f2bbaf213f003b507efd90b87629bb93354e96"
+  },
+  "keyText": {
+    "secretKey": "202122232425262728292a2b2c2d2e2f",
+    "secretKeyText": "A1-40GJ48-S44MK2-EA1958-NJRB9E-5W",
+    "recoveryCode": "303132333435363738393a3b3c3d3e3f",
+    "recoveryCodeText": "R1-60RK4C-SM6MV3-EE1S78-XKRF9Y-7W"
+  },
+  "sealSym": {
+    "key": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+    "nonce": "606162636465666768696a6b6c6d6e6f7071727374757677",
+    "context": "test:sym",
+    "plaintextUtf8": "hello, vault ✓",
+    "boxed": "x1.YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3_RufCRw-w12cxlsOeiBBeL40TzJUm_uDVKOe-Z89cYg"
+  },
+  "sealTo": {
+    "recipientPrivate": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+    "recipientPublic": "493e82fc74464a59268817623d2053c5eb8e2cc4a988b4fee179ec6b010d531d",
+    "ephemeralPrivate": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+    "nonce": "606162636465666768696a6b6c6d6e6f7071727374757677",
+    "context": "test:sealed",
+    "plaintextUtf8": "for your eyes only",
+    "boxed": "s1.YFpyXSpK3-6xop4X7dYhwbdZPujNvESsbEq24vgF0jxgYWJjZGVmZ2hpamtsbW5vcHFyc3R1dncZMq9d94o9jYvwFgGTZt7bfaiQS8kTTP6j6SMEuQEy9MUt"
+  },
+  "keyset": {
+    "auk": "6e23c3452969af53ad0c1650a738504d57610a4346719dac6bc716a19bd4e98e",
+    "accountId": "0193b2a4-5c1e-7d2f-9a8b-1c2d3e4f5a6b",
+    "encPrivate": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+    "sigPrivate": "e0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+    "nonce": "606162636465666768696a6b6c6d6e6f7071727374757677",
+    "keyset": "x1.YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3k_GHEn4pkXIh38-V7tS7PoO8jbrkeynlJ96SM4nWuZrjB_6wXBqBTWLnzHNsnE-I11sRX78qwd8ME1Libz2PlBSPcLAHTlFnqmoYXEfqMuC8EIBhVFyEb8JrgS45AydZJsv-mWH0JDm6lrfx4jdHhZApcKUKLAgW2zvn8kKF_03PU6mVtR7I"
+  },
+  "keyBundle": {
+    "accountId": "0193b2a4-5c1e-7d2f-9a8b-1c2d3e4f5a6b",
+    "sigPrivate": "e0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+    "sigPublic": "13d9908a70925992ed546007d27f50da68ba7217ef62ac3cca784529ff10471c",
+    "encPublic": "dc2cca31e8e43bbd91dff7e475cca3347eb478107d5bd765aba4ae4a30c35d44",
+    "signature": "e1Fmi-ZlfJtNHIo9k-Z9mGAlPwstCvlDle-9lo80aYREqlyQLhkILzTp5g8qWl-wnTVNO7st3bulhD0p7c__Bg",
+    "fingerprint": "KD1PKN5GZK01E"
+  },
+  "item": {
+    "vaultKey": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+    "vaultId": "0193b2a4-0000-7000-8000-000000000001",
+    "itemId": "0193b2a4-0000-7000-8000-000000000002",
+    "version": 3,
+    "nonce": "606162636465666768696a6b6c6d6e6f7071727374757677",
+    "data": {
+      "kind": "login",
+      "name": "GitHub",
+      "urls": [
+        "https://github.com"
+      ],
+      "username": "kaarel",
+      "fields": [
+        {
+          "id": "password",
+          "label": "Password",
+          "type": "secret",
+          "value": "hunter2"
+        }
+      ],
+      "notes": "",
+      "tags": []
+    },
+    "blob": "x1.YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ37lyYDB12wRHf31gdM6z_x95JyNuYQ9xlpgaPguIyfS6cc3JCIZBHZlCbtq_VIGBgYc-geQ2KDfExjeiscWmkH6cdxgVcdTomD2rhiKoLCG1ala8y65yGAbkpBDvxIsUBML7dzhA66HZ3Yff5bqsK4GYwaVAQSLu_1qtVH9K_JHInGP1xTJwFTzgudvSB5o19aMtx6jekkyoCa-fP059owYiRUc8_DU0hR-6ujiXFGMeHFo0Lc3wzSGsEvSu3eGmgTGChtgITUfsp"
+  }
+}
