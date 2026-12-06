@@ -13,6 +13,7 @@ import mailroomIcon from "~/assets/icons/mailroom.svg";
 import manifestIcon from "~/assets/icons/manifest.svg";
 import mooringsIcon from "~/assets/icons/moorings.svg";
 import notesIcon from "~/assets/icons/notes.svg";
+import secretsIcon from "~/assets/icons/secrets.svg";
 import sheetsIcon from "~/assets/icons/sheets.svg";
 import pinholeIcon from "~/assets/icons/pinhole.svg";
 import skylineIcon from "~/assets/icons/skyline.svg";
@@ -38,6 +39,7 @@ import mailroomShot from "~/assets/screenshots/mailroom.png";
 import manifestShot from "~/assets/screenshots/manifest.png";
 import mooringsShot from "~/assets/screenshots/moorings.png";
 import notesShot from "~/assets/screenshots/notes.png";
+import secretsShot from "~/assets/screenshots/secrets.png";
 import sheetsShot from "~/assets/screenshots/sheets.png";
 import pinholeShot from "~/assets/screenshots/pinhole.png";
 import skylineShot from "~/assets/screenshots/skyline.png";
@@ -505,6 +507,30 @@ export const APPS: DesktopApp[] = [
     systems: "Linux and macOS",
     dir: "soroi-sheets",
     install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-sheets`,
+  },
+  {
+    id: "secrets",
+    name: "Secrets",
+    job: "Password manager",
+    group: "both",
+    summary:
+      "Logins, API keys, env files and notes, encrypted on your computer before they are saved. It works with no account. It fills only when you ask, in a window that shows the site, and it never submits a form for you.",
+    facts: [
+      ["Fill on request", "Press Ctrl+Shift+L, the browser button or the menu. Each press fills the next step: username, password, then the one-time code. Only items saved for exactly that site are offered."],
+      ["Other windows", "The same shortcut types the next step into a terminal or any other app."],
+      ["Commands", "soroi-secrets run fills secret:// values from .env after you approve the command, and prints *** where the output shows a secret."],
+      ["Recovery kit", "A PDF with your secret key and recovery code. Daily encrypted backups open with soroi-secrets backup open, with no server."],
+    ],
+    icon: secretsIcon,
+    shot: {
+      src: secretsShot,
+      alt: "Secrets: a GitHub login with its username, hidden password, one-time code and website",
+      width: 1600,
+      height: 1024,
+    },
+    systems: "Linux and macOS",
+    dir: "soroi-secrets",
+    install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-secrets`,
   },
   {
     id: "time",
