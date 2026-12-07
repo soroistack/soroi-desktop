@@ -38,15 +38,17 @@ and says in one line what it needs from you. Keyboard only.
   `soroi-dispatch --spawn`, which adds a new card that starts at once in Claude's folder, on the
   same login. The current chat stays open, and both chats note the other's number.
 - **Local**: tasks are saved in `~/.local/share/soroi-dispatch/tasks.json`. Nothing syncs.
-- **Cleanup**: a card that stays in Done for 7 days (Settings: 1, 3, 7, 14 days or never) gets a
-  cleanup turn. Dispatch starts a new short session with what the task's transcript says it made
-  (its prompt, Claude's last message, and the commands that can leave something behind), so the
-  old context is not read again. Claude stops the task's dev servers and removes its merged
-  worktrees and branches and the extras it added only for this task. Without the transcript,
-  Dispatch resumes the task's session instead. The card
-  moves to Working, and when Claude ends with `result:` the card is deleted for good. Unmerged
-  work or a question puts it in Needs you instead. One cleanup runs at a time, and none while
-  the login is over 80 % of its 5-hour or 90 % of its 7-day limit. `Shift+X` cleans up a card now.
+- **Cleanup**: a card that stays in Done for 7 days (Settings: 1, 3, 7, 14 days or never) is
+  cleaned up by Dispatch itself, with no Claude turn and no tokens. Every command a task runs
+  inherits `DISPATCH_TASK=<id>`, so Dispatch finds the processes the task left running, also
+  after `nohup` or `setsid`. It stops the ones that serve a port or run in the task's folders,
+  removes the worktrees and branches the task made when origin's default
+  branch has their work (also after a squash merge; uncommitted changes go to `git stash`), and
+  deletes the /tmp files the task made. Then the card is deleted for good. What it cannot decide
+  alone (unmerged work, a process it did not start) stays, and the card moves to Needs you with
+  the list. Reply to let Claude handle it in a new short session, or archive the card to keep it.
+  Each cleanup is logged in `~/.local/share/soroi-dispatch/cleanup.log`. `Shift+X` cleans up a
+  card now.
 
 ## Keys
 
@@ -189,7 +191,7 @@ per line:
 | `model`           |          | `--model` for each turn, like `opus`. Empty: Claude Code's default.                      |
 | `effort`          |          | `--effort`: `low`, `medium`, `high`, `xhigh` or `max`. Empty: the login's own setting.   |
 | `claude`          |          | The Claude Code program. Empty: `claude` on your PATH.                                   |
-| `cleanup_days`    | `7`      | Days in Done before the cleanup turn: `0`, `1`, `3`, `7` or `14`. `0`: never.             |
+| `cleanup_days`    | `7`      | Days in Done before the cleanup: `0`, `1`, `3`, `7` or `14`. `0`: never.                  |
 
 ## Run
 

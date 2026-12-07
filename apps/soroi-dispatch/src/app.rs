@@ -196,6 +196,10 @@ pub struct App {
     inbox_at: Option<Instant>,
     /// When Done was last checked for cards to clean up.
     sweep_at: Option<Instant>,
+    /// The card Dispatch cleans up now, and the result when it ends.
+    sweeping: Option<u64>,
+    sweep_rx: Receiver<(u64, crate::sweep::Report)>,
+    sweep_tx: Sender<(u64, crate::sweep::Report)>,
     /// Preview pictures by file path. None: the file is not a PNG Dispatch can show.
     previews: HashMap<String, Option<egui::TextureHandle>>,
     /// Usage numbers from `/usage` checks, by login name.
@@ -273,6 +277,7 @@ impl App {
         }
         let (tx, rx) = mpsc::channel();
         let (usage_tx, usage_rx) = mpsc::channel();
+        let (sweep_tx, sweep_rx) = mpsc::channel();
         let mut app = App {
             board,
             runs: HashMap::new(),
@@ -307,6 +312,9 @@ impl App {
             pasted: HashMap::new(),
             inbox_at: None,
             sweep_at: None,
+            sweeping: None,
+            sweep_rx,
+            sweep_tx,
             previews: HashMap::new(),
             usage_rx,
             usage_tx,
@@ -881,6 +889,9 @@ impl App {
             }
             t.push(Kind::You, &text);
         }
+        if self.task(id).is_some_and(|t| t.cleanup && !t.left.is_empty()) {
+            text = self.cleanup_message(id, &text);
+        }
         self.deliver(id, text);
     }
 
@@ -1157,14 +1168,18 @@ impl App {
         // Done by hand ends a cleanup that asked you something. The card waits for the next one.
         t.cleanup = false;
         t.cleanup_session = None;
+        t.left.clear();
+        t.swept.clear();
         let status = if t.status.is_empty() { "Marked done".to_string() } else { t.status.clone() };
         t.set(Column::Done, Need::None, &status);
         self.say("Marked done");
     }
 
-    /// Starts the cleanup turn of the oldest card that stayed in Done longer than Settings allow.
-    /// One cleanup at a time, and none while its login is near a usage limit.
+    /// Cleans up the oldest card that stayed in Done longer than Settings allow, one at a time.
     fn sweep_done(&mut self) {
+        while let Ok((id, report)) = self.sweep_rx.try_recv() {
+            self.swept(id, report);
+        }
         let days = self.settings.cleanup_days;
         if self.demo || days == 0 || self.sweep_at.is_some_and(|at| at.elapsed() < Duration::from_secs(60)) {
             return;
@@ -1172,55 +1187,105 @@ impl App {
         self.sweep_at = Some(Instant::now());
         self.ctx.request_repaint_after(Duration::from_secs(61));
         let now = format::now();
-        let mut stale: Vec<&Task> = self
+        let next = self
             .column(Column::Done)
             .into_iter()
             .filter(|t| now - t.entered >= i64::from(days) * 86_400 && !self.in_turn(t.id))
-            .collect();
-        stale.sort_by_key(|t| t.entered);
-        let (empty, turns): (Vec<&Task>, Vec<&Task>) = stale.into_iter().partition(|t| !has_session(t));
-        let empty: Vec<u64> = empty.iter().map(|t| t.id).collect();
-        let busy = self.board.tasks.iter().any(|t| t.cleanup && !t.archived && t.column == Column::Working);
-        let next = turns
-            .into_iter()
-            .filter(|_| !busy)
-            .find(|t| {
-                let (five, seven) = self.usage(&self.account_of(t).name).map_or((0.0, 0.0), |u| u.now(now));
-                five < 0.8 && seven < 0.9
-            })
+            .min_by_key(|t| t.entered)
             .map(|t| t.id);
-        for id in empty.into_iter().chain(next) {
+        if let Some(id) = next.filter(|_| self.sweeping.is_none()) {
             self.clean_up(id);
         }
     }
 
-    /// Starts a new short session with what the task's transcript says it made. Without the
-    /// transcript it resumes the task's own session. A card with no session or folder goes at once.
+    /// Dispatch removes what the task left behind by itself, without Claude: the processes its
+    /// turns left running, its merged worktrees and branches, and its /tmp files.
     pub fn clean_up(&mut self, id: u64) {
         if self.in_turn(id) {
             self.say("Claude still works on it. Stop it first.");
             return;
         }
-        let Some(t) = self.task(id) else { return };
-        if !has_session(t) {
-            self.remove(id);
+        if self.sweeping.is_some() {
+            self.say("Another cleanup runs. Try again in a moment.");
             return;
         }
-        let days = (format::now() - t.entered) / 86_400;
-        let brief = t
-            .session
-            .as_deref()
-            .and_then(|s| self.account_of(t).session_file(s, &self.home))
-            .and_then(|f| cleanup::brief(t, &f, days));
+        let Some(t) = self.task(id) else { return };
+        let transcript = t.session.as_deref().and_then(|s| self.account_of(t).session_file(s, &self.home));
+        let busy = self
+            .board
+            .tasks
+            .iter()
+            .filter(|o| o.id != id && !o.archived && o.column != Column::Done)
+            .map(|o| o.cwd.clone())
+            .collect();
+        let job = crate::sweep::Job {
+            id,
+            cwd: t.cwd.clone(),
+            created: t.created,
+            transcript,
+            claude: self.runs.get(&id).and_then(|r| {
+                std::fs::read_to_string(r.dir.join("claude.pid")).ok().and_then(|s| s.trim().parse().ok())
+            }),
+            busy,
+        };
+        // Ends the Claude Code process that lingers after the last turn, and the commands in its group.
+        if let Some(run) = self.runs.get(&id) {
+            run.kill();
+            self.quiet_exit.insert(id);
+        }
         if let Some(t) = self.task_mut(id) {
             t.cleanup = true;
-            t.cleanup_session = if brief.is_some() { None } else { t.session.clone() };
-            t.push(Kind::Note, "Cleanup: Claude removes what this task left behind. The card goes when it ends.");
-        }
-        self.deliver(id, brief.unwrap_or_else(cleanup::resumed));
-        if let Some(t) = self.task_mut(id).filter(|t| t.column == Column::Working) {
             t.status = "Cleaning up".into();
         }
+        self.sweeping = Some(id);
+        let (tx, ctx) = (self.sweep_tx.clone(), self.ctx.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send((id, crate::sweep::run(&job)));
+            ctx.request_repaint();
+        });
+    }
+
+    /// Deletes a cleaned card. When the cleanup kept something, the card asks you instead.
+    fn swept(&mut self, id: u64, r: crate::sweep::Report) {
+        self.sweeping = None;
+        let Some(t) = self.task(id) else { return };
+        log_cleanup(t, &r);
+        if r.kept.is_empty() {
+            let what = if r.done.is_empty() { "nothing was left".to_string() } else { r.done.join(", ") };
+            self.remove(id);
+            self.say(&format!("Cleaned up: {}", format::line(&what, 120)));
+            return;
+        }
+        let Some(t) = self.task_mut(id) else { return };
+        let mut note = String::new();
+        if !r.done.is_empty() {
+            note.push_str(&format!("Cleanup removed:\n{}\n\n", bullets(&r.done)));
+        }
+        note.push_str(&format!(
+            "Cleanup kept these, because it cannot decide alone:\n{}\n\nReply to let Claude look at them, \
+             or archive the card to keep them.",
+            bullets(&r.kept)
+        ));
+        t.push(Kind::Note, &note);
+        let first = format::line(&r.kept[0], 200);
+        let status = match r.kept.len() {
+            1 => format!("Cleanup kept {first}"),
+            n => format!("Cleanup kept {n} things: {first}"),
+        };
+        t.cleanup_session = None;
+        t.swept = r.done;
+        t.left = r.kept;
+        t.set(Column::NeedsYou, Need::Question, &status);
+        self.dirty = true;
+    }
+
+    /// The first message of a cleanup Claude does after you replied to what Dispatch kept.
+    fn cleanup_message(&mut self, id: u64, reply: &str) -> String {
+        let Some(t) = self.task_mut(id) else { return reply.to_string() };
+        t.cleanup_session = None;
+        let done = std::mem::take(&mut t.swept);
+        let left = std::mem::take(&mut t.left);
+        cleanup::kept(&t.title, &t.cwd, &done, &left, reply)
     }
 
     /// Deletes the card, its run and its files for good.
@@ -2152,10 +2217,30 @@ fn save_png(path: &std::path::Path, img: &egui::ColorImage) -> Result<(), String
     enc.write_header().and_then(|mut w| w.write_image_data(&rgba)).map_err(|e| e.to_string())
 }
 
-/// Where Claude saves preview screenshots for one task.
-/// Claude Code can resume the task: it has a session, and the folder the session belongs to is still there.
-fn has_session(t: &Task) -> bool {
-    t.session.is_some() && t.cwd.is_dir()
+fn bullets(items: &[String]) -> String {
+    items.iter().map(|i| format!("- {i}")).collect::<Vec<_>>().join("\n")
+}
+
+/// Adds what a cleanup did to `~/.local/share/soroi-dispatch/cleanup.log`, so a removed card
+/// still tells what went with it.
+fn log_cleanup(t: &Task, r: &crate::sweep::Report) {
+    use std::io::Write;
+    let Some(file) = dirs::data_dir().map(|d| d.join("soroi-dispatch").join("cleanup.log")) else { return };
+    let n = crate::usage::local(format::now());
+    let at = format!(
+        "{}-{:02}-{:02} {:02}:{:02}",
+        n.tm_year + 1900,
+        n.tm_mon + 1,
+        n.tm_mday,
+        n.tm_hour,
+        n.tm_min
+    );
+    let mut text = format!("{at} #{} {} ({})\n", t.id, t.title, format::tilde(&t.cwd));
+    text.extend(r.done.iter().map(|d| format!("  removed: {d}\n")));
+    text.extend(r.kept.iter().map(|k| format!("  kept: {k}\n")));
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
+        let _ = f.write_all(text.as_bytes());
+    }
 }
 
 /// A task's own folder in Dispatch's cache, like `previews/7` or `pasted/7`.
@@ -2163,6 +2248,7 @@ fn cache_dir(kind: &str, id: u64) -> Option<std::path::PathBuf> {
     Some(dirs::cache_dir()?.join("soroi-dispatch").join(kind).join(id.to_string()))
 }
 
+/// Where Claude saves preview screenshots for one task.
 fn preview_dir(id: u64) -> Option<std::path::PathBuf> {
     let dir = cache_dir("previews", id)?;
     std::fs::create_dir_all(&dir).ok()?;

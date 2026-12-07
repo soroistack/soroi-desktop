@@ -81,6 +81,7 @@ pub fn serialize(b: &Board) -> String {
                 })),
                 "column": t.column.key(), "need": t.need.key(), "status": t.status,
                 "created": t.created, "updated": t.updated, "entered": t.entered, "cost": t.cost, "archived": t.archived, "cleanup": t.cleanup, "cleanup_session": t.cleanup_session,
+                "left": t.left, "swept": t.swept,
                 "log": t.log.iter().map(|e| json!([e.kind.key(), e.text])).collect::<Vec<_>>(),
             })
         })
@@ -145,6 +146,8 @@ pub fn parse(text: &str) -> Board {
                 archived: o.get("archived").and_then(Value::as_bool).unwrap_or_default(),
                 cleanup: o.get("cleanup").and_then(Value::as_bool).unwrap_or_default(),
                 cleanup_session: o.get("cleanup_session").and_then(Value::as_str).map(str::to_string),
+                swept: strings(o, "swept"),
+                left: strings(o, "left"),
                 // A permission question stays open while its turn runs, also across restarts.
                 ask: o.get("ask").filter(|a| a.is_object()).map(|a| Ask {
                     request_id: s(a, "request_id"),
@@ -174,6 +177,10 @@ pub fn parse(text: &str) -> Board {
     Board { tasks, limits, last_id }
 }
 
+fn strings(o: &Value, k: &str) -> Vec<String> {
+    o.get(k).and_then(Value::as_array).into_iter().flatten().filter_map(|v| v.as_str().map(str::to_string)).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -189,6 +196,8 @@ mod tests {
         t.cost = 0.25;
         t.cleanup = true;
         t.cleanup_session = Some("def".into());
+        t.left = vec!["branch x".into()];
+        t.swept = vec!["deleted /tmp/x".into()];
         let mut b = Board {
             tasks: vec![t],
             limits: BTreeMap::from([(

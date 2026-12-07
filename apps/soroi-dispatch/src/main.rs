@@ -10,6 +10,7 @@ mod runner;
 mod settings;
 mod skills;
 mod store;
+mod sweep;
 mod theme;
 mod usage;
 mod views;

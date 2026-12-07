@@ -151,6 +151,10 @@ pub struct Task {
     pub cleanup: bool,
     /// The cleanup turn's own short session. The task's `session` stays as it was.
     pub cleanup_session: Option<String>,
+    /// What the last cleanup kept because it could not decide alone. Empty: nothing.
+    pub left: Vec<String>,
+    /// What the last cleanup removed, for Claude when you reply to what it kept.
+    pub swept: Vec<String>,
     /// Not saved: a permission question lives only as long as its process.
     pub ask: Option<Ask>,
 }
@@ -197,6 +201,8 @@ impl Task {
             archived: false,
             cleanup: false,
             cleanup_session: None,
+            left: Vec::new(),
+            swept: Vec::new(),
             ask: None,
         }
     }

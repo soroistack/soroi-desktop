@@ -1,0 +1,800 @@
+//! Cleanup without Claude. Dispatch removes what a done task left behind by itself: the
+//! processes its turns left running, its merged worktrees and branches, and its /tmp files.
+//! What it cannot decide safely stays, and the card then asks you.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use serde_json::Value;
+
+/// A process a turn left running, by pid and start time, so a reused pid never matches.
+#[derive(Clone, Debug, PartialEq)]
+struct Proc {
+    pid: i32,
+    start: u64,
+    cmd: String,
+}
+
+/// What one cleanup gets to work with.
+pub struct Job {
+    pub id: u64,
+    pub cwd: PathBuf,
+    /// When the card was made. Only /tmp entries born after it are the task's own.
+    pub created: i64,
+    pub transcript: Option<PathBuf>,
+    /// The Claude Code process of the last turn. Cleanup waits until it has ended.
+    pub claude: Option<i32>,
+    /// Folders other tasks still work in.
+    pub busy: Vec<PathBuf>,
+}
+
+#[derive(Debug, Default, PartialEq)]
+pub struct Report {
+    pub done: Vec<String>,
+    pub kept: Vec<String>,
+}
+
+/// /tmp entries of Claude Code and the desktop session. A task can name them but never owns them.
+const SYSTEM_TMP: &[&str] = &["claude", "tmux-", "systemd-", "ssh-", "pulse-", "snap-", "nvim", "hypr"];
+const GIT_WAIT: Duration = Duration::from_secs(60);
+
+/// The processes this task's turns started and that still run. The runner gives Claude Code
+/// `DISPATCH_TASK`, and every command inherits it, also after `nohup`, `setsid` or `&` moved it
+/// out of Claude Code's process tree. Dispatch windows and Claude Code itself stay out.
+fn tagged(id: u64) -> Vec<Proc> {
+    let tag = format!("DISPATCH_TASK={id}");
+    procs()
+        .into_values()
+        .filter(|p| !p.comm_is(&["soroi-dispatch", "claude"]))
+        .filter(|p| {
+            std::fs::read(format!("/proc/{}/environ", p.pid))
+                .is_ok_and(|e| e.split(|b| *b == 0).any(|v| v == tag.as_bytes()))
+        })
+        .map(|p| Proc { pid: p.pid, start: p.start, cmd: p.cmd })
+        .collect()
+}
+
+pub fn run(job: &Job) -> Report {
+    let mut r = Report::default();
+    let until = Instant::now() + Duration::from_secs(5);
+    while job.claude.is_some_and(|p| stat(p).is_some()) && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let made = job
+        .transcript
+        .as_deref()
+        .and_then(|f| std::fs::read_to_string(f).ok())
+        .map(|t| made(&crate::cleanup::tools(&t), &job.cwd))
+        .unwrap_or_default();
+    let repos = repos(&made, &job.cwd);
+    let ends: Vec<(PathBuf, PathBuf)> =
+        made.ends.iter().filter_map(|(dir, end)| Some((main_of(dir)?, end.clone()))).collect();
+    let worktrees: Vec<(PathBuf, Wt)> = repos
+        .iter()
+        .flat_map(|repo| worktrees_of(repo).into_iter().skip(1).map(move |w| (repo.clone(), w)))
+        .filter(|(repo, w)| made.owns(&w.path, repo, &ends))
+        .collect();
+    let tmp: Vec<PathBuf> = made.tmp.iter().filter(|p| born_after(p, job.created)).cloned().collect();
+    let places: Vec<&Path> = worktrees.iter().map(|(_, w)| w.path.as_path()).chain(tmp.iter().map(PathBuf::as_path)).collect();
+    stop(job, &places, &mut r);
+
+    let users = users();
+    let mut fetched: HashMap<PathBuf, Option<String>> = HashMap::new();
+    let mut branches: Vec<(PathBuf, String)> = Vec::new();
+    let mut held: Vec<String> = Vec::new();
+    for (repo, w) in &worktrees {
+        let shown = place(&w.path);
+        if !w.path.exists() {
+            git(repo, &["worktree", "prune"]);
+        } else if job.busy.iter().any(|b| b.starts_with(&w.path)) {
+            r.kept.push(format!("worktree {shown}: another task works in it"));
+            held.extend(w.branch.clone());
+            continue;
+        } else if let Some(u) = users.iter().find(|u| u.paths.iter().any(|p| p.starts_with(&w.path))) {
+            r.kept.push(format!("worktree {shown}: `{}` (pid {}) runs in it", u.cmd, u.pid));
+            held.extend(w.branch.clone());
+            continue;
+        } else {
+            let head = w.branch.clone().unwrap_or_else(|| w.head.clone());
+            let Some(base) = fetched.entry(repo.clone()).or_insert_with(|| fetch(repo)).clone() else {
+                r.kept.push(format!("worktree {shown}: cannot fetch origin to check it is merged"));
+                held.extend(w.branch.clone());
+                continue;
+            };
+            if !merged(repo, &head, &base) {
+                r.kept.push(format!("worktree {shown}: {head} has work that is not on {base}"));
+                held.extend(w.branch.clone());
+                continue;
+            }
+            if !git(&w.path, &["status", "--porcelain"]).is_some_and(|s| s.trim().is_empty()) {
+                let msg = format!("Dispatch cleanup of #{}: {head}", job.id);
+                if git(&w.path, &["stash", "push", "-u", "-m", &msg]).is_none() {
+                    r.kept.push(format!("worktree {shown}: cannot stash its uncommitted changes"));
+                    held.extend(w.branch.clone());
+                    continue;
+                }
+                r.done.push(format!("stashed uncommitted changes of {head} as \"{msg}\""));
+            }
+            if git(repo, &["worktree", "remove", "--force", &w.path.to_string_lossy()]).is_none() {
+                r.kept.push(format!("worktree {shown}: git worktree remove failed"));
+                held.extend(w.branch.clone());
+                continue;
+            }
+            r.done.push(format!("removed worktree {shown}"));
+        }
+        if let Some(b) = &w.branch
+            && made.made_branch(b)
+        {
+            branches.push((repo.clone(), b.clone()));
+        }
+    }
+    for (dir, b) in &made.branches {
+        let Some(repo) = main_of(dir) else { continue };
+        if !held.contains(b) && !branches.iter().any(|(r, x)| *r == repo && x == b) {
+            branches.push((repo, b.clone()));
+        }
+    }
+    for (repo, b) in branches {
+        let Some(base) = fetched.entry(repo.clone()).or_insert_with(|| fetch(&repo)).clone() else {
+            r.kept.push(format!("branch {b}: cannot fetch origin to check it is merged"));
+            continue;
+        };
+        if base.strip_prefix("origin/") == Some(b.as_str()) {
+            continue;
+        }
+        if has_ref(&repo, &format!("refs/heads/{b}")) {
+            if let Some(w) = worktrees_of(&repo).into_iter().find(|w| w.branch.as_deref() == Some(b.as_str())) {
+                r.kept.push(format!("branch {b}: checked out in {}", crate::format::tilde(&w.path)));
+                continue;
+            }
+            if !merged(&repo, &b, &base) {
+                r.kept.push(format!("branch {b}: has work that is not on {base}"));
+                continue;
+            }
+            git(&repo, &["branch", "-D", &b]);
+            r.done.push(format!("deleted branch {b}"));
+        }
+        let remote = format!("refs/remotes/origin/{b}");
+        if has_ref(&repo, &remote) {
+            if !merged(&repo, &remote, &base) {
+                r.kept.push(format!("branch origin/{b}: has work that is not on {base}"));
+            } else if git_wait(&repo, &["push", "-q", "origin", "--delete", &b]).is_some() {
+                r.done.push(format!("deleted branch origin/{b}"));
+            } else {
+                r.kept.push(format!("branch origin/{b}: push --delete failed"));
+            }
+        }
+    }
+    for p in tmp {
+        let repo = repos.iter().chain(worktrees.iter().map(|(_, w)| &w.path)).find(|r| r.starts_with(&p) && r.exists());
+        if let Some(repo) = repo {
+            r.kept.push(format!("{}: holds the git repository {}", p.display(), crate::format::tilde(repo)));
+            continue;
+        }
+        if p.join(".git").exists() && !pushed(&p) {
+            r.kept.push(format!("{}: a git clone with work that is not pushed", p.display()));
+            continue;
+        }
+        if let Some(u) = users.iter().find(|u| u.paths.iter().any(|x| x.starts_with(&p))) {
+            r.kept.push(format!("{}: `{}` (pid {}) uses it", p.display(), u.cmd, u.pid));
+            continue;
+        }
+        let dir = std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_dir());
+        let gone = if dir { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+        match gone {
+            Ok(()) => r.done.push(format!("deleted {}", p.display())),
+            Err(e) => r.kept.push(format!("{}: {e}", p.display())),
+        }
+    }
+    r
+}
+
+/// Stops the saved processes that serve a port or run in a place this cleanup removes.
+/// The rest of them may be something the task started for you, so they stay.
+fn stop(job: &Job, places: &[&Path], r: &mut Report) {
+    let mut mine = tagged(job.id);
+    // Parents first, so a server and its own children count as one.
+    mine.sort_by_key(|p| p.start);
+    let live: Vec<&Proc> = mine.iter().filter(|p| alive(p)).collect();
+    if live.is_empty() {
+        return;
+    }
+    let ports = listening();
+    let all = procs();
+    let kids = children(&all);
+    let mut kill: Vec<i32> = Vec::new();
+    for p in &live {
+        if kill.contains(&p.pid) {
+            continue;
+        }
+        let port = ports.get(&p.pid);
+        let inside = paths_of(p.pid).iter().any(|x| places.iter().any(|w| x.starts_with(w)));
+        if port.is_none() && !inside {
+            continue;
+        }
+        let mut stack = vec![p.pid];
+        while let Some(x) = stack.pop() {
+            if !kill.contains(&x) {
+                kill.push(x);
+                stack.extend(kids.get(&x).into_iter().flatten());
+            }
+        }
+        match port {
+            Some(port) => r.done.push(format!("stopped `{}` on :{port}", cut(&p.cmd, 80))),
+            None => r.done.push(format!("stopped `{}`", cut(&p.cmd, 80))),
+        }
+    }
+    // The tagged parents of a stopped server, like `pnpm dev` above `vite`, go with it.
+    for p in &live {
+        if !kill.contains(&p.pid) && kill.iter().any(|k| is_under(&all, *k, p.pid)) {
+            kill.push(p.pid);
+        }
+    }
+    signal(&kill, libc::SIGTERM);
+    let until = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < until && kill.iter().any(|p| stat(*p).is_some()) {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    for p in live.iter().filter(|p| !kill.contains(&p.pid) && alive(p)) {
+        r.kept.push(format!("`{}` (pid {}) still runs", cut(&p.cmd, 80), p.pid));
+    }
+    kill.retain(|p| stat(*p).is_some());
+    signal(&kill, libc::SIGKILL);
+}
+
+fn is_under(all: &HashMap<i32, P>, pid: i32, ancestor: i32) -> bool {
+    let mut p = pid;
+    for _ in 0..64 {
+        match all.get(&p) {
+            Some(x) if x.ppid == ancestor => return true,
+            Some(x) if x.ppid > 1 => p = x.ppid,
+            _ => return false,
+        }
+    }
+    false
+}
+
+fn signal(pids: &[i32], sig: i32) {
+    for p in pids {
+        // SAFETY: kill(2) only sends a signal to the given pid.
+        unsafe {
+            libc::kill(*p, sig);
+        }
+    }
+}
+
+/// What a task's tool calls made, read from its transcript.
+#[derive(Debug, Default, PartialEq)]
+pub struct Made {
+    /// Worktree folders, as full paths.
+    pub worktrees: Vec<PathBuf>,
+    /// Worktree folders known only by their end, like `.claude/worktrees/x`, with the folder of
+    /// the command that made them.
+    pub ends: Vec<(PathBuf, PathBuf)>,
+    /// New branches, with the folder of the command that made them.
+    pub branches: Vec<(PathBuf, String)>,
+    /// Folders the commands ran in, to find the repositories.
+    pub dirs: Vec<PathBuf>,
+    /// Entries right under /tmp.
+    pub tmp: Vec<PathBuf>,
+}
+
+impl Made {
+    /// `ends` gives each end with the main worktree of its repository.
+    fn owns(&self, path: &Path, repo: &Path, ends: &[(PathBuf, PathBuf)]) -> bool {
+        self.worktrees.iter().any(|w| w == path) || ends.iter().any(|(r, e)| r == repo && path.ends_with(e))
+    }
+
+    fn made_branch(&self, b: &str) -> bool {
+        self.branches.iter().any(|(_, x)| x == b)
+    }
+}
+
+pub fn made(tools: &[(String, Value)], cwd: &Path) -> Made {
+    let mut m = Made::default();
+    let mut here = cwd.to_path_buf();
+    for (name, input) in tools {
+        let s = |k: &str| input.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+        match name.as_str() {
+            "Bash" => bash(&s("command"), &mut here, &mut m),
+            "EnterWorktree" => {
+                let n = s("name");
+                if !n.is_empty() {
+                    push(&mut m.ends, (here.clone(), Path::new(".claude/worktrees").join(n)));
+                }
+            }
+            "Write" | "Edit" => tmp_paths(&s("file_path"), &mut m.tmp),
+            _ => {}
+        }
+    }
+    m
+}
+
+fn bash(cmd: &str, here: &mut PathBuf, m: &mut Made) {
+    tmp_paths(cmd, &mut m.tmp);
+    for seg in cmd.split(['\n', ';', '|', '&', '(', ')']) {
+        let w = words(seg);
+        let w: Vec<&str> = w.iter().map(String::as_str).collect();
+        match w.as_slice() {
+            ["cd", dir, ..] => {
+                *here = resolve(here, dir);
+                push(&mut m.dirs, here.clone());
+            }
+            ["git", rest @ ..] => {
+                let (dir, rest) = match rest {
+                    ["-C", d, rest @ ..] => (resolve(here, d), rest),
+                    _ => (here.clone(), rest),
+                };
+                push(&mut m.dirs, dir.clone());
+                match rest {
+                    ["worktree", "add", args @ ..] => {
+                        let mut it = args.iter();
+                        let mut path = None;
+                        while let Some(a) = it.next() {
+                            match *a {
+                                "-b" | "-B" => {
+                                    if let Some(b) = it.next() {
+                                        push(&mut m.branches, (dir.clone(), b.to_string()));
+                                    }
+                                }
+                                "--reason" => {
+                                    it.next();
+                                }
+                                a if a.starts_with('-') => {}
+                                a if path.is_none() => path = Some(a),
+                                _ => {}
+                            }
+                        }
+                        if let Some(p) = path.filter(|p| !p.contains(['$', '`', '*'])) {
+                            let full = resolve(&dir, p);
+                            push(&mut m.worktrees, full);
+                            if !p.starts_with(['/', '~']) {
+                                push(&mut m.ends, (dir.clone(), PathBuf::from(p.trim_start_matches("./"))));
+                            }
+                        }
+                    }
+                    ["checkout", "-b" | "-B", b, ..] | ["switch", "-c" | "-C", b, ..] => {
+                        push(&mut m.branches, (dir.clone(), b.to_string()));
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Splits a shell command into words. Quotes group words; nothing else is expanded.
+fn words(s: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<char> = None;
+    let mut any = false;
+    for c in s.chars() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), c) => cur.push(c),
+            (None, '\'' | '"') => {
+                quote = Some(c);
+                any = true;
+            }
+            (None, c) if c.is_whitespace() => {
+                if any || !cur.is_empty() {
+                    out.push(std::mem::take(&mut cur));
+                }
+                any = false;
+            }
+            (None, c) => cur.push(c),
+        }
+    }
+    if any || !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+fn resolve(here: &Path, p: &str) -> PathBuf {
+    let p = match p.strip_prefix('~') {
+        Some(rest) => dirs::home_dir().unwrap_or_default().join(rest.trim_start_matches('/')),
+        None => PathBuf::from(p),
+    };
+    let joined = here.join(p);
+    let mut out = PathBuf::new();
+    for c in joined.components() {
+        match c {
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            std::path::Component::CurDir => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Adds every `/tmp/<name>` the text names, by its top entry.
+fn tmp_paths(text: &str, out: &mut Vec<PathBuf>) {
+    for (i, _) in text.match_indices("/tmp/") {
+        if i > 0 && !text[..i].ends_with([' ', '=', '"', '\'', '>', '<', '(', '\n', '\t', ':']) {
+            continue;
+        }
+        let name: String = text[i + 5..]
+            .chars()
+            .take_while(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.'))
+            .collect();
+        let glob = text[i + 5 + name.len()..].starts_with(['*', '?', '[', '{', '$']);
+        let system = SYSTEM_TMP.iter().any(|s| name.starts_with(s));
+        if !name.is_empty() && !name.starts_with('.') && !glob && !system {
+            push(out, Path::new("/tmp").join(name));
+        }
+    }
+}
+
+fn push<T: PartialEq>(v: &mut Vec<T>, x: T) {
+    if !v.contains(&x) {
+        v.push(x);
+    }
+}
+
+fn born_after(p: &Path, created: i64) -> bool {
+    std::fs::symlink_metadata(p)
+        .and_then(|m| m.created())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .is_some_and(|d| d.as_secs() as i64 >= created - 60)
+}
+
+/// The repositories the task worked in, by their main worktree.
+fn repos(made: &Made, cwd: &Path) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = Vec::new();
+    let mut dirs: Vec<&Path> = vec![cwd];
+    dirs.extend(made.dirs.iter().map(PathBuf::as_path));
+    dirs.extend(made.worktrees.iter().filter_map(|w| w.parent()));
+    for d in dirs {
+        if let Some(main) = main_of(d) {
+            push(&mut out, main);
+        }
+    }
+    out
+}
+
+/// The main worktree of the repository a folder is in. A removed folder counts by its nearest parent.
+fn main_of(dir: &Path) -> Option<PathBuf> {
+    let d = dir.ancestors().find(|a| a.is_dir())?;
+    git(d, &["worktree", "list", "--porcelain"])?.lines().next()?.strip_prefix("worktree ").map(PathBuf::from)
+}
+
+#[derive(Debug)]
+struct Wt {
+    path: PathBuf,
+    head: String,
+    branch: Option<String>,
+}
+
+fn worktrees_of(repo: &Path) -> Vec<Wt> {
+    let text = git(repo, &["worktree", "list", "--porcelain"]).unwrap_or_default();
+    text.split("\n\n")
+        .filter_map(|b| {
+            let mut w = Wt { path: PathBuf::new(), head: String::new(), branch: None };
+            for l in b.lines() {
+                if let Some(p) = l.strip_prefix("worktree ") {
+                    w.path = PathBuf::from(p);
+                } else if let Some(h) = l.strip_prefix("HEAD ") {
+                    w.head = h.to_string();
+                } else if let Some(b) = l.strip_prefix("branch refs/heads/") {
+                    w.branch = Some(b.to_string());
+                }
+            }
+            (!w.path.as_os_str().is_empty()).then_some(w)
+        })
+        .collect()
+}
+
+/// Fetches origin and gives its default branch, like `origin/main`. None when that fails.
+fn fetch(repo: &Path) -> Option<String> {
+    git_wait(repo, &["fetch", "-q", "--prune", "origin"])?;
+    git(repo, &["rev-parse", "--abbrev-ref", "origin/HEAD"])
+        .map(|s| s.trim().to_string())
+        .filter(|s| s.starts_with("origin/") && s != "origin/HEAD")
+        .or_else(|| ["origin/main", "origin/master"].into_iter().find(|b| has_ref(repo, b)).map(str::to_string))
+}
+
+/// True when `rev` adds nothing to `base`: it is in its history, or merging it changes no file
+/// (a squash merge or a cherry-pick).
+fn merged(repo: &Path, rev: &str, base: &str) -> bool {
+    if git(repo, &["merge-base", "--is-ancestor", rev, base]).is_some() {
+        return true;
+    }
+    let tree = git(repo, &["merge-tree", "--write-tree", base, rev]);
+    let base_tree = git(repo, &["rev-parse", &format!("{base}^{{tree}}")]);
+    match (tree, base_tree) {
+        (Some(t), Some(b)) => t.lines().next().map(str::trim) == Some(b.trim()),
+        _ => false,
+    }
+}
+
+/// True when a clone has no uncommitted changes and no commits that are on no remote.
+fn pushed(repo: &Path) -> bool {
+    git(repo, &["status", "--porcelain"]).is_some_and(|s| s.trim().is_empty())
+        && git(repo, &["log", "--oneline", "--branches", "--not", "--remotes"]).is_some_and(|s| s.trim().is_empty())
+}
+
+fn has_ref(repo: &Path, r: &str) -> bool {
+    git(repo, &["rev-parse", "--verify", "-q", r]).is_some()
+}
+
+fn git(dir: &Path, args: &[&str]) -> Option<String> {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Like `git`, for commands that use the network. Gives up after a minute.
+fn git_wait(dir: &Path, args: &[&str]) -> Option<()> {
+    let mut child = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let until = Instant::now() + GIT_WAIT;
+    loop {
+        if let Some(s) = child.try_wait().ok()? {
+            return s.success().then_some(());
+        }
+        if Instant::now() > until {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+struct P {
+    pid: i32,
+    ppid: i32,
+    start: u64,
+    comm: String,
+    cmd: String,
+}
+
+impl P {
+    fn comm_is(&self, names: &[&str]) -> bool {
+        names.contains(&self.comm.as_str())
+    }
+}
+
+fn alive(p: &Proc) -> bool {
+    stat(p.pid).is_some_and(|s| s.start == p.start)
+}
+
+fn stat(pid: i32) -> Option<P> {
+    let s = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let (open, close) = (s.find('(')?, s.rfind(')')?);
+    let comm = s[open + 1..close].to_string();
+    let f: Vec<&str> = s[close + 2..].split(' ').collect();
+    if matches!(f.first(), Some(&"Z" | &"X")) {
+        return None;
+    }
+    // Fields after the name start at field 3 (state); ppid is 4, starttime 22.
+    let ppid = f.get(1)?.parse().ok()?;
+    let start = f.get(19)?.parse().ok()?;
+    let cmd = std::fs::read(format!("/proc/{pid}/cmdline"))
+        .map(|b| String::from_utf8_lossy(&b).replace('\0', " ").trim().to_string())
+        .unwrap_or_default();
+    Some(P { pid, ppid, start, comm, cmd: cut(&cmd, 300) })
+}
+
+fn procs() -> HashMap<i32, P> {
+    std::fs::read_dir("/proc")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().to_str()?.parse::<i32>().ok())
+        .filter_map(stat)
+        .map(|p| (p.pid, p))
+        .collect()
+}
+
+fn children(all: &HashMap<i32, P>) -> HashMap<i32, Vec<i32>> {
+    let mut m: HashMap<i32, Vec<i32>> = HashMap::new();
+    for p in all.values() {
+        m.entry(p.ppid).or_default().push(p.pid);
+    }
+    m
+}
+
+/// The working folder, the program file and the open files of a process.
+fn paths_of(pid: i32) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> =
+        ["cwd", "exe"].iter().filter_map(|k| std::fs::read_link(format!("/proc/{pid}/{k}")).ok()).collect();
+    for e in std::fs::read_dir(format!("/proc/{pid}/fd")).into_iter().flatten().flatten() {
+        if let Ok(l) = std::fs::read_link(e.path())
+            && l.is_absolute()
+        {
+            out.push(l);
+        }
+    }
+    out
+}
+
+struct User {
+    pid: i32,
+    cmd: String,
+    paths: Vec<PathBuf>,
+}
+
+/// Every process of this user with the folders and files it uses.
+fn users() -> Vec<User> {
+    let me = std::process::id() as i32;
+    procs()
+        .into_values()
+        .filter(|p| p.pid != me)
+        .map(|p| User { pid: p.pid, cmd: cut(&p.cmd, 80), paths: paths_of(p.pid) })
+        .filter(|u| !u.paths.is_empty())
+        .collect()
+}
+
+/// Pids that listen on a TCP port, with the first port.
+fn listening() -> HashMap<i32, u16> {
+    let mut inodes: HashMap<u64, u16> = HashMap::new();
+    for f in ["/proc/net/tcp", "/proc/net/tcp6"] {
+        for l in std::fs::read_to_string(f).unwrap_or_default().lines().skip(1) {
+            let c: Vec<&str> = l.split_whitespace().collect();
+            if c.get(3) != Some(&"0A") {
+                continue;
+            }
+            let port = c.get(1).and_then(|a| a.rsplit(':').next()).and_then(|p| u16::from_str_radix(p, 16).ok());
+            if let (Some(port), Some(inode)) = (port, c.get(9).and_then(|i| i.parse().ok())) {
+                inodes.insert(inode, port);
+            }
+        }
+    }
+    let mut out = HashMap::new();
+    for pid in procs().into_keys() {
+        for e in std::fs::read_dir(format!("/proc/{pid}/fd")).into_iter().flatten().flatten() {
+            let l = std::fs::read_link(e.path()).unwrap_or_default();
+            let inode = l.to_str().and_then(|s| s.strip_prefix("socket:[")?.strip_suffix(']')?.parse().ok());
+            if let Some(port) = inode.and_then(|i| inodes.get(&i)) {
+                out.entry(pid).or_insert(*port);
+            }
+        }
+    }
+    out
+}
+
+/// A worktree by its name and the folder it is in, like `y in ~/Code/app/.claude/worktrees`.
+fn place(p: &Path) -> String {
+    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    format!("{name} in {}", p.parent().map(crate::format::tilde).unwrap_or_default())
+}
+
+fn cut(s: &str, max: usize) -> String {
+    if s.chars().count() <= max { s.to_string() } else { format!("{}…", s.chars().take(max).collect::<String>()) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn bash(c: &str) -> (String, Value) {
+        ("Bash".into(), json!({ "command": c }))
+    }
+
+    #[test]
+    fn reads_worktrees_branches_and_tmp() {
+        let tools = vec![
+            bash("cd /code/app && git worktree add -q .claude/worktrees/fix -b fix origin/main"),
+            bash("git -C /code/other worktree add ../other-wt -B other"),
+            bash("cd /code/app/.claude/worktrees/fix && git checkout -b fix-2"),
+            bash("pnpm dev > /tmp/fix-dev.log 2>&1; ls /tmp/a*; cat ~/x/tmp/no /tmp/claude-1000/x"),
+            bash("git worktree add \"$r/$T\""),
+            ("Write".into(), json!({ "file_path": "/tmp/harness/run.sh" })),
+            ("EnterWorktree".into(), json!({ "name": "side" })),
+        ];
+        let m = made(&tools, Path::new("/code"));
+        assert_eq!(
+            m.worktrees,
+            vec![PathBuf::from("/code/app/.claude/worktrees/fix"), PathBuf::from("/code/other-wt")]
+        );
+        let ends: Vec<&Path> = m.ends.iter().map(|(_, e)| e.as_path()).collect();
+        assert_eq!(ends, vec![Path::new(".claude/worktrees/fix"), Path::new("../other-wt"), Path::new(".claude/worktrees/side")]);
+        assert_eq!(m.ends[2].0, PathBuf::from("/code/app/.claude/worktrees/fix"));
+        let names: Vec<&str> = m.branches.iter().map(|(_, b)| b.as_str()).collect();
+        assert_eq!(names, vec!["fix", "other", "fix-2"]);
+        assert_eq!(m.branches[2].0, PathBuf::from("/code/app/.claude/worktrees/fix"));
+        assert_eq!(m.tmp, vec![PathBuf::from("/tmp/fix-dev.log"), PathBuf::from("/tmp/harness")]);
+        assert!(m.dirs.contains(&PathBuf::from("/code/app/.claude/worktrees/fix")));
+        let repo = Path::new("/code/app");
+        let ends = vec![(repo.to_path_buf(), PathBuf::from(".claude/worktrees/side"))];
+        assert!(m.owns(Path::new("/code/app/.claude/worktrees/side"), repo, &ends));
+        assert!(!m.owns(Path::new("/code/b/.claude/worktrees/side"), Path::new("/code/b"), &ends));
+    }
+
+    #[test]
+    fn splits_words() {
+        assert_eq!(words(r#"git commit -m "a b" 'c'"#), vec!["git", "commit", "-m", "a b", "c"]);
+        assert_eq!(resolve(Path::new("/a/b"), "../c/./d"), PathBuf::from("/a/c/d"));
+    }
+
+    fn sh(dir: &Path, c: &str) {
+        let ok = Command::new("sh").arg("-c").arg(c).current_dir(dir).output().unwrap();
+        assert!(ok.status.success(), "{c}: {}", String::from_utf8_lossy(&ok.stderr));
+    }
+
+    /// A repo with an origin, a merged worktree, a squash-merged branch, an unmerged worktree
+    /// and a server that runs in the merged worktree.
+    #[test]
+    fn removes_only_merged_work() {
+        let root = std::env::temp_dir().join(format!("dispatch-sweep-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let g = "git -c user.name=t -c user.email=t@t -c commit.gpgsign=false";
+        sh(&root, "git init -q --bare -b main origin.git && git clone -q origin.git app 2>/dev/null");
+        let app = root.join("app");
+        sh(&app, &format!("{g} commit -q --allow-empty -m init && git push -q origin main"));
+        sh(&app, "git remote set-head origin main");
+        sh(&app, &format!("git worktree add -q wt/done -b done && cd wt/done && echo a > a && git add a && {g} commit -q -m a"));
+        sh(&app, &format!("git worktree add -q wt/squash -b squash && cd wt/squash && echo b > b && git add b && {g} commit -q -m b1 && echo c > c && git add c && {g} commit -q -m b2 && git push -q origin squash"));
+        sh(&app, &format!("git worktree add -q wt/open -b open && cd wt/open && echo d > d && git add d && {g} commit -q -m d"));
+        sh(&app, &format!("git merge -q done && git checkout -q squash -- b c && {g} commit -q -m squashed && git push -q origin main"));
+        sh(&app, "echo junk > wt/done/junk");
+        let tmp = PathBuf::from(format!("/tmp/dispatch-sweep-tmp-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let mut server =
+            Command::new("sleep").arg("60").env("DISPATCH_TASK", "9").current_dir(app.join("wt/done")).spawn().unwrap();
+
+        let transcript = root.join("t.jsonl");
+        let line = |c: &str| {
+            json!({ "type": "assistant", "message": { "content": [
+                { "type": "tool_use", "name": "Bash", "input": { "command": c } }] } })
+            .to_string()
+        };
+        let lines = [
+            line(&format!("cd {} && git worktree add -q wt/done -b done", app.display())),
+            line("git worktree add -q wt/squash -b squash"),
+            line("git worktree add -q wt/open -b open"),
+            line(&format!("ls {}", tmp.display())),
+        ];
+        std::fs::write(&transcript, lines.join("\n")).unwrap();
+        let job = Job {
+            id: 9,
+            cwd: root.clone(),
+            created: crate::format::now() - 60,
+            transcript: Some(transcript),
+            claude: None,
+            busy: vec![],
+        };
+        let r = run(&job);
+        let _ = server.wait();
+        assert!(!app.join("wt/done").exists(), "{r:?}");
+        assert!(!app.join("wt/squash").exists(), "{r:?}");
+        assert!(app.join("wt/open").exists(), "{r:?}");
+        assert!(!tmp.exists());
+        assert!(r.kept.iter().any(|k| k.contains(": holds the git repository")), "{r:?}");
+        assert!(!has_ref(&app, "refs/heads/done") && !has_ref(&app, "refs/heads/squash"));
+        assert!(!has_ref(&root.join("origin.git"), "refs/heads/squash"));
+        assert!(has_ref(&app, "refs/heads/open"));
+        assert!(r.done.iter().any(|d| d == "stopped `sleep 60`"), "{r:?}");
+        assert!(r.done.iter().any(|d| d.starts_with("stashed uncommitted changes of done")), "{r:?}");
+        assert!(r.kept.iter().any(|k| k.starts_with("worktree open in ") && k.ends_with("wt: open has work that is not on origin/main")), "{r:?}");
+        assert!(!r.kept.iter().any(|k| k.starts_with("branch open")), "{r:?}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
