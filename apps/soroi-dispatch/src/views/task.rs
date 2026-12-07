@@ -395,7 +395,6 @@ fn reply_box(ui: &mut Ui, t: &Theme, app: &mut App, task: &Task) -> Rect {
     if std::mem::take(&mut app.focus_reply) {
         ui.memory_mut(|m| m.request_focus(id));
     }
-    let focused = ui.memory(|m| m.has_focus(id));
     let hint = match (task.column, task.ask.is_some()) {
         (_, true) => "Tell Claude what to do instead. Enter denies with this.",
         _ if !task.started() => "Or write a different first message. Enter starts.",
@@ -405,7 +404,21 @@ fn reply_box(ui: &mut Ui, t: &Theme, app: &mut App, task: &Task) -> Rect {
         (Column::Working, _) => "Add something while Claude works. Enter sends, Alt+Enter stops Claude and sends now.",
         _ => "Reply to Claude. Enter sends, Shift+Enter adds a line, / picks a skill.",
     };
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 92.0), Sense::hover());
+    let (r, area) = ui.allocate_exact_size(vec2(ui.available_width(), 92.0), Sense::click());
+    // The text field is one row high, so a click below it lands here. Put the cursor at the end.
+    // Focus comes next frame: egui takes it from the field on this frame's click outside it.
+    if area.clicked() {
+        app.focus_reply = true;
+        ui.ctx().request_repaint();
+        let end = app.drafts.get(&task.id).map_or(0, |d| d.chars().count());
+        let mut state = TextEdit::load_state(ui.ctx(), id).unwrap_or_default();
+        state.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(end))));
+        state.store(ui.ctx(), id);
+    }
+    let focused = ui.memory(|m| m.has_focus(id));
+    if area.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
+    }
     let fill = if focused { t.surface.lerp_to_gamma(t.iris, 0.08) } else { t.surface };
     ui.painter().rect_filled(r, CornerRadius::same(10), fill);
     let draft = app.drafts.entry(task.id).or_default();

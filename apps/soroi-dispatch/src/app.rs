@@ -1735,9 +1735,17 @@ impl App {
                 return;
             }
             self.paste_images(ctx, id);
-            // Tab has no job here. egui moves focus on Tab before this runs, so give the box its focus back.
+            // Tab has no job here. egui reads Tab at frame start and moves focus when the box
+            // draws, so cancel that move as well, or Shift+Tab hands focus to a chat widget.
             if take(ctx, K::Tab, Modifiers::NONE) || take(ctx, K::Tab, Modifiers::SHIFT) {
+                ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
                 self.focus_reply = true;
+            }
+            // Only the reply box takes text here. Focus on a chat widget would make r look like typing.
+            let reply = views::task::reply_id(id);
+            let typing = typing && ctx.memory(|m| m.has_focus(reply));
+            if !typing {
+                ctx.memory_mut(|m| m.stop_text_input());
             }
             self.history_keys(ctx, id);
             let (offset, view, content) = self.log_view;
@@ -1759,7 +1767,7 @@ impl App {
             }
             // The reply box usually has the cursor, so the card keys need Ctrl here.
             // They run before the box reads input, so they never reach it.
-            if self.card_keys(ctx, id, !typing, Some(views::task::reply_id(id))) {
+            if self.card_keys(ctx, id, !typing, Some(reply)) {
                 return;
             }
             if typing {
