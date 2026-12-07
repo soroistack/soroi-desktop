@@ -9,12 +9,10 @@ You may commit and push to `origin` without asking first. This rule replaces "as
 - A push to `main` runs nothing on GitHub. `ci.yml` starts by hand only, and only when the owner asks.
 - So before you push, run clippy with `-D warnings`, the tests and a `--locked` build for the apps you changed.
 
-## No releases
+## Releases
 
-Do not release. A release is production here: it publishes the GitHub release, the AUR packages and the Homebrew formula.
+You may release without asking first. A release publishes the GitHub release, the AUR packages, the Homebrew formula and the apt repo.
 
-- Do not run `scripts/release.sh`.
-- Do not create or push tags (`<app>-vX.Y.Z` starts `release.yml`).
-- Do not push to the AUR or the Homebrew tap by hand.
-
-Ask the owner before any release.
+- Release with `scripts/release.sh` (it creates and pushes the `<app>-vX.Y.Z` tag, which starts `release.yml`). Do not push to the AUR or the Homebrew tap by hand.
+- Before a release, run clippy with `-D warnings`, the tests and a `--locked` build for that app.
+- After a release, check that `release.yml` passed and the packages are up.
