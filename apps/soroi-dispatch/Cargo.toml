@@ -15,7 +15,6 @@ path = "src/main.rs"
 
 [dependencies]
 soroi-desktop-theme.workspace = true
-soroi-desktop-mac.workspace = true
 dirs.workspace = true
 eframe.workspace = true
 libc.workspace = true

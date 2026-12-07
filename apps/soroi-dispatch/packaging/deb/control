@@ -1,4 +1,3 @@
 Section: devel
 Depends: ${gui:Depends}
-Recommends: libnotify-bin
 Description: a keyboard-only kanban board for Claude Code tasks that shows what each one needs from you

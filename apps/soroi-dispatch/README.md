@@ -43,8 +43,6 @@ and says in one line what it needs from you. Keyboard only.
   moves to Working, and when Claude ends with `result:` the card is deleted for good. Unmerged
   work or a question puts it in Needs you instead. One cleanup runs at a time, and none while
   the login is over 80 % of its 5-hour or 90 % of its 7-day limit. `Shift+X` cleans up a card now.
-- **Notifications**: when a card moves to Needs you or Done while the window is in the
-  background, Dispatch sends a desktop notification (`notify-send`, Linux only).
 
 ## Keys
 

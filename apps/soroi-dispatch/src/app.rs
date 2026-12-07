@@ -1358,15 +1358,9 @@ impl App {
         self.ctx.request_repaint_after(Duration::from_secs(301));
     }
 
-    fn take_events(&mut self, focused: bool) {
+    fn take_events(&mut self) {
         while let Ok((id, e)) = self.rx.try_recv() {
-            let before = self.task(id).map(|t| t.column);
             self.apply(id, e);
-            let Some(t) = self.task(id) else { continue };
-            let entered = before != Some(t.column) && matches!(t.column, Column::NeedsYou | Column::Done);
-            if entered && !focused && !self.demo {
-                notify(&t.title, &t.status);
-            }
         }
     }
 
@@ -2084,18 +2078,6 @@ fn drop_text(ctx: &egui::Context) {
     ctx.input_mut(|i| i.events.retain(|e| !matches!(e, Event::Text(_))));
 }
 
-fn notify(title: &str, body: &str) {
-    if cfg!(target_os = "macos") {
-        soroi_desktop_mac::notify(title, body);
-        return;
-    }
-    let _ = std::process::Command::new("notify-send")
-        .args(["-a", "Dispatch", "-i", "soroi-dispatch", title, body])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn();
-}
-
 impl Drop for App {
     /// Running turns go on in their runners. The next start of Dispatch follows them again.
     fn drop(&mut self) {
@@ -2130,8 +2112,7 @@ impl eframe::App for App {
             ctx.set_visuals_of(egui::Theme::Light, v);
             self.applied = Some(t);
         }
-        let focused = ctx.input(|i| i.focused);
-        self.take_events(focused);
+        self.take_events();
         self.check_usage();
         self.take_inbox();
         self.sweep_done();
