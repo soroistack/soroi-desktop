@@ -8,6 +8,7 @@ mod service;
 mod settings;
 mod smtp;
 mod store;
+mod tables;
 mod theme;
 mod views;
 

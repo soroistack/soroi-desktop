@@ -3047,6 +3047,7 @@ dependencies = [
  "serde_json",
  "soroi-desktop-mac",
  "soroi-desktop-theme",
+ "stylo",
  "ureq",
 ]
 

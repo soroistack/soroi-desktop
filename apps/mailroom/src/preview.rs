@@ -183,10 +183,15 @@ fn worker(ctx: egui::Context, html: String, jobs: Receiver<Job>, frames: Sender<
                             scale,
                             ColorScheme::Light,
                         )),
+                        // Incremental layout misses the rows and cells that tables.rs adds.
+                        incremental: Some(false),
                         ..Default::default()
                     },
                 );
                 d.resolve(0.0);
+                if crate::tables::wrap_stray_parts(&mut d) {
+                    d.resolve(0.0);
+                }
                 if frames.send(paint(&mut d, key)).is_err() {
                     return;
                 }
