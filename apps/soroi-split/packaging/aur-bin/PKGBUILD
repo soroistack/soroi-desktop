@@ -2,7 +2,7 @@
 # Installs the prebuilt soroi-split binary from the GitHub release. Updated by .github/workflows/release.yml.
 pkgname=soroi-split-bin
 _app=soroi-split
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
 pkgdesc="Split: shared expenses and balances from Soroi Split, offline too (prebuilt binary)"
 arch=('x86_64')

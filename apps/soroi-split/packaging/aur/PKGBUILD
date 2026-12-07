@@ -2,7 +2,7 @@
 # Builds soroi-split from the Soroi Desktop monorepo. Updated by .github/workflows/release.yml.
 pkgname=soroi-split
 _app=soroi-split
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
 pkgdesc="Split: shared expenses and balances from Soroi Split, offline too"
 arch=('x86_64' 'aarch64')
