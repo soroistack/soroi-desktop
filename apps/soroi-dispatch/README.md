@@ -157,8 +157,9 @@ the time left in the 5-hour window and the day and time the 7-day window starts 
 every 5 minutes. That command sends no prompt and uses none of your limit. The task view shows the login, model and effort of the
 last turn. When a login reaches its limit, the card says so and `u` moves the task.
 
-A login box says "reset saved" while Claude Code says the login holds an unused limit reset
-(`/limit-reset`). Only the interactive `claude` checks this, at start, and saves it in the login's `.claude.json`.
+A login box shows how many limit resets it holds (the ones `/limit-reset` uses) and the day the first one
+ends. `/usage` leaves them out, so Dispatch asks claude.ai with the login token from `.credentials.json`
+after each usage check. macOS keeps that token in the Keychain, so there the count stays hidden.
 
 Every hour Dispatch compares `claude --version` with the newest version on Claude Code's release channel
 (`autoUpdatesChannel`, `latest` when unset). When a newer one is out, the top bar shows it and `Shift+U`

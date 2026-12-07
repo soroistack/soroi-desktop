@@ -109,6 +109,16 @@ pub fn day_time(at: i64, now: i64) -> String {
     format!("{day} {:02}:{:02}", a.tm_hour, a.tm_min)
 }
 
+/// A day in local time, like `Dec 10`. Empty when `at` is 0.
+pub fn date(at: i64) -> String {
+    if at <= 0 {
+        return String::new();
+    }
+    let a = crate::usage::local(at);
+    let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    format!("{} {}", months[a.tm_mon.clamp(0, 11) as usize], a.tm_mday)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

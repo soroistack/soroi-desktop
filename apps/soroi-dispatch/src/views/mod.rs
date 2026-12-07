@@ -112,8 +112,15 @@ fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32) {
                 pieces.push(Piece::Text(a.shown().to_string(), W::SemiBold, 13.0, t.text));
                 pieces.push(Piece::Gap(12.0));
             }
-            if app.resets.contains(&a.name) {
-                pieces.push(Piece::Text("reset saved".into(), W::SemiBold, 11.0, t.readable(t.gold, t.surface)));
+            if let Some(r) = app.resets.get(&a.name).filter(|r| r.left > 0) {
+                let n = crate::format::count(r.left as usize, "reset");
+                pieces.push(Piece::Text(n, W::SemiBold, 11.0, t.readable(t.gold, t.surface)));
+                // A reset that ends at midnight reads as the day before: the last day you can use it.
+                let by = crate::format::date(r.use_by - 1);
+                if detail >= 2 && !by.is_empty() {
+                    pieces.push(Piece::Gap(5.0));
+                    pieces.push(Piece::Text(format!("by {by}"), W::Medium, 11.0, t.muted));
+                }
                 pieces.push(Piece::Gap(12.0));
             }
             let Some(u) = u else {

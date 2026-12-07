@@ -207,8 +207,10 @@ pub struct App {
     usage_tx: Sender<(String, Usage)>,
     /// When the last `/usage` check started. None: never.
     usage_at: Option<Instant>,
-    /// Logins that hold an unused limit reset, by name. Read with the usage checks.
-    pub resets: HashSet<String>,
+    /// The limit resets each login holds, by login name. Read with the usage checks.
+    pub resets: HashMap<String, crate::resets::Resets>,
+    resets_rx: Receiver<(String, crate::resets::Resets)>,
+    resets_tx: Sender<(String, crate::resets::Resets)>,
     /// The newer Claude Code version on its release channel. None: up to date or not known.
     pub claude_update: Option<String>,
     /// True while `claude update` runs.
@@ -288,6 +290,7 @@ impl App {
         let (tx, rx) = mpsc::channel();
         let (usage_tx, usage_rx) = mpsc::channel();
         let (update_tx, update_rx) = mpsc::channel();
+        let (resets_tx, resets_rx) = mpsc::channel();
         let (sweep_tx, sweep_rx) = mpsc::channel();
         let mut app = App {
             board,
@@ -330,7 +333,9 @@ impl App {
             usage_rx,
             usage_tx,
             usage_at: None,
-            resets: HashSet::new(),
+            resets: HashMap::new(),
+            resets_rx,
+            resets_tx,
             claude_update: None,
             updating: false,
             update_rx,
@@ -1443,18 +1448,31 @@ impl App {
             self.board.limits.insert(name, u);
             self.dirty = true;
         }
+        while let Ok((name, r)) = self.resets_rx.try_recv() {
+            self.resets.insert(name, r);
+        }
         if self.demo || self.usage_at.is_some_and(|at| at.elapsed() < Duration::from_secs(300)) {
             return;
         }
         self.usage_at = Some(Instant::now());
-        let now_ms = format::now() * 1000;
-        self.resets = self.accounts.iter().filter(|a| a.saved_reset(now_ms)).map(|a| a.name.clone()).collect();
         for a in self.accounts.clone() {
-            let (tx, ctx, home, program) =
-                (self.usage_tx.clone(), self.ctx.clone(), self.home.clone(), self.settings.program());
+            let (tx, rtx, ctx, home, program) = (
+                self.usage_tx.clone(),
+                self.resets_tx.clone(),
+                self.ctx.clone(),
+                self.home.clone(),
+                self.settings.program(),
+            );
             std::thread::spawn(move || {
                 if let Some(u) = crate::usage::fetch(&program, &a, &home) {
                     let _ = tx.send((a.name.clone(), u));
+                    ctx.request_repaint();
+                }
+                // After `/usage`, so Claude Code has refreshed the login's token.
+                if let Some(version) = crate::update::installed(&program)
+                    && let Some(r) = crate::resets::fetch(&a, &home, &version, format::now())
+                {
+                    let _ = rtx.send((a.name.clone(), r));
                     ctx.request_repaint();
                 }
             });

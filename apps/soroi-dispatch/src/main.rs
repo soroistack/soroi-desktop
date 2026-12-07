@@ -6,6 +6,7 @@ mod demo;
 mod format;
 mod mcp;
 mod model;
+mod resets;
 mod runner;
 mod settings;
 mod skills;
