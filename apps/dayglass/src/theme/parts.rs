@@ -211,12 +211,13 @@ pub enum Btn {
     Ghost,
 }
 
-/// Button with an optional icon before the text.
+/// Button with an optional icon before the text. Buttons, icon buttons and switches take no
+/// keyboard focus: they show no focus ring, so Tab moves only between the fields.
 pub fn button(ui: &mut Ui, t: &Theme, label: &str, kind: Btn, ic: Option<Icon>) -> Response {
     let p = ui.painter().clone();
     let ts = text_size(&p, label, W::SemiBold, 12.0);
     let iw = if ic.is_some() { 20.0 } else { 0.0 };
-    let (rect, resp) = ui.allocate_exact_size(vec2(24.0 + iw + ts.x, ts.y + 12.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(24.0 + iw + ts.x, ts.y + 12.0), Sense::CLICK);
     let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
     let hover = motion::toggle(ui.ctx(), resp.id.with("hover"), resp.hovered());
     let (fill, stroke, tc) = match kind {
@@ -262,7 +263,7 @@ pub fn button(ui: &mut Ui, t: &Theme, label: &str, kind: Btn, ic: Option<Icon>) 
 
 /// Square icon button with a hover fill.
 pub fn icon_button(ui: &mut Ui, t: &Theme, ic: Icon, on: bool) -> Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(29.0, 29.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(29.0, 29.0), Sense::CLICK);
     let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
     let hover = motion::toggle(ui.ctx(), resp.id.with("hover"), resp.hovered());
     let p = ui.painter();
@@ -283,7 +284,7 @@ pub fn icon_button(ui: &mut Ui, t: &Theme, ic: Icon, on: bool) -> Response {
 
 /// A small on/off switch.
 pub fn switch(ui: &mut Ui, t: &Theme, on: bool) -> Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 18.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 18.0), Sense::CLICK);
     let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
     let k = motion::toggle(ui.ctx(), resp.id.with("on"), on);
     let p = ui.painter();

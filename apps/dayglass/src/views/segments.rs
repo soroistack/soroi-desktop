@@ -118,6 +118,33 @@ fn field(ui: &mut Ui, t: &Theme, salt: &str, ps: &[Part], sep: &str, v: &mut [u3
             .map(|p| p.digits as f32 * digit_w + 2.0)
             .sum::<f32>()
         + sep_w * (ps.len() - 1) as f32;
+    let mut st: State = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+    // Tab past the last part, or Shift+Tab before the first, leaves the field. egui moves the
+    // focus only when asked before the widget registers, so this runs before `interact`.
+    let leave = ui
+        .memory(|m| m.has_focus(id))
+        .then(|| {
+            ui.input(|i| {
+                i.events.iter().find_map(|e| match e {
+                    Event::Key {
+                        key: Key::Tab,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } => Some(modifiers.shift),
+                    _ => None,
+                })
+            })
+        })
+        .flatten()
+        .and_then(|back| match back {
+            true if st.part == 0 => Some(FocusDirection::Previous),
+            false if st.part + 1 == ps.len() => Some(FocusDirection::Next),
+            _ => None,
+        });
+    if let Some(dir) = leave {
+        ui.memory_mut(|m| m.move_focus(dir));
+    }
     let (rect, _) = ui.allocate_exact_size(vec2(width, HEIGHT), Sense::hover());
     let resp = ui
         .interact(rect, id, Sense::click())
@@ -135,7 +162,6 @@ fn field(ui: &mut Ui, t: &Theme, salt: &str, ps: &[Part], sep: &str, v: &mut [u3
         })
         .collect();
 
-    let mut st: State = ui.data(|d| d.get_temp(id)).unwrap_or_default();
     if resp.clicked() {
         resp.request_focus();
         if let Some(pos) = resp.interact_pointer_pos() {
@@ -153,8 +179,25 @@ fn field(ui: &mut Ui, t: &Theme, salt: &str, ps: &[Part], sep: &str, v: &mut [u3
     }
     let focused = resp.has_focus();
     let mut enter = false;
-    if resp.gained_focus() && !resp.clicked() {
-        let back = ui.input(|i| i.modifiers.shift);
+    // Focus that came by Tab forward lands in the same frame as the Tab press. That press must
+    // not also step to the next part.
+    let tabbed_in = resp.gained_focus() && !resp.clicked();
+    if tabbed_in {
+        // egui hands focus back (Shift+Tab) one frame after the key, so no Tab in this frame
+        // means the focus came from below.
+        let back = ui
+            .input(|i| {
+                i.events.iter().find_map(|e| match e {
+                    Event::Key {
+                        key: Key::Tab,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } => Some(modifiers.shift),
+                    _ => None,
+                })
+            })
+            .unwrap_or(true);
         st.part = if back { ps.len() - 1 } else { 0 };
         st.typed.clear();
     }
@@ -208,21 +251,14 @@ fn field(ui: &mut Ui, t: &Theme, salt: &str, ps: &[Part], sep: &str, v: &mut [u3
                         st.part = (st.part + 1).min(ps.len() - 1);
                         st.typed.clear();
                     }
+                    Key::Tab if tabbed_in || leave.is_some() => st.typed.clear(),
                     Key::Tab if modifiers.shift => {
                         st.typed.clear();
-                        if st.part == 0 {
-                            ui.memory_mut(|m| m.move_focus(FocusDirection::Previous));
-                        } else {
-                            st.part -= 1;
-                        }
+                        st.part -= 1;
                     }
                     Key::Tab => {
                         st.typed.clear();
-                        if st.part + 1 == ps.len() {
-                            ui.memory_mut(|m| m.move_focus(FocusDirection::Next));
-                        } else {
-                            st.part += 1;
-                        }
+                        st.part += 1;
                     }
                     Key::Backspace => {
                         st.typed.pop();

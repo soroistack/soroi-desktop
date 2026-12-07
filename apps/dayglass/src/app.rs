@@ -411,7 +411,8 @@ impl App {
                     self.saving = false;
                     match r {
                         Ok(day) => {
-                            self.event = local::Form::default();
+                            let cal = std::mem::take(&mut self.event).cal;
+                            self.show_calendar(&cal);
                             self.view = View::Month;
                             if let Some(d) = day {
                                 self.go(d);
@@ -826,14 +827,21 @@ impl App {
     fn after_local_change(&mut self) {
         self.store.load_cache(local::URL);
         remind::ensure(&self.store, &self.settings.calendars);
+        self.show_calendar(local::URL);
+        self.event = local::Form::default();
+        self.view = View::Month;
+    }
+
+    /// Turns a hidden calendar on, so an event just saved in it does not vanish from view.
+    fn show_calendar(&mut self, url: &str) {
         if let Some(i) = self
-            .local_index()
-            .filter(|i| !self.settings.calendars[*i].on)
+            .settings
+            .calendars
+            .iter()
+            .position(|c| c.url == url && !c.on)
         {
             self.change(|s| s.calendars[i].on = true);
         }
-        self.event = local::Form::default();
-        self.view = View::Month;
     }
 
     /// Name to show: the user's name, then the feed's own name, then the host.

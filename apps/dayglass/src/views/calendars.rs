@@ -167,7 +167,7 @@ fn list(ui: &mut Ui, t: &Theme, app: &mut App) {
                             }
                         } else {
                             if builtin || (remote && !removable) {
-                                ui.add_space(28.0);
+                                ui.allocate_exact_size(vec2(29.0, 29.0), Sense::hover());
                             } else if parts::icon_button(ui, t, Icon::X, false)
                                 .on_hover_text("Remove")
                                 .clicked()
