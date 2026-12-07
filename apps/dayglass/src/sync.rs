@@ -9,6 +9,18 @@ use crate::{demo, ics};
 /// Feeds older than this are fetched again.
 pub const STALE: Duration = Duration::from_secs(10 * 60);
 
+/// Soroi calendars refresh more often: one small request brings every calendar, and an event
+/// added on the web or phone should show here within a minute.
+pub const SOROI_STALE: Duration = Duration::from_secs(60);
+
+pub fn stale_after(url: &str) -> Duration {
+    if crate::soroi::is_soroi(url) {
+        SOROI_STALE
+    } else {
+        STALE
+    }
+}
+
 pub struct Done {
     pub url: String,
     pub result: Result<String, String>,

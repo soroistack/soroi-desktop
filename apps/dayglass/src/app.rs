@@ -937,7 +937,7 @@ impl eframe::App for App {
         self.take_done();
         self.take_remote(&ctx);
         self.watch_disk();
-        if self.last_round.elapsed() > sync::STALE {
+        if self.last_round.elapsed() > sync::SOROI_STALE {
             let stale = self.store.stale(&self.settings.calendars);
             self.sync(&ctx, stale);
             self.sync_soroi_if_empty(&ctx);

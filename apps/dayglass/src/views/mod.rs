@@ -3,6 +3,7 @@ pub mod calendars;
 pub mod event;
 pub mod full;
 pub mod month;
+pub mod segments;
 
 use eframe::egui::{Align2, Sense, Ui, pos2, vec2};
 

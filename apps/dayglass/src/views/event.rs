@@ -81,7 +81,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             }
             ui.add_space(4.0);
             label(ui, "Date");
-            enter |= field(ui, &mut f.date, "YYYY-MM-DD", 140.0).lost_focus();
+            enter |= crate::views::segments::date(ui, t, "date", &mut f.date);
             ui.horizontal(|ui| {
                 if parts::switch(ui, t, f.all_day).clicked() {
                     f.all_day = !f.all_day;
@@ -95,12 +95,12 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         label(ui, "Starts");
-                        enter |= field(ui, &mut f.start, "09:00", 90.0).lost_focus();
+                        enter |= crate::views::segments::time(ui, t, "start", &mut f.start);
                     });
                     ui.add_space(8.0);
                     ui.vertical(|ui| {
                         label(ui, "Ends");
-                        enter |= field(ui, &mut f.end, "10:00", 90.0).lost_focus();
+                        enter |= crate::views::segments::time(ui, t, "end", &mut f.end);
                     });
                 });
             }
@@ -126,8 +126,6 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                 });
             } }
             ui.add_space(4.0);
-            label(ui, "Place");
-            enter |= field(ui, &mut f.location, "Optional", f32::INFINITY).lost_focus();
             label(ui, "Notes");
             ui.add(
                 TextEdit::multiline(&mut f.notes)

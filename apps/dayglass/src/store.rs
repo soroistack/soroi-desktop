@@ -71,14 +71,17 @@ impl Store {
         self.version += 1;
     }
 
-    /// Links whose feed is missing or older than `sync::STALE`.
+    /// Links whose feed is missing or older than `sync::stale_after`.
     pub fn stale(&self, cals: &[Calendar]) -> Vec<String> {
         let now = SystemTime::now();
         cals.iter()
             .filter(|c| !crate::notes::is_builtin(&c.url))
             .filter(|c| {
                 let synced = self.get(&c.url).and_then(|e| e.synced);
-                !synced.is_some_and(|t| now.duration_since(t).is_ok_and(|age| age < sync::STALE))
+                !synced.is_some_and(|t| {
+                    now.duration_since(t)
+                        .is_ok_and(|age| age < sync::stale_after(&c.url))
+                })
             })
             .map(|c| c.url.clone())
             .collect()
