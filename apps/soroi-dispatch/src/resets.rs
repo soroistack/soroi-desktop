@@ -58,6 +58,11 @@ impl Grant {
 /// True when Claude Code has `/limit-reset` on for the login. claude.ai turns it on and off with
 /// the `tengu_cedar_ember` feature, which Claude Code keeps in `.claude.json`. Without it the
 /// command is "Unknown command", though claude.ai still lists the resets.
+/// True when under 4 days are left to use a reset that ends at `ends_at`.
+pub fn ends_soon(ends_at: i64, now: i64) -> bool {
+    ends_at > 0 && (ends_at - now + 86_399) / 86_400 < 4
+}
+
 pub fn command_on(account: &Account, home: &Path) -> bool {
     let file = match &account.dir {
         Some(d) => d.join(".claude.json"),

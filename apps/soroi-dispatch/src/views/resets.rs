@@ -42,15 +42,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         }
         ui.add_space(12.0);
         modal::label(ui, t, "How to use one");
-        let how = if on {
-            "Press Enter. Dispatch opens Claude Code's /limit-reset for this login in a terminal. It lists these \
-             resets, you pick one, and it asks again before it uses it."
-        } else {
-            "Claude Code uses resets with /limit-reset, but claude.ai has turned that command off for this \
-             login for now. Claude Code says \"Unknown command\" and hides the resets. Until claude.ai turns it \
-             back on, Dispatch can only show them. Then Enter here opens it in a terminal."
-        };
-        text(ui, t, how);
+        text(ui, t, "Use /limit-reset in Claude Code to reset.");
         match &f.message {
             Some(m) => modal::note(ui, t, m),
             None => modal::error(ui, t, None),
@@ -153,7 +145,7 @@ fn until(ends_at: i64, now: i64) -> (String, bool) {
         ..=1 => "last day".to_string(),
         d => format!("{d} days left"),
     };
-    (format!("use by {by}  \u{00b7}  {left}"), days < 4)
+    (format!("use by {by}  \u{00b7}  {left}"), crate::resets::ends_soon(ends_at, now))
 }
 
 fn text(ui: &mut Ui, t: &Theme, s: &str) {

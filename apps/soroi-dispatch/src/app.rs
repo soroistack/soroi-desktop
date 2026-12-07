@@ -708,14 +708,11 @@ impl App {
             return;
         }
         let mut mv = 0isize;
-        for (k, m, d) in [
-            (K::Tab, Modifiers::NONE, 1),
-            (K::Tab, Modifiers::SHIFT, -1),
-            (K::ArrowUp, Modifiers::NONE, -1),
-            (K::K, Modifiers::NONE, -1),
-            (K::ArrowDown, Modifiers::NONE, 1),
-            (K::J, Modifiers::NONE, 1),
-        ] {
+        // Only Tab moves between logins. Arrows do nothing here.
+        for k in [K::ArrowUp, K::ArrowDown, K::ArrowLeft, K::ArrowRight] {
+            take(ctx, k, Modifiers::NONE);
+        }
+        for (k, m, d) in [(K::Tab, Modifiers::NONE, 1), (K::Tab, Modifiers::SHIFT, -1)] {
             if take(ctx, k, m) {
                 mv = d;
             }

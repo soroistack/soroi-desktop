@@ -69,8 +69,8 @@ fn topbar(ui: &mut Ui, t: &Theme, app: &mut App) {
 
 enum Piece {
     Text(String, W, f32, Color32),
-    /// A login's resets: its text, and the login a click opens them for.
-    Resets(String, String),
+    /// A login's resets: its text, the login a click opens them for, and true when one ends within 4 days (red).
+    Resets(String, String, bool),
     Bar(f32, Color32),
     /// How many tasks Claude works on with this login now, after a pinging dot.
     Working(String),
@@ -135,12 +135,14 @@ fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32, ti
             }
             if let Some(r) = app.resets.get(&a.name).filter(|r| r.left > 0) {
                 let n = crate::format::count(r.left as usize, "reset");
-                pieces.push(Piece::Resets(n, a.name.clone()));
+                let soon = crate::resets::ends_soon(r.use_by, now);
+                pieces.push(Piece::Resets(n, a.name.clone(), soon));
                 // A reset that ends at midnight reads as the day before: the last day you can use it.
                 let by = crate::format::date(r.use_by - 1);
                 if detail >= 2 && !by.is_empty() {
                     pieces.push(Piece::Gap(5.0));
-                    pieces.push(Piece::Text(format!("by {by}"), W::Medium, 11.0, t.muted));
+                    let c = if soon { t.readable(t.love, t.surface) } else { t.muted };
+                    pieces.push(Piece::Text(format!("by {by}"), W::Medium, 11.0, c));
                 }
                 pieces.push(Piece::Gap(12.0));
             }
@@ -177,7 +179,7 @@ fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32, ti
         }
         let width = |pc: &Piece| match pc {
             Piece::Text(s, w, size, _) => parts::text_size(p, s, *w, *size).x,
-            Piece::Resets(s, _) => parts::text_size(p, s, W::SemiBold, 11.0).x,
+            Piece::Resets(s, ..) => parts::text_size(p, s, W::SemiBold, 11.0).x,
             Piece::Bar(..) => 36.0,
             Piece::Working(s) => DOT_W + parts::text_size(p, s, W::SemiBold, 11.0).x,
             Piece::Gap(g) => *g,
@@ -196,8 +198,8 @@ fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32, ti
                 Piece::Text(s, w, size, c) => {
                     parts::text(p, pos2(x, y), Align2::LEFT_CENTER, s, *w, *size, *c);
                 }
-                Piece::Resets(s, login) => {
-                    let c = t.readable(t.gold, t.surface);
+                Piece::Resets(s, login, soon) => {
+                    let c = t.readable(if *soon { t.love } else { t.gold }, t.surface);
                     let tr = parts::text(p, pos2(x, y), Align2::LEFT_CENTER, s, W::SemiBold, 11.0, c);
                     hits.push((tr.expand2(vec2(4.0, 6.0)), login.clone()));
                 }
