@@ -71,7 +71,10 @@ fn list(ui: &mut Ui, t: &Theme, app: &mut App) {
         let entry = app.store.get(&c.url);
         let builtin = crate::notes::is_builtin(&c.url);
         let remote = crate::soroi::is_soroi(&c.url);
-        let view_only = remote && app.soroi.calendar(&c.url).is_some_and(|r| !r.writable);
+        let remote_cal = app.soroi.calendar(&c.url).cloned();
+        let from_link = remote_cal.as_ref().is_some_and(|r| r.feed);
+        let view_only = remote && !from_link && remote_cal.as_ref().is_some_and(|r| !r.writable);
+        let removable = app.removable_feed(&c.url);
         let (sub, bad) = match entry {
             Some(e) if builtin => (
                 if crate::notes::is_notes(&c.url) {
@@ -83,10 +86,19 @@ fn list(ui: &mut Ui, t: &Theme, app: &mut App) {
             ),
             Some(e) if e.loading => ("Syncing…".to_string(), false),
             Some(e) if e.error.is_some() => (e.error.clone().unwrap_or_default(), true),
+            _ if remote_cal.as_ref().is_some_and(|r| r.feed_error.is_some()) => (
+                remote_cal
+                    .as_ref()
+                    .and_then(|r| r.feed_error.clone())
+                    .unwrap_or_default(),
+                true,
+            ),
             Some(e) => {
                 let n = e.feed.events.len();
                 let when = e.synced.map(ago).unwrap_or_else(|| "never".into());
-                let from = if view_only {
+                let from = if from_link {
+                    "Soroi, from a link · "
+                } else if view_only {
                     "Soroi, view only · "
                 } else if remote {
                     "Soroi · "
@@ -154,7 +166,7 @@ fn list(ui: &mut Ui, t: &Theme, app: &mut App) {
                                 app.confirm_remove = None;
                             }
                         } else {
-                            if builtin || remote {
+                            if builtin || (remote && !removable) {
                                 ui.add_space(28.0);
                             } else if parts::icon_button(ui, t, Icon::X, false)
                                 .on_hover_text("Remove")
@@ -181,7 +193,7 @@ fn list(ui: &mut Ui, t: &Theme, app: &mut App) {
         app.change(|s| s.calendars[i].hue = s.calendars[i].hue.next());
     }
     if let Some(i) = remove {
-        app.remove_calendar(i);
+        app.remove_calendar(ui.ctx(), i);
     }
 }
 
@@ -264,7 +276,12 @@ fn add_form(ui: &mut Ui, t: &Theme, app: &mut App) {
     let enter = (url.lost_focus() || name.lost_focus()) && ui.input(|i| i.key_pressed(Key::Enter));
     ui.horizontal(|ui| {
         let ctx = ui.ctx().clone();
-        if parts::button(ui, t, "Add calendar", Btn::Primary, Some(Icon::Plus)).clicked() || enter {
+        let label = if app.add.busy {
+            "Adding…"
+        } else {
+            "Add calendar"
+        };
+        if parts::button(ui, t, label, Btn::Primary, Some(Icon::Plus)).clicked() || enter {
             app.add_calendar(&ctx);
         }
         let no_feeds = app
@@ -287,10 +304,10 @@ fn add_form(ui: &mut Ui, t: &Theme, app: &mut App) {
         ui.label(RichText::new(e).font(font(W::Medium, 12.0)).color(t.love));
     }
     ui.add_space(6.0);
-    help(ui, t);
+    help(ui, t, app.account.is_some());
 }
 
-fn help(ui: &mut Ui, t: &Theme) {
+fn help(ui: &mut Ui, t: &Theme, connected: bool) {
     egui::Frame::NONE.fill(t.surface).corner_radius(10).inner_margin(Margin::same(12)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 4.0;
@@ -302,7 +319,11 @@ fn help(ui: &mut Ui, t: &Theme) {
         head(ui, "Other calendars");
         body(ui, "Any .ics or webcal:// link works: Outlook (Publish a calendar), iCloud (Public calendar), Fastmail, Proton, a sports schedule. A public Google calendar ID works too.");
         ui.add_space(4.0);
-        body(ui, "Dayglass reads feeds and never changes them. Your own events go in Personal on this computer, or in your Soroi calendars once connected. Links stay in ~/.config/dayglass/settings, readable only by you.");
+        if connected {
+            body(ui, "Links go to Soroi Calendar, which reads them every 15 minutes, so the web and your phone show them too. Their events change only at the source.");
+        } else {
+            body(ui, "Dayglass reads feeds and never changes them. Your own events go in Personal on this computer. Links stay in ~/.config/dayglass/settings, readable only by you. Connect to Soroi to see them on the web and your phone too.");
+        }
     });
 }
 

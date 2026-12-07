@@ -23,6 +23,11 @@ pub fn is_soroi(url: &str) -> bool {
     url.starts_with(PREFIX)
 }
 
+/// A web feed the server can read for every device. Files and demo feeds stay on this computer.
+pub fn is_web_feed(url: &str) -> bool {
+    url.starts_with("https://") || url.starts_with("http://")
+}
+
 pub fn url_of(id: &str) -> String {
     format!("{PREFIX}{id}")
 }
@@ -72,6 +77,11 @@ pub struct RemoteCalendar {
     /// The person's own calendar, not one shared with them.
     pub owner: bool,
     pub active: bool,
+    /// From an iCal link that the server reads. Its events are read-only. The link itself is
+    /// only sent to the owner.
+    pub feed: bool,
+    pub feed_url: Option<String>,
+    pub feed_error: Option<String>,
 }
 
 /// One stored event. A repeating event is one row; Dayglass expands it.
@@ -118,9 +128,13 @@ impl Snapshot {
                 .map(|c| RemoteCalendar {
                     id: s(c, "id"),
                     name: s(c, "name"),
-                    writable: matches!(c["role"].as_str(), Some("owner" | "edit")),
+                    writable: matches!(c["role"].as_str(), Some("owner" | "edit"))
+                        && c["feed"] != true,
                     owner: c["role"] == "owner",
                     active: c["active"] != false,
+                    feed: c["feed"] == true,
+                    feed_url: c["feedUrl"].as_str().map(str::to_string),
+                    feed_error: c["feedError"].as_str().map(str::to_string),
                 })
                 .filter(|c| !c.id.is_empty())
                 .collect(),
@@ -472,6 +486,25 @@ impl Api {
             .map(|_| ())
     }
 
+    /// Adds a calendar from an iCal link on the server. The server reads it once before it
+    /// answers, so a wrong link fails here.
+    pub fn subscribe(&self, url: &str, name: &str) -> Result<(), ApiError> {
+        let mut input = json!({ "url": url, "color": "sky" });
+        if !name.trim().is_empty() {
+            input["name"] = json!(name.trim());
+        }
+        self.mutate("calendars.subscribe", superjson(input, &[]))
+            .map(|_| ())
+    }
+
+    pub fn remove_calendar(&self, id: &str) -> Result<(), ApiError> {
+        self.mutate(
+            "calendars.remove",
+            superjson(json!({ "calendarId": id }), &[]),
+        )
+        .map(|_| ())
+    }
+
     pub fn delete(&self, id: &str) -> Result<(), ApiError> {
         match self.mutate("events.remove", superjson(json!({ "eventId": id }), &[])) {
             // Already gone on the server.
@@ -607,6 +640,9 @@ mod tests {
             writable: true,
             owner: true,
             active: true,
+            feed: false,
+            feed_url: None,
+            feed_error: None,
         };
         let snap = Snapshot {
             calendars: vec![cal.clone()],
@@ -639,6 +675,28 @@ mod tests {
         assert_eq!(
             s.calendar("soroi:c2").map(|c| c.name.as_str()),
             Some("Team")
+        );
+    }
+
+    #[test]
+    fn calendars_from_a_link_are_read_only() {
+        let s = Snapshot::parse(&json!({
+            "calendars": [
+                { "id": "c1", "name": "Trenn", "role": "owner", "listed": true, "active": true,
+                  "feed": true, "feedUrl": "https://example.com/a.ics", "feedError": null },
+                { "id": "c2", "name": "Personal", "role": "owner", "listed": true, "active": true,
+                  "feed": false, "feedUrl": null, "feedError": null }
+            ],
+            "events": []
+        }));
+        assert!(s.calendars[0].feed && !s.calendars[0].writable);
+        assert_eq!(
+            s.calendars[0].feed_url.as_deref(),
+            Some("https://example.com/a.ics")
+        );
+        assert_eq!(s.home().map(|c| c.id.as_str()), Some("c2"));
+        assert!(
+            is_web_feed("https://x") && !is_web_feed("/home/me/a.ics") && !is_web_feed("demo:work")
         );
     }
 
@@ -778,6 +836,9 @@ mod tests {
                 writable: true,
                 owner: true,
                 active: true,
+                feed: false,
+                feed_url: None,
+                feed_error: None,
             },
             RemoteCalendar {
                 id: "c2".into(),
@@ -785,6 +846,9 @@ mod tests {
                 writable: false,
                 owner: false,
                 active: false,
+                feed: false,
+                feed_url: None,
+                feed_error: None,
             },
         ];
         assert_eq!(reconcile(&mut s, &remote), ["soroi:gone"]);

@@ -86,6 +86,8 @@ pub struct AddForm {
     pub url: String,
     pub name: String,
     pub error: Option<String>,
+    /// The link is on its way to Soroi.
+    pub busy: bool,
 }
 
 /// Answers from Soroi Calendar, sent by background threads.
@@ -93,8 +95,13 @@ enum Remote {
     Synced(Result<Snapshot, ApiError>),
     /// A save or delete. The day to show after a save.
     Saved(Result<Option<NaiveDate>, ApiError>),
-    /// Built-in events moved to Soroi. Holds the first error, if any.
-    Moved(Result<(), String>),
+    /// Built-in events and web feeds moved to Soroi: the feed links Soroi took, and the
+    /// first error, if any.
+    Moved(Vec<String>, Result<(), String>),
+    /// A link added in Calendars went to Soroi.
+    Subscribed(Result<(), ApiError>),
+    /// A calendar from a link was removed on Soroi.
+    Removed(Result<(), ApiError>),
 }
 
 struct Shot {
@@ -147,6 +154,8 @@ pub struct App {
     pub saving: bool,
     /// Built-in events are on their way to Soroi.
     moving: bool,
+    /// Feeds sent to Soroi in this run. A link Soroi refused is not sent again every minute.
+    tried_feeds: Vec<String>,
 }
 
 impl App {
@@ -221,6 +230,7 @@ impl App {
             soroi_error: None,
             saving: false,
             moving: false,
+            tried_feeds: Vec::new(),
         };
         // macOS does not activate an app without a Dock icon on its own. Without focus the popover
         // would also never close on blur.
@@ -371,12 +381,29 @@ impl App {
                     self.apply_soroi(r);
                     self.move_local(ctx);
                 }
-                Remote::Moved(r) => {
+                Remote::Moved(feeds, r) => {
                     self.moving = false;
                     self.store.load_cache(local::URL);
+                    self.drop_local_feeds(&feeds);
                     if let Err(e) = r {
-                        self.soroi_error =
-                            Some(format!("Cannot move Personal events to Soroi: {e}"));
+                        self.soroi_error = Some(format!("Cannot move to Soroi: {e}"));
+                    }
+                    self.sync_soroi(ctx);
+                }
+                Remote::Subscribed(r) => {
+                    self.add.busy = false;
+                    match r {
+                        Ok(()) => {
+                            self.add = AddForm::default();
+                            self.sync_soroi(ctx);
+                        }
+                        Err(e) => self.add.error = Some(e.to_string()),
+                    }
+                }
+                Remote::Removed(r) => {
+                    self.confirm_remove = None;
+                    if let Err(e) = r {
+                        self.soroi_error = Some(e.to_string());
                     }
                     self.sync_soroi(ctx);
                 }
@@ -478,8 +505,9 @@ impl App {
                 .is_none_or(|e| e.feed.events.is_empty())
     }
 
-    /// Moves the built-in events into the home calendar, so one "Personal" stays and it syncs.
-    /// Each event leaves the file only after the server took it.
+    /// Moves what only this computer has to Soroi, so the web and the phone show it too: the
+    /// built-in events go into the home calendar, web feeds become calendars from a link.
+    /// Each event leaves the file, and each feed the list, only after the server took it.
     fn move_local(&mut self, ctx: &egui::Context) {
         if self.moving || self.demo {
             return;
@@ -488,7 +516,28 @@ impl App {
             return;
         };
         let events = local::events();
-        if events.is_empty() {
+        // A feed Soroi reads already only leaves the list. The others are added there first.
+        let on_server: Vec<String> = self
+            .soroi
+            .calendars
+            .iter()
+            .filter_map(|c| c.feed_url.clone())
+            .collect();
+        let (known, feeds): (Vec<Calendar>, Vec<Calendar>) = self
+            .settings
+            .calendars
+            .iter()
+            .filter(|c| soroi::is_web_feed(&c.url))
+            .cloned()
+            .partition(|c| on_server.contains(&c.url));
+        let known: Vec<String> = known.into_iter().map(|c| c.url).collect();
+        self.drop_local_feeds(&known);
+        let feeds: Vec<Calendar> = feeds
+            .into_iter()
+            .filter(|c| !self.tried_feeds.contains(&c.url))
+            .collect();
+        self.tried_feeds.extend(feeds.iter().map(|c| c.url.clone()));
+        if events.is_empty() && feeds.is_empty() {
             return;
         }
         self.moving = true;
@@ -506,9 +555,37 @@ impl App {
                     result = result.and(Err(err));
                 }
             }
-            let _ = tx.send(Remote::Moved(result));
+            let mut taken = Vec::new();
+            for c in feeds {
+                match api.subscribe(&c.url, &c.name) {
+                    Ok(()) => taken.push(c.url),
+                    Err(ApiError::Server(m)) if m.contains("already") => taken.push(c.url),
+                    Err(err) => {
+                        eprintln!("dayglass: cannot add {} to Soroi: {err}", c.url);
+                        result = result.and(Err(format!("{}: {err}", c.name)));
+                    }
+                }
+            }
+            let _ = tx.send(Remote::Moved(taken, result));
             ctx.request_repaint();
         });
+    }
+
+    /// Takes feeds that Soroi now reads off this computer's list.
+    fn drop_local_feeds(&mut self, urls: &[String]) {
+        if urls.is_empty() {
+            return;
+        }
+        self.change(|s| s.calendars.retain(|c| !urls.contains(&c.url)));
+        for url in urls {
+            self.store.remove(url);
+            sync::remove_cache(url);
+        }
+    }
+
+    /// A calendar from a link that this person owns on Soroi. They may remove it.
+    pub fn removable_feed(&self, url: &str) -> bool {
+        self.soroi.calendar(url).is_some_and(|c| c.feed && c.owner)
     }
 
     /// Calendars a new event can go to: the built-in one, then Soroi calendars the person may change.
@@ -529,6 +606,22 @@ impl App {
         let url = sync::normalize(&self.add.url);
         if url.is_empty() {
             self.add.error = Some("Paste a calendar link first".into());
+            return;
+        }
+        // Connected: Soroi reads the link, so the web and the phone show it too.
+        if let Some(account) = self.account.clone().filter(|_| soroi::is_web_feed(&url)) {
+            if self.add.busy {
+                return;
+            }
+            self.add.busy = true;
+            self.add.error = None;
+            let name = self.add.name.clone();
+            let (tx, ctx) = (self.remote_tx.clone(), ctx.clone());
+            std::thread::spawn(move || {
+                let r = soroi::Api::new(&account).subscribe(&url, &name);
+                let _ = tx.send(Remote::Subscribed(r));
+                ctx.request_repaint();
+            });
             return;
         }
         let known = url.starts_with("https://")
@@ -554,10 +647,26 @@ impl App {
         self.sync(ctx, vec![url]);
     }
 
-    pub fn remove_calendar(&mut self, i: usize) {
+    pub fn remove_calendar(&mut self, ctx: &egui::Context, i: usize) {
         let Some(c) = self.settings.calendars.get(i).cloned() else {
             return;
         };
+        if self.removable_feed(&c.url) {
+            let (Some(account), Some(id)) = (
+                self.account.clone(),
+                c.url.strip_prefix(soroi::PREFIX).map(str::to_string),
+            ) else {
+                return;
+            };
+            let (tx, ctx) = (self.remote_tx.clone(), ctx.clone());
+            std::thread::spawn(move || {
+                let _ = tx.send(Remote::Removed(
+                    soroi::Api::new(&account).remove_calendar(&id),
+                ));
+                ctx.request_repaint();
+            });
+            return;
+        }
         if notes::is_builtin(&c.url) {
             return;
         }

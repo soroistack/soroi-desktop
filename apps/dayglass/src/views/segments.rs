@@ -264,7 +264,11 @@ fn field(ui: &mut Ui, t: &Theme, salt: &str, ps: &[Part], sep: &str, v: &mut [u3
     for (i, (p, r)) in ps.iter().zip(&boxes).enumerate() {
         let on = focused && i == st.part;
         if on {
-            painter.rect_filled(r.expand2(vec2(2.0, 0.0)), CornerRadius::same(4), Theme::tint(t.iris, 0.35));
+            painter.rect_filled(
+                r.expand2(vec2(2.0, 0.0)),
+                CornerRadius::same(4),
+                Theme::tint(t.iris, 0.35),
+            );
         }
         let shown = if on && !st.typed.is_empty() {
             format!("{:0>w$}", st.typed, w = p.digits)
