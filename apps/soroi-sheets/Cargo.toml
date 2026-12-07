@@ -1,6 +1,6 @@
 [package]
 name = "soroi-sheets"
-version = "0.2.1"
+version = "0.3.0"
 edition.workspace = true
 description = "Sheets: spreadsheets with formulas and tabs on this computer, with optional Soroi sync"
 license.workspace = true
