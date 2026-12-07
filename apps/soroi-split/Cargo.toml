@@ -1,6 +1,6 @@
 [package]
 name = "soroi-split"
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 description = "Split: shared costs with friends, flatmates and trips, synced with Soroi Split"
 license.workspace = true
