@@ -26,16 +26,8 @@ are kept.
 
 ## Point an app at it
 
-Laravel `.env`:
-
-```
-MAIL_MAILER=smtp
-MAIL_HOST=127.0.0.1
-MAIL_PORT=1025
-MAIL_ENCRYPTION=null
-```
-
-Others: `smtp://127.0.0.1:1025`. Mailroom has no TLS, so turn off STARTTLS and SSL in the app.
+Set the app's mail server to `smtp://127.0.0.1:1025`. Any user name and password work.
+Mailroom has no TLS, so turn off STARTTLS and SSL in the app.
 
 ## Mailpit API
 

@@ -306,11 +306,7 @@ fn setup(ui: &mut Ui, t: &Theme, app: &App, acts: &mut Vec<Act>) {
         .wrap(),
     );
     ui.add_space(16.0);
-    let env =
-        format!("MAIL_MAILER=smtp\nMAIL_HOST={}\nMAIL_PORT={}\nMAIL_ENCRYPTION=null", s.smtp_host(), s.smtp_port());
-    snippet(ui, t, "Laravel .env", &env, acts);
-    let url = format!("smtp://{}:{}", s.smtp_host(), s.smtp_port());
-    snippet(ui, t, "Node, Symfony and others", &url, acts);
+    snippet(ui, t, "Mail server URL", &s.smtp_url(), acts);
     if !s.http.is_empty() {
         let api = format!("http://{}/api/v1/message/latest", s.http);
         snippet(ui, t, "Newest mail as JSON, for tests (Mailpit API)", &api, acts);

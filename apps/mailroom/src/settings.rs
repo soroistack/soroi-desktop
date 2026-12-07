@@ -65,7 +65,10 @@ impl Settings {
         }
     }
 
-    /// The SMTP port alone, for hints like `MAIL_PORT=1025`.
+    pub fn smtp_url(&self) -> String {
+        format!("smtp://{}:{}", self.smtp_host(), self.smtp_port())
+    }
+
     pub fn smtp_port(&self) -> &str {
         self.smtp.rsplit_once(':').map_or(self.smtp.as_str(), |(_, p)| p)
     }
@@ -86,5 +89,6 @@ mod tests {
         assert_eq!(Settings::parse(&s.serialize()), s);
         assert_eq!(Settings::parse("theme=neon\nfoo=bar\nkeep=x"), Settings::default());
         assert_eq!(s.smtp_port(), "2525");
+        assert_eq!(s.smtp_url(), "smtp://0.0.0.0:2525");
     }
 }

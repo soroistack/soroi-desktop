@@ -80,11 +80,11 @@ fn status(ui: &mut Ui, t: &Theme, app: &mut App) {
     p.circle_filled(pos2(r.min.x + 15.0, r.center().y), 4.0, c);
     let tc = if ok { t.text } else { t.readable(t.love, t.surface) };
     parts::text(&p, pos2(r.min.x + 26.0, r.center().y), Align2::LEFT_CENTER, &label, W::MonoMedium, 12.0, tc);
-    let env = format!("MAIL_HOST={}\nMAIL_PORT={}", s.smtp_host(), s.smtp_port());
-    let resp = resp.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(format!("{tip}\nClick to copy:\n{env}"));
+    let url = s.smtp_url();
+    let resp = resp.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(format!("{tip}\nClick to copy:\n{url}"));
     if resp.clicked() {
         let ctx = ui.ctx().clone();
-        app.copied(&ctx, &env, "MAIL_HOST and MAIL_PORT");
+        app.copied(&ctx, &url, "the mail server URL");
     }
 }
 
