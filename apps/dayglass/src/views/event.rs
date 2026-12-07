@@ -81,7 +81,17 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             }
             ui.add_space(4.0);
             label(ui, "Date");
-            enter |= crate::views::segments::date(ui, t, "date", &mut f.date);
+            ui.horizontal(|ui| {
+                enter |= crate::views::segments::date(ui, t, "date", &mut f.date);
+                if let Ok(d) = chrono::NaiveDate::parse_from_str(&f.date, "%Y-%m-%d") {
+                    ui.add_space(4.0);
+                    ui.label(
+                        RichText::new(d.format("%A").to_string())
+                            .font(font(W::Medium, 13.0))
+                            .color(t.subtle),
+                    );
+                }
+            });
             ui.horizontal(|ui| {
                 if parts::switch(ui, t, f.all_day).clicked() {
                     f.all_day = !f.all_day;
