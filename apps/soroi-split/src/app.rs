@@ -764,7 +764,7 @@ impl App {
         self.settings.server = server.clone();
         self.settings.save();
         self.connect.error = None;
-        match signin::start(&server, ctx.clone(), self.connect.tx.clone()) {
+        match signin::start(&server, self.palette(ctx).theme(), ctx.clone(), self.connect.tx.clone()) {
             Ok(p) => self.connect.pending = Some(p),
             Err(e) => self.connect.error = Some(e),
         }

@@ -12,6 +12,7 @@ categories = ["gui", "finance"]
 
 [dependencies]
 soroi-desktop-theme.workspace = true
+data-encoding = "2.11.1"
 dirs.workspace = true
 eframe.workspace = true
 libc.workspace = true

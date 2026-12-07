@@ -5411,6 +5411,7 @@ dependencies = [
 name = "soroi-split"
 version = "0.1.0"
 dependencies = [
+ "data-encoding",
  "dirs",
  "eframe",
  "libc",
