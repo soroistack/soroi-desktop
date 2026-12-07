@@ -1,6 +1,6 @@
 [package]
 name = "soroi-dispatch"
-version = "0.7.3"
+version = "0.7.4"
 edition.workspace = true
 description = "A keyboard-only kanban board for Claude Code tasks: see what each task does and what it needs from you"
 license.workspace = true
