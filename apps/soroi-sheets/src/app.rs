@@ -9,6 +9,7 @@ use eframe::egui::{self, ColorImage, Event, Id, Key, Modifiers, Ui, Vec2, Viewpo
 use crate::account::Account;
 use crate::api::{Api, ApiError};
 use crate::files::{self, Picked};
+use crate::formats::{self, Format};
 use crate::formula::Cell;
 use crate::formula::address::{Area, key, parse_cell_name};
 use crate::formula::refs::Axis;
@@ -296,7 +297,7 @@ impl App {
             app.start_sync(&cc.egui_ctx, a);
         }
         if let Some(p) = &opts.open {
-            app.import_csv(p);
+            app.import_file(p);
         } else if !opts.list {
             let wanted = opts.book.as_deref().and_then(|b| app.books.iter().find(|w| w.title == b || w.id == b));
             // Opens on the newest sheet, ready to type. A first start gets an empty sheet, unless
@@ -376,16 +377,23 @@ impl App {
         self.open(&id);
     }
 
-    pub fn import_csv(&mut self, path: &Path) {
-        let text = match std::fs::read(path) {
-            Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+    /// Opens an .xlsx, .ods, .csv or .tsv file as a new sheet.
+    pub fn import_file(&mut self, path: &Path) {
+        let bytes = match std::fs::read(path) {
+            Ok(bytes) => bytes,
             Err(e) => {
                 self.toast(false, format!("Cannot open {}: {e}", path.display()));
                 return;
             }
         };
         let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Imported".into());
-        let wb = Workbook::from_csv(&name, text.trim_start_matches('\u{feff}'));
+        let wb = match formats::import(&name, &bytes, Format::of_path(path)) {
+            Ok(wb) => wb,
+            Err(e) => {
+                self.toast(false, format!("Cannot open {}: {e}", path.display()));
+                return;
+            }
+        };
         let id = wb.id.clone();
         self.books.insert(0, wb);
         self.changed(&id);
@@ -402,15 +410,17 @@ impl App {
         self.confirm_delete = None;
     }
 
-    pub fn pick_csv(&self, ctx: &egui::Context) {
+    pub fn pick_file(&self, ctx: &egui::Context) {
         files::open(self.picked_tx.clone(), ctx.clone());
     }
 
-    pub fn export_csv(&self, ctx: &egui::Context) {
+    /// Asks where to save the open sheet as `format`. CSV and TSV save the open tab only.
+    pub fn export(&self, ctx: &egui::Context, format: Format) {
         let (Some(v), Some(wb)) = (&self.view, self.book()) else { return };
-        let tab = &wb.tabs[v.tab];
-        let name = if wb.tabs.len() > 1 { format!("{} - {}.csv", wb.title, tab.name) } else { format!("{}.csv", wb.title) };
-        files::save(name.replace(['/', '\\'], "-"), wb.to_csv(v.tab), self.picked_tx.clone(), ctx.clone());
+        let one_tab = matches!(format, Format::Csv | Format::Tsv) && wb.tabs.len() > 1;
+        let stem = if one_tab { format!("{} - {}", wb.title, wb.tabs[v.tab].name) } else { wb.title.clone() };
+        let name = format!("{}.{}", stem.replace(['/', '\\'], "-"), format.ext());
+        files::save(name, formats::export(wb, v.tab, format), self.picked_tx.clone(), ctx.clone());
     }
 
     pub fn copy_csv(&mut self, ctx: &egui::Context) {
@@ -419,11 +429,10 @@ impl App {
         self.toast(true, "Tab copied as CSV");
     }
 
-    /// The open sheet's file, saved first so it exists and holds the latest edits.
-    fn book_file(&mut self) -> Option<PathBuf> {
-        let id = self.book()?.id.clone();
+    /// The file of a sheet, saved first so it exists and holds the latest edits.
+    fn book_file(&mut self, id: &str) -> Option<PathBuf> {
         self.save_due(true);
-        let path = self.store.path_of(&id).filter(|p| p.exists());
+        let path = self.store.path_of(id).filter(|p| p.exists());
         if path.is_none() {
             self.toast(false, "This sheet has no file on this computer.");
         }
@@ -431,13 +440,20 @@ impl App {
     }
 
     pub fn copy_path(&mut self, ctx: &egui::Context) {
-        let Some(path) = self.book_file() else { return };
+        let Some(id) = self.book().map(|b| b.id.clone()) else { return };
+        let Some(path) = self.book_file(&id) else { return };
         ctx.copy_text(path.display().to_string());
         self.toast(true, "File path copied");
     }
 
     pub fn reveal_file(&mut self) {
-        let Some(path) = self.book_file() else { return };
+        if let Some(id) = self.book().map(|b| b.id.clone()) {
+            self.reveal_book(&id);
+        }
+    }
+
+    pub fn reveal_book(&mut self, id: &str) {
+        let Some(path) = self.book_file(id) else { return };
         if let Err(e) = files::reveal(&path) {
             self.toast(false, e);
         }
@@ -773,18 +789,26 @@ impl App {
                     self.new_book();
                 }
                 if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::O)) {
-                    self.pick_csv(ctx);
+                    self.pick_file(ctx);
                 }
             }
             return;
         }
         let editing = self.view.as_ref().is_some_and(|v| v.edit.is_some());
+        let typing_elsewhere = ctx.memory(|m| m.focused().is_some());
+        let renaming = self.view.as_ref().is_some_and(|v| v.renaming.is_some());
+        if (editing || !(typing_elsewhere || renaming)) && ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::T)) {
+            if editing {
+                self.commit(None);
+            }
+            self.add_tab();
+            return;
+        }
         if editing {
             self.edit_keys(ctx);
             return;
         }
-        let typing_elsewhere = ctx.memory(|m| m.focused().is_some());
-        if typing_elsewhere || self.view.as_ref().is_some_and(|v| v.renaming.is_some()) {
+        if typing_elsewhere || renaming {
             return;
         }
         let events = ctx.input(|i| i.events.clone());
@@ -1142,7 +1166,7 @@ impl App {
     fn poll_files(&mut self) {
         while let Ok(p) = self.picked_rx.try_recv() {
             match p {
-                Picked::Open(path) => self.import_csv(&path),
+                Picked::Open(path) => self.import_file(&path),
                 Picked::Save(path) => self.toast(true, format!("Saved {}", path.display())),
                 Picked::Failed(e) => self.toast(false, e),
             }
@@ -1152,7 +1176,7 @@ impl App {
     fn drops(&mut self, ctx: &egui::Context) {
         let paths: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect());
         for p in paths {
-            self.import_csv(&p);
+            self.import_file(&p);
         }
     }
 

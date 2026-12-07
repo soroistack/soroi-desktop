@@ -5399,10 +5399,13 @@ dependencies = [
 name = "soroi-sheets"
 version = "0.2.1"
 dependencies = [
+ "crc32fast",
  "dirs",
  "eframe",
  "libc",
+ "miniz_oxide 0.8.9",
  "png",
+ "roxmltree",
  "serde_json",
  "soroi-desktop-theme",
  "ureq",

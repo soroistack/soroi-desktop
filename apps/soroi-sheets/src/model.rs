@@ -322,8 +322,8 @@ impl Workbook {
     }
 
     /// A new workbook from CSV text, as one tab named after the file. Empty fields make no cells.
-    pub fn from_csv(name: &str, text: &str) -> Workbook {
-        let rows = crate::csv::parse(text, crate::csv::guess_separator(text));
+    pub fn from_delimited(name: &str, text: &str, sep: char) -> Workbook {
+        let rows = crate::csv::parse(text, sep);
         let mut wb = Workbook::new(name);
         let tab = &mut wb.tabs[0];
         tab.name = name.chars().take(80).collect();
@@ -339,6 +339,11 @@ impl Workbook {
 
     /// The shown values of a tab as CSV.
     pub fn to_csv(&self, tab: usize) -> String {
+        self.to_delimited(tab, ',')
+    }
+
+    /// The shown values of a tab with `sep` between fields.
+    pub fn to_delimited(&self, tab: usize, sep: char) -> String {
         let values = self.values(tab);
         let (rows, cols) = self.tabs[tab].extent();
         let grid: Vec<Vec<String>> = (0..=rows)
@@ -348,7 +353,7 @@ impl Workbook {
                     .collect()
             })
             .collect();
-        if self.tabs[tab].cells.is_empty() { String::new() } else { crate::csv::write(&grid, ',') }
+        if self.tabs[tab].cells.is_empty() { String::new() } else { crate::csv::write(&grid, sep) }
     }
 }
 
@@ -422,7 +427,7 @@ mod tests {
 
     #[test]
     fn csv_in_and_out() {
-        let wb = Workbook::from_csv("bank", "Date;Sum\n2026-12-01;12,5\n;=1+1\n");
+        let wb = Workbook::from_delimited("bank", "Date;Sum\n2026-12-01;12,5\n;=1+1\n", ';');
         assert_eq!(wb.tabs[0].name, "bank");
         assert_eq!(input(&wb, 0, 1, 1), "12,5");
         assert_eq!(wb.tabs[0].cell(2, 0), None);

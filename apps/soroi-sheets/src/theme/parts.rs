@@ -41,6 +41,7 @@ pub enum Icon {
     Export,
     Gear,
     Grid,
+    Folder,
 }
 
 /// Paints an icon in a 16 px box scaled to `size`.
@@ -189,6 +190,7 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
             line(&[(6.5, 3.0), (6.5, 13.0)]);
             line(&[(2.5, 8.0), (13.5, 8.0)]);
         }
+        Icon::Folder => closed(&[(2.0, 3.5), (6.5, 3.5), (8.0, 5.0), (14.0, 5.0), (14.0, 12.5), (2.0, 12.5)]),
     }
 }
 

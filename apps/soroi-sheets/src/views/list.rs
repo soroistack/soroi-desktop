@@ -27,7 +27,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     ui.scope_builder(eframe::egui::UiBuilder::new().max_rect(Rect::from_min_max(pos2(head.max.x - 300.0, head.min.y + 4.0), pos2(head.max.x, head.min.y + 36.0))), |ui| {
         ui.with_layout(eframe::egui::Layout::right_to_left(eframe::egui::Align::Center), |ui| {
             new = parts::button(ui, t, "New sheet", Btn::Primary, Some(Icon::Plus), Some(&parts::key_hint("Ctrl+N"))).clicked();
-            import = parts::button(ui, t, "Open CSV", Btn::Secondary, Some(Icon::Import), None).clicked();
+            import = parts::button(ui, t, "Open file", Btn::Secondary, Some(Icon::Import), Some(&parts::key_hint("Ctrl+O"))).clicked();
         });
     });
     if new {
@@ -35,7 +35,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         return;
     }
     if import {
-        app.pick_csv(&ctx);
+        app.pick_file(&ctx);
     }
     let list = Rect::from_min_max(pos2(x, head.max.y + 24.0), pos2(x + w, full.max.y - 24.0));
     if app.books.is_empty() {
@@ -43,10 +43,13 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         p.rect_stroke(r, CornerRadius::same(12), Stroke::new(1.0, t.hl_med), StrokeKind::Inside);
         parts::icon(&p, r.center() - vec2(0.0, 30.0), Icon::Grid, 26.0, t.muted);
         parts::text(&p, r.center() + vec2(0.0, 6.0), Align2::CENTER_CENTER, "No sheets yet.", W::SemiBold, 14.0, t.text);
-        parts::text(&p, r.center() + vec2(0.0, 28.0), Align2::CENTER_CENTER, "Make a new one, or open or drop a CSV file from your bank or another spreadsheet.", W::Regular, 13.0, t.subtle);
+        parts::text(&p, r.center() + vec2(0.0, 28.0), Align2::CENTER_CENTER, "Make a new one, or open or drop an .xlsx, .ods or .csv file.", W::Regular, 13.0, t.subtle);
         return;
     }
     let mut open = None;
+    let mut reveal = None;
+    let has_files = !app.demo;
+    let reveal_tip = if cfg!(target_os = "macos") { "Show in Finder" } else { "Show in Files" };
     let mut delete = None;
     let mut ask = None;
     let mut cancel = false;
@@ -64,7 +67,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                 let bin = Rect::from_center_size(pos2(row.max.x - 30.0, row.center().y), vec2(29.0, 29.0));
                 let confirming = app.confirm_delete.as_deref() == Some(wb.id.as_str());
                 let bin = if confirming { Rect::from_min_max(pos2(bin.max.x - 86.0, bin.min.y), bin.max) } else { bin };
-                let main = Rect::from_min_max(row.min, pos2(bin.min.x - 6.0, row.max.y));
+                let folder = Rect::from_center_size(pos2(bin.min.x - 20.0, row.center().y), vec2(29.0, 29.0));
+                let main = Rect::from_min_max(row.min, pos2(folder.min.x - 6.0, row.max.y));
                 let resp = ui.interact(main, Id::unique(("book", &wb.id)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
                 if resp.hovered() {
                     let round = CornerRadius {
@@ -83,7 +87,17 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                 if wb.sync.base.is_none() && app.account.is_some() {
                     parts::tag(&p, t, pos2(title.max.x + 10.0, row.center().y), "Not synced yet", t.gold, false);
                 }
-                parts::text(&p, pos2(bin.min.x - 14.0, row.center().y), Align2::RIGHT_CENTER, &when(wb.updated), W::Medium, 12.0, t.muted);
+                parts::text(&p, pos2(folder.min.x - 14.0, row.center().y), Align2::RIGHT_CENTER, &when(wb.updated), W::Medium, 12.0, t.muted);
+                if has_files {
+                    let f = ui.interact(folder, Id::unique(("reveal", &wb.id)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+                    if f.hovered() {
+                        p.rect_filled(folder, CornerRadius::same(8), t.overlay);
+                    }
+                    parts::icon(&p, folder.center(), Icon::Folder, 15.0, if f.hovered() { t.text } else { t.muted });
+                    if f.on_hover_text(reveal_tip).clicked() {
+                        reveal = Some(wb.id.clone());
+                    }
+                }
                 let b = ui.interact(bin, Id::unique(("delete", &wb.id)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
                 if confirming {
                     p.rect_filled(bin, CornerRadius::same(8), if b.hovered() { t.love } else { Theme::tint(t.love, 0.18) });
@@ -118,5 +132,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     }
     if let Some(id) = open {
         app.open(&id);
+    }
+    if let Some(id) = reveal {
+        app.reveal_book(&id);
     }
 }

@@ -4,7 +4,7 @@ use super::address::{MAX_COLS, MAX_ROWS, col_name};
 use super::tokens::{Kind, RefPoint, RefTok, tokenize};
 use super::values::is_formula;
 
-fn point_text(p: &RefPoint) -> String {
+pub fn point_text(p: &RefPoint) -> String {
     let col = format!("{}{}", if p.col_abs { "$" } else { "" }, col_name(p.col));
     match p.row {
         None => col,

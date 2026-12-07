@@ -12,7 +12,7 @@ pub enum Picked {
 }
 
 fn run(cmd: &mut Command) -> Result<Option<PathBuf>, String> {
-    let out = cmd.output().map_err(|_| "Install zenity to pick files, or drop a CSV file on the window.".to_string())?;
+    let out = cmd.output().map_err(|_| "Install zenity to pick files, or drop a spreadsheet file on the window.".to_string())?;
     // Cancel exits with 1 and prints nothing.
     let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
     Ok((out.status.success() && !path.is_empty()).then(|| PathBuf::from(path)))
@@ -22,16 +22,16 @@ fn dialog(save: Option<&str>) -> Result<Option<PathBuf>, String> {
     if cfg!(target_os = "macos") {
         let script = match save {
             Some(name) => format!("POSIX path of (choose file name default name \"{}\")", name.replace('"', "")),
-            None => "POSIX path of (choose file of type {\"csv\", \"tsv\", \"txt\", \"public.comma-separated-values-text\"})".into(),
+            None => "POSIX path of (choose file of type {\"xlsx\", \"xlsm\", \"ods\", \"csv\", \"tsv\", \"txt\", \"org.openxmlformats.spreadsheetml.sheet\", \"org.oasis-open.opendocument.spreadsheet\", \"public.comma-separated-values-text\"})".into(),
         };
         return run(Command::new("osascript").args(["-e", &script]));
     }
     let mut cmd = Command::new("zenity");
-    cmd.args(["--file-selection", "--file-filter=CSV files | *.csv *.tsv *.txt", "--file-filter=All files | *"]);
+    cmd.arg("--file-selection");
     if let Some(name) = save {
-        cmd.args(["--save", "--confirm-overwrite", "--title=Download as CSV"]).arg(format!("--filename={name}"));
+        cmd.args(["--save", "--confirm-overwrite", "--title=Export"]).arg(format!("--filename={name}"));
     } else {
-        cmd.arg("--title=Open a CSV file");
+        cmd.args(["--title=Open a spreadsheet", "--file-filter=Spreadsheets | *.xlsx *.xlsm *.ods *.csv *.tsv *.txt", "--file-filter=All files | *"]);
     }
     run(&mut cmd)
 }
@@ -51,12 +51,12 @@ pub fn open(tx: Sender<Picked>, ctx: eframe::egui::Context) {
     });
 }
 
-/// Asks where to save `text`, then writes it there.
-pub fn save(name: String, text: String, tx: Sender<Picked>, ctx: eframe::egui::Context) {
+/// Asks where to save `bytes`, then writes them there.
+pub fn save(name: String, bytes: Vec<u8>, tx: Sender<Picked>, ctx: eframe::egui::Context) {
     std::thread::spawn(move || {
         match dialog(Some(&name)) {
             Ok(Some(p)) => {
-                let msg = match std::fs::write(&p, text) {
+                let msg = match std::fs::write(&p, bytes) {
                     Ok(()) => Picked::Save(p),
                     Err(e) => Picked::Failed(format!("Cannot write {}: {e}", p.display())),
                 };

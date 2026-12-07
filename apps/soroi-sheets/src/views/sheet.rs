@@ -4,6 +4,7 @@ use eframe::egui::{
 };
 
 use crate::app::{App, BAR_EDIT, Mode, Source};
+use crate::formats::Format;
 use crate::formula::format::{self, Fill, NumberFormat};
 use crate::formula::refs::Axis;
 use crate::theme::parts::{self, Btn, Icon};
@@ -87,8 +88,8 @@ fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
             app.edit_lines(Axis::Col, false);
         }
         separator(ui, t);
-        if tool(ui, t, Icon::Import, false, true, "Open a CSV file as a new sheet") {
-            app.pick_csv(&ctx);
+        if tool(ui, t, Icon::Import, false, true, &format!("Open an .xlsx, .ods or .csv file as a new sheet ({})", k("Ctrl+O"))) {
+            app.pick_file(&ctx);
         }
         file_menu(ui, t, app);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| share_menu(ui, t, app));
@@ -97,7 +98,8 @@ fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
 
 /// One row of a toolbar menu, with a check mark on the chosen one.
 fn menu_row(ui: &mut Ui, t: &Theme, label: &str, on: bool) -> Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(200.0, 28.0), Sense::click());
+    let w = (parts::text_size(ui.painter(), label, W::Medium, 12.5).x + 46.0).max(200.0);
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), Sense::click());
     let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
     let p = ui.painter();
     if resp.hovered() {
@@ -190,14 +192,23 @@ fn fill_menu(ui: &mut Ui, t: &Theme, app: &mut App, current: Option<Fill>) {
 }
 
 fn file_menu(ui: &mut Ui, t: &Theme, app: &mut App) {
-    let resp = ui.add(|ui: &mut Ui| parts::icon_button(ui, t, Icon::Export, false)).on_hover_text("Export and file");
+    let resp = ui.add(|ui: &mut Ui| parts::icon_button(ui, t, Icon::Export, false)).on_hover_text("Export, copy and show the file");
     let files = if cfg!(target_os = "macos") { "Show in Finder" } else { "Show in Files" };
     let mut picked = None;
     Popup::menu(&resp).frame(parts::float_frame(t).inner_margin(6)).show(|ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
-        for (i, label) in ["Download as CSV", "Copy as CSV", "Copy file path", files].into_iter().enumerate() {
+        for f in Format::ALL {
+            if menu_row(ui, t, &format!("Export as {}", f.label()), false).clicked() {
+                picked = Some(FileAct::Export(f));
+            }
+        }
+        ui.add_space(4.0);
+        let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
+        ui.painter().rect_filled(line, 0.0, t.hl_low);
+        ui.add_space(4.0);
+        for (label, act) in [("Copy this tab as CSV", FileAct::CopyCsv), ("Copy file path", FileAct::CopyPath), (files, FileAct::Reveal)] {
             if menu_row(ui, t, label, false).clicked() {
-                picked = Some(i);
+                picked = Some(act);
             }
         }
         if picked.is_some() {
@@ -206,12 +217,20 @@ fn file_menu(ui: &mut Ui, t: &Theme, app: &mut App) {
     });
     let ctx = ui.ctx().clone();
     match picked {
-        Some(0) => app.export_csv(&ctx),
-        Some(1) => app.copy_csv(&ctx),
-        Some(2) => app.copy_path(&ctx),
-        Some(3) => app.reveal_file(),
-        _ => {}
+        Some(FileAct::Export(f)) => app.export(&ctx, f),
+        Some(FileAct::CopyCsv) => app.copy_csv(&ctx),
+        Some(FileAct::CopyPath) => app.copy_path(&ctx),
+        Some(FileAct::Reveal) => app.reveal_file(),
+        None => {}
     }
+}
+
+#[derive(Clone, Copy)]
+enum FileAct {
+    Export(Format),
+    CopyCsv,
+    CopyPath,
+    Reveal,
 }
 
 fn share_menu(ui: &mut Ui, t: &Theme, app: &mut App) {
@@ -314,7 +333,7 @@ fn tab_bar(ui: &mut Ui, t: &Theme, app: &mut App) {
     let mut act = None;
     let p = ui.painter().clone();
     let plus = Rect::from_min_size(r.min + vec2(6.0, 4.0), vec2(30.0, r.height() - 8.0));
-    let pr = ui.interact(plus, Id::unique("add-tab"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand).on_hover_text("Add a tab");
+    let pr = ui.interact(plus, Id::unique("add-tab"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand).on_hover_text(format!("Add a tab ({})", parts::key_hint("Ctrl+T")));
     if pr.hovered() {
         p.rect_filled(plus, CornerRadius::same(6), t.overlay);
     }

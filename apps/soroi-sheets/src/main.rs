@@ -4,6 +4,7 @@ mod app;
 mod csv;
 mod demo;
 mod files;
+mod formats;
 mod formula;
 mod model;
 mod sel;
@@ -16,9 +17,9 @@ mod views;
 
 use eframe::egui;
 
-const USAGE: &str = "usage: soroi-sheets [file.csv] [--book <title or id>] [--demo] [--theme <name>] [--list]
+const USAGE: &str = "usage: soroi-sheets [file.xlsx|.ods|.csv|.tsv] [--book <title or id>] [--demo] [--theme <name>] [--list]
 
-  file.csv  Opens the file as a new sheet. CSV, TSV and semicolon files work.
+  file      Opens an .xlsx, .ods, .csv or .tsv file as a new sheet. Semicolon CSV works too.
   --book    Opens the sheet with this title or id. Without it, Sheets opens the newest sheet.
   --demo    Shows made-up sheets kept in memory, for screenshots. Nothing is saved.
   --list    Opens on the list of sheets.
@@ -30,7 +31,7 @@ the web app at sheets.soroi.dev.
 
 Keys: arrows move, Shift selects, Ctrl+arrow jumps, Enter or F2 edits, typing replaces, Tab,
 Delete clears, Ctrl+B bold, Ctrl+I italic, Ctrl+D fill down, Ctrl+R fill right, Ctrl+Z undo, Ctrl+Y redo,
-Ctrl+C/X/V copy, cut and paste, Ctrl+N new sheet, Ctrl+O open a CSV file.";
+Ctrl+C/X/V copy, cut and paste, Ctrl+T new tab, Ctrl+N new sheet, Ctrl+O open a file.";
 
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
