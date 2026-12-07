@@ -3,24 +3,24 @@
 class SoroiSplit < Formula
   desc "Shared expenses and balances from Soroi Split, offline too"
   homepage "https://desktop.soroi.dev/split"
-  version "0.1.0"
+  version "0.1.1"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-split-v0.1.0/soroi-split-v0.1.0-aarch64-apple-darwin.tar.gz"
-      sha256 "45c9092f488c06c648b722ad3053ba83ee70a96a7d78616a7728732a3c755652"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-split-v0.1.1/soroi-split-v0.1.1-aarch64-apple-darwin.tar.gz"
+      sha256 "49564788eb962f6ee50f87e087a335a2ba6ac69e7fb509bdc92aba2da11b63fc"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-split-v0.1.0/soroi-split-v0.1.0-x86_64-apple-darwin.tar.gz"
-      sha256 "d77cf1b5c2ab00677e2fb588cc3e9fee29f6c1e81e0dac127cf4d1f1aac94be2"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-split-v0.1.1/soroi-split-v0.1.1-x86_64-apple-darwin.tar.gz"
+      sha256 "ffba5c97aab42b12be76255787c8e083bce55e20927b0cf818be05a9886d348f"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-split-v0.1.0/soroi-split-v0.1.0-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "d38eb5a9553cbee4b81ad5a341d3dfe2c62b3fb41f5b59440b557d596ea843e5"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-split-v0.1.1/soroi-split-v0.1.1-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "871991ec770d7e557b60f95ec131c47b07dbeb2804869daeb04126e0479eaf8f"
     end
   end
 
