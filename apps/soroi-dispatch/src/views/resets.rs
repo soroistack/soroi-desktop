@@ -42,7 +42,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         }
         ui.add_space(12.0);
         modal::label(ui, t, "How to use one");
-        text(ui, t, "Use /limit-reset in Claude Code to reset.");
+        text(ui, t, "Use /limit-reset to reset.");
         match &f.message {
             Some(m) => modal::note(ui, t, m),
             None => modal::error(ui, t, None),
