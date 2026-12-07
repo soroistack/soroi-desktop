@@ -5,6 +5,7 @@ pub mod modal;
 pub mod new;
 pub mod rename;
 pub mod settings;
+pub mod skills;
 pub mod task;
 
 use eframe::egui::{Align2, Color32, Rect, Sense, Ui, UiBuilder, pos2, vec2};

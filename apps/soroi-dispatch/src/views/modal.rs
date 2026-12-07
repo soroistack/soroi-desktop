@@ -75,7 +75,8 @@ pub fn line(ui: &mut Ui, t: &Theme, id: Id, text: &mut String, hint: &str, mono:
 }
 
 /// A multi-line field of fixed height. Text past the bottom scrolls, so it never leaves the box.
-pub fn area(ui: &mut Ui, t: &Theme, id: Id, text: &mut String, hint: &str, h: f32, focus: bool) {
+/// Returns the box's rect.
+pub fn area(ui: &mut Ui, t: &Theme, id: Id, text: &mut String, hint: &str, h: f32, focus: bool) -> Rect {
     let on = ui.memory(|m| m.has_focus(id));
     let (r, _) = frame(ui, t, h, on);
     let inner = Rect::from_min_max(r.min + vec2(12.0, 9.0), r.max - vec2(6.0, 8.0));
@@ -101,6 +102,7 @@ pub fn area(ui: &mut Ui, t: &Theme, id: Id, text: &mut String, hint: &str, h: f3
             },
         );
     });
+    r
 }
 
 pub fn error(ui: &mut Ui, t: &Theme, e: Option<&str>) {

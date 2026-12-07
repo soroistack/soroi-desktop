@@ -9,13 +9,15 @@ use crate::theme::{Theme, W};
 pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
     let folder = format::tilde(&app.settings.folder_path());
     let accounts = app.accounts.clone();
+    let menu = app.skill_menu(ctx);
+    let mut prompt_rect = None;
     let Some(f) = &mut app.new else { return };
     modal::show(ctx, t, "new-task", 640.0, |ui| {
         let note = format!("Claude Code starts in {folder} and works until it needs you.");
         modal::heading(ui, t, "Create task", &note);
         let focus = std::mem::take(&mut f.focus);
-        let hint = "Like you would ask Claude Code. The first line becomes the card title.";
-        modal::area(ui, t, prompt_id(), &mut f.prompt, hint, 180.0, focus);
+        let hint = "Like you would ask Claude Code. The first line becomes the card title. / picks a skill.";
+        prompt_rect = Some(modal::area(ui, t, prompt_id(), &mut f.prompt, hint, 180.0, focus));
         if accounts.len() > 1 {
             ui.add_space(10.0);
             // One chip per Claude login. Tab or a click picks one.
@@ -60,6 +62,9 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         keys.push(("Esc", "Cancel"));
         modal::hints(ui, t, &keys);
     });
+    if let (Some(menu), Some(r)) = (menu, prompt_rect) {
+        super::skills::show(ctx, t, app, menu, r, false);
+    }
 }
 
 pub fn prompt_id() -> Id {

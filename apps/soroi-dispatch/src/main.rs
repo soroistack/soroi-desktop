@@ -8,6 +8,7 @@ mod mcp;
 mod model;
 mod runner;
 mod settings;
+mod skills;
 mod store;
 mod theme;
 mod usage;

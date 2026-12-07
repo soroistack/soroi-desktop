@@ -56,6 +56,13 @@ pub struct NewForm {
     pub images: Vec<std::path::PathBuf>,
 }
 
+/// The `/` picker's rows. `note` says why there are none yet.
+pub struct SkillMenu {
+    pub skills: Vec<crate::skills::Skill>,
+    pub note: Option<String>,
+    pub selected: usize,
+}
+
 pub struct Rename {
     pub id: u64,
     pub title: String,
@@ -143,6 +150,15 @@ pub struct App {
     pub mcp_trouble: HashMap<u64, (usize, usize)>,
     /// Unsent replies per task.
     pub drafts: HashMap<u64, String>,
+    /// Skill lists for the `/` picker, per login and folder.
+    pub skills: crate::skills::Catalog,
+    /// The picker's selected row and the word it was picked for. A new word selects the first row.
+    pub skill_pick: (usize, String),
+    /// The text Esc closed the picker on. It stays closed until the text changes.
+    skill_hidden: Option<String>,
+    /// The picker was on screen in the last frame. egui drops the cursor on Esc before the keys run,
+    /// so Esc can only find the picker this way.
+    pub skill_shown: bool,
     pub focus_reply: bool,
     /// A permission question came in for the open task: leave the reply box so y, a and d work.
     blur_reply: bool,
@@ -302,6 +318,10 @@ impl App {
             quiet_exit: HashSet::new(),
             ending: HashSet::new(),
             rushing: HashSet::new(),
+            skills: Default::default(),
+            skill_pick: (0, String::new()),
+            skill_hidden: None,
+            skill_shown: false,
             dirty: false,
             saved: Instant::now(),
             system_palette: theme::detect_system(),
@@ -1621,6 +1641,9 @@ impl App {
             self.focus_reply |= in_task && self.rename.is_none();
             return;
         }
+        if self.skill_keys(ctx) {
+            return;
+        }
         if self.new.is_some() {
             self.paste_new_images(ctx);
             if take(ctx, K::Escape, Modifiers::NONE) {
@@ -1838,6 +1861,124 @@ impl App {
         self.drafts.insert(id, text);
         // The cursor goes to the end, so the next Up first walks the lines of a long message.
         cursor_to(ctx, box_id, end);
+    }
+
+    /// The box that can show the `/` picker: its id, text, login and folder. The reply box needs the cursor.
+    fn skill_box(&self, ctx: &egui::Context) -> Option<(egui::Id, String, Account, std::path::PathBuf)> {
+        if let Some(f) = &self.new {
+            let a = self.accounts.iter().find(|a| a.name == f.account).unwrap_or_else(|| self.default_account());
+            return Some((views::new::prompt_id(), f.prompt.clone(), a.clone(), self.settings.folder_path()));
+        }
+        if self.rename.is_some() || self.settings_form.is_some() || self.mcp_form.is_some() {
+            return None;
+        }
+        let Screen::Task(id) = self.screen else { return None };
+        let box_id = views::task::reply_id(id);
+        let t = self.task(id)?;
+        // A reply to a permission question denies it, so a skill name there would not run.
+        if t.ask.is_some() || !ctx.memory(|m| m.has_focus(box_id)) {
+            return None;
+        }
+        Some((box_id, self.drafts.get(&id).cloned().unwrap_or_default(), self.account_of(t).clone(), t.cwd.clone()))
+    }
+
+    /// What the `/` picker shows now. None: it is closed.
+    pub fn skill_menu(&self, ctx: &egui::Context) -> Option<SkillMenu> {
+        use crate::skills::{List, matching, query};
+        let (_, text, account, folder) = self.skill_box(ctx)?;
+        let q = query(&text)?;
+        if self.skill_hidden.as_deref() == Some(text.as_str()) {
+            return None;
+        }
+        let (skills, note) = match self.skills.get(&account.name, &folder) {
+            List::Loading => (Vec::new(), Some("Loading skills".to_string())),
+            List::Failed(e) => (Vec::new(), Some(e.to_string())),
+            List::Ready(list) => {
+                let m: Vec<crate::skills::Skill> = matching(list, q).into_iter().cloned().collect();
+                if m.is_empty() {
+                    return None;
+                }
+                (m, None)
+            }
+        };
+        let selected = if self.skill_pick.1 == q { self.skill_pick.0.min(skills.len().saturating_sub(1)) } else { 0 };
+        Some(SkillMenu { skills, note, selected })
+    }
+
+    /// Loads the skills once you type `/` and resets the picker when the word changes. Runs every frame.
+    fn tick_skills(&mut self, ctx: &egui::Context) {
+        self.skills.poll();
+        let Some((_, text, account, folder)) = self.skill_box(ctx) else { return };
+        if self.skill_hidden.as_ref().is_some_and(|h| *h != text) {
+            self.skill_hidden = None;
+        }
+        // Only on `/`: each load starts Claude Code, which runs your SessionStart hooks.
+        let Some(q) = crate::skills::query(&text) else { return };
+        if self.skill_pick.1 != q {
+            self.skill_pick = (0, q.to_string());
+        }
+        self.skills.want(&self.settings.program(), &account, &folder, ctx);
+    }
+
+    /// Up, Down, Tab, Enter and Esc while the `/` picker is open. True when it took the key.
+    fn skill_keys(&mut self, ctx: &egui::Context) -> bool {
+        if std::mem::take(&mut self.skill_shown) && take(ctx, K::Escape, Modifiers::NONE) {
+            let (text, box_id) = match (&self.new, self.screen) {
+                (Some(f), _) => (f.prompt.clone(), views::new::prompt_id()),
+                (None, Screen::Task(id)) => {
+                    (self.drafts.get(&id).cloned().unwrap_or_default(), views::task::reply_id(id))
+                }
+                _ => return true,
+            };
+            self.skill_hidden = Some(text);
+            ctx.memory_mut(|m| m.request_focus(box_id));
+            return true;
+        }
+        let Some(menu) = self.skill_menu(ctx) else { return false };
+        let n = menu.skills.len();
+        if n == 0 {
+            return false;
+        }
+        if take(ctx, K::ArrowUp, Modifiers::NONE) {
+            self.skill_pick.0 = (menu.selected + n - 1) % n;
+            return true;
+        }
+        if take(ctx, K::ArrowDown, Modifiers::NONE) {
+            self.skill_pick.0 = (menu.selected + 1) % n;
+            return true;
+        }
+        let send = take(ctx, K::Enter, Modifiers::NONE);
+        if send || take(ctx, K::Tab, Modifiers::NONE) {
+            self.pick_skill(ctx, &menu.skills[menu.selected], send);
+            return true;
+        }
+        false
+    }
+
+    /// Puts `/name ` in the box. `send` sends it at once, unless the skill takes arguments.
+    pub fn pick_skill(&mut self, ctx: &egui::Context, skill: &crate::skills::Skill, send: bool) {
+        let text = format!("/{} ", skill.name);
+        let end = text.chars().count();
+        let send = send && skill.hint.is_empty();
+        let box_id = if let Some(f) = &mut self.new {
+            f.prompt = text;
+            views::new::prompt_id()
+        } else if let Screen::Task(id) = self.screen {
+            self.drafts.insert(id, text);
+            views::task::reply_id(id)
+        } else {
+            return;
+        };
+        cursor_to(ctx, box_id, end);
+        ctx.memory_mut(|m| m.request_focus(box_id));
+        if !send {
+            return;
+        }
+        if self.new.is_some() {
+            self.submit_new();
+        } else if let Screen::Task(id) = self.screen {
+            self.reply(id);
+        }
     }
 
     pub fn open(&mut self, id: u64) {
@@ -2131,6 +2272,7 @@ impl eframe::App for App {
         self.sweep_done();
         self.check_stops();
         self.tick_mcp();
+        self.tick_skills(&ctx);
         if std::mem::take(&mut self.blur_reply)
             && let Screen::Task(id) = self.screen
             && self.drafts.get(&id).is_none_or(|d| d.trim().is_empty())

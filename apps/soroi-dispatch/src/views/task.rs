@@ -46,14 +46,22 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, id: u64) {
     let log = Rect::from_min_max(pos2(rect.min.x, head.max.y + 8.0), pos2(rect.max.x, rect.max.y - bottom_h - 10.0));
     ui.scope_builder(UiBuilder::new().max_rect(log), |ui| transcript(ui, t, &task, app));
 
+    // Read before the reply box. A click on the picker takes the cursor from the box in this frame,
+    // and the picker must still be there to take the click.
+    let menu = app.skill_menu(ui.ctx());
     let bottom = Rect::from_min_max(pos2(rect.min.x, rect.max.y - bottom_h), rect.max);
-    ui.scope_builder(UiBuilder::new().max_rect(bottom), |ui| {
-        ui.spacing_mut().item_spacing.y = 10.0;
-        if task.ask.is_some() {
-            ask_panel(ui, t, &task);
-        }
-        reply_box(ui, t, app, &task);
-    });
+    let reply = ui
+        .scope_builder(UiBuilder::new().max_rect(bottom), |ui| {
+            ui.spacing_mut().item_spacing.y = 10.0;
+            if task.ask.is_some() {
+                ask_panel(ui, t, &task);
+            }
+            reply_box(ui, t, app, &task)
+        })
+        .inner;
+    if let Some(menu) = menu {
+        super::skills::show(ui.ctx(), t, app, menu, reply, true);
+    }
 }
 
 /// Draws the header around the title. Gives the title's place and text, so it can be shown as a
@@ -381,7 +389,8 @@ fn ask_panel(ui: &mut Ui, t: &Theme, task: &Task) {
     });
 }
 
-fn reply_box(ui: &mut Ui, t: &Theme, app: &mut App, task: &Task) {
+/// Returns the box's rect.
+fn reply_box(ui: &mut Ui, t: &Theme, app: &mut App, task: &Task) -> Rect {
     let id = reply_id(task.id);
     if std::mem::take(&mut app.focus_reply) {
         ui.memory_mut(|m| m.request_focus(id));
@@ -394,7 +403,7 @@ fn reply_box(ui: &mut Ui, t: &Theme, app: &mut App, task: &Task) {
             "Add something while Claude works. Alt+Enter sends now, Up edits what Claude has not read."
         }
         (Column::Working, _) => "Add something while Claude works. Enter sends, Alt+Enter stops Claude and sends now.",
-        _ => "Reply to Claude. Enter sends, Shift+Enter adds a line.",
+        _ => "Reply to Claude. Enter sends, Shift+Enter adds a line, / picks a skill.",
     };
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 92.0), Sense::hover());
     let fill = if focused { t.surface.lerp_to_gamma(t.iris, 0.08) } else { t.surface };
@@ -424,4 +433,5 @@ fn reply_box(ui: &mut Ui, t: &Theme, app: &mut App, task: &Task) {
         let k = parts::kbd_size(p, "r");
         parts::kbd(p, t, pos2(r.max.x - 12.0 - k.x, r.max.y - 16.0), "r");
     }
+    r
 }

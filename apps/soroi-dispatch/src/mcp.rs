@@ -146,7 +146,7 @@ pub struct Manager {
 }
 
 /// The command for a Claude Code call with this login: no API key, so it runs on the subscription.
-fn command(program: &str, config_dir: Option<&Path>, folder: &Path) -> Command {
+pub fn command(program: &str, config_dir: Option<&Path>, folder: &Path) -> Command {
     let mut cmd = Command::new(program);
     match config_dir {
         Some(d) => cmd.env("CLAUDE_CONFIG_DIR", d),

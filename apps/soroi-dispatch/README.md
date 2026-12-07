@@ -21,6 +21,10 @@ and says in one line what it needs from you. Keyboard only.
   also ones in backticks, open in the browser on a click. Previews show under the message that gave
   them, and each "Check" or "Needs you" line stays where that turn ended. Once your last message scrolls
   out of view, it stays pinned at the top of the chat, like in Claude Code; a click goes back to it.
+- **Skills**: type `/` at the start of a message to pick one of your skills or slash commands, with
+  its description, like in Claude Code. `Tab` puts it in the box, `Enter` sends it (or puts it in the
+  box when it takes arguments), `Esc` closes the list. Dispatch asks Claude Code for the list of the
+  task's login and folder, without a model call.
 - **Your subscription**: Dispatch runs the `claude` program, so it uses your own Claude Code
   login, settings, CLAUDE.md files, MCP servers and hooks. It needs no API key. The top bar
   shows how much of your 5-hour and 7-day limits you have used.
