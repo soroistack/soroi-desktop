@@ -192,6 +192,9 @@ pub struct App {
     history_at: Option<(u64, usize)>,
     /// The card last selected in each column, so Left and Right go back to it.
     last_in: HashMap<Column, u64>,
+    /// The selected card, its column and the cards next to it there, nearest below first.
+    /// When the card moves to another column, Left and Right go back to its neighbor.
+    sel_at: Option<(u64, Column, Vec<u64>)>,
     /// Background wait commands per card. Claude goes on by itself when they end.
     waits: HashMap<u64, std::collections::HashSet<String>>,
     /// The status of a turn that ended to wait, until Claude goes on.
@@ -332,6 +335,7 @@ impl App {
             log_follow: true,
             history_at: None,
             last_in: HashMap::new(),
+            sel_at: None,
             waits: HashMap::new(),
             waited: HashMap::new(),
             queued: HashMap::new(),
@@ -581,6 +585,26 @@ impl App {
             }
         }
         self.scroll_to_selected = true;
+    }
+
+    fn track_selection(&mut self) {
+        let Some((id, ci, row)) = self.selected.and_then(|id| self.place(id).map(|(ci, row)| (id, ci, row))) else {
+            self.sel_at = None;
+            return;
+        };
+        let now = Column::ALL[ci];
+        if let Some((was_id, was, near)) = self.sel_at.take()
+            && was_id == id
+            && was != now
+        {
+            let col = self.column(was);
+            if let Some(n) = near.into_iter().find(|n| col.iter().any(|t| t.id == *n)) {
+                self.last_in.insert(was, n);
+            }
+        }
+        let col = self.column(now);
+        let near = col[row + 1..].iter().chain(col[..row].iter().rev()).map(|t| t.id).collect();
+        self.sel_at = Some((id, now, near));
     }
 
     /// The next card that waits for the user, after the selected one.
@@ -2557,7 +2581,9 @@ impl eframe::App for App {
         {
             self.screen = Screen::Board;
         }
+        self.track_selection();
         self.keys(&ctx);
+        self.track_selection();
         if self.dirty && self.saved.elapsed() > Duration::from_millis(800) {
             self.save_now();
         }
