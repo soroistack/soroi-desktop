@@ -2133,7 +2133,11 @@ impl App {
             return;
         };
         cursor_to(ctx, box_id, end);
-        ctx.memory_mut(|m| m.request_focus(box_id));
+        // egui reads Tab as "focus the next widget" before the picker takes the key. Cancel that move.
+        ctx.memory_mut(|m| {
+            m.request_focus(box_id);
+            m.move_focus(egui::FocusDirection::None);
+        });
         if !send {
             return;
         }
