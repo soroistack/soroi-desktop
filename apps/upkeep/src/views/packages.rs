@@ -98,6 +98,10 @@ pub fn topbar(ui: &mut Ui, t: &Theme, app: &mut App) {
         if let Some(i) = parts::segmented(ui, t, "pages", &refs, on) {
             app.set_page(Page::ALL[i]);
         }
+        ui.add_space(10.0);
+        let p = ui.painter().clone();
+        let (r, _) = ui.allocate_exact_size(parts::kbd_size(&p, "Tab"), Sense::hover());
+        parts::kbd(&p, t, r.left_center(), "Tab");
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             let theme = parts::icon_button(ui, t, Icon::Palette, app.theme_menu).on_hover_text("Theme");
@@ -335,10 +339,6 @@ fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
         if let Some(i) = parts::segmented(ui, t, "tabs", &refs, on) {
             app.set_tab(tabs[i]);
         }
-        let p = ui.painter().clone();
-        let ks = parts::kbd_size(&p, "Tab");
-        let (r, _) = ui.allocate_exact_size(ks, Sense::hover());
-        parts::kbd(&p, t, r.left_center(), "Tab");
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let (r, _) = ui.allocate_exact_size(vec2(300.0, 32.0), Sense::hover());
             search_rect = r;

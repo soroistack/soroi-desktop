@@ -27,8 +27,8 @@ const USAGE: &str = "usage: upkeep [--theme <name>] [--page updates|packages] [-
   --check   Prints the check as text and exits. The exit code is 0 when nothing needs
             attention, 1 when the check fails and 3 when something needs attention.
 
-Keys: F5 check again, Ctrl+U upgrade, Ctrl+1 updates, Ctrl+2 packages, / search, arrows select,
-      Tab next list, Enter package page, Ctrl+I install, Del remove.";
+Keys: F5 check again, Ctrl+U upgrade, Tab updates or packages, Ctrl+1 updates, Ctrl+2 packages,
+      / search, arrows select (also while you type), Enter package page, Ctrl+I install, Del remove.";
 
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();

@@ -63,6 +63,8 @@ pub struct Progress {
     pub now: String,
     /// apt prints its package list over several lines after a heading.
     apt_list: bool,
+    /// The job ended well and every stage shows as done.
+    pub complete: bool,
 }
 
 /// What a job builds, which sets the order of its stages.
@@ -84,7 +86,7 @@ impl Progress {
             Plan::Mixed => vec![Prepare, Download, Verify, Install, Build, Finish],
             Plan::Aur => vec![Prepare, Build, Verify, Install, Finish],
         };
-        Progress { stage: Prepare, stages, items: Vec::new(), step: None, now: String::new(), apt_list: false }
+        Progress { stage: Prepare, stages, items: Vec::new(), step: None, now: String::new(), apt_list: false, complete: false }
     }
 
     fn index(&self, s: Stage) -> usize {
@@ -103,6 +105,9 @@ impl Progress {
 
     /// 0 to 1 for the whole job: the stages before this one, and this one's own count.
     pub fn fraction(&self) -> f32 {
+        if self.complete {
+            return 1.0;
+        }
         let i = self.stages.iter().position(|s| *s == self.stage).unwrap_or(0);
         let inside = match (self.stage, self.step) {
             (Stage::Install, _) if !self.items.is_empty() => self.done() as f32 / self.items.len() as f32,
@@ -127,6 +132,24 @@ impl Progress {
             self.step = None;
         }
         self.stage = s;
+        true
+    }
+
+    /// After a good exit: every package is done and the view moves one stage on. The output often skips
+    /// the last stages, so they show one by one before the view closes. Returns false when nothing is left.
+    pub fn finish_step(&mut self) -> bool {
+        if self.complete {
+            return false;
+        }
+        for i in &mut self.items {
+            i.state = State::Done;
+        }
+        self.now.clear();
+        self.step = None;
+        match self.stages.get(self.index(self.stage) + 1) {
+            Some(&next) => self.stage = next,
+            None => self.complete = true,
+        }
         true
     }
 
@@ -396,6 +419,20 @@ mod tests {
         assert_eq!(p.items.len(), 2);
         assert_eq!(p.done(), 1);
         assert_eq!(p.stage, Stage::Install);
+    }
+
+    #[test]
+    fn finish_steps_through_skipped_stages() {
+        let mut p = Progress::new(Plan::Repo);
+        p.feed(":: Retrieving packages...");
+        let left = p.stages.len() - p.stages.iter().position(|s| *s == p.stage).unwrap();
+        let mut steps = 0;
+        while p.finish_step() {
+            steps += 1;
+        }
+        assert_eq!(steps, left);
+        assert!(p.complete);
+        assert_eq!(p.fraction(), 1.0);
     }
 
     #[test]

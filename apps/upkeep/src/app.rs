@@ -136,6 +136,8 @@ pub struct JobLog {
     pub details: bool,
     /// Folded into a small card in the corner, so the person can use the window.
     pub hidden: bool,
+    /// After a good exit: when the view last moved a stage on. It closes once all stages show as done.
+    pub finished: Option<Instant>,
 }
 
 /// sudo waits for the password the person types in the window.
@@ -235,10 +237,15 @@ pub struct App {
     select_name: Option<String>,
 }
 
+/// A finished job's view shows each stage it skipped for this long, then all of them done for `FINISH_HOLD`.
+const FINISH_STEP: Duration = Duration::from_millis(220);
+const FINISH_HOLD: Duration = Duration::from_millis(700);
+
 pub const SEARCH_ID: &str = "upkeep-search";
 pub const FIND_ID: &str = "upkeep-find";
 
-/// Arrow, page and end keys with the rows each one moves.
+/// Arrow, page and end keys with the rows each one moves. The first four also work while the search field
+/// has focus. Home and End stay with the text there.
 fn steps(page: isize) -> [(Key, isize); 6] {
     [
         (Key::ArrowDown, 1),
@@ -498,6 +505,7 @@ impl App {
                 }
             }
         }
+        self.finish_tick(ctx);
         self.browse.poll(ctx, self.page == Page::Packages);
         self.select_found(ctx);
         if self.table.dirty {
@@ -506,6 +514,12 @@ impl App {
                 None => Vec::new(),
             };
             self.table.dirty = false;
+            // A selected row that the filter hides gives way to the first one, so the arrows start there.
+            if let (Some(r), Some(n)) = (&self.report, &self.table.selected)
+                && !self.table.rows.iter().any(|&i| &r.pkgs[i].name == n)
+            {
+                self.table.selected = self.table.rows.first().map(|&i| r.pkgs[i].name.clone());
+            }
             self.select_by_name();
         }
         if !self.busy() {
@@ -604,18 +618,20 @@ impl App {
         } else if press(Key::U, Modifiers::COMMAND) {
             self.ask_upgrade();
         }
+        if tab {
+            self.set_page(match self.page {
+                Page::Updates => Page::Packages,
+                Page::Packages => Page::Updates,
+            });
+        }
         match self.page {
-            Page::Updates => self.update_keys(ctx, tab),
-            Page::Packages => self.package_keys(ctx, tab),
+            Page::Updates => self.update_keys(ctx),
+            Page::Packages => self.package_keys(ctx),
         }
     }
 
-    fn update_keys(&mut self, ctx: &egui::Context, tab: bool) {
-        if tab {
-            let tabs = Tab::tabs();
-            let i = tabs.iter().position(|t| *t == self.tab).unwrap_or(0);
-            self.set_tab(tabs[(i + 1) % tabs.len()]);
-        }
+    fn update_keys(&mut self, ctx: &egui::Context) {
+        let page = ((self.table.view_h / views::packages::ROW_H) as isize - 1).max(1);
         let typing = ctx.memory(|m| m.has_focus(Id::unique(SEARCH_ID)));
         let press = |k: Key, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
         if typing {
@@ -624,10 +640,15 @@ impl App {
                 self.table.dirty = true;
                 ctx.memory_mut(|m| m.surrender_focus(Id::unique(SEARCH_ID)));
             }
-            if press(Key::Enter, Modifiers::NONE) || press(Key::ArrowDown, Modifiers::NONE) {
+            if press(Key::Enter, Modifiers::NONE) {
                 ctx.memory_mut(|m| m.surrender_focus(Id::unique(SEARCH_ID)));
                 if self.table.selected.is_none() {
                     self.move_selection(1);
+                }
+            }
+            for (k, step) in &steps(page)[..4] {
+                if press(*k, Modifiers::NONE) {
+                    self.move_selection(*step);
                 }
             }
             return;
@@ -650,7 +671,6 @@ impl App {
         {
             self.open(&url);
         }
-        let page = ((self.table.view_h / views::packages::ROW_H) as isize - 1).max(1);
         for (k, step) in steps(page) {
             if press(k, Modifiers::NONE) {
                 self.move_selection(step);
@@ -658,12 +678,8 @@ impl App {
         }
     }
 
-    fn package_keys(&mut self, ctx: &egui::Context, tab: bool) {
-        if tab {
-            let scopes = Scope::tabs();
-            let i = scopes.iter().position(|s| *s == self.browse.scope).unwrap_or(0);
-            self.browse.set_scope(scopes[(i + 1) % scopes.len()]);
-        }
+    fn package_keys(&mut self, ctx: &egui::Context) {
+        let page = ((self.browse.table.view_h / views::packages::ROW_H) as isize - 1).max(1);
         let id = Id::unique(FIND_ID);
         let typing = ctx.memory(|m| m.has_focus(id));
         let press = |k: Key, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
@@ -676,13 +692,18 @@ impl App {
                     self.browse.edited();
                 }
             }
-            if press(Key::Enter, Modifiers::NONE) || press(Key::ArrowDown, Modifiers::NONE) {
+            if press(Key::Enter, Modifiers::NONE) {
                 if self.browse.scope != Scope::Installed && self.browse.query.trim() != self.browse.searched {
                     self.browse.search_now(ctx);
                 }
                 ctx.memory_mut(|m| m.surrender_focus(id));
                 if self.browse.table.selected.is_none() {
                     self.move_found(1);
+                }
+            }
+            for (k, step) in &steps(page)[..4] {
+                if press(*k, Modifiers::NONE) {
+                    self.move_found(*step);
                 }
             }
             return;
@@ -713,7 +734,6 @@ impl App {
                 self.ask(Job::Remove(f));
             }
         }
-        let page = ((self.browse.table.view_h / views::packages::ROW_H) as isize - 1).max(1);
         for (k, step) in steps(page) {
             if press(k, Modifiers::NONE) {
                 self.move_found(step);
@@ -801,7 +821,13 @@ impl App {
             self.log = None;
             self.toast(false, &format!("{what} stopped"), "No password was given");
         } else if code == Some(0) {
-            self.log = None;
+            match &mut self.log {
+                Some(log) if !log.hidden => {
+                    log.ok = Some(true);
+                    log.finished = Some(Instant::now() - FINISH_STEP);
+                }
+                _ => self.log = None,
+            }
             self.toast(true, &format!("{what} finished"), "Checking again");
         } else {
             let detail = code.map_or("It was stopped".to_string(), |c| format!("Exit code {c}. The log shows why"));
@@ -814,6 +840,21 @@ impl App {
         self.run = Run::Idle;
         self.browse.refresh(ctx);
         self.check(ctx);
+    }
+
+    /// Moves a finished job's view through its last stages, then closes it.
+    fn finish_tick(&mut self, ctx: &egui::Context) {
+        let Some(log) = &mut self.log else { return };
+        let Some(at) = log.finished else { return };
+        let wait = if log.progress.complete { FINISH_HOLD } else { FINISH_STEP };
+        if let Some(left) = wait.checked_sub(at.elapsed()) {
+            ctx.request_repaint_after(left);
+        } else if log.progress.finish_step() {
+            log.finished = Some(Instant::now());
+            ctx.request_repaint_after(FINISH_STEP);
+        } else {
+            self.log = None;
+        }
     }
 
     fn start_background(&mut self, ctx: &egui::Context, job: Job, cmd: &str) {
@@ -845,6 +886,7 @@ impl App {
                     progress: Progress::new(plan),
                     details: false,
                     hidden: false,
+                    finished: None,
                 });
                 self.run = Run::Background { rx, job: Box::new(job), since: Instant::now() };
             }
@@ -1158,7 +1200,7 @@ impl App {
 impl eframe::App for App {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         raw_input.events.retain(|e| match e {
-            Event::Key { key: Key::Tab, pressed, modifiers, .. } if modifiers.is_none() => {
+            Event::Key { key: Key::Tab, pressed, modifiers, .. } if modifiers.is_none() || modifiers.shift_only() => {
                 if *pressed {
                     self.tab_pressed = true;
                 }

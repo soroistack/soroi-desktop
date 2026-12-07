@@ -396,6 +396,13 @@ impl Browse {
                 .filter(|&i| scope.shows(&list[i]) && (scope != Scope::Installed || matches_all(&list[i], &words)))
                 .collect();
             self.table.dirty = false;
+            // A selected row that the search hides gives way to the first one, so the arrows start there.
+            let list = self.list();
+            if let Some(k) = &self.table.selected
+                && !self.table.rows.iter().any(|&i| &list[i].key() == k)
+            {
+                self.table.selected = self.table.rows.first().map(|&i| list[i].key());
+            }
         }
     }
 }

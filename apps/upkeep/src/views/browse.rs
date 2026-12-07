@@ -58,9 +58,6 @@ fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
     let mut search_rect = Rect::NOTHING;
     ui.allocate_ui_with_layout(vec2(ui.available_width(), 48.0), Layout::right_to_left(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
-        let p = ui.painter().clone();
-        let (r, _) = ui.allocate_exact_size(parts::kbd_size(&p, "Tab"), Sense::hover());
-        parts::kbd(&p, t, r.left_center(), "Tab");
         let scopes = Scope::tabs();
         let labels: Vec<String> = scopes
             .iter()
@@ -396,13 +393,12 @@ fn overview(ui: &mut Ui, t: &Theme, app: &App) {
     ui.add(Label::new(RichText::new(text).font(font(W::Regular, 12.5)).color(t.subtle)).wrap());
     section(ui, t, "Keys");
     for (k, v) in [
-        ("/", "Search"),
-        ("Tab", "Next list"),
+        ("/", "Search. Arrows pick a row while you type"),
         ("Ctrl I", "Install the selected package"),
         ("Ctrl Shift U", "Update the selected package"),
         ("Del", "Remove the selected package"),
         ("Enter", "Package page"),
-        ("Ctrl 1, Ctrl 2", "Updates, Packages"),
+        ("Tab", "Updates or Packages"),
     ] {
         fact(ui, t, &parts::key_hint(k), v);
     }

@@ -22,7 +22,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         _ => None,
     };
     let Some(log) = &mut app.log else { return };
-    if log.ok.is_none() {
+    if log.ok.is_none() || log.finished.is_some() {
         ctx.request_repaint_after(Duration::from_millis(33));
     }
     let elapsed = since.map(|s| clock(s.elapsed().as_secs()));
@@ -98,6 +98,7 @@ fn head(ui: &mut Ui, t: &Theme, log: &mut JobLog, elapsed: Option<&str>, close: 
             ui.label(RichText::new(&log.title).font(font(W::SemiBold, 17.0)).color(t.text));
             let sub = match log.ok {
                 Some(false) => "The output below shows why.".to_string(),
+                _ if p.complete => "Done.".to_string(),
                 _ if p.now.is_empty() => format!("{}…", p.stage.doing()),
                 _ => format!("{} · {}", p.stage.doing(), p.now),
             };
@@ -127,7 +128,7 @@ fn stepper(ui: &mut Ui, t: &Theme, p: &Progress, failed: bool) {
     let r = 11.0;
     let y = rect.min.y + r;
     let x = |i: usize| rect.min.x + 28.0 + (rect.width() - 56.0) * i as f32 / (n - 1).max(1) as f32;
-    let cur = p.stages.iter().position(|s| *s == p.stage).unwrap_or(0);
+    let cur = if p.complete { n } else { p.stages.iter().position(|s| *s == p.stage).unwrap_or(0) };
     let inside = (p.fraction() * n as f32 - cur as f32).clamp(0.0, 1.0);
     let time = ui.input(|i| i.time);
     for i in 0..n.saturating_sub(1) {
