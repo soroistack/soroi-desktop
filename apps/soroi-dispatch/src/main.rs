@@ -19,7 +19,7 @@ mod views;
 
 use eframe::egui;
 
-const USAGE: &str = "usage: soroi-dispatch [--theme <name>] [--demo] [--open <task>] [--new]
+const USAGE: &str = "usage: soroi-dispatch [--theme <name>] [--demo] [--open <task>] [--new] [--resets]
        soroi-dispatch --list
        soroi-dispatch --spawn [--title <title>] [<prompt>]
 
@@ -28,6 +28,7 @@ const USAGE: &str = "usage: soroi-dispatch [--theme <name>] [--demo] [--open <ta
   --demo     Shows made-up tasks, for screenshots. Nothing runs and nothing is saved.
   --open     Starts on this task's view.
   --new      Starts with the \"New task\" form open.
+  --resets   Starts with the limit resets open.
   --list     Prints the board as text and exits.
   --spawn    Adds a task that starts at once, in the current folder. The prompt comes from the
              argument or stdin. Claude uses it for \"make another chat for this\".

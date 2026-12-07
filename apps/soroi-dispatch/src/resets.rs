@@ -16,6 +16,58 @@ pub struct Resets {
     pub left: u32,
     /// When the first of them can no longer be used, in Unix seconds. 0: not known.
     pub use_by: i64,
+    /// Every grant claude.ai lists, also the used ones, in its own order.
+    pub grants: Vec<Grant>,
+}
+
+/// One gift of resets, like "One full limit reset (November 2026)".
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Grant {
+    pub label: String,
+    pub left: u32,
+    pub total: u32,
+    /// The limits a reset refills: `five_hour`, `seven_day`, `seven_day_overage_included`.
+    pub clears: Vec<String>,
+    /// Unix seconds. 0: not known.
+    pub starts_at: i64,
+    pub ends_at: i64,
+    pub usable_now: bool,
+    /// Claude Code's "frees up only what Fable used this week": the weekly limit gets back only that model's use.
+    pub gives_back_weekly: bool,
+}
+
+impl Grant {
+    /// What one reset refills, in the words of the top bar: "5h and 7d limits".
+    pub fn refills(&self) -> String {
+        let five = self.clears.iter().any(|c| c == "five_hour");
+        let seven = self.clears.iter().any(|c| c == "seven_day");
+        let what = match (five, seven) {
+            (true, true) => "5h and 7d limits",
+            (true, false) => "5h limit",
+            (false, true) => "7d limit",
+            (false, false) => "limits",
+        };
+        if self.gives_back_weekly {
+            format!("Refills the {what}. Of the 7d limit it frees only what that model used this week")
+        } else {
+            format!("Refills the {what}")
+        }
+    }
+}
+
+/// True when Claude Code has `/limit-reset` on for the login. claude.ai turns it on and off with
+/// the `tengu_cedar_ember` feature, which Claude Code keeps in `.claude.json`. Without it the
+/// command is "Unknown command", though claude.ai still lists the resets.
+pub fn command_on(account: &Account, home: &Path) -> bool {
+    let file = match &account.dir {
+        Some(d) => d.join(".claude.json"),
+        None => home.join(".claude.json"),
+    };
+    let Some(v) = std::fs::read_to_string(file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else {
+        return false;
+    };
+    let flag = v.get("cachedGrowthBookFeatures").and_then(|f| f.get("tengu_cedar_ember"));
+    flag.and_then(|f| f.get("enabled")).and_then(Value::as_bool) == Some(true)
 }
 
 /// Asks claude.ai which resets the login holds. None when the login has no token file (macOS keeps
@@ -46,19 +98,95 @@ pub fn fetch(account: &Account, home: &Path, version: &str, now: i64) -> Option<
     parse(&serde_json::from_str(&body).ok()?)
 }
 
+/// Opens a terminal that runs `claude /limit-reset` for the login in `folder`, so Claude Code's own
+/// picker uses the reset. Returns the terminal's name. `folder` should be one Claude Code already
+/// trusts, else it asks about the folder first.
+pub fn open_command(program: &str, account: &Account, folder: &Path) -> Result<String, String> {
+    let mut env = String::new();
+    if let Some(d) = &account.dir {
+        env = format!("CLAUDE_CONFIG_DIR={} ", quote(&d.to_string_lossy()));
+    }
+    let line = format!("cd {} && {env}{} /limit-reset", quote(&folder.to_string_lossy()), quote(program));
+    if cfg!(target_os = "macos") {
+        let script = format!(
+            "tell application \"Terminal\" to do script \"{}\"\ntell application \"Terminal\" to activate",
+            line.replace('\\', "\\\\").replace('"', "\\\"")
+        );
+        return run("osascript", &["-e".into(), script]).map(|()| "Terminal".into());
+    }
+    // A plain `claude` login must not take Dispatch's own CLAUDE_CONFIG_DIR, if it has one.
+    let shell = if account.dir.is_none() { format!("unset CLAUDE_CONFIG_DIR; {line}") } else { line };
+    let sh = || vec!["sh".to_string(), "-c".to_string(), shell.clone()];
+    for term in terminals() {
+        let args: Vec<String> = match term.as_str() {
+            "kitty" | "foot" | "xdg-terminal-exec" => sh(),
+            "wezterm" => [vec!["start".into(), "--".into()], sh()].concat(),
+            "gnome-terminal" => [vec!["--".into()], sh()].concat(),
+            _ => [vec!["-e".into()], sh()].concat(),
+        };
+        if run(&term, &args).is_ok() {
+            return Ok(term);
+        }
+    }
+    Err(format!("No terminal found. Run this yourself: {}", shell.trim_start_matches("unset CLAUDE_CONFIG_DIR; ")))
+}
+
+/// `$TERMINAL` first, then common terminals.
+fn terminals() -> Vec<String> {
+    let mut v: Vec<String> = std::env::var("TERMINAL").ok().filter(|t| !t.trim().is_empty()).into_iter().collect();
+    for t in
+        ["xdg-terminal-exec", "kitty", "ghostty", "foot", "alacritty", "wezterm", "konsole", "gnome-terminal", "xterm"]
+    {
+        if !v.iter().any(|x| x == t) {
+            v.push(t.to_string());
+        }
+    }
+    v
+}
+
+fn run(program: &str, args: &[String]) -> Result<(), String> {
+    std::process::Command::new(program)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Single quotes for sh.
+fn quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "'\\''"))
+}
+
 fn parse(v: &Value) -> Option<Resets> {
     let grants = v.get("cedar_ember")?.get("grants")?.as_array()?;
     let mut r = Resets::default();
-    for g in grants.iter().filter(|g| g.get("usable_now").and_then(Value::as_bool) == Some(true)) {
-        let left = g.get("resets_left").and_then(Value::as_u64).unwrap_or(0) as u32;
-        if left == 0 {
-            continue;
+    for g in grants {
+        let num = |k: &str| g.get(k).and_then(Value::as_u64).unwrap_or(0) as u32;
+        let time = |k: &str| g.get(k).and_then(Value::as_str).map_or(0, iso_time);
+        let grant = Grant {
+            label: g.get("label").and_then(Value::as_str).unwrap_or("Limit reset").to_string(),
+            left: num("resets_left"),
+            total: num("resets_total"),
+            clears: g
+                .get("clears")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                .unwrap_or_default(),
+            starts_at: time("starts_at"),
+            ends_at: time("ends_at"),
+            usable_now: g.get("usable_now").and_then(Value::as_bool) == Some(true),
+            gives_back_weekly: g.get("gives_back_weekly").and_then(Value::as_bool) == Some(true),
+        };
+        if grant.usable_now && grant.left > 0 {
+            r.left += grant.left;
+            if grant.ends_at > 0 && (r.use_by == 0 || grant.ends_at < r.use_by) {
+                r.use_by = grant.ends_at;
+            }
         }
-        r.left += left;
-        let end = g.get("ends_at").and_then(Value::as_str).map_or(0, iso_time);
-        if end > 0 && (r.use_by == 0 || end < r.use_by) {
-            r.use_by = end;
-        }
+        r.grants.push(grant);
     }
     Some(r)
 }
@@ -110,8 +238,40 @@ mod tests {
             {"resets_left": 0, "usable_now": false, "ends_at": "2026-11-01T00:00:00+00:00"},
             {"resets_left": 2, "usable_now": false, "ends_at": "2026-11-01T00:00:00+00:00"}
         ]}});
-        assert_eq!(parse(&v), Some(Resets { left: 2, use_by: 1_796_940_000 }));
+        let r = parse(&v).unwrap();
+        assert_eq!((r.left, r.use_by, r.grants.len()), (2, 1_796_940_000, 4));
         assert_eq!(parse(&serde_json::json!({"cedar_ember": {"grants": []}})), Some(Resets::default()));
         assert_eq!(parse(&serde_json::json!({})), None);
+    }
+
+    #[test]
+    fn reads_the_command_switch() {
+        let dir = std::env::temp_dir().join(format!("dispatch-resets-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = Account { name: "x".into(), dir: Some(dir.clone()), email: String::new(), label: String::new() };
+        let write = |v: serde_json::Value| std::fs::write(dir.join(".claude.json"), v.to_string()).unwrap();
+        write(serde_json::json!({"cachedGrowthBookFeatures": {"tengu_cedar_ember": {"enabled": true}}}));
+        assert!(command_on(&a, &dir));
+        write(serde_json::json!({"cachedGrowthBookFeatures": {"other": true}}));
+        assert!(!command_on(&a, &dir));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn quotes_for_sh() {
+        assert_eq!(quote("/home/a b"), "'/home/a b'");
+        assert_eq!(quote("it's"), "'it'\\''s'");
+    }
+
+    #[test]
+    fn reads_a_grant() {
+        let v = serde_json::json!({"cedar_ember": {"grants": [{
+            "label": "New model launch: one Fable reset", "resets_total": 1, "resets_left": 1,
+            "starts_at": "2026-11-09T18:00:00+00:00", "ends_at": "2027-03-09T07:59:00+00:00",
+            "clears": ["five_hour", "seven_day_overage_included"], "usable_now": true, "gives_back_weekly": true
+        }]}});
+        let g = &parse(&v).unwrap().grants[0];
+        assert_eq!((g.left, g.total, g.usable_now), (1, 1, true));
+        assert_eq!(g.refills(), "Refills the 5h limit. Of the 7d limit it frees only what that model used this week");
     }
 }

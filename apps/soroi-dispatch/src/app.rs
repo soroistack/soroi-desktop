@@ -20,6 +20,8 @@ pub struct Options {
     /// Opens this task's view, for screenshots.
     pub open: Option<u64>,
     pub new: bool,
+    /// Starts with the limit resets open, for screenshots.
+    pub resets: bool,
 }
 
 impl Options {
@@ -32,6 +34,7 @@ impl Options {
                 "--theme" => o.theme = Some(Choice::from_key(&value()?).ok_or("unknown theme")?),
                 "--open" => o.open = Some(value()?.parse().map_err(|_| "--open needs a task number")?),
                 "--new" => o.new = true,
+                "--resets" => o.resets = true,
                 "--demo" => o.demo = true,
                 _ => return Err(format!("unknown argument {a}")),
             }
@@ -85,6 +88,15 @@ pub struct SettingsForm {
     /// Puts the cursor in the row's field on the next frame.
     pub focus: bool,
     pub error: Option<String>,
+}
+
+/// The limit resets view while it is open. The resets come from `App::resets`.
+pub struct ResetsForm {
+    /// The login, as an index in `App::accounts`.
+    pub row: usize,
+    /// Per login: Claude Code has `/limit-reset` on. Read when the view opens.
+    pub command_on: Vec<bool>,
+    pub message: Option<String>,
 }
 
 /// The MCP servers view while it is open. The servers come from `App::mcp`.
@@ -143,6 +155,7 @@ pub struct App {
     pub rename: Option<Rename>,
     pub settings_form: Option<SettingsForm>,
     pub mcp_form: Option<McpForm>,
+    pub resets_form: Option<ResetsForm>,
     /// The Claude Code process that lists the MCP servers. It stays after the view closes only
     /// while a sign-in waits for the browser.
     pub mcp: Option<crate::mcp::Manager>,
@@ -304,6 +317,7 @@ impl App {
             rename: None,
             settings_form: None,
             mcp_form: None,
+            resets_form: None,
             mcp: None,
             mcp_trouble: HashMap::new(),
             drafts: HashMap::new(),
@@ -363,8 +377,14 @@ impl App {
         if let Some(id) = opts.open.filter(|id| app.task(*id).is_some()) {
             app.open(id);
         }
+        if opts.demo {
+            app.resets = demo::resets();
+        }
         if opts.new {
             app.open_new();
+        }
+        if opts.resets {
+            app.open_resets(None);
         }
         app
     }
@@ -646,6 +666,51 @@ impl App {
             focus: true,
             error: None,
         });
+    }
+
+    /// Opens the limit resets, on this login or the one for new tasks.
+    pub fn open_resets(&mut self, login: Option<&str>) {
+        let name = login.map_or_else(|| self.default_account().name.clone(), str::to_string);
+        let row = self.accounts.iter().position(|a| a.name == name).unwrap_or(0);
+        let command_on = self.accounts.iter().map(|a| crate::resets::command_on(a, &self.home)).collect();
+        self.resets_form = Some(ResetsForm { row, command_on, message: None });
+    }
+
+    fn resets_keys(&mut self, ctx: &egui::Context) {
+        let n = self.accounts.len();
+        let Some(f) = &mut self.resets_form else { return };
+        if take(ctx, K::Escape, Modifiers::NONE) || take(ctx, K::R, Modifiers::SHIFT) {
+            self.resets_form = None;
+            return;
+        }
+        let mut mv = 0isize;
+        for (k, m, d) in [
+            (K::Tab, Modifiers::NONE, 1),
+            (K::Tab, Modifiers::SHIFT, -1),
+            (K::ArrowUp, Modifiers::NONE, -1),
+            (K::K, Modifiers::NONE, -1),
+            (K::ArrowDown, Modifiers::NONE, 1),
+            (K::J, Modifiers::NONE, 1),
+        ] {
+            if take(ctx, k, m) {
+                mv = d;
+            }
+        }
+        if mv != 0 && n > 0 {
+            f.row = (f.row as isize + mv).rem_euclid(n as isize) as usize;
+            f.message = None;
+        }
+        if take(ctx, K::Enter, Modifiers::NONE)
+            && f.command_on.get(f.row).copied().unwrap_or(false)
+            && let Some(a) = self.accounts.get(f.row)
+        {
+            let folder = self.settings.folder_path();
+            f.message = Some(match crate::resets::open_command(&self.settings.program(), a, &folder) {
+                Ok(term) => format!("Opened /limit-reset in {term}. It asks which reset, then asks again."),
+                Err(e) => e,
+            });
+        }
+        drop_text(ctx);
     }
 
     /// Opens the MCP servers of a login in a folder: the task's own, or the default login in the start folder.
@@ -1784,6 +1849,11 @@ impl App {
             self.focus_reply |= in_task && self.settings_form.is_none();
             return;
         }
+        if self.resets_form.is_some() {
+            self.resets_keys(ctx);
+            self.focus_reply |= in_task && self.resets_form.is_none();
+            return;
+        }
         if self.rename.is_some() {
             if take(ctx, K::Escape, Modifiers::NONE) {
                 self.rename = None;
@@ -1883,6 +1953,9 @@ impl App {
         }
         if take(ctx, K::U, Modifiers::SHIFT) {
             self.update_claude();
+        }
+        if take(ctx, K::R, Modifiers::SHIFT) {
+            self.open_resets(None);
         }
         if take(ctx, K::Comma, Modifiers::NONE) || take(ctx, K::Comma, Modifiers::COMMAND) {
             self.open_settings();
@@ -2032,7 +2105,11 @@ impl App {
             let a = self.accounts.iter().find(|a| a.name == f.account).unwrap_or_else(|| self.default_account());
             return Some((views::new::prompt_id(), f.prompt.clone(), a.clone(), self.settings.folder_path()));
         }
-        if self.rename.is_some() || self.settings_form.is_some() || self.mcp_form.is_some() {
+        if self.rename.is_some()
+            || self.settings_form.is_some()
+            || self.mcp_form.is_some()
+            || self.resets_form.is_some()
+        {
             return None;
         }
         let Screen::Task(id) = self.screen else { return None };
@@ -2508,6 +2585,9 @@ impl eframe::App for App {
         }
         if self.mcp_form.is_some() {
             views::mcp::show(&ctx, &t, self);
+        }
+        if self.resets_form.is_some() {
+            views::resets::show(&ctx, &t, self);
         }
         self.show_toast(&ctx, &t);
     }

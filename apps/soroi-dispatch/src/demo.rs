@@ -5,6 +5,7 @@ use serde_json::json;
 use crate::accounts::Account;
 use crate::format;
 use crate::model::{Ask, Column, Kind, Need, Task};
+use crate::resets::{Grant, Resets};
 use crate::store::{Board, Usage};
 
 /// Two made-up logins, like plain `claude` and a `claudep` alias.
@@ -19,6 +20,33 @@ pub fn accounts() -> Vec<Account> {
             label: "Personal".into(),
         },
     ]
+}
+
+/// Made-up limit resets: a monthly one that ends soon, a model launch one and a used one.
+pub fn resets() -> std::collections::HashMap<String, Resets> {
+    let now = format::now();
+    let grant = |label: &str, left, clears: &[&str], days: i64, weekly| Grant {
+        label: label.into(),
+        left,
+        total: 1,
+        clears: clears.iter().map(|c| c.to_string()).collect(),
+        starts_at: now - 20 * 86400,
+        ends_at: now + days * 86400,
+        usable_now: left > 0,
+        gives_back_weekly: weekly,
+    };
+    let full = ["five_hour", "seven_day", "seven_day_overage_included"];
+    let model = ["five_hour", "seven_day_overage_included"];
+    let launch = "New model launch: one reset for Max plans";
+    let work = vec![grant("One full limit reset (November)", 0, &full, 3, false), grant(launch, 1, &model, 92, true)];
+    let personal =
+        vec![grant("One full limit reset (November)", 1, &full, 3, false), grant(launch, 1, &model, 92, true)];
+    let sum = |g: &Vec<Grant>| Resets {
+        left: g.iter().filter(|g| g.usable_now).map(|g| g.left).sum(),
+        use_by: g.iter().filter(|g| g.usable_now).map(|g| g.ends_at).min().unwrap_or(0),
+        grants: g.clone(),
+    };
+    [("claude".to_string(), sum(&work)), ("claudep".to_string(), sum(&personal))].into()
 }
 
 pub fn board() -> Board {

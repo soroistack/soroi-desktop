@@ -4,6 +4,7 @@ pub mod mcp;
 pub mod modal;
 pub mod new;
 pub mod rename;
+pub mod resets;
 pub mod settings;
 pub mod skills;
 pub mod task;
@@ -32,7 +33,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     hint_bar(ui, t, app, hints);
 }
 
-fn topbar(ui: &mut Ui, t: &Theme, app: &App) {
+fn topbar(ui: &mut Ui, t: &Theme, app: &mut App) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::hover());
     let p = ui.painter().clone();
     let mark = Rect::from_center_size(pos2(r.min.x + 15.0, r.center().y), vec2(30.0, 30.0));
@@ -54,11 +55,21 @@ fn topbar(ui: &mut Ui, t: &Theme, app: &App) {
         12.0,
         t.muted,
     );
-    usage(&p, t, app, r, sub_r.max.x + 32.0);
+    for (i, (hit, login)) in usage(&p, t, app, r, sub_r.max.x + 32.0).into_iter().enumerate() {
+        let resp = ui.interact(hit, eframe::egui::Id::unique(("dispatch-resets-chip", i)), Sense::click());
+        if resp.hovered() {
+            ui.ctx().set_cursor_icon(eframe::egui::CursorIcon::PointingHand);
+        }
+        if resp.clicked() {
+            app.open_resets(Some(&login));
+        }
+    }
 }
 
 enum Piece {
     Text(String, W, f32, Color32),
+    /// A login's resets: its text, and the login a click opens them for.
+    Resets(String, String),
     Bar(f32, Color32),
     Gap(f32),
     /// The start and end of one login's box, so logins read as separate groups.
@@ -69,8 +80,8 @@ enum Piece {
 const BOX_PAD: f32 = 10.0;
 
 /// Each login's use, like the claude-hud status line: `name 5h ▬▬▬ 16% 1h 30m  7d ▬▬▬ 45%`.
-/// Drops reset times, then bars, when the bar has no room.
-fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32) {
+/// Drops reset times, then bars, when the bar has no room. Returns where each login's resets are, to click.
+fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32) -> Vec<(Rect, String)> {
     let now = crate::format::now();
     let several = app.accounts.len() > 1;
     let color = |v: f32| {
@@ -114,7 +125,7 @@ fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32) {
             }
             if let Some(r) = app.resets.get(&a.name).filter(|r| r.left > 0) {
                 let n = crate::format::count(r.left as usize, "reset");
-                pieces.push(Piece::Text(n, W::SemiBold, 11.0, t.readable(t.gold, t.surface)));
+                pieces.push(Piece::Resets(n, a.name.clone()));
                 // A reset that ends at midnight reads as the day before: the last day you can use it.
                 let by = crate::format::date(r.use_by - 1);
                 if detail >= 2 && !by.is_empty() {
@@ -156,6 +167,7 @@ fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32) {
         }
         let width = |pc: &Piece| match pc {
             Piece::Text(s, w, size, _) => parts::text_size(p, s, *w, *size).x,
+            Piece::Resets(s, _) => parts::text_size(p, s, W::SemiBold, 11.0).x,
             Piece::Bar(..) => 36.0,
             Piece::Gap(g) => *g,
             Piece::Open | Piece::Close => BOX_PAD,
@@ -167,10 +179,16 @@ fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32) {
         let mut x = r.max.x - total;
         let y = r.center().y;
         let mut open = None;
+        let mut hits = Vec::new();
         for pc in &pieces {
             match pc {
                 Piece::Text(s, w, size, c) => {
                     parts::text(p, pos2(x, y), Align2::LEFT_CENTER, s, *w, *size, *c);
+                }
+                Piece::Resets(s, login) => {
+                    let c = t.readable(t.gold, t.surface);
+                    let tr = parts::text(p, pos2(x, y), Align2::LEFT_CENTER, s, W::SemiBold, 11.0, c);
+                    hits.push((tr.expand2(vec2(4.0, 6.0)), login.clone()));
                 }
                 Piece::Bar(v, c) => {
                     let bar = Rect::from_min_size(pos2(x, y - 2.5), vec2(36.0, 5.0));
@@ -189,8 +207,9 @@ fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32) {
             }
             x += width(pc);
         }
-        return;
+        return hits;
     }
+    Vec::new()
 }
 
 fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
@@ -232,6 +251,9 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
                 v.push(("u", "Other login"));
             }
             v.push(("m", "MCP servers"));
+            if app.resets.values().any(|r| r.left > 0) {
+                v.push(("Shift R", "Limit resets"));
+            }
             if app.claude_update.is_some() && !app.updating {
                 v.push(("Shift U", "Update Claude Code"));
             }

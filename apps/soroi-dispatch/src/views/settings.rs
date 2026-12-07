@@ -47,8 +47,22 @@ fn picker(ui: &mut Ui, t: &Theme, on: bool, value: &str, mono: bool, note: &str)
     resp.clicked()
 }
 
+/// The login's resets in one line, with where to see more.
+fn resets_line(r: Option<&crate::resets::Resets>) -> String {
+    match r {
+        None => "not checked yet".into(),
+        Some(r) if r.left == 0 => "none to use".into(),
+        Some(r) => {
+            let by = crate::format::date(r.use_by - 1);
+            let first = if by.is_empty() { String::new() } else { format!(", the first by {by}") };
+            format!("{} left{first}. Shift R on the board shows them", r.left)
+        }
+    }
+}
+
 pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
     let accounts = app.accounts.clone();
+    let app_resets = app.resets.clone();
     let Some(f) = &mut app.settings_form else { return };
     let focus = std::mem::take(&mut f.focus);
     if focus && is_picker(f.row) {
@@ -80,6 +94,10 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         if picker(ui, t, f.row == ACCOUNT_ROW, name, true, &note) {
             clicked = Some(ACCOUNT_ROW);
         }
+        gap(ui);
+
+        let resets = resets_line(app_resets.get(&f.account));
+        modal::label(ui, t, &format!("Limit resets  \u{00b7}  {resets}"));
         gap(ui);
 
         modal::label(ui, t, &format!("Name for {}  \u{00b7}  shown on cards and in the top bar", f.account));
