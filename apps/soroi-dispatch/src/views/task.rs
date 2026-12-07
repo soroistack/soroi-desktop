@@ -106,9 +106,21 @@ fn header(
     let model = model.trim();
     let run = if model.is_empty() { login.to_string() } else { format!("{login}  \u{00b7}  {model}") };
     let rr = parts::text(p, pos2(x, y), Align2::LEFT_CENTER, &run, W::MonoMedium, 11.0, t.subtle);
+    let mut x = rr.max.x + 14.0;
     if let Some(mcp) = mcp {
         let c = t.readable(t.gold, t.base);
-        parts::text(p, pos2(rr.max.x + 14.0, y), Align2::LEFT_CENTER, mcp, W::MonoMedium, 11.0, c);
+        x = parts::text(p, pos2(x, y), Align2::LEFT_CENTER, mcp, W::MonoMedium, 11.0, c).max.x + 14.0;
+    }
+    if !task.agents.is_empty() {
+        let n = task.agents.len();
+        let busy = task.running_agents();
+        let (label, c) = match busy {
+            0 if n == 1 => ("1 sub-agent  Ctrl G".to_string(), t.subtle),
+            0 => (format!("{n} sub-agents  Ctrl G"), t.subtle),
+            _ if n == 1 => ("1 sub-agent working  Ctrl G".to_string(), t.readable(t.iris, t.base)),
+            b => (format!("{b} of {n} sub-agents working  Ctrl G"), t.readable(t.iris, t.base)),
+        };
+        parts::text(p, pos2(x, y), Align2::LEFT_CENTER, &label, W::MonoMedium, 11.0, c);
     }
     p.line_segment([pos2(r.min.x, r.max.y), pos2(r.max.x, r.max.y)], (1.0, t.hl_low));
     (r.min, title)
@@ -225,7 +237,7 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
         mine
     });
     let offset = out.state.clamped_offset().y;
-    let dialog = app.settings_form.is_some() || app.rename.is_some() || app.new.is_some();
+    let dialog = app.settings_form.is_some() || app.rename.is_some() || app.new.is_some() || app.agents_form.is_some();
     // The pin shows the message whose replies you read now: the last one above the view.
     let above = out.inner.iter().rev().find(|(at, _)| at.min.y + 12.0 < out.inner_rect.min.y);
     if let Some((at, text)) = above

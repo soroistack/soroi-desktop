@@ -1,3 +1,4 @@
+pub mod agents;
 pub mod board;
 pub mod markdown;
 pub mod mcp;
@@ -244,6 +245,7 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
     let preview = app.selected.and_then(|id| app.task(id)).is_some_and(|t| !t.previews.is_empty());
     let held = app.selected.and_then(|id| app.task(id)).is_some_and(|t| !t.job.is_empty());
     let done = app.selected.and_then(|id| app.task(id)).is_none_or(|t| t.column == Column::Done);
+    let agents = app.selected.and_then(|id| app.task(id)).is_some_and(|t| !t.agents.is_empty());
     let items: Vec<(&str, &str)> = match app.screen {
         Screen::Board => {
             let mut v = vec![("c", "Create"), ("Enter", "Open"), ("Tab", "Next that needs you"), ("/", "Search")];
@@ -252,6 +254,9 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             }
             if preview {
                 v.push(("p", "Preview"));
+            }
+            if agents {
+                v.push(("g", "Sub-agents"));
             }
             if held {
                 v.insert(0, ("k", "Stop the background job, go on here"));
@@ -299,6 +304,9 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             }
             if preview {
                 v.push(("Ctrl P", "Preview"));
+            }
+            if agents {
+                v.push(("Ctrl G", "Sub-agents"));
             }
             if held {
                 v.insert(0, ("Ctrl K", "Stop the background job, go on here"));

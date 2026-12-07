@@ -96,6 +96,30 @@ pub enum Event {
     WaitStarted(String),
     /// A background task ended.
     TaskEnded(String),
+    /// Claude started a sub-agent.
+    AgentStarted(crate::model::Agent),
+    /// How far a sub-agent got: tool calls, tokens and time so far.
+    AgentProgress {
+        id: String,
+        tools: u64,
+        tokens: u64,
+        ms: u64,
+    },
+    /// A tool call of the sub-agent that the Agent call `parent` started.
+    AgentStep {
+        parent: String,
+        text: String,
+    },
+    /// The text a sub-agent gave back, by the Agent call that started it.
+    AgentReport {
+        tool_use: String,
+        text: String,
+    },
+    AgentEnded {
+        id: String,
+        state: crate::model::AgentState,
+        report: String,
+    },
     /// The runner had closed Claude Code's stdin when this message came. It needs a new run.
     Dropped {
         text: String,
@@ -541,8 +565,51 @@ pub fn parse(v: &Value, cwd: &Path) -> Vec<Event> {
             if backgrounded && ends_by_itself(&s(v, "description")) {
                 out.push(Event::WaitStarted(s(v, "task_id")));
             }
+            if s(v, "task_type").contains("agent") {
+                out.push(Event::AgentStarted(crate::model::Agent {
+                    id: s(v, "task_id"),
+                    tool_use: s(v, "tool_use_id"),
+                    kind: s(v, "subagent_type"),
+                    description: s(v, "description"),
+                    prompt: s(v, "prompt"),
+                    background: backgrounded,
+                    started: crate::format::now(),
+                    ..Default::default()
+                }));
+            }
         }
-        "system" if s(v, "subtype") == "task_notification" => out.push(Event::TaskEnded(s(v, "task_id"))),
+        "system" if s(v, "subtype") == "task_progress" => {
+            let n = |k: &str| v.pointer(&format!("/usage/{k}")).and_then(Value::as_u64).unwrap_or(0);
+            out.push(Event::AgentProgress {
+                id: s(v, "task_id"),
+                tools: n("tool_uses"),
+                tokens: n("total_tokens"),
+                ms: n("duration_ms"),
+            });
+        }
+        "system" if s(v, "subtype") == "task_notification" => {
+            out.push(Event::TaskEnded(s(v, "task_id")));
+            let report = v.pointer("/handback_report/text").and_then(Value::as_str).unwrap_or_default();
+            out.push(Event::AgentEnded {
+                id: s(v, "task_id"),
+                state: crate::model::AgentState::from_key(&s(v, "status")),
+                report: report.to_string(),
+            });
+        }
+        // A sub-agent's own messages. They go to its card in the agents view, not the chat.
+        "assistant" | "user" if !s(v, "parent_tool_use_id").is_empty() => {
+            let parent = s(v, "parent_tool_use_id");
+            if s(v, "type") == "assistant" {
+                for b in v.pointer("/message/content").and_then(Value::as_array).into_iter().flatten() {
+                    if b.get("type").and_then(Value::as_str) == Some("tool_use") {
+                        let name = s(b, "name");
+                        let input = b.get("input").cloned().unwrap_or(Value::Null);
+                        let text = format!("{name}  {}", tool_summary(&name, &input, cwd));
+                        out.push(Event::AgentStep { parent: parent.clone(), text });
+                    }
+                }
+            }
+        }
         "assistant" => {
             let usage = v.pointer("/message/usage").filter(|_| v.get("parent_tool_use_id").is_none_or(Value::is_null));
             if let Some(u) = usage {
@@ -565,6 +632,22 @@ pub fn parse(v: &Value, cwd: &Path) -> Vec<Event> {
             }
         }
         "user" => {
+            // The answer of an Agent call is the sub-agent's report.
+            if v.get("tool_use_result").and_then(|r| r.get("agentId").or_else(|| r.get("totalToolUseCount"))).is_some()
+            {
+                for b in v.pointer("/message/content").and_then(Value::as_array).into_iter().flatten() {
+                    if b.get("type").and_then(Value::as_str) == Some("tool_result") {
+                        let text = match b.get("content") {
+                            Some(Value::String(t)) => t.clone(),
+                            Some(Value::Array(parts)) => {
+                                parts.iter().map(|p| s(p, "text")).collect::<Vec<_>>().join("\n")
+                            }
+                            _ => String::new(),
+                        };
+                        out.push(Event::AgentReport { tool_use: s(b, "tool_use_id"), text });
+                    }
+                }
+            }
             for b in v.pointer("/message/content").and_then(Value::as_array).into_iter().flatten() {
                 if b.get("type").and_then(Value::as_str) == Some("tool_result")
                     && b.get("is_error").and_then(Value::as_bool) == Some(true)
@@ -637,6 +720,44 @@ pub fn parse(v: &Value, cwd: &Path) -> Vec<Event> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A sub-agent's start, progress, tool calls and end go to its own entry, not the chat.
+    #[test]
+    fn sub_agent_events() {
+        let cwd = Path::new("/code");
+        let start = json!({"type": "system", "subtype": "task_started", "task_id": "a1", "tool_use_id": "toolu_1",
+            "description": "Read the guide", "subagent_type": "web-fetch", "is_backgrounded": false,
+            "task_type": "local_agent", "prompt": "Read https://x.ee"});
+        let ev = parse(&start, cwd);
+        assert!(
+            matches!(&ev[..], [Event::AgentStarted(a)] if a.id == "a1" && a.tool_use == "toolu_1" && a.kind == "web-fetch")
+        );
+        let bash = json!({"type": "system", "subtype": "task_started", "task_id": "b1", "task_type": "local_bash",
+            "description": "Run tests", "is_backgrounded": false});
+        assert!(parse(&bash, cwd).is_empty());
+        let progress = json!({"type": "system", "subtype": "task_progress", "task_id": "a1",
+            "usage": {"total_tokens": 3765, "tool_uses": 1, "duration_ms": 1692}});
+        assert!(matches!(&parse(&progress, cwd)[..], [Event::AgentProgress { tools: 1, tokens: 3765, ms: 1692, .. }]));
+        let step = json!({"type": "assistant", "parent_tool_use_id": "toolu_1", "message": {"content": [
+            {"type": "tool_use", "name": "WebFetch", "input": {"url": "https://x.ee"}}]}});
+        assert!(
+            matches!(&parse(&step, cwd)[..], [Event::AgentStep { parent, text }] if parent == "toolu_1" && text == "WebFetch  https://x.ee")
+        );
+        let child_error = json!({"type": "user", "parent_tool_use_id": "toolu_1", "message": {"content": [
+            {"type": "tool_result", "is_error": true, "content": "404"}]}});
+        assert!(parse(&child_error, cwd).is_empty());
+        let end = json!({"type": "system", "subtype": "task_notification", "task_id": "a1", "status": "completed",
+            "handback_report": {"text": "Names should decline well."}});
+        let ev = parse(&end, cwd);
+        assert!(
+            matches!(&ev[1], Event::AgentEnded { state: crate::model::AgentState::Done, report, .. } if report == "Names should decline well.")
+        );
+        let result = json!({"type": "user", "tool_use_result": {"agentId": "a1", "status": "completed"},
+            "message": {"content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": [{"type": "text", "text": "Report"}]}]}});
+        assert!(
+            matches!(&parse(&result, cwd)[..], [Event::AgentReport { tool_use, text }] if tool_use == "toolu_1" && text == "Report")
+        );
+    }
 
     /// A message Claude Code took into a running turn gets no result. The card must not stay busy.
     #[test]
@@ -733,7 +854,7 @@ mod tests {
         assert!(parse(&task("Launch Expo", true), cwd).is_empty());
         assert!(parse(&task("Start test server", true), cwd).is_empty());
         let end = json!({"type": "system", "subtype": "task_notification", "task_id": "b1", "status": "completed"});
-        assert_eq!(parse(&end, cwd), vec![Event::TaskEnded("b1".into())]);
+        assert_eq!(parse(&end, cwd)[0], Event::TaskEnded("b1".into()));
     }
 
     #[test]

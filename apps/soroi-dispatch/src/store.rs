@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use crate::model::{Ask, Column, Entry, Kind, Need, Task};
+use crate::model::{Agent, AgentState, Ask, Column, Entry, Kind, Need, Task};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Board {
@@ -170,6 +170,7 @@ pub fn serialize(b: &Board) -> String {
                 "column": t.column.key(), "need": t.need.key(), "status": t.status,
                 "created": t.created, "updated": t.updated, "entered": t.entered, "cost": t.cost, "context": t.context, "window": t.window, "archived": t.archived, "cleanup": t.cleanup, "cleanup_session": t.cleanup_session,
                 "left": t.left, "swept": t.swept,
+                "agents": t.agents.iter().map(agent_json).collect::<Vec<_>>(),
                 "log": t.log.iter().map(|e| json!([e.kind.key(), e.text])).collect::<Vec<_>>(),
             })
         })
@@ -186,6 +187,34 @@ pub fn serialize(b: &Board) -> String {
         "{:#}\n",
         json!({ "version": 1, "last_id": b.last_id, "limits": limits, "cleaned": cleaned, "tasks": tasks })
     )
+}
+
+fn agent_json(a: &Agent) -> Value {
+    json!({
+        "id": a.id, "tool_use": a.tool_use, "kind": a.kind, "description": a.description,
+        "prompt": a.prompt, "background": a.background, "state": a.state.key(), "tools": a.tools,
+        "tokens": a.tokens, "ms": a.ms, "steps": a.steps, "report": a.report, "started": a.started,
+    })
+}
+
+fn agent(o: &Value) -> Agent {
+    let s = |k: &str| o.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+    let n = |k: &str| o.get(k).and_then(Value::as_u64).unwrap_or_default();
+    Agent {
+        id: s("id"),
+        tool_use: s("tool_use"),
+        kind: s("kind"),
+        description: s("description"),
+        prompt: s("prompt"),
+        background: o.get("background").and_then(Value::as_bool).unwrap_or_default(),
+        state: AgentState::from_key(&s("state")),
+        tools: n("tools"),
+        tokens: n("tokens"),
+        ms: n("ms"),
+        steps: strings(o, "steps"),
+        report: s("report"),
+        started: o.get("started").and_then(Value::as_i64).unwrap_or_default(),
+    }
 }
 
 /// Skips what it cannot read, so a file from another version still opens.
@@ -244,6 +273,7 @@ pub fn parse(text: &str) -> Board {
                 cleanup_session: o.get("cleanup_session").and_then(Value::as_str).map(str::to_string),
                 swept: strings(o, "swept"),
                 left: strings(o, "left"),
+                agents: o.get("agents").and_then(Value::as_array).into_iter().flatten().map(agent).collect(),
                 // A permission question stays open while its turn runs, also across restarts.
                 ask: o.get("ask").filter(|a| a.is_object()).map(|a| Ask {
                     request_id: s(a, "request_id"),
@@ -301,6 +331,18 @@ mod tests {
         t.cleanup_session = Some("def".into());
         t.left = vec!["branch x".into()];
         t.swept = vec!["deleted /tmp/x".into()];
+        t.add_agent(Agent {
+            id: "a1".into(),
+            tool_use: "toolu_1".into(),
+            kind: "Explore".into(),
+            description: "Find the login code".into(),
+            state: AgentState::Done,
+            tools: 3,
+            tokens: 4200,
+            steps: vec!["Grep  login".into()],
+            report: "It is in auth.rs".into(),
+            ..Agent::default()
+        });
         let mut b = Board {
             tasks: vec![t],
             limits: BTreeMap::from([(

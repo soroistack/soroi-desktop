@@ -335,6 +335,13 @@ fn card(
         );
         right = cr.min.x - 8.0;
     }
+    let agents = task.running_agents();
+    if agents > 0 {
+        let label = if agents == 1 { "1 agent".to_string() } else { format!("{agents} agents") };
+        let c = t.readable(t.iris, fill);
+        let ar = parts::text(&p, pos2(right, y + 7.0), Align2::RIGHT_CENTER, &label, W::SemiBold, 11.0, c);
+        right = ar.min.x - 8.0;
+    }
     if task.need == Need::Failed {
         let fr = parts::text(
             &p,

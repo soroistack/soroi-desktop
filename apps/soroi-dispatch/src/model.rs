@@ -109,6 +109,59 @@ impl Need {
     }
 }
 
+/// A sub-agent Claude started in a task, like an Explore or a web-fetch agent.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Agent {
+    /// Claude Code's id of the agent's run.
+    pub id: String,
+    /// The Agent tool call that started it. The agent's own messages name it as their parent.
+    pub tool_use: String,
+    /// The agent type, like `Explore`. Empty: the general one.
+    pub kind: String,
+    pub description: String,
+    pub prompt: String,
+    pub background: bool,
+    pub state: AgentState,
+    pub tools: u64,
+    pub tokens: u64,
+    pub ms: u64,
+    /// Its tool calls, oldest first, in the form of the transcript's tool lines.
+    pub steps: Vec<String>,
+    /// What it gave back to Claude. Empty until it ends.
+    pub report: String,
+    pub started: i64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum AgentState {
+    #[default]
+    Running,
+    Done,
+    Failed,
+    Stopped,
+}
+
+impl AgentState {
+    pub fn key(self) -> &'static str {
+        match self {
+            AgentState::Running => "running",
+            AgentState::Done => "done",
+            AgentState::Failed => "failed",
+            AgentState::Stopped => "stopped",
+        }
+    }
+
+    /// Takes Dispatch's own keys and Claude Code's task statuses.
+    pub fn from_key(s: &str) -> AgentState {
+        match s {
+            "running" | "pending" => AgentState::Running,
+            "done" | "completed" => AgentState::Done,
+            "failed" | "error" => AgentState::Failed,
+            _ => AgentState::Stopped,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Task {
     pub id: u64,
@@ -159,6 +212,8 @@ pub struct Task {
     pub left: Vec<String>,
     /// What the last cleanup removed, for Claude when you reply to what it kept.
     pub swept: Vec<String>,
+    /// Sub-agents Claude started in this chat, oldest first.
+    pub agents: Vec<Agent>,
     /// Not saved: a permission question lives only as long as its process.
     pub ask: Option<Ask>,
 }
@@ -166,6 +221,17 @@ pub struct Task {
 /// Each entry is cut to this many characters, so the task file stays small.
 const ENTRY_MAX: usize = 6000;
 const LOG_MAX: usize = 600;
+const AGENTS_MAX: usize = 40;
+const STEPS_MAX: usize = 150;
+
+fn cut(text: &str) -> String {
+    let text = text.trim();
+    if text.chars().count() > ENTRY_MAX {
+        format!("{}\u{2026}", text.chars().take(ENTRY_MAX).collect::<String>())
+    } else {
+        text.to_string()
+    }
+}
 
 impl Task {
     /// False for a card from an older board that was saved to Todo and never sent.
@@ -214,7 +280,60 @@ impl Task {
             cleanup_session: None,
             left: Vec::new(),
             swept: Vec::new(),
+            agents: Vec::new(),
             ask: None,
+        }
+    }
+
+    pub fn running_agents(&self) -> usize {
+        self.agents.iter().filter(|a| a.state == AgentState::Running).count()
+    }
+
+    pub fn add_agent(&mut self, mut a: Agent) {
+        a.prompt = cut(&a.prompt);
+        self.agents.retain(|x| x.id != a.id);
+        self.agents.push(a);
+        if self.agents.len() > AGENTS_MAX {
+            self.agents.drain(..self.agents.len() - AGENTS_MAX);
+        }
+    }
+
+    pub fn agent_mut(&mut self, id: &str) -> Option<&mut Agent> {
+        self.agents.iter_mut().rev().find(|a| a.id == id)
+    }
+
+    /// Adds a tool call to the agent that `parent` names. False: no agent of this task has it.
+    pub fn agent_step(&mut self, parent: &str, text: &str) -> bool {
+        let Some(a) = self.agents.iter_mut().rev().find(|a| a.tool_use == parent) else { return false };
+        a.steps.push(format::line(text, 300));
+        if a.steps.len() > STEPS_MAX {
+            a.steps.drain(..a.steps.len() - STEPS_MAX);
+        }
+        true
+    }
+
+    /// Sets the report of the agent that the Agent call `tool_use` started, if it has none yet.
+    pub fn agent_report(&mut self, tool_use: &str, text: &str) {
+        if let Some(a) = self.agents.iter_mut().rev().find(|a| a.tool_use == tool_use)
+            && a.report.is_empty()
+        {
+            a.report = cut(text);
+        }
+    }
+
+    pub fn end_agent(&mut self, id: &str, state: AgentState, report: &str) {
+        if let Some(a) = self.agent_mut(id) {
+            a.state = state;
+            if !report.trim().is_empty() {
+                a.report = cut(report);
+            }
+        }
+    }
+
+    /// Claude Code ended, so agents it still ran end with it.
+    pub fn stop_agents(&mut self) {
+        for a in self.agents.iter_mut().filter(|a| a.state == AgentState::Running) {
+            a.state = AgentState::Stopped;
         }
     }
 

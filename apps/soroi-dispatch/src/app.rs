@@ -136,6 +136,13 @@ impl StatsView {
     }
 }
 
+/// The sub-agents of one task while their view is open.
+pub struct AgentsForm {
+    pub task: u64,
+    /// The selected agent, as an index in `Task::agents`.
+    pub row: usize,
+}
+
 /// The MCP servers view while it is open. The servers come from `App::mcp`.
 pub struct McpForm {
     pub row: usize,
@@ -195,6 +202,7 @@ pub struct App {
     pub mcp_form: Option<McpForm>,
     pub resets_form: Option<ResetsForm>,
     pub stats: StatsView,
+    pub agents_form: Option<AgentsForm>,
     /// The Claude Code process that lists the MCP servers. It stays after the view closes only
     /// while a sign-in waits for the browser.
     pub mcp: Option<crate::mcp::Manager>,
@@ -386,6 +394,7 @@ impl App {
             mcp_form: None,
             resets_form: None,
             stats: StatsView::default(),
+            agents_form: None,
             mcp: None,
             mcp_trouble: HashMap::new(),
             drafts: HashMap::new(),
@@ -896,6 +905,34 @@ impl App {
                 Ok(term) => format!("Opened /limit-reset in {term}. It asks which reset, then asks again."),
                 Err(e) => e,
             });
+        }
+        drop_text(ctx);
+    }
+
+    /// Opens the sub-agents of a task, with the newest one selected.
+    pub fn open_agents(&mut self, id: u64) {
+        let Some(t) = self.task(id) else { return };
+        let row = t.agents.len().saturating_sub(1);
+        self.agents_form = Some(AgentsForm { task: id, row });
+    }
+
+    fn agents_keys(&mut self, ctx: &egui::Context) {
+        let Some(f) = &mut self.agents_form else { return };
+        let n = self.board.tasks.iter().find(|t| t.id == f.task).map_or(0, |t| t.agents.len());
+        if take(ctx, K::Escape, Modifiers::NONE)
+            || take(ctx, K::G, Modifiers::NONE)
+            || take(ctx, K::G, Modifiers::COMMAND)
+        {
+            self.agents_form = None;
+            return;
+        }
+        for (k, d) in [(K::ArrowUp, -1), (K::K, -1), (K::ArrowDown, 1), (K::J, 1)] {
+            if take(ctx, k, Modifiers::NONE) && n > 0 {
+                f.row = (f.row as isize + d).rem_euclid(n as isize) as usize;
+            }
+        }
+        for k in [K::ArrowLeft, K::ArrowRight, K::Tab, K::Enter] {
+            take(ctx, k, Modifiers::NONE);
         }
         drop_text(ctx);
     }
@@ -1983,6 +2020,7 @@ impl App {
             E::Limit { .. } => {}
             E::Exit { ok, detail } => {
                 t.ask = None;
+                t.stop_agents();
                 if let Some(job) = crate::model::background_job(&detail) {
                     if t.job != job {
                         t.set(Column::NeedsYou, Need::Failed, &held_by(&job));
@@ -2020,6 +2058,17 @@ impl App {
                     self.pulling.remove(&uuid);
                 }
             }
+            E::AgentStarted(a) => t.add_agent(a),
+            E::AgentProgress { id, tools, tokens, ms } => {
+                if let Some(a) = t.agent_mut(&id) {
+                    (a.tools, a.tokens, a.ms) = (tools, tokens, ms);
+                }
+            }
+            E::AgentStep { parent, text } => {
+                t.agent_step(&parent, &text);
+            }
+            E::AgentReport { tool_use, text } => t.agent_report(&tool_use, &text),
+            E::AgentEnded { id, state, report } => t.end_agent(&id, state, &report),
             E::WaitStarted(_) | E::TaskEnded(_) | E::Dropped { .. } | E::Lifecycle { .. } => {}
             E::Read(pos) => t.run_offset = pos,
         }
@@ -2073,6 +2122,11 @@ impl App {
         if self.resets_form.is_some() {
             self.resets_keys(ctx);
             self.focus_reply |= in_task && self.resets_form.is_none();
+            return;
+        }
+        if self.agents_form.is_some() {
+            self.agents_keys(ctx);
+            self.focus_reply |= in_task && self.agents_form.is_none();
             return;
         }
         if self.search.is_some() {
@@ -2273,6 +2327,8 @@ impl App {
             self.open_settings();
         } else if hit(K::M) {
             self.open_mcp(Some(id));
+        } else if hit(K::G) {
+            self.open_agents(id);
         } else {
             return false;
         }
@@ -2350,6 +2406,7 @@ impl App {
             || self.settings_form.is_some()
             || self.mcp_form.is_some()
             || self.resets_form.is_some()
+            || self.agents_form.is_some()
         {
             return None;
         }
@@ -2905,6 +2962,9 @@ impl eframe::App for App {
         }
         if self.resets_form.is_some() {
             views::resets::show(&ctx, &t, self);
+        }
+        if self.agents_form.is_some() {
+            views::agents::show(&ctx, &t, self);
         }
         self.show_toast(&ctx, &t);
     }
