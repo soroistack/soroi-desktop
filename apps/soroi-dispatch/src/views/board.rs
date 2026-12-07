@@ -62,12 +62,13 @@ fn empty(ui: &mut Ui, t: &Theme, r: Rect) {
 /// One column. Returns a clicked and a double-clicked card.
 fn column(ui: &mut Ui, t: &Theme, app: &App, c: Column, rect: Rect) -> (Option<u64>, Option<u64>) {
     let cards = app.column(c);
+    let cleaned = cleaned(app, c);
     let p = ui.painter().clone();
     let head = Rect::from_min_size(rect.min, vec2(rect.width(), 30.0));
     heading(&p, t, c, cards.len(), head);
     let body = Rect::from_min_max(pos2(rect.min.x, head.max.y + 6.0), rect.max);
     p.rect_filled(body, CornerRadius::same(12), column_fill(t));
-    if cards.is_empty() {
+    if cards.is_empty() && cleaned.is_empty() {
         let at = pos2(body.center().x, body.min.y + 34.0);
         parts::text(&p, at, Align2::CENTER_CENTER, empty_note(c), W::Medium, 12.0, t.muted);
         return (None, None);
@@ -76,6 +77,7 @@ fn column(ui: &mut Ui, t: &Theme, app: &App, c: Column, rect: Rect) -> (Option<u
     ui.scope_builder(UiBuilder::new().max_rect(body.shrink(8.0)), |ui| {
         ScrollArea::vertical().id_salt(("col", c.key())).auto_shrink([false, false]).show(ui, |ui| {
             out = card_list(ui, t, app, &cards);
+            cleaned_box(ui, t, &cleaned);
         });
     });
     out
@@ -90,12 +92,13 @@ fn stacked(ui: &mut Ui, t: &Theme, app: &App, rect: Rect) -> (Option<u64>, Optio
             let w = ui.available_width();
             for c in Column::ALL {
                 let cards = app.column(c);
+                let cleaned = cleaned(app, c);
                 let (head, _) = ui.allocate_exact_size(vec2(w, 30.0), Sense::hover());
                 heading(ui.painter(), t, c, cards.len(), head);
                 ui.add_space(6.0);
                 let bg = ui.painter().add(eframe::egui::Shape::Noop);
                 let top = ui.cursor().min.y;
-                if cards.is_empty() {
+                if cards.is_empty() && cleaned.is_empty() {
                     let (r, _) = ui.allocate_exact_size(vec2(w, 60.0), Sense::hover());
                     parts::text(
                         ui.painter(),
@@ -108,8 +111,13 @@ fn stacked(ui: &mut Ui, t: &Theme, app: &App, rect: Rect) -> (Option<u64>, Optio
                     );
                 } else {
                     let inner = Rect::from_min_size(pos2(rect.min.x + 8.0, top + 8.0), vec2(w - 16.0, f32::INFINITY));
-                    let (c1, o1) =
-                        ui.scope_builder(UiBuilder::new().max_rect(inner), |ui| card_list(ui, t, app, &cards)).inner;
+                    let (c1, o1) = ui
+                        .scope_builder(UiBuilder::new().max_rect(inner), |ui| {
+                            let out = card_list(ui, t, app, &cards);
+                            cleaned_box(ui, t, &cleaned);
+                            out
+                        })
+                        .inner;
                     out = (out.0.or(c1), out.1.or(o1));
                     ui.add_space(8.0);
                 }
@@ -196,6 +204,48 @@ fn context(p: &eframe::egui::Painter, t: &Theme, task: &Task, right_center: efra
         .collect();
     p.add(eframe::egui::Shape::line(arc, Stroke::new(1.5, c)));
     center.x - 5.0
+}
+
+/// The cards cleanup deleted in the last day. Only the Done column lists them.
+fn cleaned(app: &App, c: Column) -> Vec<(String, i64)> {
+    if c != Column::Done {
+        return Vec::new();
+    }
+    app.board.recently_cleaned(format::now()).map(|x| (x.title.clone(), x.at)).collect()
+}
+
+/// Rows the box lists before it sums up the rest.
+const CLEANED_ROWS: usize = 5;
+
+/// One quiet box under the Done cards: what cleanup deleted, so no popup has to say it.
+fn cleaned_box(ui: &mut Ui, t: &Theme, cleaned: &[(String, i64)]) {
+    if cleaned.is_empty() {
+        return;
+    }
+    let now = format::now();
+    let w = ui.available_width();
+    let rows = cleaned.len().min(CLEANED_ROWS);
+    let more = cleaned.len() - rows;
+    let h = PAD + 14.0 + rows as f32 * 20.0 + if more > 0 { 20.0 } else { 0.0 } + PAD - 4.0;
+    let (r, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
+    let p = ui.painter();
+    let fill = column_fill(t).lerp_to_gamma(t.base, 0.5);
+    p.rect_filled(r, CornerRadius::same(10), fill);
+    let x = r.min.x + PAD;
+    let right = r.max.x - PAD;
+    let mut y = r.min.y + PAD + 7.0;
+    parts::text(p, pos2(x, y), Align2::LEFT_CENTER, "Cleaned up", W::SemiBold, 11.0, t.subtle);
+    for (title, at) in &cleaned[..rows] {
+        y += 20.0;
+        let age = format::ago(*at, now);
+        let ar = parts::text(p, pos2(right, y), Align2::RIGHT_CENTER, &age, W::Medium, 11.0, t.muted);
+        let title = parts::wrapped(p, title, W::Medium, 12.0, t.muted, ar.min.x - 10.0 - x, 1);
+        p.galley(pos2(x, y - title.size().y / 2.0), title, t.muted);
+    }
+    if more > 0 {
+        y += 20.0;
+        parts::text(p, pos2(x, y), Align2::LEFT_CENTER, &format!("and {more} more"), W::Medium, 12.0, t.muted);
+    }
 }
 
 /// What every card on the board shares: the time now and the start folder from Settings.

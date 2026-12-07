@@ -1529,9 +1529,7 @@ impl App {
         let Some(t) = self.task(id) else { return };
         log_cleanup(t, &r);
         if r.kept.is_empty() {
-            let what = if r.done.is_empty() { "nothing was left".to_string() } else { r.done.join(", ") };
             self.remove(id);
-            self.say(&format!("Cleaned up: {}", format::line(&what, 120)));
             return;
         }
         let Some(t) = self.task_mut(id) else { return };
@@ -1566,7 +1564,7 @@ impl App {
         cleanup::kept(&t.title, &t.cwd, &done, &left, reply)
     }
 
-    /// Deletes the card, its run and its files for good.
+    /// Deletes the card, its run and its files for good. The Done column lists it for a day.
     fn remove(&mut self, id: u64) {
         let next = self.neighbor(id);
         if let Some(run) = self.runs.remove(&id) {
@@ -1592,8 +1590,8 @@ impl App {
             crate::history::write(&t);
         }
         self.board.last_id = self.board.last_id.max(id);
+        self.board.cleaned.push(crate::store::Cleaned { title: t.title, at: format::now() });
         self.dirty = true;
-        self.say(&format!("Cleaned up {}", format::line(&t.title, 40)));
         if self.selected == Some(id) {
             self.selected = next;
         }

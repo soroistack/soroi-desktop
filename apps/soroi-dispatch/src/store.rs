@@ -13,6 +13,8 @@ pub struct Board {
     /// The highest task id ever used. A deleted card's id never comes back, so a late event of
     /// its run cannot reach a new card.
     pub last_id: u64,
+    /// Cards that cleanup deleted. The Done column lists them for a day.
+    pub cleaned: Vec<Cleaned>,
 }
 
 impl Board {
@@ -21,6 +23,20 @@ impl Board {
         self.last_id = self.last_id.max(max) + 1;
         self.last_id
     }
+
+    /// The cleaned cards younger than a day, newest first.
+    pub fn recently_cleaned(&self, now: i64) -> impl Iterator<Item = &Cleaned> {
+        self.cleaned.iter().rev().filter(move |c| now - c.at < CLEANED_FOR)
+    }
+}
+
+/// How long the Done column lists a cleaned card, in seconds.
+pub const CLEANED_FOR: i64 = 86_400;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Cleaned {
+    pub title: String,
+    pub at: i64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -163,7 +179,13 @@ pub fn serialize(b: &Board) -> String {
         .iter()
         .map(|(k, u)| (k.clone(), json!([u.five_hour, u.seven_day, u.five_reset, u.seven_reset])))
         .collect();
-    format!("{:#}\n", json!({ "version": 1, "last_id": b.last_id, "limits": limits, "tasks": tasks }))
+    let now = crate::format::now();
+    let cleaned: Vec<Value> =
+        b.cleaned.iter().filter(|c| now - c.at < CLEANED_FOR).map(|c| json!([c.title, c.at])).collect();
+    format!(
+        "{:#}\n",
+        json!({ "version": 1, "last_id": b.last_id, "limits": limits, "cleaned": cleaned, "tasks": tasks })
+    )
 }
 
 /// Skips what it cannot read, so a file from another version still opens.
@@ -248,7 +270,14 @@ pub fn parse(text: &str) -> Board {
         })
         .collect();
     let last_id = v.get("last_id").and_then(Value::as_u64).unwrap_or_default();
-    Board { tasks, limits, last_id }
+    let cleaned = v
+        .get("cleaned")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|c| Some(Cleaned { title: c.get(0)?.as_str()?.to_string(), at: c.get(1)?.as_i64()? }))
+        .collect();
+    Board { tasks, limits, last_id, cleaned }
 }
 
 fn strings(o: &Value, k: &str) -> Vec<String> {
@@ -279,8 +308,12 @@ mod tests {
                 Usage { five_hour: 0.5, seven_day: 0.25, five_reset: 9, seven_reset: 99 },
             )]),
             last_id: 9,
+            cleaned: vec![Cleaned { title: "Old".into(), at: crate::format::now() - 60 }],
         };
         assert_eq!(parse(&serialize(&b)), b);
+        b.cleaned.insert(0, Cleaned { title: "Gone".into(), at: crate::format::now() - CLEANED_FOR });
+        assert_eq!(parse(&serialize(&b)).cleaned.len(), 1);
+        assert_eq!(b.recently_cleaned(crate::format::now()).count(), 1);
         assert_eq!(b.new_id(), 10);
         b.tasks.clear();
         assert_eq!(b.new_id(), 11);
@@ -298,7 +331,15 @@ mod tests {
         let first = lock().expect("first window gets the lock");
         assert!(lock().is_none(), "second window must not open");
         drop(first);
-        assert!(lock().is_some(), "lock is free after the window closes");
+        // A test that spawns a process at the same time can hold the lock's file in its child
+        // until exec closes it, so try again for a moment.
+        let free = (0..50).any(|_| {
+            lock().is_some() || {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+                false
+            }
+        });
+        assert!(free, "lock is free after the window closes");
 
         let task = |id| Task::new(id, "t", PathBuf::from("/"), "p");
         let mut mine = Board { tasks: vec![task(1), task(2)], last_id: 2, ..Default::default() };

@@ -162,7 +162,8 @@ pub fn board() -> Board {
     if let Some(t) = tasks.iter_mut().find(|t| t.title.starts_with("Remove the old Kanbanana")) {
         t.previews.push("http://soroi.localhost:3000/issues".into());
     }
-    Board { tasks, limits: limits.into(), last_id: 0 }
+    let cleaned = vec![crate::store::Cleaned { title: "Bump the AUR package for Burrow".into(), at: now - 3 * 3600 }];
+    Board { tasks, limits: limits.into(), last_id: 0, cleaned }
 }
 
 /// Made-up token use for the last 30 days: Dispatch, terminal and script sessions.
