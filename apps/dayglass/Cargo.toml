@@ -1,6 +1,6 @@
 [package]
 name = "dayglass"
-version = "0.2.4"
+version = "0.2.5"
 edition.workspace = true
 description = "A calendar popover for your bar, with Google Calendar and any iCal feed, in Rosé Pine themes"
 license.workspace = true
