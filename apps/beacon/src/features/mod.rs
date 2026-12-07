@@ -7,4 +7,5 @@ pub mod claude;
 pub mod clipboard;
 pub mod system;
 pub mod themes;
+pub mod update;
 pub mod web;

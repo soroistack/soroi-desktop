@@ -17,12 +17,14 @@ mod views;
 
 use eframe::egui;
 
-const USAGE: &str = "usage: upkeep [--theme <name>] [--page updates|packages] [--query <text>] [--demo]
+const USAGE: &str = "usage: upkeep [--theme <name>] [--page updates|packages] [--query <text>] [--update <package>] [--demo]
 
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
   --page    The page to open: updates (default) or packages.
   --query   Searches the repos and the AUR on the packages page.
+  --update  Finds the installed package on the packages page and asks to update it alone.
+            Beacon uses it for 'update <app>'.
   --demo    Shows a made-up upgrade instead of this machine's, for screenshots.
   --check   Prints the check as text and exits. The exit code is 0 when nothing needs
             attention, 1 when the check fails and 3 when something needs attention.

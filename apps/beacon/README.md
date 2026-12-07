@@ -15,6 +15,9 @@ answer. It opens in about 60 ms and closes when you are done.
 - **Clipboard History**: every text you copied, newest first, with a full preview. Type to
   filter, Enter copies it again. Copies that password managers mark as sensitive are not kept.
 - **System**: Lock Screen, Suspend, Restart, Shut Down, Log Out. The last three ask first.
+- **Update**: type `update mailroom` and Enter updates that app's package in
+  [Upkeep](../upkeep), which asks first. Shown only when Upkeep is installed. An app that no
+  package installed opens an Upkeep search for its name.
 - **Web**: search Google for the query, or open it when it looks like a URL.
 - **Themes**: Rosé Pine (main, moon, dawn), Catppuccin Mocha and Latte, Tokyo Night, Gruvbox
   Dark, Nord and Dracula. *System*, the default, follows your GTK theme, like Lookout.

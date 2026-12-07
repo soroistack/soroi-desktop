@@ -9,6 +9,7 @@ use eframe::egui::{self, ColorImage, Event, Key, Modifiers, Rect, Ui, UiBuilder,
 use crate::features::apps::icons::Icons;
 use crate::features::claude::{self, Chat};
 use crate::features::clipboard::{self, page::ClipPage};
+use crate::features::update::Updates;
 use crate::features::{apps, calc, system, themes, web};
 use crate::items::{Action, Item, Page, Run};
 use crate::platform::{instance, spawn};
@@ -90,6 +91,7 @@ pub struct App {
     icons: Icons,
     /// Apps and commands. The calculator and the fallbacks depend on the query, so they are made per query.
     items: Vec<Item>,
+    updates: Updates,
     query: String,
     sections: Vec<Section>,
     selected: usize,
@@ -115,15 +117,18 @@ pub struct App {
 /// Work that needs no window: the app list, launch counts and the desktop theme.
 pub struct Preload {
     items: Vec<Item>,
+    updates: Updates,
     usage: Usage,
     system_palette: Option<Palette>,
 }
 
 pub fn preload() -> Preload {
-    let mut items = apps::items(&apps::desktop::scan());
+    let entries = apps::desktop::scan();
+    let updates = Updates::new(entries.iter().map(|e| (format!("app:{}", e.id), e.path.clone())).collect());
+    let mut items = apps::items(&entries);
     items.extend(system::items());
     items.push(clipboard::item());
-    Preload { items, usage: Usage::load(), system_palette: theme::detect_system() }
+    Preload { items, updates, usage: Usage::load(), system_palette: theme::detect_system() }
 }
 
 impl App {
@@ -141,12 +146,13 @@ impl App {
             settings.theme = c;
         }
         let icons = Icons::new(ctx);
-        let Preload { items, usage, system_palette } = preload.join().unwrap_or_else(|_| self::preload());
+        let Preload { items, updates, usage, system_palette } = preload.join().unwrap_or_else(|_| self::preload());
         let mut app = App {
             settings,
             usage,
             icons,
             items,
+            updates,
             query: opts.query.clone().unwrap_or_default(),
             sections: Vec::new(),
             selected: 0,
@@ -254,6 +260,10 @@ impl App {
         } else {
             if let Some(c) = calc::item(&q) {
                 sections.push(Section { title: "Calculator".into(), items: vec![c] });
+            }
+            let updates = self.updates.items(&q, &self.items);
+            if !updates.is_empty() {
+                sections.push(Section { title: "Update".into(), items: updates });
             }
             let mut scored: Vec<(f32, &Item)> = self
                 .items

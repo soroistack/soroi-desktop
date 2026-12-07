@@ -63,6 +63,13 @@ impl Options {
                 "--password" => o.password = true,
                 "--page" => o.page = Some(Page::from_key(&value()?).ok_or("unknown page")?),
                 "--query" => o.query = Some(value()?),
+                "--update" => {
+                    let name = value()?;
+                    o.page = Some(Page::Packages);
+                    o.query = Some(name.clone());
+                    o.select = Some(name);
+                    o.ask = Some(Ask::Update);
+                }
                 "--scope" => o.scope = Some(Scope::from_key(&value()?).ok_or("unknown scope")?),
                 "--ask" => {
                     o.ask = Some(match value()?.as_str() {
@@ -562,7 +569,12 @@ impl App {
         let b = &mut self.browse;
         if let Some(name) = &self.select_name
             && b.table.selected.is_none()
-            && let Some(&i) = b.table.rows.iter().find(|&&i| b.list()[i].name.contains(name.as_str()))
+            && let Some(&i) = b
+                .table
+                .rows
+                .iter()
+                .find(|&&i| b.list()[i].name == *name)
+                .or_else(|| b.table.rows.iter().find(|&&i| b.list()[i].name.contains(name.as_str())))
         {
             b.table.selected = Some(b.list()[i].key());
         }
@@ -613,6 +625,11 @@ impl App {
 
     /// The Packages page knows only the versions, so the notes come from the last check.
     pub fn ask_update_found(&mut self, f: &Found) {
+        match &f.installed {
+            None => return self.toast(false, "Not installed", &f.name),
+            Some(v) if !f.outdated() => return self.toast(true, "Up to date", &format!("{} {v}", f.name)),
+            _ => {}
+        }
         let notes = self.report.as_ref().and_then(|r| r.pkgs.iter().find(|p| p.name == f.name)).map(|p| p.notes.clone()).unwrap_or_default();
         if let Some(u) = Update::from_found(f, notes) {
             self.ask(Job::Update(vec![u]));
