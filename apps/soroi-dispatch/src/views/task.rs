@@ -135,15 +135,14 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
         if !task.started() {
             note(ui, t, "Not started. s sends this to Claude:");
             you(ui, t, app, &task.prompt);
-            return None;
+            return Vec::new();
         }
-        let last_you = task.log.iter().rposition(|e| e.kind == Kind::You);
         let unread: Vec<String> = app.unread(task.id).into_iter().map(|s| s.trim_end().to_string()).collect();
         // Unread messages are among the last ones you sent.
         let recent: Vec<usize> =
             task.log.iter().enumerate().filter(|(_, e)| e.kind == Kind::You).map(|(i, _)| i).collect();
         let recent = &recent[recent.len().saturating_sub(unread.len())..];
-        let mut mine = None;
+        let mut mine = Vec::new();
         let mut prev: Option<Kind> = None;
         for (i, e) in task.log.iter().enumerate() {
             let small = |k: Kind| matches!(k, Kind::Tool | Kind::Error | Kind::Note);
@@ -152,9 +151,7 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
             match e.kind {
                 Kind::You => {
                     let r = you(ui, t, app, &e.text);
-                    if Some(i) == last_you {
-                        mine = Some((r, e.text.clone()));
-                    }
+                    mine.push((r, e.text.clone()));
                     if recent.contains(&i) && unread.contains(&e.text) {
                         ui.add_space(4.0);
                         note(ui, t, "Not read yet. Alt+Enter sends it now, Up takes it back to edit.");
@@ -204,11 +201,12 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
     });
     let offset = out.state.clamped_offset().y;
     let dialog = app.settings_form.is_some() || app.rename.is_some() || app.new.is_some();
-    if let Some((at, text)) = out.inner.clone()
-        && at.min.y + 12.0 < out.inner_rect.min.y
+    // The pin shows the message whose replies you read now: the last one above the view.
+    let above = out.inner.iter().rev().find(|(at, _)| at.min.y + 12.0 < out.inner_rect.min.y);
+    if let Some((at, text)) = above
         && !dialog
     {
-        pinned(ui, t, app, &text, out.inner_rect, offset, at);
+        pinned(ui, t, app, text, out.inner_rect, offset, *at);
     }
     app.log_view = (offset, out.inner_rect.height(), out.content_size.y);
     app.log_follow = offset >= out.content_size.y - out.inner_rect.height() - 4.0;
@@ -311,8 +309,8 @@ fn you(ui: &mut Ui, t: &Theme, app: &mut App, text: &str) -> Rect {
     resp.response.rect
 }
 
-/// Your last message, pinned to the top of the chat once it scrolls out of view, like in Claude
-/// Code. A click scrolls back to it.
+/// Your message for the part of the chat in view, pinned to the top once it scrolls out of view,
+/// like in Claude Code. A click scrolls back to it.
 fn pinned(ui: &mut Ui, t: &Theme, app: &mut App, text: &str, view: Rect, offset: f32, at: Rect) {
     let (text, _) = crate::model::split_images(text);
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
