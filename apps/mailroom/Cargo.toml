@@ -1,6 +1,6 @@
 [package]
 name = "mailroom"
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 description = "Catches the mail your local apps send over SMTP, so you can read it instead of sending it"
 license.workspace = true
