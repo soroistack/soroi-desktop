@@ -5,6 +5,7 @@ pub mod modal;
 pub mod new;
 pub mod rename;
 pub mod resets;
+pub mod search;
 pub mod settings;
 pub mod skills;
 pub mod task;
@@ -243,7 +244,7 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
     let done = app.selected.and_then(|id| app.task(id)).is_none_or(|t| t.column == Column::Done);
     let items: Vec<(&str, &str)> = match app.screen {
         Screen::Board => {
-            let mut v = vec![("c", "Create"), ("Enter", "Open"), ("Tab", "Next that needs you")];
+            let mut v = vec![("c", "Create"), ("Enter", "Open"), ("Tab", "Next that needs you"), ("/", "Search")];
             if ask {
                 v.extend([("y", "Allow"), ("a", "Always"), ("d", "Deny")]);
             }
@@ -314,6 +315,7 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             if app.accounts.len() > 1 {
                 v.push(("Ctrl U", "Other login"));
             }
+            v.push(("Ctrl F", "Search"));
             v.push(("Ctrl M", "MCP servers"));
             v.push(("Ctrl ,", "Settings"));
             v

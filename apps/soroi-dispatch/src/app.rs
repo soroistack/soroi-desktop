@@ -66,6 +66,16 @@ pub struct SkillMenu {
     pub selected: usize,
 }
 
+/// The search view while it is open.
+pub struct SearchForm {
+    pub query: String,
+    /// The hits for `found_for`.
+    pub hits: Vec<crate::search::Hit>,
+    found_for: Option<String>,
+    pub row: usize,
+    pub focus: bool,
+}
+
 pub struct Rename {
     pub id: u64,
     pub title: String,
@@ -153,6 +163,7 @@ pub struct App {
     pub screen: Screen,
     pub new: Option<NewForm>,
     pub rename: Option<Rename>,
+    pub search: Option<SearchForm>,
     pub settings_form: Option<SettingsForm>,
     pub mcp_form: Option<McpForm>,
     pub resets_form: Option<ResetsForm>,
@@ -324,6 +335,7 @@ impl App {
             screen: Screen::Board,
             new: None,
             rename: None,
+            search: None,
             settings_form: None,
             mcp_form: None,
             resets_form: None,
@@ -1887,6 +1899,10 @@ impl App {
             self.focus_reply |= in_task && self.resets_form.is_none();
             return;
         }
+        if self.search.is_some() {
+            self.search_keys(ctx, in_task);
+            return;
+        }
         if self.rename.is_some() {
             if take(ctx, K::Escape, Modifiers::NONE) {
                 self.rename = None;
@@ -1955,6 +1971,10 @@ impl App {
                 self.send_now(id);
                 return;
             }
+            if take(ctx, K::F, Modifiers::COMMAND) {
+                self.open_search();
+                return;
+            }
             // The reply box usually has the cursor, so the card keys need Ctrl here.
             // They run before the box reads input, so they never reach it.
             if self.card_keys(ctx, id, !typing, Some(reply)) {
@@ -1983,6 +2003,10 @@ impl App {
         }
         if take(ctx, K::C, Modifiers::NONE) {
             self.open_new();
+        }
+        if take(ctx, K::Slash, Modifiers::NONE) || take(ctx, K::F, Modifiers::COMMAND) {
+            self.open_search();
+            return;
         }
         if take(ctx, K::U, Modifiers::SHIFT) {
             self.update_claude();
@@ -2256,6 +2280,61 @@ impl App {
         } else if let Screen::Task(id) = self.screen {
             self.reply(id);
         }
+    }
+
+    pub fn open_search(&mut self) {
+        self.search = Some(SearchForm { query: String::new(), hits: Vec::new(), found_for: None, row: 0, focus: true });
+    }
+
+    /// Finds the hits again when the query changed since the last search.
+    pub fn refresh_search(&mut self) {
+        let Some(f) = &mut self.search else { return };
+        if f.found_for.as_deref() == Some(f.query.as_str()) {
+            return;
+        }
+        f.hits = crate::search::find(&self.board.tasks, &f.query);
+        f.found_for = Some(f.query.clone());
+        f.row = 0;
+    }
+
+    fn search_keys(&mut self, ctx: &egui::Context, in_task: bool) {
+        let Some(f) = &mut self.search else { return };
+        let n = f.hits.len();
+        if take(ctx, K::Escape, Modifiers::NONE) {
+            self.search = None;
+            self.focus_reply |= in_task;
+        } else if take(ctx, K::Enter, Modifiers::NONE) {
+            if let Some(id) = f.hits.get(f.row).map(|h| h.id) {
+                self.open_hit(id);
+            }
+        } else if n > 0 {
+            for (k, m, d) in [
+                (K::ArrowDown, Modifiers::NONE, 1),
+                (K::ArrowUp, Modifiers::NONE, n - 1),
+                (K::Tab, Modifiers::NONE, 1),
+                (K::Tab, Modifiers::SHIFT, n - 1),
+            ] {
+                if take(ctx, k, m) {
+                    f.row = (f.row + d) % n;
+                }
+            }
+        }
+        // egui turns Tab into a focus move at frame start. Keep the cursor in the field.
+        ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+    }
+
+    /// Opens a task from search. An archived one comes back to the board, on top of its column.
+    pub fn open_hit(&mut self, id: u64) {
+        self.search = None;
+        let Some(t) = self.task_mut(id) else { return };
+        if t.archived {
+            t.archived = false;
+            // The column entry time also restarts the Done cleanup clock, so the card is not swept at once.
+            t.entered = format::now();
+            self.dirty = true;
+            self.say("Back on the board from the archive");
+        }
+        self.open(id);
     }
 
     pub fn open(&mut self, id: u64) {
@@ -2629,6 +2708,9 @@ impl eframe::App for App {
         }
         if self.rename.is_some() {
             views::rename::show(&ctx, &t, self);
+        }
+        if self.search.is_some() {
+            views::search::show(&ctx, &t, self);
         }
         if self.settings_form.is_some() {
             views::settings::show(&ctx, &t, self);

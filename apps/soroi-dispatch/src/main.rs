@@ -8,6 +8,7 @@ mod mcp;
 mod model;
 mod resets;
 mod runner;
+mod search;
 mod settings;
 mod skills;
 mod store;
