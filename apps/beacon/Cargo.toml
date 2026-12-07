@@ -1,6 +1,6 @@
 [package]
 name = "beacon"
-version = "0.2.1"
+version = "0.3.0"
 edition.workspace = true
 description = "A fast keyboard launcher for Linux: apps, calculator, system commands and Claude, in the Lookout look"
 license.workspace = true
