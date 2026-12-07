@@ -28,6 +28,7 @@ enum Act {
     Close,
     Run(Job),
     Update(Found),
+    Mark(Found),
 }
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
@@ -48,6 +49,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             Act::Open(url) => app.open(&url),
             Act::Copy(s) => app.copied(ui.ctx(), &s),
             Act::Close => app.browse.table.selected = None,
+            Act::Mark(f) => app.toggle_found(&f),
             Act::Run(job) => app.ask(job),
             Act::Update(f) => app.ask_update_found(&f),
         }
@@ -165,7 +167,7 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect, acts: &mut Vec<Act>)
             format!("Nothing in {} matches \u{201c}{}\u{201d}", b.scope.label(), b.searched)
         };
         let aur_problem = b.problems.iter().find(|p| p.contains("AUR")).filter(|_| b.scope == Scope::Aur);
-        let sub = aur_problem.map_or("Try fewer words, or press Tab for the next list.", String::as_str);
+        let sub = aur_problem.map_or("Try fewer words, or another list.", String::as_str);
         return empty(ui, t, body, &head, sub);
     }
 
@@ -194,14 +196,17 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect, acts: &mut Vec<Act>)
                     let key = f.key();
                     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::click());
                     let on = selected.as_deref() == Some(key.as_str());
-                    paint_row(ui, t, r, f, on, resp.hovered(), installed_scope);
-                    if resp.clicked() || resp.secondary_clicked() {
+                    let marked = b.marked.contains_key(&key);
+                    paint_row(ui, t, r, f, on, marked, resp.hovered(), installed_scope);
+                    if resp.clicked() && ui.input(|i| i.modifiers.command) {
+                        acts.push(Act::Mark(f.clone()));
+                    } else if resp.clicked() || resp.secondary_clicked() {
                         picked = Some(if on && resp.clicked() { None } else { Some(key) });
                     }
                     resp.context_menu(|ui| {
                         let w = 220.0;
                         if f.installed.is_none() && f.repo != "local" && parts::menu_item(ui, t, Icon::Down, "Install", Some("Ctrl I"), false, w).clicked() {
-                            acts.push(Act::Run(Job::Install(f.clone())));
+                            acts.push(Act::Run(Job::Install(vec![f.clone()])));
                             ui.close();
                         }
                         if f.outdated() && f.repo != "local" && parts::menu_item(ui, t, Icon::Up, "Update", Some("Ctrl Shift U"), false, w).clicked() {
@@ -253,7 +258,8 @@ fn flags(f: &Found, installed_scope: bool) -> Vec<(&'static str, Level)> {
     v
 }
 
-fn paint_row(ui: &Ui, t: &Theme, r: Rect, f: &Found, on: bool, hover: bool, installed_scope: bool) {
+#[allow(clippy::too_many_arguments)]
+fn paint_row(ui: &Ui, t: &Theme, r: Rect, f: &Found, on: bool, marked: bool, hover: bool, installed_scope: bool) {
     let p = ui.painter();
     let fill_rect = r.shrink2(vec2(6.0, 1.0));
     if on {
@@ -266,6 +272,7 @@ fn paint_row(ui: &Ui, t: &Theme, r: Rect, f: &Found, on: bool, hover: bool, inst
     let mid = r.center().y;
     let dot = pos2(xs[0] + 4.0, mid);
     match status_color(t, f) {
+        _ if marked => packages::mark(p, t, dot),
         Some(c) => {
             p.circle_filled(dot, 4.0, c);
         }
@@ -394,6 +401,7 @@ fn overview(ui: &mut Ui, t: &Theme, app: &App) {
     section(ui, t, "Keys");
     for (k, v) in [
         ("/", "Search. Arrows pick a row while you type"),
+        ("Space", "Mark for one install or update"),
         ("Ctrl I", "Install the selected package"),
         ("Ctrl Shift U", "Update the selected package"),
         ("Del", "Remove the selected package"),
@@ -468,7 +476,7 @@ fn detail(ui: &mut Ui, t: &Theme, app: &App, f: &Found, acts: &mut Vec<Act>) {
         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
         if f.installed.is_none() && f.repo != "local" {
             if parts::button(ui, t, "Install", Btn::Primary, Some(Icon::Down), Some(&parts::key_hint("Ctrl I"))).clicked() {
-                acts.push(Act::Run(Job::Install(f.clone())));
+                acts.push(Act::Run(Job::Install(vec![f.clone()])));
             }
         } else if f.installed.is_some() {
             if f.outdated() && f.repo != "local" && parts::button(ui, t, "Update", Btn::Primary, Some(Icon::Up), Some(&parts::key_hint("Ctrl Shift U"))).clicked() {

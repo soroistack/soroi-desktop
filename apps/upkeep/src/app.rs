@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
@@ -171,9 +172,10 @@ impl Page {
 #[derive(Clone, Debug)]
 pub enum Job {
     Upgrade,
-    Install(Found),
+    /// One package, or the ones marked with Space.
+    Install(Vec<Found>),
     Remove(Found),
-    Update(Update),
+    Update(Vec<Update>),
 }
 
 impl Job {
@@ -190,9 +192,15 @@ impl Job {
     pub fn doing(&self) -> String {
         match self {
             Job::Upgrade => "Upgrading".into(),
-            Job::Install(f) => format!("Installing {}", f.name),
+            Job::Install(fs) => match fs.as_slice() {
+                [f] => format!("Installing {}", f.name),
+                _ => format!("Installing {} packages", fs.len()),
+            },
             Job::Remove(f) => format!("Removing {}", f.name),
-            Job::Update(u) => format!("Updating {}", u.name),
+            Job::Update(us) => match us.as_slice() {
+                [u] => format!("Updating {}", u.name),
+                _ => format!("Updating {} packages", us.len()),
+            },
         }
     }
 }
@@ -214,6 +222,10 @@ pub struct App {
     pub filter: String,
     pub tab: Tab,
     pub table: Table,
+    /// Updates marked with Space, by name. They stay marked when the filter hides them.
+    pub marked: BTreeSet<String>,
+    /// The arrows moved the selection since the last edit of the search text. Space then marks instead of typing.
+    navigated: bool,
     pub host: String,
     demo: bool,
     system_palette: Option<Palette>,
@@ -235,6 +247,19 @@ pub struct App {
     toast: Option<Toast>,
     shot: Option<Shot>,
     select_name: Option<String>,
+}
+
+/// The stage order for a job: pacman installs the repo packages first, then the AUR ones build.
+fn plan(aur: impl Iterator<Item = bool>) -> Plan {
+    let (mut repo, mut built) = (false, false);
+    for a in aur {
+        if a { built = true } else { repo = true }
+    }
+    match (repo, built) {
+        (true, true) => Plan::Mixed,
+        (false, true) => Plan::Aur,
+        _ => Plan::Repo,
+    }
 }
 
 /// A finished job's view shows each stage it skipped for this long, then all of them done for `FINISH_HOLD`.
@@ -290,6 +315,8 @@ impl App {
                 view_h: 0.0,
                 focus_search: false,
             },
+            marked: BTreeSet::new(),
+            navigated: false,
             host,
             demo: opts.demo,
             system_palette: theme::detect_system(),
@@ -409,9 +436,9 @@ impl App {
     fn job_command(&self, job: &Job) -> Option<String> {
         match job {
             Job::Upgrade => Some(self.command().to_string()),
-            Job::Install(f) => browse::install_command(f, self.helper()),
+            Job::Install(fs) => browse::install_command(fs, self.helper()),
             Job::Remove(f) => browse::remove_command(f, self.helper()),
-            Job::Update(u) => browse::update_command(u, self.helper()),
+            Job::Update(us) => browse::update_command(us, self.helper()),
         }
     }
 
@@ -545,7 +572,7 @@ impl App {
             && let Some(ask) = self.ask.take()
         {
             match ask {
-                Ask::Install => self.ask(Job::Install(f)),
+                Ask::Install => self.ask(Job::Install(vec![f])),
                 Ask::Remove => self.ask(Job::Remove(f)),
                 Ask::Update => self.ask_update_found(&f),
             }
@@ -557,6 +584,7 @@ impl App {
         self.theme_menu = false;
         if page == Page::Packages && self.browse.table.selected.is_none() {
             self.browse.table.focus_search = true;
+            self.navigated = false;
         }
     }
 
@@ -577,7 +605,7 @@ impl App {
     /// Opens the dialog that updates the selected package of the Updates page alone.
     pub fn ask_update_selected(&mut self) {
         match self.selected_pkg().map(Update::from_pkg) {
-            Some(Some(u)) => self.ask(Job::Update(u)),
+            Some(Some(u)) => self.ask(Job::Update(vec![u])),
             Some(None) => self.toast(false, "Not installed yet", "The upgrade installs this package as a new dependency"),
             None => {}
         }
@@ -587,8 +615,112 @@ impl App {
     pub fn ask_update_found(&mut self, f: &Found) {
         let notes = self.report.as_ref().and_then(|r| r.pkgs.iter().find(|p| p.name == f.name)).map(|p| p.notes.clone()).unwrap_or_default();
         if let Some(u) = Update::from_found(f, notes) {
-            self.ask(Job::Update(u));
+            self.ask(Job::Update(vec![u]));
         }
+    }
+
+    /// Space and Ctrl+click on the Updates page. A new package comes only with the full upgrade.
+    pub fn toggle_update(&mut self, name: &str) {
+        if self.marked.remove(name) {
+            return;
+        }
+        let new = self.report.as_ref().and_then(|r| r.pkgs.iter().find(|p| p.name == name)).is_some_and(|p| p.old.is_none());
+        if new {
+            self.toast(false, "Not installed yet", "The upgrade installs this package as a new dependency");
+        } else {
+            self.marked.insert(name.to_string());
+        }
+    }
+
+    /// Space and Ctrl+click on the Packages page.
+    pub fn toggle_found(&mut self, f: &Found) {
+        let k = f.key();
+        if self.browse.marked.remove(&k).is_none() {
+            self.browse.marked.insert(k, f.clone());
+        }
+    }
+
+    fn mark_selected(&mut self) {
+        match self.page {
+            Page::Updates => {
+                if let Some(n) = self.table.selected.clone() {
+                    self.toggle_update(&n);
+                    self.move_selection(1);
+                }
+            }
+            Page::Packages => {
+                if let Some(f) = self.browse.selected().cloned() {
+                    self.toggle_found(&f);
+                    self.move_found(1);
+                }
+            }
+        }
+    }
+
+    pub fn clear_marks(&mut self) {
+        self.marked.clear();
+        self.browse.marked.clear();
+    }
+
+    /// The marked packages of the Packages page, with the newest state the list has of each.
+    fn marked_found(&self) -> Vec<Found> {
+        let list = self.browse.list();
+        self.browse.marked.iter().map(|(k, f)| list.iter().find(|x| &x.key() == k).unwrap_or(f).clone()).collect()
+    }
+
+    /// Packages page: how many of the marked ones can install and how many can update.
+    pub fn marked_counts(&self) -> (usize, usize) {
+        let v = self.marked_found();
+        let install = v.iter().filter(|f| f.installed.is_none() && f.repo != "local").count();
+        let update = v.iter().filter(|f| Update::from_found(f, Vec::new()).is_some()).count();
+        (install, update)
+    }
+
+    pub fn ask_update_marked(&mut self) {
+        let us: Vec<Update> = match self.page {
+            Page::Updates => {
+                let Some(r) = &self.report else { return };
+                r.pkgs.iter().filter(|p| self.marked.contains(&p.name)).filter_map(Update::from_pkg).collect()
+            }
+            Page::Packages => {
+                let notes = |f: &Found| self.report.as_ref().and_then(|r| r.pkgs.iter().find(|p| p.name == f.name)).map(|p| p.notes.clone()).unwrap_or_default();
+                self.marked_found().iter().filter_map(|f| Update::from_found(f, notes(f))).collect()
+            }
+        };
+        if us.is_empty() {
+            self.toast(false, "Nothing to update", "None of the marked packages has a newer version");
+        } else {
+            self.ask(Job::Update(us));
+        }
+    }
+
+    pub fn ask_install_marked(&mut self) {
+        let fs: Vec<Found> = self.marked_found().into_iter().filter(|f| f.installed.is_none() && f.repo != "local").collect();
+        if fs.is_empty() {
+            self.toast(false, "Nothing to install", "The marked packages are installed already");
+        } else {
+            self.ask(Job::Install(fs));
+        }
+    }
+
+    /// Typing in a search field edits the text. Space marks only after the arrows moved the selection.
+    fn space_marks(&mut self, ctx: &egui::Context) -> bool {
+        let edited = ctx.input(|i| {
+            i.events.iter().any(|e| match e {
+                Event::Text(t) => t != " ",
+                Event::Key { key: Key::Backspace | Key::Delete, pressed: true, .. } => true,
+                _ => false,
+            })
+        });
+        if edited {
+            self.navigated = false;
+        }
+        if !self.navigated || !ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Space)) {
+            return false;
+        }
+        ctx.input_mut(|i| i.events.retain(|e| !matches!(e, Event::Text(t) if t == " ")));
+        self.mark_selected();
+        true
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
@@ -607,11 +739,19 @@ impl App {
             self.check(ctx);
         }
         if press(Key::U, Modifiers::COMMAND | Modifiers::SHIFT) {
-            match self.page {
-                Page::Updates => self.ask_update_selected(),
-                Page::Packages => {
-                    if let Some(f) = self.browse.selected().cloned() {
-                        self.ask_update_found(&f);
+            let marks = match self.page {
+                Page::Updates => !self.marked.is_empty(),
+                Page::Packages => !self.browse.marked.is_empty(),
+            };
+            if marks {
+                self.ask_update_marked();
+            } else {
+                match self.page {
+                    Page::Updates => self.ask_update_selected(),
+                    Page::Packages => {
+                        if let Some(f) = self.browse.selected().cloned() {
+                            self.ask_update_found(&f);
+                        }
                     }
                 }
             }
@@ -649,8 +789,10 @@ impl App {
             for (k, step) in &steps(page)[..4] {
                 if press(*k, Modifiers::NONE) {
                     self.move_selection(*step);
+                    self.navigated = true;
                 }
             }
+            self.space_marks(ctx);
             return;
         }
         if press(Key::Escape, Modifiers::NONE) {
@@ -659,12 +801,18 @@ impl App {
             } else if !self.filter.is_empty() {
                 self.filter.clear();
                 self.table.dirty = true;
+            } else if !self.marked.is_empty() {
+                self.marked.clear();
             } else {
                 self.table.selected = None;
             }
         }
         if press(Key::Slash, Modifiers::NONE) || press(Key::F, Modifiers::COMMAND) {
             self.table.focus_search = true;
+            self.navigated = false;
+        }
+        if press(Key::Space, Modifiers::NONE) {
+            self.mark_selected();
         }
         if press(Key::Enter, Modifiers::NONE)
             && let Some(url) = self.selected_pkg().map(Pkg::page)
@@ -683,6 +831,13 @@ impl App {
         let id = Id::unique(FIND_ID);
         let typing = ctx.memory(|m| m.has_focus(id));
         let press = |k: Key, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
+        if press(Key::I, Modifiers::COMMAND) {
+            if !self.browse.marked.is_empty() {
+                self.ask_install_marked();
+            } else if let Some(f) = self.browse.selected().filter(|f| f.installed.is_none()).cloned() {
+                self.ask(Job::Install(vec![f]));
+            }
+        }
         if typing {
             if press(Key::Escape, Modifiers::NONE) {
                 if self.browse.query.is_empty() {
@@ -704,13 +859,17 @@ impl App {
             for (k, step) in &steps(page)[..4] {
                 if press(*k, Modifiers::NONE) {
                     self.move_found(*step);
+                    self.navigated = true;
                 }
             }
+            self.space_marks(ctx);
             return;
         }
         if press(Key::Escape, Modifiers::NONE) {
             if self.theme_menu {
                 self.theme_menu = false;
+            } else if !self.browse.marked.is_empty() {
+                self.browse.marked.clear();
             } else if self.browse.table.selected.is_some() {
                 self.browse.table.selected = None;
             } else {
@@ -719,6 +878,10 @@ impl App {
         }
         if press(Key::Slash, Modifiers::NONE) || press(Key::F, Modifiers::COMMAND) {
             self.browse.table.focus_search = true;
+            self.navigated = false;
+        }
+        if press(Key::Space, Modifiers::NONE) {
+            self.mark_selected();
         }
         let selected = self.browse.selected().cloned();
         if let Some(f) = selected {
@@ -726,9 +889,6 @@ impl App {
                 && let Some(url) = f.page()
             {
                 self.open(&url);
-            }
-            if press(Key::I, Modifiers::COMMAND) && f.installed.is_none() {
-                self.ask(Job::Install(f.clone()));
             }
             if press(Key::Delete, Modifiers::NONE) && f.installed.is_some() {
                 self.ask(Job::Remove(f));
@@ -801,8 +961,8 @@ impl App {
         }
         match job {
             Job::Upgrade => Some(h.background_upgrade()),
-            Job::Update(u) => browse::update_background(u, h),
-            Job::Install(f) => browse::install_background(f, h),
+            Job::Update(us) => browse::update_background(us, h),
+            Job::Install(fs) => browse::install_background(fs, h),
             Job::Remove(f) => browse::remove_background(f, h),
         }
     }
@@ -859,6 +1019,7 @@ impl App {
 
     fn start_background(&mut self, ctx: &egui::Context, job: Job, cmd: &str) {
         self.confirm = None;
+        self.clear_marks();
         let script = if self.demo { crate::demo::JOB_SCRIPT } else { cmd };
         // Homebrew needs no root. Every other job gets Upkeep's sudo.
         if self.auth.is_none() && self.helper() != Helper::Brew && !self.demo && let Some(root) = &self.root {
@@ -875,8 +1036,8 @@ impl App {
                 }
                 let plan = match &job {
                     Job::Upgrade if self.report.as_ref().is_some_and(|r| r.pkgs.iter().any(Pkg::is_aur)) => Plan::Mixed,
-                    Job::Install(f) if f.is_aur() => Plan::Aur,
-                    Job::Update(u) if u.aur => Plan::Aur,
+                    Job::Install(fs) => plan(fs.iter().map(Found::is_aur)),
+                    Job::Update(us) => plan(us.iter().map(|u| u.aur)),
                     _ => Plan::Repo,
                 };
                 self.log = Some(JobLog {
@@ -896,6 +1057,7 @@ impl App {
 
     fn start_job(&mut self, ctx: &egui::Context, job: Job) {
         self.confirm = None;
+        self.clear_marks();
         let Some(cmd) = self.job_command(&job) else { return };
         let Some(term) = &self.terminal else {
             self.copied(ctx, &cmd);
@@ -1077,36 +1239,53 @@ impl App {
                     anyway: "Upgrade anyway",
                 }
             }
-            Job::Install(f) => Confirm {
-                title: format!("Install {}?", f.name),
-                body: if f.is_aur() {
-                    "The AUR helper downloads the PKGBUILD, builds the package and asks before it installs.".into()
-                } else {
-                    format!("{} lists the package and its new dependencies and asks before it starts.", pm::title())
-                },
-                cmd,
-                notes: browse::install_notes(f, pending),
-                attention_head: "Read these first",
-                other_head: "Good to know",
-                link: f.pkgbuild().map(|u| ("Read the PKGBUILD".to_string(), u)),
-                action: "Install",
-                anyway: "Install anyway",
-            },
-            Job::Update(u) => Confirm {
-                title: format!("Update {}?", u.name),
-                body: if u.aur {
-                    format!("The AUR helper builds {} {} and asks before it installs. Nothing else updates.", u.name, u.new)
-                } else {
-                    format!("{} shows the change and asks before it starts. Nothing else updates.", pm::title())
-                },
-                cmd,
-                notes: browse::update_notes(u, pending),
-                attention_head: "Read these first",
-                other_head: "Good to know",
-                link: u.pkgbuild_log().map(|l| ("PKGBUILD changes".to_string(), l)),
-                action: "Update",
-                anyway: "Update anyway",
-            },
+            Job::Install(fs) => {
+                let one = fs.first().filter(|_| fs.len() == 1);
+                let aur = fs.iter().filter(|f| f.is_aur()).count();
+                let list = browse::names(&fs.iter().map(|f| f.name.clone()).collect::<Vec<_>>(), 6);
+                Confirm {
+                    title: match one {
+                        Some(f) => format!("Install {}?", f.name),
+                        None => format!("Install {} packages?", fs.len()),
+                    },
+                    body: match (one, aur) {
+                        (Some(_), 1) => "The AUR helper downloads the PKGBUILD, builds the package and asks before it installs.".into(),
+                        (Some(_), _) => format!("{} lists the package and its new dependencies and asks before it starts.", pm::title()),
+                        (None, 0) => format!("{list}. {} lists them with their new dependencies and asks before it starts.", pm::title()),
+                        (None, n) if n == fs.len() => format!("{list}. The AUR helper builds them one by one and asks before it installs."),
+                        (None, _) => format!("{list}. The repo packages install first, then the AUR helper builds the rest."),
+                    },
+                    cmd,
+                    notes: browse::install_notes(fs, pending),
+                    attention_head: "Read these first",
+                    other_head: "Good to know",
+                    link: one.and_then(Found::pkgbuild).map(|u| ("Read the PKGBUILD".to_string(), u)),
+                    action: "Install",
+                    anyway: "Install anyway",
+                }
+            }
+            Job::Update(us) => {
+                let one = us.first().filter(|_| us.len() == 1);
+                let list = browse::names(&us.iter().map(|u| u.name.clone()).collect::<Vec<_>>(), 6);
+                Confirm {
+                    title: match one {
+                        Some(u) => format!("Update {}?", u.name),
+                        None => format!("Update {} packages?", us.len()),
+                    },
+                    body: match one {
+                        Some(u) if u.aur => format!("The AUR helper builds {} {} and asks before it installs. Nothing else updates.", u.name, u.new),
+                        Some(_) => format!("{} shows the change and asks before it starts. Nothing else updates.", pm::title()),
+                        None => format!("{list}. Nothing else updates."),
+                    },
+                    cmd,
+                    notes: browse::update_notes(us, pending),
+                    attention_head: "Read these first",
+                    other_head: "Good to know",
+                    link: one.and_then(Update::pkgbuild_log).map(|l| ("PKGBUILD changes".to_string(), l)),
+                    action: "Update",
+                    anyway: "Update anyway",
+                }
+            }
             Job::Remove(f) => {
                 let d = self.browse.details.get(&f.key()).and_then(Option::as_ref);
                 Confirm {
@@ -1127,7 +1306,61 @@ impl App {
         })
     }
 
-    fn show_toast(&mut self, ctx: &egui::Context, t: &Theme) {
+    /// The number of marked packages and what they can do, at the bottom of the window.
+    fn marks_bar(&mut self, ctx: &egui::Context, t: &Theme) -> bool {
+        let n = match self.page {
+            Page::Updates => self.marked.len(),
+            Page::Packages => self.browse.marked.len(),
+        };
+        if n == 0 || self.confirm.is_some() || self.log.as_ref().is_some_and(|l| !l.hidden) {
+            return false;
+        }
+        let (install, update) = match self.page {
+            Page::Updates => (0, n),
+            Page::Packages => self.marked_counts(),
+        };
+        enum Act {
+            Install,
+            Update,
+            Clear,
+        }
+        let mut act = None;
+        egui::Area::new(Id::unique("upkeep-marks"))
+            .order(Order::Foreground)
+            .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -24.0))
+            .show(ctx, |ui| {
+                let frame = Frame::NONE.fill(t.overlay).corner_radius(10).shadow(t.shadow());
+                frame.inner_margin(Margin { left: 16, right: 10, top: 8, bottom: 8 }).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        ui.label(egui::RichText::new(format!("{n} marked")).font(theme::font(W::SemiBold, 13.0)).color(t.text));
+                        ui.add_space(8.0);
+                        if install > 0 && parts::button(ui, t, &format!("Install {install}"), Btn::Primary, Some(Icon::Down), Some("Ctrl I")).clicked() {
+                            act = Some(Act::Install);
+                        }
+                        let kind = if install > 0 { Btn::Secondary } else { Btn::Primary };
+                        if update > 0 && parts::button(ui, t, &format!("Update {update}"), kind, Some(Icon::Up), Some("Ctrl Shift U")).clicked() {
+                            act = Some(Act::Update);
+                        }
+                        if parts::button(ui, t, "Clear", Btn::Ghost, None, Some("Esc")).clicked() {
+                            act = Some(Act::Clear);
+                        }
+                    });
+                });
+            });
+        match act {
+            Some(Act::Install) => self.ask_install_marked(),
+            Some(Act::Update) => self.ask_update_marked(),
+            Some(Act::Clear) => match self.page {
+                Page::Updates => self.marked.clear(),
+                Page::Packages => self.browse.marked.clear(),
+            },
+            None => {}
+        }
+        true
+    }
+
+    fn show_toast(&mut self, ctx: &egui::Context, t: &Theme, above_bar: bool) {
         let Some(toast) = &self.toast else { return };
         let age = toast.at.elapsed().as_secs_f32();
         let life = if toast.ok { 3.0 } else { 6.0 };
@@ -1145,7 +1378,7 @@ impl App {
         let lift = 8.0 * (1.0 - enter);
         egui::Area::new(Id::unique("toast"))
             .order(Order::Foreground)
-            .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -24.0 + lift))
+            .anchor(Align2::CENTER_BOTTOM, vec2(0.0, if above_bar { -84.0 } else { -24.0 } + lift))
             .interactable(false)
             .show(ctx, |ui| {
                 ui.set_opacity(alpha);
@@ -1235,7 +1468,8 @@ impl eframe::App for App {
         self.show_confirm(&ctx, &t);
         views::joblog::show(&ctx, &t, self);
         views::password::show(&ctx, &t, self);
-        self.show_toast(&ctx, &t);
+        let bar = self.marks_bar(&ctx, &t);
+        self.show_toast(&ctx, &t, bar);
         self.screenshot(&ctx);
     }
 

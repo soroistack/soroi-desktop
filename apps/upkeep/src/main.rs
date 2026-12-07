@@ -28,7 +28,8 @@ const USAGE: &str = "usage: upkeep [--theme <name>] [--page updates|packages] [-
             attention, 1 when the check fails and 3 when something needs attention.
 
 Keys: F5 check again, Ctrl+U upgrade, Tab updates or packages, Ctrl+1 updates, Ctrl+2 packages,
-      / search, arrows select (also while you type), Enter package page, Ctrl+I install, Del remove.";
+      / search, arrows select (also while you type), Space marks for one install or update,
+      Enter package page, Ctrl+I install, Ctrl+Shift+U update, Del remove.";
 
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();

@@ -445,7 +445,7 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
         } else {
             format!("No packages match \u{201c}{}\u{201d}", app.filter.trim())
         };
-        empty(ui, t, body, &msg, "Press Esc to clear the filter, or Tab for the next list.");
+        empty(ui, t, body, &msg, "Press Esc to clear the filter.");
         return;
     }
 
@@ -466,6 +466,7 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     let rows = &app.table.rows;
     let mut picked = None;
     let mut copy = None;
+    let mut mark = None;
     let out = ui
         .scope_builder(UiBuilder::new().max_rect(body), |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -474,8 +475,10 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
                     let pkg = &report.pkgs[i];
                     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::click());
                     let on = selected.as_deref() == Some(pkg.name.as_str());
-                    paint_row(ui, t, r, pkg, on, resp.hovered());
-                    if resp.clicked() || resp.secondary_clicked() {
+                    paint_row(ui, t, r, pkg, on, app.marked.contains(&pkg.name), resp.hovered());
+                    if resp.clicked() && ui.input(|i| i.modifiers.command) {
+                        mark = Some(pkg.name.clone());
+                    } else if resp.clicked() || resp.secondary_clicked() {
                         picked = Some(if on && resp.clicked() { None } else { Some(pkg.name.clone()) });
                     }
                     resp.context_menu(|ui| {
@@ -500,6 +503,15 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     if let Some(s) = copy {
         app.copied(ui.ctx(), &s);
     }
+    if let Some(n) = mark {
+        app.toggle_update(&n);
+    }
+}
+
+/// A marked row: a check in place of the dot.
+pub fn mark(p: &egui::Painter, t: &Theme, c: egui::Pos2) {
+    p.circle_filled(c, 7.0, t.iris);
+    parts::icon(p, c, Icon::Check, 10.0, t.base);
 }
 
 fn sort_arrow(p: &egui::Painter, c: egui::Pos2, desc: bool, color: Color32) {
@@ -508,7 +520,7 @@ fn sort_arrow(p: &egui::Painter, c: egui::Pos2, desc: bool, color: Color32) {
     p.add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
 }
 
-fn paint_row(ui: &Ui, t: &Theme, r: Rect, pkg: &Pkg, on: bool, hover: bool) {
+fn paint_row(ui: &Ui, t: &Theme, r: Rect, pkg: &Pkg, on: bool, marked: bool, hover: bool) {
     let p = ui.painter();
     let fill_rect = r.shrink2(vec2(6.0, 1.0));
     if on {
@@ -525,7 +537,11 @@ fn paint_row(ui: &Ui, t: &Theme, r: Rect, pkg: &Pkg, on: bool, hover: bool) {
         Level::Routine => t.hl_high,
         l => level_color(t, l),
     };
-    p.circle_filled(pos2(xs[0] + 4.0, mid), 4.0, dot_c);
+    if marked {
+        mark(p, t, pos2(xs[0] + 4.0, mid));
+    } else {
+        p.circle_filled(pos2(xs[0] + 4.0, mid), 4.0, dot_c);
+    }
 
     let name_c = if on { t.iris } else { t.text };
     let mut job = LayoutJob::single_section(pkg.name.clone(), egui::TextFormat { font_id: font(W::SemiBold, 13.0), color: name_c, ..Default::default() });

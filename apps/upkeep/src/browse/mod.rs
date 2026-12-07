@@ -6,7 +6,7 @@ pub mod brew;
 pub mod repo;
 
 use std::cmp::{Ordering, Reverse};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
@@ -200,6 +200,8 @@ pub struct Browse {
     /// From the update check: name to the version that waits for the upgrade.
     updates: HashMap<String, String>,
     pub table: Table,
+    /// Packages marked with Space for one install or update, by key. They stay marked when a search hides them.
+    pub marked: BTreeMap<String, Found>,
     tx: Sender<Msg>,
     rx: Receiver<Msg>,
 }
@@ -224,6 +226,7 @@ impl Browse {
             local_builds: Vec::new(),
             updates: HashMap::new(),
             table: Table { dirty: true, ..Table::default() },
+            marked: BTreeMap::new(),
             tx,
             rx,
         }
@@ -490,35 +493,63 @@ pub fn safe_name(n: &str) -> bool {
     !n.is_empty() && !n.starts_with(['-', '.']) && n.chars().all(|c| c.is_ascii_alphanumeric() || "@._+-".contains(c))
 }
 
-pub fn install_command(f: &Found, helper: Helper) -> Option<String> {
-    if !safe_name(&f.name) || !safe_name(&f.repo) || f.repo == "local" {
+pub fn install_command(fs: &[Found], helper: Helper) -> Option<String> {
+    if fs.is_empty() || fs.iter().any(|f| !safe_name(&f.name) || !safe_name(&f.repo) || f.repo == "local") {
         return None;
     }
     if helper == Helper::Brew {
-        return Some(format!("brew install {}{}", cask_flag(&f.repo), f.name));
+        return Some(brew("install", fs.iter().map(|f| (f.repo.as_str(), f.name.as_str()))));
     }
     if let Helper::Apt { sudo } = helper {
         // The system lists can be old, and the repos delete old files, so apt updates the lists first.
-        let name = apt::bare(&f.name);
+        let names = join(fs.iter().map(|f| apt::bare(&f.name)));
         return Some(if sudo {
-            format!("sudo apt update && sudo apt install {name}")
+            format!("sudo apt update && sudo apt install {names}")
         } else {
-            format!("su -c 'apt update && apt install {name}'")
+            format!("su -c 'apt update && apt install {names}'")
         });
     }
-    if !f.is_aur() {
-        return Some(format!("sudo pacman -S {}/{}", f.repo, f.name));
+    let (aur, repo): (Vec<&Found>, Vec<&Found>) = fs.iter().partition(|f| f.is_aur());
+    let mut parts = Vec::new();
+    if !repo.is_empty() {
+        parts.push(format!("sudo pacman -S {}", join(repo.iter().map(|f| format!("{}/{}", f.repo, f.name)))));
     }
-    Some(match helper {
-        Helper::Yay => format!("yay -S --aur {}", f.name),
-        Helper::Paru => format!("paru -S --aur {}", f.name),
-        Helper::Pacman | Helper::Apt { .. } | Helper::Brew => {
-            let base = f.base();
-            if !safe_name(base) {
-                return None;
-            }
-            format!("cd \"$(mktemp -d)\" && git clone https://aur.archlinux.org/{base}.git && cd {base} && makepkg -si")
-        }
+    if !aur.is_empty() {
+        let names = join(aur.iter().map(|f| f.name.as_str()));
+        parts.push(match helper {
+            Helper::Yay => format!("yay -S --aur {names}"),
+            Helper::Paru => format!("paru -S --aur {names}"),
+            Helper::Pacman | Helper::Apt { .. } | Helper::Brew => makepkg(aur.iter().map(|f| f.base()), "")?,
+        });
+    }
+    Some(parts.join(" && "))
+}
+
+fn join<S: AsRef<str>>(v: impl Iterator<Item = S>) -> String {
+    v.map(|x| x.as_ref().to_string()).collect::<Vec<_>>().join(" ")
+}
+
+/// One `brew` call for the formulae and one for the casks.
+fn brew<'a>(verb: &str, pkgs: impl Iterator<Item = (&'a str, &'a str)>) -> String {
+    let (casks, formulae): (Vec<_>, Vec<_>) = pkgs.partition(|(repo, _)| *repo == "cask");
+    let mut parts = Vec::new();
+    if !formulae.is_empty() {
+        parts.push(format!("brew {verb} {}", join(formulae.iter().map(|p| p.1))));
+    }
+    if !casks.is_empty() {
+        parts.push(format!("brew {verb} --cask {}", join(casks.iter().map(|p| p.1))));
+    }
+    parts.join(" && ")
+}
+
+/// Builds AUR packages without a helper, one after the other. Each one gets its own temp folder.
+fn makepkg<'a>(bases: impl Iterator<Item = &'a str>, flags: &str) -> Option<String> {
+    let steps: Vec<String> = bases
+        .map(|b| safe_name(b).then(|| format!("cd \"$(mktemp -d)\" && git clone https://aur.archlinux.org/{b}.git && cd {b} && makepkg -si{flags}")))
+        .collect::<Option<_>>()?;
+    Some(match steps.as_slice() {
+        [one] => one.clone(),
+        _ => steps.iter().map(|x| format!("({x})")).collect::<Vec<_>>().join(" && "),
     })
 }
 
@@ -586,54 +617,80 @@ impl Update {
     }
 }
 
-/// Updates one package and leaves the rest of the upgrade for later.
-pub fn update_command(u: &Update, helper: Helper) -> Option<String> {
-    if !safe_name(&u.name) || !safe_name(&u.repo) || !safe_name(&u.base) {
+/// Updates the given packages and leaves the rest of the upgrade for later.
+pub fn update_command(us: &[Update], helper: Helper) -> Option<String> {
+    if us.is_empty() || us.iter().any(|u| !safe_name(&u.name) || !safe_name(&u.repo) || !safe_name(&u.base)) {
         return None;
     }
     if helper == Helper::Brew {
-        return Some(format!("brew upgrade {}{}", cask_flag(&u.repo), u.name));
+        return Some(brew("upgrade", us.iter().map(|u| (u.repo.as_str(), u.name.as_str()))));
     }
     if let Helper::Apt { sudo } = helper {
-        let name = apt::bare(&u.name);
+        let names = join(us.iter().map(|u| apt::bare(&u.name)));
         return Some(if sudo {
-            format!("sudo apt update && sudo apt install --only-upgrade {name}")
+            format!("sudo apt update && sudo apt install --only-upgrade {names}")
         } else {
-            format!("su -c 'apt update && apt install --only-upgrade {name}'")
+            format!("su -c 'apt update && apt install --only-upgrade {names}'")
         });
     }
-    if !u.aur {
+    let (aur, repo): (Vec<&Update>, Vec<&Update>) = us.iter().partition(|u| u.aur);
+    let mut parts = Vec::new();
+    if !repo.is_empty() {
         // The check syncs a temporary database, so the system one can lack the new version: -y syncs it first.
-        return Some(format!("sudo pacman -Sy --needed {}/{}", u.repo, u.name));
+        parts.push(format!("sudo pacman -Sy --needed {}", join(repo.iter().map(|u| format!("{}/{}", u.repo, u.name)))));
     }
+    if !aur.is_empty() {
+        let names = join(aur.iter().map(|u| u.name.as_str()));
+        parts.push(match helper {
+            Helper::Yay => format!("yay -S --aur --needed {names}"),
+            Helper::Paru => format!("paru -S --aur --needed {names}"),
+            Helper::Pacman | Helper::Apt { .. } | Helper::Brew => makepkg(aur.iter().map(|u| u.base.as_str()), "")?,
+        });
+    }
+    Some(parts.join(" && "))
+}
+
+/// `update_command` without a terminal and without questions. `sudo` is Upkeep's own, so the window asks for the password.
+pub fn update_background(us: &[Update], helper: Helper) -> Option<String> {
+    let cmd = update_command(us, helper)?;
+    let names = join(us.iter().map(|u| apt::bare(&u.name)));
     Some(match helper {
-        Helper::Yay => format!("yay -S --aur --needed {}", u.name),
-        Helper::Paru => format!("paru -S --aur --needed {}", u.name),
-        Helper::Pacman | Helper::Apt { .. } | Helper::Brew => {
-            format!("cd \"$(mktemp -d)\" && git clone https://aur.archlinux.org/{0}.git && cd {0} && makepkg -si", u.base)
+        Helper::Brew => cmd,
+        Helper::Apt { .. } => crate::check::apt_background(&format!("install --only-upgrade {names}"), true),
+        _ => {
+            let (aur, repo): (Vec<&Update>, Vec<&Update>) = us.iter().partition(|u| u.aur);
+            let mut parts = Vec::new();
+            if !repo.is_empty() {
+                let names = join(repo.iter().map(|u| format!("{}/{}", u.repo, u.name)));
+                parts.push(format!("sudo pacman -Sy --needed --noconfirm --color never {names}"));
+            }
+            if !aur.is_empty() {
+                parts.push(aur_background("-S --aur --needed", aur.iter().map(|u| (u.name.as_str(), u.base.as_str())), helper)?);
+            }
+            parts.join(" && ")
         }
     })
 }
 
-/// `update_command` without a terminal and without questions. `sudo` is Upkeep's own, so the window asks for the password.
-pub fn update_background(u: &Update, helper: Helper) -> Option<String> {
-    let cmd = update_command(u, helper)?;
-    Some(match helper {
-        Helper::Brew => cmd,
-        Helper::Apt { .. } => crate::check::apt_background(&format!("install --only-upgrade {}", apt::bare(&u.name)), true),
-        _ if !u.aur => format!("sudo pacman -Sy --needed --noconfirm --color never {}/{}", u.repo, u.name),
-        _ => aur_background("-S --aur --needed", &u.name, &u.base, helper),
-    })
-}
-
 /// `install_command` without a terminal and without questions.
-pub fn install_background(f: &Found, helper: Helper) -> Option<String> {
-    let cmd = install_command(f, helper)?;
+pub fn install_background(fs: &[Found], helper: Helper) -> Option<String> {
+    let cmd = install_command(fs, helper)?;
+    let names = join(fs.iter().map(|f| apt::bare(&f.name)));
     Some(match helper {
         Helper::Brew => cmd,
-        Helper::Apt { .. } => crate::check::apt_background(&format!("install {}", apt::bare(&f.name)), true),
-        _ if !f.is_aur() => format!("sudo pacman -S --noconfirm --color never {}/{}", f.repo, f.name),
-        _ => aur_background("-S --aur", &f.name, f.base(), helper),
+        Helper::Apt { .. } => crate::check::apt_background(&format!("install {names}"), true),
+        _ => {
+            let (aur, repo): (Vec<&Found>, Vec<&Found>) = fs.iter().partition(|f| f.is_aur());
+            let mut parts = Vec::new();
+            if !repo.is_empty() {
+                let names = join(repo.iter().map(|f| format!("{}/{}", f.repo, f.name)));
+                parts.push(format!("sudo pacman -S --noconfirm --color never {names}"));
+            }
+            if !aur.is_empty() {
+                parts.push(aur_background("-S --aur", aur.iter().map(|f| (f.name.as_str(), f.base())), helper)?);
+            }
+            parts.join(" && ")
+        }
     })
 }
 
@@ -648,14 +705,14 @@ pub fn remove_background(f: &Found, helper: Helper) -> Option<String> {
 }
 
 /// makepkg calls `sudo` to install the dependencies and the package, so Upkeep's sudo asks there too.
-fn aur_background(args: &str, name: &str, base: &str, helper: Helper) -> String {
-    match helper {
-        Helper::Yay => format!("yay {args} {} {name}", crate::check::YAY_QUIET),
-        Helper::Paru => format!("paru {args} {} {name}", crate::check::PARU_QUIET),
-        _ => format!(
-            "cd \"$(mktemp -d)\" && git clone https://aur.archlinux.org/{base}.git && cd {base} && makepkg -si --noconfirm"
-        ),
-    }
+/// Takes `(name, base)` pairs.
+fn aur_background<'a>(args: &str, pkgs: impl Iterator<Item = (&'a str, &'a str)>, helper: Helper) -> Option<String> {
+    let (names, bases): (Vec<&str>, Vec<&str>) = pkgs.unzip();
+    Some(match helper {
+        Helper::Yay => format!("yay {args} {} {}", crate::check::YAY_QUIET, names.join(" ")),
+        Helper::Paru => format!("paru {args} {} {}", crate::check::PARU_QUIET, names.join(" ")),
+        _ => makepkg(bases.into_iter(), " --noconfirm")?,
+    })
 }
 
 /// Homebrew needs `--cask` for apps.
@@ -663,27 +720,33 @@ fn cask_flag(repo: &str) -> &'static str {
     if repo == "cask" { "--cask " } else { "" }
 }
 
-/// What to know before one package updates alone. `pending` is the number of packages in the whole upgrade.
-pub fn update_notes(u: &Update, pending: usize) -> Vec<Note> {
-    let mut v: Vec<Note> = u.notes.iter().filter(|n| n.level != Level::Routine).cloned().collect();
-    let others = pending.saturating_sub(1);
+/// What to know before some packages update alone. `pending` is the number of packages in the whole upgrade.
+pub fn update_notes(us: &[Update], pending: usize) -> Vec<Note> {
+    let many = us.len() > 1;
+    let mut v: Vec<Note> = us
+        .iter()
+        .flat_map(|u| u.notes.iter().filter(|n| n.level != Level::Routine).map(move |n| named(n.clone(), &u.name, many)))
+        .collect();
+    let others = pending.saturating_sub(us.len());
     if !pm::aur() || others == 0 {
         return v;
     }
-    if u.aur {
+    if us.iter().any(|u| u.aur) {
         v.push(Note::new(
             Level::Caution,
             "builds now",
-            "It builds against the libraries installed now. If one of them waits for an update, rebuild it after the full upgrade.",
+            "AUR packages build against the libraries installed now. If one of them waits for an update, rebuild after the full upgrade.",
         ));
-    } else {
+    }
+    let repo: Vec<String> = us.iter().filter(|u| !u.aur).map(|u| u.name.clone()).collect();
+    if !repo.is_empty() {
         v.push(Note::new(
             Level::Caution,
             "partial upgrade",
             format!(
-                "Arch supports full upgrades only. This syncs the package database and updates {} with the dependencies it needs. \
+                "Arch supports full upgrades only. This syncs the package database and updates {} with the dependencies they need. \
                  {} wait: run the full upgrade soon, and before you install anything else.",
-                u.name,
+                names(&repo, 5),
                 crate::format::count(others, "other package", "other packages")
             ),
         ));
@@ -691,7 +754,16 @@ pub fn update_notes(u: &Update, pending: usize) -> Vec<Note> {
     v
 }
 
-fn names(v: &[String], max: usize) -> String {
+/// With several packages in one job, a note says which package it is about.
+fn named(mut n: Note, name: &str, many: bool) -> Note {
+    if many {
+        n.text = format!("{name}: {}", n.text);
+    }
+    n
+}
+
+/// `a, b, c and 4 more`.
+pub fn names(v: &[String], max: usize) -> String {
     let mut s = v.iter().take(max).cloned().collect::<Vec<_>>().join(", ");
     if v.len() > max {
         s.push_str(&format!(" and {} more", v.len() - max));
@@ -700,15 +772,19 @@ fn names(v: &[String], max: usize) -> String {
 }
 
 /// What to know before an install. `pending` is the number of packages that wait for an upgrade.
-pub fn install_notes(f: &Found, pending: usize) -> Vec<Note> {
+pub fn install_notes(fs: &[Found], pending: usize) -> Vec<Note> {
+    let many = fs.len() > 1;
     let mut v = Vec::new();
-    if let Some(a) = f.aur.as_ref().filter(|_| f.is_aur()) {
+    for (f, a) in fs.iter().filter_map(|f| f.aur.as_ref().filter(|_| f.is_aur()).map(|a| (f, a))) {
         if a.maintainer.is_none() {
-            v.push(Note::new(Level::Attention, "orphan", "Nobody maintains this AUR package. Its PKGBUILD can be old or broken."));
+            let n = Note::new(Level::Attention, "orphan", "Nobody maintains this AUR package. Its PKGBUILD can be old or broken.");
+            v.push(named(n, &f.name, many));
         }
         if let Some(o) = a.out_of_date {
-            v.push(Note::new(Level::Caution, "out of date", format!("Flagged out of date on {}.", date::day(o))));
+            v.push(named(Note::new(Level::Caution, "out of date", format!("Flagged out of date on {}.", date::day(o))), &f.name, many));
         }
+    }
+    if fs.iter().any(Found::is_aur) {
         v.push(Note::new(Level::Caution, "AUR", "AUR packages are made by users, not by Arch. Read the PKGBUILD before it builds."));
     }
     // Debian supports installing with updates pending. Arch does not.
@@ -784,55 +860,76 @@ mod tests {
     }
 
     #[test]
+    fn many_packages_in_one_command() {
+        let v = [Found::new("vim", "extra", "9-1"), Found::new("yay", "aur", "12-1"), Found::new("git", "extra", "2-1"), Found::new("paru", "aur", "2-1")];
+        assert_eq!(install_command(&v, Helper::Yay).as_deref(), Some("sudo pacman -S extra/vim extra/git && yay -S --aur yay paru"));
+        let built = install_command(&v[1..2], Helper::Pacman).unwrap();
+        assert!(!built.starts_with('('));
+        let built = install_command(&[v[1].clone(), v[3].clone()], Helper::Pacman).unwrap();
+        assert!(built.starts_with("(cd ") && built.contains("makepkg -si) && (cd "));
+        let bg = install_background(&v, Helper::Yay).unwrap();
+        assert!(bg.starts_with("sudo pacman -S --noconfirm --color never extra/vim extra/git && yay -S --aur "));
+        assert!(bg.ends_with(" yay paru"));
+        let mut odd = v.to_vec();
+        odd.push(Found::new("x; rm -rf ~", "aur", "1"));
+        assert!(install_command(&odd, Helper::Yay).is_none());
+        let brew = [Found::new("jq", "core", "1"), Found::new("firefox", "cask", "1")];
+        assert_eq!(install_command(&brew, Helper::Brew).as_deref(), Some("brew install jq && brew install --cask firefox"));
+        let us: Vec<Update> = ["vim", "git"].iter().map(|n| Update::from_pkg(&Pkg::new(n, "extra", Some("1"), "2")).unwrap()).collect();
+        assert_eq!(update_command(&us, Helper::Yay).as_deref(), Some("sudo pacman -Sy --needed extra/vim extra/git"));
+        assert!(install_command(&[], Helper::Yay).is_none());
+    }
+
+    #[test]
     fn commands_refuse_odd_names() {
         let f = Found::new("yay", "aur", "12-1");
-        assert_eq!(install_command(&f, Helper::Yay).as_deref(), Some("yay -S --aur yay"));
-        assert!(install_command(&f, Helper::Pacman).unwrap().ends_with("cd yay && makepkg -si"));
-        assert_eq!(install_command(&Found::new("vim", "extra", "9-1"), Helper::Yay).as_deref(), Some("sudo pacman -S extra/vim"));
+        assert_eq!(install_command(std::slice::from_ref(&f), Helper::Yay).as_deref(), Some("yay -S --aur yay"));
+        assert!(install_command(std::slice::from_ref(&f), Helper::Pacman).unwrap().ends_with("cd yay && makepkg -si"));
+        assert_eq!(install_command(&[Found::new("vim", "extra", "9-1")], Helper::Yay).as_deref(), Some("sudo pacman -S extra/vim"));
         assert_eq!(remove_command(&Found::new("libc++", "extra", "1-1"), Helper::Yay).as_deref(), Some("sudo pacman -Rs libc++"));
-        assert!(install_command(&Found::new("x; rm -rf ~", "aur", "1"), Helper::Yay).is_none());
+        assert!(install_command(&[Found::new("x; rm -rf ~", "aur", "1")], Helper::Yay).is_none());
         assert!(remove_command(&Found::new("--noconfirm", "extra", "1"), Helper::Yay).is_none());
-        assert!(install_command(&Found::new("own-build", "local", "1"), Helper::Yay).is_none());
+        assert!(install_command(&[Found::new("own-build", "local", "1")], Helper::Yay).is_none());
         let apt = Helper::Apt { sudo: true };
         let vim = Found::new("vim", "bookworm", "2:9.0-1");
-        assert_eq!(install_command(&vim, apt).as_deref(), Some("sudo apt update && sudo apt install vim"));
+        assert_eq!(install_command(std::slice::from_ref(&vim), apt).as_deref(), Some("sudo apt update && sudo apt install vim"));
         assert_eq!(remove_command(&vim, apt).as_deref(), Some("sudo apt remove --autoremove vim"));
         assert_eq!(remove_command(&vim, Helper::Apt { sudo: false }).as_deref(), Some("su -c 'apt remove --autoremove vim'"));
-        assert!(install_command(&Found::new("own-tool", "local", "1"), apt).is_none());
-        assert!(install_command(&Found::new("x'; rm -rf ~", "bookworm", "1"), apt).is_none());
+        assert!(install_command(&[Found::new("own-tool", "local", "1")], apt).is_none());
+        assert!(install_command(&[Found::new("x'; rm -rf ~", "bookworm", "1")], apt).is_none());
     }
 
     #[test]
     fn update_commands() {
         let mut vim = Pkg::new("vim", "extra", Some("9.1-1"), "9.1-2");
         let u = Update::from_pkg(&vim).unwrap();
-        assert_eq!(update_command(&u, Helper::Yay).as_deref(), Some("sudo pacman -Sy --needed extra/vim"));
+        assert_eq!(update_command(std::slice::from_ref(&u), Helper::Yay).as_deref(), Some("sudo pacman -Sy --needed extra/vim"));
         vim.repo = "aur".into();
         vim.aur = Some(AurInfo { base: "vim-git".into(), maintainer: None, out_of_date: None, last_modified: 0, votes: 0, popularity: 0.0 });
         let u = Update::from_pkg(&vim).unwrap();
-        assert_eq!(update_command(&u, Helper::Paru).as_deref(), Some("paru -S --aur --needed vim"));
-        assert!(update_command(&u, Helper::Pacman).unwrap().ends_with("aur.archlinux.org/vim-git.git && cd vim-git && makepkg -si"));
+        assert_eq!(update_command(std::slice::from_ref(&u), Helper::Paru).as_deref(), Some("paru -S --aur --needed vim"));
+        assert!(update_command(std::slice::from_ref(&u), Helper::Pacman).unwrap().ends_with("aur.archlinux.org/vim-git.git && cd vim-git && makepkg -si"));
         assert_eq!(u.pkgbuild_log().as_deref(), Some("https://aur.archlinux.org/cgit/aur.git/log/?h=vim-git"));
         let apt = Update::from_pkg(&Pkg::new("curl", "bookworm-security", Some("7.88-1"), "7.88-2")).unwrap();
-        assert_eq!(update_command(&apt, Helper::Apt { sudo: true }).as_deref(), Some("sudo apt update && sudo apt install --only-upgrade curl"));
+        assert_eq!(update_command(std::slice::from_ref(&apt), Helper::Apt { sudo: true }).as_deref(), Some("sudo apt update && sudo apt install --only-upgrade curl"));
         assert!(Update::from_pkg(&Pkg::new("libnew", "extra", None, "1-1")).is_none());
         let odd = Update::from_pkg(&Pkg::new("x; rm -rf ~", "extra", Some("1"), "2")).unwrap();
-        assert!(update_command(&odd, Helper::Yay).is_none());
+        assert!(update_command(std::slice::from_ref(&odd), Helper::Yay).is_none());
     }
 
     #[test]
     fn background_jobs() {
         let u = Update::from_pkg(&Pkg::new("vim", "extra", Some("9.1-1"), "9.1-2")).unwrap();
-        assert_eq!(update_background(&u, Helper::Yay).as_deref(), Some("sudo pacman -Sy --needed --noconfirm --color never extra/vim"));
+        assert_eq!(update_background(std::slice::from_ref(&u), Helper::Yay).as_deref(), Some("sudo pacman -Sy --needed --noconfirm --color never extra/vim"));
         let aur = Update { aur: true, base: "vim-git".into(), ..u };
-        assert!(update_background(&aur, Helper::Yay).unwrap().starts_with("yay -S --aur --needed --noconfirm --color never --sudo sudo"));
-        assert!(update_background(&aur, Helper::Pacman).unwrap().ends_with("cd vim-git && makepkg -si --noconfirm"));
+        assert!(update_background(std::slice::from_ref(&aur), Helper::Yay).unwrap().starts_with("yay -S --aur --needed --noconfirm --color never --sudo sudo"));
+        assert!(update_background(std::slice::from_ref(&aur), Helper::Pacman).unwrap().ends_with("cd vim-git && makepkg -si --noconfirm"));
         let deb = Update::from_pkg(&Pkg::new("curl", "bookworm", Some("1"), "2")).unwrap();
-        assert!(update_background(&deb, Helper::Apt { sudo: false }).unwrap().ends_with("install --only-upgrade curl'"));
+        assert!(update_background(std::slice::from_ref(&deb), Helper::Apt { sudo: false }).unwrap().ends_with("install --only-upgrade curl'"));
         let vim = Found::new("vim", "extra", "9.1-2");
-        assert_eq!(install_background(&vim, Helper::Pacman).as_deref(), Some("sudo pacman -S --noconfirm --color never extra/vim"));
+        assert_eq!(install_background(std::slice::from_ref(&vim), Helper::Pacman).as_deref(), Some("sudo pacman -S --noconfirm --color never extra/vim"));
         assert_eq!(remove_background(&vim, Helper::Yay).as_deref(), Some("sudo pacman -Rs --noconfirm --color never vim"));
-        assert!(install_background(&Found::new("x'; rm -rf ~", "extra", "1"), Helper::Pacman).is_none());
+        assert!(install_background(&[Found::new("x'; rm -rf ~", "extra", "1")], Helper::Pacman).is_none());
         let deb = Found::new("vim", "bookworm", "2:9.0-1");
         assert!(!remove_background(&deb, Helper::Apt { sudo: true }).unwrap().contains("apt-get update"));
     }
