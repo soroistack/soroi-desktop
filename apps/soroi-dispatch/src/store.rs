@@ -46,10 +46,82 @@ pub fn path() -> Option<PathBuf> {
 
 pub fn load() -> Board {
     let Some(p) = path() else { return Board::default() };
-    match std::fs::read_to_string(&p) {
-        Ok(text) => parse(&text),
-        Err(_) => Board::default(),
+    let Ok(text) = std::fs::read_to_string(&p) else { return Board::default() };
+    // An unreadable file would be replaced by an empty board on the first save. Keep it aside.
+    if serde_json::from_str::<Value>(&text).is_err() {
+        let aside = p.with_extension(format!("json.broken-{}", crate::format::now()));
+        let _ = std::fs::rename(&p, &aside);
+        eprintln!("soroi-dispatch: cannot read {}, kept it as {}", p.display(), aside.display());
+        return Board::default();
     }
+    parse(&text)
+}
+
+/// Locks the board for this window. `None`: another Dispatch window has it open.
+/// The lock goes away when the file closes, also when the window crashes.
+pub fn lock() -> Option<std::fs::File> {
+    let p = path()?.with_file_name("window.lock");
+    std::fs::create_dir_all(p.parent()?).ok()?;
+    let f = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(&p).ok()?;
+    match f.try_lock() {
+        Ok(()) => Some(f),
+        Err(std::fs::TryLockError::WouldBlock) => None,
+        // A file system without locks: open anyway rather than never.
+        Err(std::fs::TryLockError::Error(_)) => Some(f),
+    }
+}
+
+/// Asks the open window to come to the front.
+pub fn ask_raise() {
+    if let Some(p) = path() {
+        let _ = std::fs::write(p.with_file_name("raise"), "");
+    }
+}
+
+/// True once after another start of Dispatch called [`ask_raise`].
+pub fn take_raise() -> bool {
+    path().is_some_and(|p| std::fs::remove_file(p.with_file_name("raise")).is_ok())
+}
+
+const BACKUPS: usize = 10;
+
+/// Copies tasks.json to `backups/` at each start and keeps the newest copies.
+pub fn backup() {
+    let Some(p) = path() else { return };
+    let Some(dir) = p.parent().map(|d| d.join("backups")) else { return };
+    if !p.is_file() || std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let _ = std::fs::copy(&p, dir.join(format!("tasks-{ms}.json")));
+    let mut old: Vec<PathBuf> = std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()).collect();
+    old.sort();
+    for f in old.iter().rev().skip(BACKUPS) {
+        let _ = std::fs::remove_file(f);
+    }
+}
+
+/// When the file was last written, to see a write by someone else.
+pub type Stamp = Option<(u64, std::time::SystemTime)>;
+
+pub fn stamp() -> Stamp {
+    let m = std::fs::metadata(path()?).ok()?;
+    Some((m.len(), m.modified().ok()?))
+}
+
+/// Takes the cards someone else added to the file since `since`, so a save never drops them.
+/// Cards with an id this board already used stay as this board has them (or deleted).
+pub fn take_newer(board: &mut Board, since: Stamp) -> usize {
+    if stamp() == since {
+        return 0;
+    }
+    let disk = load();
+    let known = board.last_id.max(board.tasks.iter().map(|t| t.id).max().unwrap_or(0));
+    let newer: Vec<Task> = disk.tasks.into_iter().filter(|t| t.id > known).collect();
+    board.last_id = board.last_id.max(disk.last_id);
+    let n = newer.len();
+    board.tasks.extend(newer);
+    n
 }
 
 /// Writes to a temp file first, so a crash never leaves half a file.
@@ -212,6 +284,45 @@ mod tests {
         assert_eq!(b.new_id(), 11);
         assert_eq!(parse("not json"), Board::default());
         assert_eq!(parse(r#"{"tasks":[{"title":"no id"}]}"#).tasks.len(), 0);
+    }
+
+    #[test]
+    fn one_window_and_no_lost_tasks() {
+        let dir = std::env::temp_dir().join(format!("dispatch-store-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // SAFETY: no other test in this crate reads the environment.
+        unsafe { std::env::set_var("XDG_DATA_HOME", &dir) };
+
+        let first = lock().expect("first window gets the lock");
+        assert!(lock().is_none(), "second window must not open");
+        drop(first);
+        assert!(lock().is_some(), "lock is free after the window closes");
+
+        let task = |id| Task::new(id, "t", PathBuf::from("/"), "p");
+        let mut mine = Board { tasks: vec![task(1), task(2)], last_id: 2, ..Default::default() };
+        save(&mine).unwrap();
+        let since = stamp();
+        assert_eq!(take_newer(&mut mine, since), 0);
+
+        // Another writer added task 3 and dropped task 2.
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        save(&Board { tasks: vec![task(1), task(3)], last_id: 3, ..Default::default() }).unwrap();
+        assert_eq!(take_newer(&mut mine, since), 1);
+        assert_eq!(mine.tasks.iter().map(|t| t.id).collect::<Vec<_>>(), [1, 2, 3]);
+        assert_eq!(mine.last_id, 3);
+
+        for _ in 0..BACKUPS + 3 {
+            backup();
+            std::thread::sleep(std::time::Duration::from_millis(3));
+        }
+        assert_eq!(std::fs::read_dir(dir.join("soroi-dispatch/backups")).unwrap().count(), BACKUPS);
+
+        std::fs::write(path().unwrap(), "{ not json").unwrap();
+        assert_eq!(load(), Board::default());
+        assert!(!path().unwrap().exists(), "broken file moves aside");
+        let kept = std::fs::read_dir(dir.join("soroi-dispatch")).unwrap().flatten();
+        assert!(kept.into_iter().any(|e| e.file_name().to_string_lossy().contains("broken")));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

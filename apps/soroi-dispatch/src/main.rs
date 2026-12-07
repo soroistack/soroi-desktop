@@ -67,6 +67,13 @@ fn main() -> Result<(), String> {
         eprintln!("soroi-dispatch: {e}\n\n{USAGE}");
         std::process::exit(2);
     });
+    // Two windows would each save their own board, and the last one to save drops the other's tasks.
+    let _lock = if opts.demo { None } else { store::lock() };
+    if !opts.demo && _lock.is_none() {
+        store::ask_raise();
+        eprintln!("soroi-dispatch: Dispatch is already open");
+        return Ok(());
+    }
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Dispatch")
         .with_app_id("soroi-dispatch")

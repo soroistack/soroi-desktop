@@ -249,6 +249,8 @@ pub struct App {
     rushing: HashSet<u64>,
     dirty: bool,
     saved: Instant,
+    /// tasks.json as this window last read or wrote it.
+    disk: store::Stamp,
     system_palette: Option<Palette>,
     applied: Option<Theme>,
     ctx: egui::Context,
@@ -276,6 +278,10 @@ impl App {
         }
         if opts.demo {
             settings.account = "claudep".into();
+        }
+        if !opts.demo {
+            store::backup();
+            watch_raise(&cc.egui_ctx);
         }
         let mut board = if opts.demo { demo::board() } else { store::load() };
         for t in board.tasks.iter_mut().filter(|_| !opts.demo) {
@@ -372,6 +378,7 @@ impl App {
             skill_shown: false,
             dirty: false,
             saved: Instant::now(),
+            disk: if opts.demo { None } else { store::stamp() },
             system_palette: theme::detect_system(),
             applied: None,
             ctx: cc.egui_ctx.clone(),
@@ -1851,9 +1858,14 @@ impl App {
         if self.demo || !self.dirty {
             return;
         }
+        let added = store::take_newer(&mut self.board, self.disk);
+        if added > 0 {
+            self.say(&format!("Kept {added} task{} another Dispatch saved", if added == 1 { "" } else { "s" }));
+        }
         if let Err(e) = store::save(&self.board) {
             eprintln!("soroi-dispatch: cannot save tasks: {e}");
         }
+        self.disk = store::stamp();
         self.dirty = false;
         self.saved = Instant::now();
     }
@@ -2523,6 +2535,21 @@ fn take_clip(ctx: &egui::Context, event: &Event, field: Option<egui::Id>) -> boo
 /// Drops typed letters when no field has focus, so a key like `r` does not land in the reply box it opens.
 fn drop_text(ctx: &egui::Context) {
     ctx.input_mut(|i| i.events.retain(|e| !matches!(e, Event::Text(_))));
+}
+
+/// Brings the window to the front when another start of Dispatch asks for it.
+fn watch_raise(ctx: &egui::Context) {
+    let ctx = ctx.clone();
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(Duration::from_millis(300));
+            if store::take_raise() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                ctx.request_repaint();
+            }
+        }
+    });
 }
 
 impl Drop for App {
