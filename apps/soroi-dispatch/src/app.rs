@@ -1652,6 +1652,19 @@ impl App {
                 self.focus_reply = true;
             }
             self.history_keys(ctx, id);
+            let (offset, view, content) = self.log_view;
+            // Half a page, so the line you read stays in view.
+            let page = (view / 2.0).max(60.0);
+            for (k, m, to) in [
+                (K::PageUp, Modifiers::NONE, offset - page),
+                (K::PageDown, Modifiers::NONE, offset + page),
+                (K::PageUp, Modifiers::COMMAND, 0.0),
+                (K::PageDown, Modifiers::COMMAND, content),
+            ] {
+                if take(ctx, k, m) {
+                    self.log_scroll = Some(to.clamp(0.0, (content - view).max(0.0)));
+                }
+            }
             if take(ctx, K::Enter, Modifiers::ALT) {
                 self.send_now(id);
                 return;
