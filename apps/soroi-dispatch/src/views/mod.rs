@@ -84,6 +84,21 @@ fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32) {
     };
     for detail in [2, 1, 0] {
         let mut pieces = Vec::new();
+        if app.updating {
+            pieces.extend([
+                Piece::Open,
+                Piece::Text("Updating Claude Code\u{2026}".into(), W::Medium, 12.0, t.muted),
+                Piece::Close,
+            ]);
+        } else if let Some(v) = &app.claude_update {
+            pieces.extend([
+                Piece::Open,
+                Piece::Text(format!("Claude Code {v} available"), W::SemiBold, 12.0, t.readable(t.gold, t.surface)),
+                Piece::Gap(8.0),
+                Piece::Text("Shift U".into(), W::Medium, 11.0, t.muted),
+                Piece::Close,
+            ]);
+        }
         for a in &app.accounts {
             let u = app.usage(&a.name);
             if u.is_none() && !several {
@@ -95,6 +110,10 @@ fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32) {
             if several {
                 pieces.push(Piece::Open);
                 pieces.push(Piece::Text(a.shown().to_string(), W::SemiBold, 13.0, t.text));
+                pieces.push(Piece::Gap(12.0));
+            }
+            if app.resets.contains(&a.name) {
+                pieces.push(Piece::Text("reset saved".into(), W::SemiBold, 11.0, t.readable(t.gold, t.surface)));
                 pieces.push(Piece::Gap(12.0));
             }
             let Some(u) = u else {
@@ -206,6 +225,9 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
                 v.push(("u", "Other login"));
             }
             v.push(("m", "MCP servers"));
+            if app.claude_update.is_some() && !app.updating {
+                v.push(("Shift U", "Update Claude Code"));
+            }
             v.push((",", "Settings"));
             v
         }

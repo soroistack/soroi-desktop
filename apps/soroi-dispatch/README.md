@@ -74,6 +74,7 @@ the letter also work on the board.
 | `Ctrl+C`     | `Ctrl+C`     | Copy the card's title                                           |
 | `Ctrl+Enter` | `Ctrl+Enter` | Mark the task done                                              |
 | `m`          | `Ctrl+M`     | MCP servers                                                     |
+| `Shift+U`    |              | Update Claude Code (`claude update`) when a new version is out  |
 | `,`          | `Ctrl+,`     | Settings                                                        |
 
 In the task view, `Ctrl+C` and `Ctrl+X` copy and cut as usual when text is selected in the reply
@@ -155,6 +156,13 @@ The top bar shows every login's use like the claude-hud status line: the 5-hour 
 the time left in the 5-hour window and the day and time the 7-day window starts over. Dispatch reads it with `claude -p /usage` at start and
 every 5 minutes. That command sends no prompt and uses none of your limit. The task view shows the login, model and effort of the
 last turn. When a login reaches its limit, the card says so and `u` moves the task.
+
+A login box says "reset saved" while Claude Code says the login holds an unused limit reset
+(`/limit-reset`). Only the interactive `claude` checks this, at start, and saves it in the login's `.claude.json`.
+
+Every hour Dispatch compares `claude --version` with the newest version on Claude Code's release channel
+(`autoUpdatesChannel`, `latest` when unset). When a newer one is out, the top bar shows it and `Shift+U`
+runs `claude update`. Running turns keep their version; new turns use the new one.
 
 ## MCP servers
 

@@ -5302,6 +5302,7 @@ dependencies = [
  "png",
  "serde_json",
  "soroi-desktop-theme",
+ "ureq",
 ]
 
 [[package]]

@@ -207,6 +207,16 @@ pub struct App {
     usage_tx: Sender<(String, Usage)>,
     /// When the last `/usage` check started. None: never.
     usage_at: Option<Instant>,
+    /// Logins that hold an unused limit reset, by name. Read with the usage checks.
+    pub resets: HashSet<String>,
+    /// The newer Claude Code version on its release channel. None: up to date or not known.
+    pub claude_update: Option<String>,
+    /// True while `claude update` runs.
+    pub updating: bool,
+    update_rx: Receiver<Update>,
+    update_tx: Sender<Update>,
+    /// When the last update check started. None: never.
+    update_at: Option<Instant>,
     pub demo: bool,
     pub toast: Option<(String, Instant)>,
     pub scroll_to_selected: bool,
@@ -277,6 +287,7 @@ impl App {
         }
         let (tx, rx) = mpsc::channel();
         let (usage_tx, usage_rx) = mpsc::channel();
+        let (update_tx, update_rx) = mpsc::channel();
         let (sweep_tx, sweep_rx) = mpsc::channel();
         let mut app = App {
             board,
@@ -319,6 +330,12 @@ impl App {
             usage_rx,
             usage_tx,
             usage_at: None,
+            resets: HashSet::new(),
+            claude_update: None,
+            updating: false,
+            update_rx,
+            update_tx,
+            update_at: None,
             demo: opts.demo,
             toast: None,
             scroll_to_selected: true,
@@ -1430,6 +1447,8 @@ impl App {
             return;
         }
         self.usage_at = Some(Instant::now());
+        let now_ms = format::now() * 1000;
+        self.resets = self.accounts.iter().filter(|a| a.saved_reset(now_ms)).map(|a| a.name.clone()).collect();
         for a in self.accounts.clone() {
             let (tx, ctx, home, program) =
                 (self.usage_tx.clone(), self.ctx.clone(), self.home.clone(), self.settings.program());
@@ -1441,6 +1460,56 @@ impl App {
             });
         }
         self.ctx.request_repaint_after(Duration::from_secs(301));
+    }
+
+    /// Checks for a newer Claude Code at start and every hour.
+    fn check_update(&mut self) {
+        while let Ok(u) = self.update_rx.try_recv() {
+            match u {
+                Update::Found(v) => self.claude_update = v,
+                Update::Done(r) => {
+                    self.updating = false;
+                    self.update_at = None;
+                    match r {
+                        Ok(()) => self.say("Claude Code updated. New turns use it."),
+                        Err(e) => self.say(&format!("Claude Code did not update: {e}")),
+                    }
+                }
+            }
+        }
+        if self.demo || self.updating || self.update_at.is_some_and(|at| at.elapsed() < Duration::from_secs(3600)) {
+            return;
+        }
+        self.update_at = Some(Instant::now());
+        let a = self.default_account();
+        let dir = a.dir.clone().unwrap_or_else(|| self.home.join(".claude"));
+        let (tx, ctx, program) = (self.update_tx.clone(), self.ctx.clone(), self.settings.program());
+        std::thread::spawn(move || {
+            let (Some(have), Some(new)) = (crate::update::installed(&program), crate::update::latest(&dir)) else {
+                return;
+            };
+            let _ = tx.send(Update::Found(crate::update::newer(&have, &new).then_some(new)));
+            ctx.request_repaint();
+        });
+        self.ctx.request_repaint_after(Duration::from_secs(3601));
+    }
+
+    /// Runs `claude update`. Running turns keep the version they started with.
+    fn update_claude(&mut self) {
+        if self.updating {
+            return;
+        }
+        if self.claude_update.is_none() {
+            self.say("Claude Code is up to date");
+            return;
+        }
+        self.updating = true;
+        let (tx, ctx, program, home) =
+            (self.update_tx.clone(), self.ctx.clone(), self.settings.program(), self.home.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(Update::Done(crate::update::run(&program, &home)));
+            ctx.request_repaint();
+        });
     }
 
     fn take_events(&mut self) {
@@ -1793,6 +1862,9 @@ impl App {
         }
         if take(ctx, K::C, Modifiers::NONE) {
             self.open_new();
+        }
+        if take(ctx, K::U, Modifiers::SHIFT) {
+            self.update_claude();
         }
         if take(ctx, K::Comma, Modifiers::NONE) || take(ctx, K::Comma, Modifiers::COMMAND) {
             self.open_settings();
@@ -2288,6 +2360,13 @@ fn load_png(path: &std::path::Path) -> Option<egui::ColorImage> {
     Some(egui::ColorImage::from_rgba_unmultiplied([w, h], &rgba))
 }
 
+enum Update {
+    /// The result of a version check: the newer version, or None when up to date.
+    Found(Option<String>),
+    /// `claude update` ended.
+    Done(Result<(), String>),
+}
+
 /// Takes a key press with exactly these modifiers. egui's own `consume_key` also matches with Shift held.
 fn take(ctx: &egui::Context, key: K, m: Modifiers) -> bool {
     ctx.input_mut(|i| {
@@ -2362,6 +2441,7 @@ impl eframe::App for App {
         }
         self.take_events();
         self.check_usage();
+        self.check_update();
         self.take_inbox();
         self.sweep_done();
         self.check_stops();

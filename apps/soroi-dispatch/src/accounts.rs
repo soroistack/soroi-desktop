@@ -45,6 +45,13 @@ impl Account {
         config(self.dir.as_deref(), &home).get("claudeInChromeDefaultEnabled").and_then(Value::as_bool) == Some(true)
     }
 
+    /// True while Claude Code says this login holds an unused limit reset (`/limit-reset`).
+    /// Only the interactive `claude` checks this at start and saves it in `.claude.json`.
+    pub fn saved_reset(&self, now_ms: i64) -> bool {
+        let home = dirs::home_dir().unwrap_or_default();
+        holds_reset(&config(self.dir.as_deref(), &home), now_ms)
+    }
+
     /// Where Claude Code keeps this login's sessions.
     pub fn projects(&self, home: &Path) -> PathBuf {
         self.dir.clone().unwrap_or_else(|| home.join(".claude")).join("projects")
@@ -72,6 +79,12 @@ fn effort_in(settings: &Value, model: &str) -> String {
     let id = model.split('[').next().unwrap_or(model).trim();
     let own = settings.get("modelSettings").and_then(|m| m.get(id)).and_then(|m| m.get("effortLevel"));
     own.or_else(|| settings.get("effortLevel")).and_then(Value::as_str).unwrap_or_default().to_string()
+}
+
+fn holds_reset(config: &Value, now_ms: i64) -> bool {
+    let Some(c) = config.get("unusedLimitResetStatusCache") else { return false };
+    let until = c.get("validUntil").and_then(Value::as_f64).unwrap_or(0.0);
+    c.get("holdsUnusedReset").and_then(Value::as_bool) == Some(true) && (now_ms as f64) < until
 }
 
 fn email(dir: Option<&Path>, home: &Path) -> String {
@@ -217,6 +230,14 @@ mod tests {
         assert_eq!(effort_in(&v, "claude-opus-5"), "xhigh");
         assert_eq!(effort_in(&v, "claude-haiku-5-5"), "low");
         assert_eq!(effort_in(&Value::Null, "claude-opus-5-5"), "");
+    }
+
+    #[test]
+    fn reads_a_saved_reset() {
+        let c = serde_json::json!({"unusedLimitResetStatusCache": {"holdsUnusedReset": true, "checkedAt": 1000, "validUntil": 5000}});
+        assert!(holds_reset(&c, 2000));
+        assert!(!holds_reset(&c, 6000));
+        assert!(!holds_reset(&serde_json::json!({}), 2000));
     }
 
     #[test]

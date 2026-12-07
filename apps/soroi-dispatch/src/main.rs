@@ -12,6 +12,7 @@ mod skills;
 mod store;
 mod sweep;
 mod theme;
+mod update;
 mod usage;
 mod views;
 
