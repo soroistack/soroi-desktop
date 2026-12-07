@@ -412,7 +412,7 @@ mod tests {
 
     #[test]
     fn writes_atomically() {
-        let dir = std::env::temp_dir().join(format!("dispatch-store-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("dispatch-store-atomic-{}", std::process::id()));
         let p = dir.join("tasks.json");
         write(&p, "{}").unwrap();
         assert_eq!(std::fs::read_to_string(&p).unwrap(), "{}");
