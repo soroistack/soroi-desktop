@@ -70,6 +70,18 @@ pub fn model_name(id: &str) -> String {
     name
 }
 
+/// A token count, like "850", "312k" or "1.2M".
+pub fn tokens(n: u64) -> String {
+    match n {
+        0..1_000 => n.to_string(),
+        1_000..1_000_000 => format!("{}k", n / 1_000),
+        _ => {
+            let m = format!("{:.1}", n as f64 / 1_000_000.0);
+            format!("{}M", m.trim_end_matches(".0"))
+        }
+    }
+}
+
 /// An effort level as Claude Code names it, like "High" or "XHigh".
 pub fn effort_name(level: &str) -> String {
     match level.trim() {
@@ -122,6 +134,14 @@ pub fn date(at: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn short_token_counts() {
+        assert_eq!(tokens(850), "850");
+        assert_eq!(tokens(312_153), "312k");
+        assert_eq!(tokens(1_000_000), "1M");
+        assert_eq!(tokens(1_250_000), "1.2M");
+    }
 
     #[test]
     fn names_models_and_waits() {

@@ -152,7 +152,7 @@ pub fn serialize(b: &Board) -> String {
                     "input": a.input, "suggestions": a.suggestions,
                 })),
                 "column": t.column.key(), "need": t.need.key(), "status": t.status,
-                "created": t.created, "updated": t.updated, "entered": t.entered, "cost": t.cost, "archived": t.archived, "cleanup": t.cleanup, "cleanup_session": t.cleanup_session,
+                "created": t.created, "updated": t.updated, "entered": t.entered, "cost": t.cost, "context": t.context, "window": t.window, "archived": t.archived, "cleanup": t.cleanup, "cleanup_session": t.cleanup_session,
                 "left": t.left, "swept": t.swept,
                 "log": t.log.iter().map(|e| json!([e.kind.key(), e.text])).collect::<Vec<_>>(),
             })
@@ -215,6 +215,8 @@ pub fn parse(text: &str) -> Board {
                 updated: i(o, "updated"),
                 entered: o.get("entered").and_then(Value::as_i64).unwrap_or_else(|| i(o, "updated")),
                 cost: o.get("cost").and_then(Value::as_f64).unwrap_or_default(),
+                context: o.get("context").and_then(Value::as_u64).unwrap_or_default(),
+                window: o.get("window").and_then(Value::as_u64).unwrap_or_default(),
                 archived: o.get("archived").and_then(Value::as_bool).unwrap_or_default(),
                 cleanup: o.get("cleanup").and_then(Value::as_bool).unwrap_or_default(),
                 cleanup_session: o.get("cleanup_session").and_then(Value::as_str).map(str::to_string),

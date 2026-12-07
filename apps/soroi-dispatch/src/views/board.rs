@@ -174,6 +174,30 @@ fn card_list(ui: &mut Ui, t: &Theme, app: &App, cards: &[&Task]) -> (Option<u64>
     (clicked, opened)
 }
 
+/// A small ring that fills with Claude's context, and its percent. Only the token count while
+/// the window is not known. Returns where it starts.
+fn context(p: &eframe::egui::Painter, t: &Theme, task: &Task, right_center: eframe::egui::Pos2) -> f32 {
+    let Some(share) = task.context_share() else {
+        let s = format::tokens(task.context);
+        return parts::text(p, right_center, Align2::RIGHT_CENTER, &s, W::MonoMedium, 11.0, t.muted).min.x;
+    };
+    let pct = format!("{}%", (share * 100.0).round() as u32);
+    let c = if share >= 0.5 { super::context_color(t, share) } else { t.muted };
+    let pr = parts::text(p, right_center, Align2::RIGHT_CENTER, &pct, W::MonoMedium, 11.0, c);
+    let center = pos2(pr.min.x - 9.0, right_center.y);
+    p.circle_stroke(center, 4.5, (1.5, t.hl_med));
+    let turn = share.clamp(0.0, 1.0) * std::f32::consts::TAU;
+    let steps = ((turn / 0.2).ceil() as usize).max(1);
+    let arc: Vec<_> = (0..=steps)
+        .map(|i| {
+            let a = -std::f32::consts::FRAC_PI_2 + turn * i as f32 / steps as f32;
+            center + vec2(a.cos(), a.sin()) * 4.5
+        })
+        .collect();
+    p.add(eframe::egui::Shape::line(arc, Stroke::new(1.5, c)));
+    center.x - 5.0
+}
+
 /// What every card on the board shares: the time now and the start folder from Settings.
 struct At<'a> {
     now: i64,
@@ -218,6 +242,9 @@ fn card(
     let age = format::ago(task.updated, now);
     let ar = parts::text(&p, pos2(right, y + 7.0), Align2::RIGHT_CENTER, &age, W::Medium, 11.0, t.muted);
     right = ar.min.x - 8.0;
+    if task.context > 0 {
+        right = context(&p, t, task, pos2(right, y + 7.0)) - 8.0;
+    }
     if !task.previews.is_empty() {
         let pr = parts::text(
             &p,

@@ -57,6 +57,26 @@ impl Account {
     }
 }
 
+/// Tokens in the session's context after its last main reply, read from the end of its file.
+pub fn last_context(file: &Path) -> Option<u64> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(file).ok()?;
+    let len = f.metadata().ok()?.len();
+    let start = len.saturating_sub(2 << 20);
+    f.seek(SeekFrom::Start(start)).ok()?;
+    let mut bytes = Vec::new();
+    f.read_to_end(&mut bytes).ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    text.lines().rev().filter(|l| l.contains("\"usage\"")).find_map(|l| {
+        let v: Value = serde_json::from_str(l).ok()?;
+        let main =
+            v.get("type")?.as_str()? == "assistant" && v.get("isSidechain").and_then(Value::as_bool) != Some(true);
+        let u = v.pointer("/message/usage").filter(|_| main)?;
+        let n = |k: &str| u.get(k).and_then(Value::as_u64).unwrap_or_default();
+        Some(n("input_tokens") + n("cache_read_input_tokens") + n("cache_creation_input_tokens")).filter(|&n| n > 0)
+    })
+}
+
 /// Claude Code's own config of the login: `.claude.json` in its folder, or `~/.claude.json`.
 fn config(dir: Option<&Path>, home: &Path) -> Value {
     let file = match dir {

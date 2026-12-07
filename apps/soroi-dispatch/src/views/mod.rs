@@ -326,6 +326,17 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
 }
 
 /// The color of a card's state: its status dot and status line.
+/// The context gauge's color. Claude gets worse as its context fills, and compacts when it is full.
+pub fn context_color(t: &Theme, share: f32) -> Color32 {
+    if share >= 0.8 {
+        t.love
+    } else if share >= 0.5 {
+        t.gold
+    } else {
+        t.foam
+    }
+}
+
 pub fn state_color(t: &Theme, task: &crate::model::Task) -> Color32 {
     color_of(t, task.column, task.need)
 }

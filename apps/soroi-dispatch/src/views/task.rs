@@ -85,9 +85,10 @@ fn header(
         super::board::working(p, ui.input(|i| i.time) as f32, dot, Rect::NOTHING, state_color(t, task));
     }
     let y = r.min.y + title.size().y + 14.0;
+    let end = context(p, t, task, pos2(r.max.x - 2.0, y));
     parts::folder(p, pos2(r.min.x + 6.0, y), 12.0, t.muted);
     let folder = format::tilde(&task.cwd);
-    let p = &p.with_clip_rect(Rect::from_min_max(pos2(r.min.x, y - 10.0), pos2(r.max.x, y + 10.0)));
+    let p = &p.with_clip_rect(Rect::from_min_max(pos2(r.min.x, y - 10.0), pos2(end - 14.0, y + 10.0)));
     let fr = parts::text(p, pos2(r.min.x + 18.0, y), Align2::LEFT_CENTER, &folder, W::MonoMedium, 11.0, t.muted);
     let mut x = fr.max.x + 14.0;
     if !task.ticket.is_empty() {
@@ -111,6 +112,30 @@ fn header(
     }
     p.line_segment([pos2(r.min.x, r.max.y), pos2(r.max.x, r.max.y)], (1.0, t.hl_low));
     (r.min, title)
+}
+
+/// How full Claude's context is, at the right end of the header: `context 312k / 1M ▬▬▬ 31%`.
+/// Returns where it starts.
+fn context(p: &eframe::egui::Painter, t: &Theme, task: &Task, right_center: egui::Pos2) -> f32 {
+    if task.context == 0 {
+        return right_center.x;
+    }
+    let y = right_center.y;
+    let mut x = right_center.x;
+    if let Some(share) = task.context_share() {
+        let c = super::context_color(t, share);
+        let pct = format!("{}%", (share * 100.0).round() as u32);
+        let pr = parts::text(p, pos2(x, y), Align2::RIGHT_CENTER, &pct, W::MonoMedium, 11.0, t.readable(c, t.base));
+        let bar = Rect::from_min_size(pos2(pr.min.x - 8.0 - 36.0, y - 2.5), vec2(36.0, 5.0));
+        p.rect_filled(bar, 3, t.hl_med);
+        p.rect_filled(Rect::from_min_size(bar.min, vec2(36.0 * share.clamp(0.0, 1.0), 5.0)), 3, c);
+        x = bar.min.x - 8.0;
+    }
+    let used = match task.window {
+        0 => format!("{} context", format::tokens(task.context)),
+        w => format!("context {} / {}", format::tokens(task.context), format::tokens(w)),
+    };
+    parts::text(p, pos2(x, y), Align2::RIGHT_CENTER, &used, W::MonoMedium, 11.0, t.subtle).min.x
 }
 
 fn tag_w(p: &eframe::egui::Painter, s: &str) -> f32 {

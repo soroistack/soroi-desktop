@@ -146,6 +146,10 @@ pub struct Task {
     /// while Claude works on them.
     pub entered: i64,
     pub cost: f64,
+    /// Tokens in Claude's context after its last reply. 0: not known yet.
+    pub context: u64,
+    /// The model's context window in tokens. 0: not known yet.
+    pub window: u64,
     pub archived: bool,
     /// Claude cleans up after the task. A `result:` then deletes the card.
     pub cleanup: bool,
@@ -168,6 +172,11 @@ impl Task {
     /// The session the next turn resumes: the cleanup's own one during a cleanup.
     pub fn live_session(&self) -> Option<&String> {
         if self.cleanup { self.cleanup_session.as_ref() } else { self.session.as_ref() }
+    }
+
+    /// How full Claude's context is, 0 to 1. None until both counts are known.
+    pub fn context_share(&self) -> Option<f32> {
+        (self.context > 0 && self.window > 0).then(|| self.context as f32 / self.window as f32)
     }
 
     pub fn started(&self) -> bool {
@@ -198,6 +207,8 @@ impl Task {
             updated: now,
             entered: now,
             cost: 0.0,
+            context: 0,
+            window: 0,
             archived: false,
             cleanup: false,
             cleanup_session: None,

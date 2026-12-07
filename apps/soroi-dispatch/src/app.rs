@@ -312,6 +312,15 @@ impl App {
                 let account = find(&t.account).or_else(|| find(&settings.account));
                 t.effort = account.map(|a| a.effort(&t.model)).unwrap_or_default();
             }
+            // Cards from before Dispatch counted context read it from their session.
+            if t.context == 0
+                && let Some(session) = &t.session
+            {
+                let find = |name: &str| accounts.iter().find(|a| a.name == name);
+                let account = find(&t.account).or_else(|| find(&settings.account));
+                let file = account.and_then(|a| a.session_file(session, &home));
+                t.context = file.and_then(|f| accounts::last_context(&f)).unwrap_or_default();
+            }
             // Cards from before Dispatch knew this error: find the job in the saved status.
             if t.job.is_empty()
                 && let Some(job) = crate::model::background_job(&t.status)
@@ -319,6 +328,15 @@ impl App {
                 t.status = held_by(&job);
                 t.job = job;
             }
+        }
+        let windows: Vec<(String, String, u64)> = board
+            .tasks
+            .iter()
+            .filter(|t| t.window > 0)
+            .map(|t| (t.model.clone(), t.account.clone(), t.window))
+            .collect();
+        for t in board.tasks.iter_mut().filter(|t| t.window == 0) {
+            t.window = windows.iter().find(|w| (&w.0, &w.1) == (&t.model, &t.account)).map(|w| w.2).unwrap_or_default();
         }
         let (tx, rx) = mpsc::channel();
         let (usage_tx, usage_rx) = mpsc::channel();
@@ -1677,6 +1695,30 @@ impl App {
                 }
                 return;
             }
+            // A cleanup runs in its own session, so its context is not the task's.
+            E::Context(used) => {
+                if let Some(t) = self.task_mut(id).filter(|t| !t.cleanup) {
+                    t.context = *used;
+                }
+                return;
+            }
+            E::Window { model, tokens } => {
+                // The model id can carry a suffix like `[1m]`.
+                let main = |t: &&mut Task| t.model.is_empty() || t.model.starts_with(model.as_str());
+                let Some(t) = self.task_mut(id).filter(|t| !t.cleanup && main(t)) else { return };
+                t.window = *tokens;
+                let same = (t.model.clone(), t.account.clone());
+                // Older cards on this model and login learn the window too.
+                for o in self
+                    .board
+                    .tasks
+                    .iter_mut()
+                    .filter(|o| o.window == 0 && (&o.model, &o.account) == (&same.0, &same.1))
+                {
+                    o.window = *tokens;
+                }
+                return;
+            }
             _ => {}
         }
         let waiting = self.waits.get(&id).is_some_and(|w| !w.is_empty());
@@ -1718,7 +1760,7 @@ impl App {
         match e {
             E::Session(s) if t.cleanup => t.cleanup_session = Some(s),
             E::Session(s) => t.session = Some(s),
-            E::Mcp { .. } => {}
+            E::Mcp { .. } | E::Context(_) | E::Window { .. } => {}
             E::Model(m) => {
                 if let Some(effort) = own_effort {
                     t.effort = effort;

@@ -55,6 +55,14 @@ pub enum Event {
         failed: usize,
     },
     Text(String),
+    /// Tokens in the model's context after this reply: input plus cache reads and writes.
+    /// Only the main conversation counts, not subagents.
+    Context(u64),
+    /// The context window of a model the turn used, in tokens.
+    Window {
+        model: String,
+        tokens: u64,
+    },
     Tool {
         name: String,
         summary: String,
@@ -536,6 +544,14 @@ pub fn parse(v: &Value, cwd: &Path) -> Vec<Event> {
         }
         "system" if s(v, "subtype") == "task_notification" => out.push(Event::TaskEnded(s(v, "task_id"))),
         "assistant" => {
+            let usage = v.pointer("/message/usage").filter(|_| v.get("parent_tool_use_id").is_none_or(Value::is_null));
+            if let Some(u) = usage {
+                let n = |k: &str| u.get(k).and_then(Value::as_u64).unwrap_or_default();
+                let used = n("input_tokens") + n("cache_read_input_tokens") + n("cache_creation_input_tokens");
+                if used > 0 {
+                    out.push(Event::Context(used));
+                }
+            }
             for b in v.pointer("/message/content").and_then(Value::as_array).into_iter().flatten() {
                 match b.get("type").and_then(Value::as_str) {
                     Some("text") => out.push(Event::Text(s(b, "text"))),
@@ -581,11 +597,18 @@ pub fn parse(v: &Value, cwd: &Path) -> Vec<Event> {
             }
         }
         "result" if runner::empty_result(v) => {}
-        "result" => out.push(Event::Result {
-            text: s(v, "result"),
-            error: v.get("is_error").and_then(Value::as_bool).unwrap_or(false),
-            cost: v.get("total_cost_usd").and_then(Value::as_f64).unwrap_or(0.0),
-        }),
+        "result" => {
+            for (model, m) in v.get("modelUsage").and_then(Value::as_object).into_iter().flatten() {
+                if let Some(tokens) = m.get("contextWindow").and_then(Value::as_u64) {
+                    out.push(Event::Window { model: model.clone(), tokens });
+                }
+            }
+            out.push(Event::Result {
+                text: s(v, "result"),
+                error: v.get("is_error").and_then(Value::as_bool).unwrap_or(false),
+                cost: v.get("total_cost_usd").and_then(Value::as_f64).unwrap_or(0.0),
+            })
+        }
         "rate_limit_event" => {
             let w = |k: &str| {
                 v.pointer(&format!("/rate_limit_info/unifiedWindows/{k}/utilization")).and_then(Value::as_f64)
@@ -747,6 +770,14 @@ mod tests {
         }});
         let Event::Ask(a) = &parse(&ask, cwd)[0] else { panic!() };
         assert_eq!((a.request_id.as_str(), a.tool.as_str(), a.summary.as_str()), ("r1", "Write", "hello.txt"));
+        let used = json!({"type": "assistant", "parent_tool_use_id": null, "message": {"content": [],
+            "usage": {"input_tokens": 2, "cache_read_input_tokens": 300, "cache_creation_input_tokens": 40}}});
+        assert_eq!(parse(&used, cwd), vec![Event::Context(342)]);
+        let sub = json!({"type": "assistant", "parent_tool_use_id": "toolu_1", "message": {"content": [],
+            "usage": {"input_tokens": 9}}});
+        assert!(parse(&sub, cwd).is_empty());
+        let windowed = json!({"type": "result", "result": "result: ok", "modelUsage": {"claude-opus-5-5": {"contextWindow": 1000000}}});
+        assert_eq!(parse(&windowed, cwd)[0], Event::Window { model: "claude-opus-5-5".into(), tokens: 1_000_000 });
         let res = json!({"type": "result", "result": "result: ok", "is_error": false, "total_cost_usd": 0.5});
         assert_eq!(parse(&res, cwd), vec![Event::Result { text: "result: ok".into(), error: false, cost: 0.5 }]);
         let lim = json!({"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": {
