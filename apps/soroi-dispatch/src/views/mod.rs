@@ -8,6 +8,7 @@ pub mod resets;
 pub mod search;
 pub mod settings;
 pub mod skills;
+pub mod stats;
 pub mod task;
 
 use eframe::egui::{Align2, Color32, Rect, Sense, Ui, UiBuilder, pos2, vec2};
@@ -30,6 +31,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     ui.scope_builder(UiBuilder::new().max_rect(body), |ui| match app.screen {
         Screen::Board => board::show(ui, t, app),
         Screen::Task(id) => task::show(ui, t, app, id),
+        Screen::Stats => stats::show(ui, t, app),
     });
     hint_bar(ui, t, app, hints);
 }
@@ -279,8 +281,12 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             if app.claude_update.is_some() && !app.updating {
                 v.push(("Shift U", "Update Claude Code"));
             }
+            v.push(("Shift S", "Stats"));
             v.push((",", "Settings"));
             v
+        }
+        Screen::Stats => {
+            vec![("Esc", "Board"), ("Tab \u{2190}\u{2192}", "Time range"), ("1-4", "Pick range"), (",", "Settings")]
         }
         Screen::Task(_) => {
             let running = app.selected.is_some_and(|id| app.in_turn(id));

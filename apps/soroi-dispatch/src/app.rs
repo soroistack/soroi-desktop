@@ -22,6 +22,8 @@ pub struct Options {
     pub new: bool,
     /// Starts with the limit resets open, for screenshots.
     pub resets: bool,
+    /// Starts on the Stats screen, for screenshots.
+    pub stats: bool,
 }
 
 impl Options {
@@ -35,6 +37,7 @@ impl Options {
                 "--open" => o.open = Some(value()?.parse().map_err(|_| "--open needs a task number")?),
                 "--new" => o.new = true,
                 "--resets" => o.resets = true,
+                "--stats" => o.stats = true,
                 "--demo" => o.demo = true,
                 _ => return Err(format!("unknown argument {a}")),
             }
@@ -47,6 +50,7 @@ impl Options {
 pub enum Screen {
     Board,
     Task(u64),
+    Stats,
 }
 
 pub struct NewForm {
@@ -109,6 +113,29 @@ pub struct ResetsForm {
     pub message: Option<String>,
 }
 
+/// The Stats screen's data. Token reading runs on its own thread and keeps what it read.
+#[derive(Default)]
+pub struct StatsView {
+    pub range: Option<crate::stats::Range>,
+    pub records: Vec<crate::history::Record>,
+    pub rows: Vec<crate::tokens::Row>,
+    sessions: Vec<crate::tokens::Session>,
+    /// True until the first read of Claude Code's logs ends.
+    pub reading: bool,
+    /// When the last read started. None: never.
+    at: Option<Instant>,
+    busy: bool,
+    /// None until the first read loads the saved counts.
+    scanner: std::sync::Arc<std::sync::Mutex<Option<crate::tokens::Scanner>>>,
+    rx: Option<Receiver<(Vec<crate::tokens::Row>, Vec<crate::tokens::Session>)>>,
+}
+
+impl StatsView {
+    pub fn range(&self) -> crate::stats::Range {
+        self.range.unwrap_or(crate::stats::Range::Week)
+    }
+}
+
 /// The MCP servers view while it is open. The servers come from `App::mcp`.
 pub struct McpForm {
     pub row: usize,
@@ -167,6 +194,7 @@ pub struct App {
     pub settings_form: Option<SettingsForm>,
     pub mcp_form: Option<McpForm>,
     pub resets_form: Option<ResetsForm>,
+    pub stats: StatsView,
     /// The Claude Code process that lists the MCP servers. It stays after the view closes only
     /// while a sign-in waits for the browser.
     pub mcp: Option<crate::mcp::Manager>,
@@ -357,6 +385,7 @@ impl App {
             settings_form: None,
             mcp_form: None,
             resets_form: None,
+            stats: StatsView::default(),
             mcp: None,
             mcp_trouble: HashMap::new(),
             drafts: HashMap::new(),
@@ -426,6 +455,9 @@ impl App {
         }
         if opts.resets {
             app.open_resets(None);
+        }
+        if opts.stats {
+            app.open_stats();
         }
         app
     }
@@ -735,6 +767,103 @@ impl App {
         let row = self.accounts.iter().position(|a| a.name == name).unwrap_or(0);
         let command_on = self.accounts.iter().map(|a| crate::resets::command_on(a, &self.home)).collect();
         self.resets_form = Some(ResetsForm { row, command_on, message: None });
+    }
+
+    pub fn open_stats(&mut self) {
+        self.screen = Screen::Stats;
+        self.load_records();
+        self.stats.at = None;
+        self.stats.reading = self.stats.rows.is_empty() && !self.demo;
+        if self.demo {
+            self.stats.records = demo::history();
+            self.stats.records.extend(self.board.tasks.iter().map(crate::history::Record::of));
+            self.stats.rows = demo::token_rows();
+        }
+    }
+
+    fn load_records(&mut self) {
+        if self.demo {
+            return;
+        }
+        self.stats.records = crate::history::all(&self.board.tasks);
+        crate::history::enrich(&mut self.stats.records, &self.stats.sessions);
+    }
+
+    /// Reads new lines of Claude Code's logs while Stats is open: at once, then every minute.
+    fn tick_stats(&mut self) {
+        if let Some((rows, sessions)) = self.stats.rx.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            let v = &mut self.stats;
+            (v.rows, v.sessions) = (rows, sessions);
+            v.busy = false;
+            v.reading = false;
+            v.rx = None;
+            self.load_records();
+        }
+        let v = &mut self.stats;
+        if self.demo
+            || self.screen != Screen::Stats
+            || v.busy
+            || v.at.is_some_and(|at| at.elapsed() < Duration::from_secs(60))
+        {
+            return;
+        }
+        v.at = Some(Instant::now());
+        v.busy = true;
+        let (tx, rx) = mpsc::channel();
+        v.rx = Some(rx);
+        let (scanner, roots, ctx) =
+            (v.scanner.clone(), crate::tokens::roots(&self.accounts, &self.home), self.ctx.clone());
+        std::thread::spawn(move || {
+            let rows = {
+                let mut guard = scanner.lock().unwrap_or_else(|e| e.into_inner());
+                let cache = crate::tokens::cache_path();
+                let s =
+                    guard.get_or_insert_with(|| cache.as_deref().map(crate::tokens::Scanner::load).unwrap_or_default());
+                s.scan(&roots);
+                if let Some(c) = &cache {
+                    s.save(c);
+                }
+                (s.rows(), s.sessions())
+            };
+            let _ = tx.send(rows);
+            ctx.request_repaint();
+        });
+        self.ctx.request_repaint_after(Duration::from_secs(61));
+    }
+
+    fn stats_keys(&mut self, ctx: &egui::Context) {
+        use crate::stats::Range;
+        if take(ctx, K::Escape, Modifiers::NONE) || take(ctx, K::S, Modifiers::SHIFT) {
+            self.screen = Screen::Board;
+            self.scroll_to_selected = true;
+            return;
+        }
+        let at = Range::ALL.iter().position(|r| *r == self.stats.range()).unwrap_or(1) as isize;
+        let mut to = None;
+        for (k, m, d) in [
+            (K::Tab, Modifiers::NONE, 1),
+            (K::ArrowRight, Modifiers::NONE, 1),
+            (K::L, Modifiers::NONE, 1),
+            (K::Tab, Modifiers::SHIFT, -1),
+            (K::ArrowLeft, Modifiers::NONE, -1),
+            (K::H, Modifiers::NONE, -1),
+        ] {
+            if take(ctx, k, m) {
+                to = Some((at + d).rem_euclid(Range::ALL.len() as isize) as usize);
+            }
+        }
+        for (i, k) in [K::Num1, K::Num2, K::Num3, K::Num4].into_iter().enumerate() {
+            if take(ctx, k, Modifiers::NONE) {
+                to = Some(i);
+            }
+        }
+        if let Some(i) = to {
+            self.stats.range = Some(Range::ALL[i]);
+        }
+        if take(ctx, K::Comma, Modifiers::NONE) || take(ctx, K::Comma, Modifiers::COMMAND) {
+            self.open_settings();
+        }
+        drop_text(ctx);
     }
 
     fn resets_keys(&mut self, ctx: &egui::Context) {
@@ -1317,6 +1446,10 @@ impl App {
         t.swept.clear();
         let status = if t.status.is_empty() { "Marked done".to_string() } else { t.status.clone() };
         t.set(Column::Done, Need::None, &status);
+        let demo = self.demo;
+        if let Some(t) = self.task(id).filter(|_| !demo) {
+            crate::history::write(t);
+        }
         self.say("Marked done");
     }
 
@@ -1455,6 +1588,9 @@ impl App {
         }
         let Some(at) = self.board.tasks.iter().position(|t| t.id == id) else { return };
         let t = self.board.tasks.remove(at);
+        if !self.demo {
+            crate::history::write(&t);
+        }
         self.board.last_id = self.board.last_id.max(id);
         self.dirty = true;
         self.say(&format!("Cleaned up {}", format::line(&t.title, 40)));
@@ -1945,6 +2081,10 @@ impl App {
             self.search_keys(ctx, in_task);
             return;
         }
+        if self.screen == Screen::Stats && self.rename.is_none() && self.new.is_none() {
+            self.stats_keys(ctx);
+            return;
+        }
         if self.rename.is_some() {
             if take(ctx, K::Escape, Modifiers::NONE) {
                 self.rename = None;
@@ -2055,6 +2195,10 @@ impl App {
         }
         if take(ctx, K::R, Modifiers::SHIFT) {
             self.open_resets(None);
+        }
+        if take(ctx, K::S, Modifiers::SHIFT) {
+            self.open_stats();
+            return;
         }
         if take(ctx, K::Comma, Modifiers::NONE) || take(ctx, K::Comma, Modifiers::COMMAND) {
             self.open_settings();
@@ -2715,6 +2859,7 @@ impl eframe::App for App {
         self.check_stops();
         self.tick_mcp();
         self.tick_skills(&ctx);
+        self.tick_stats();
         if std::mem::take(&mut self.blur_reply)
             && let Screen::Task(id) = self.screen
             && self.drafts.get(&id).is_none_or(|d| d.trim().is_empty())

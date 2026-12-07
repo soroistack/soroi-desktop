@@ -235,6 +235,14 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
         holds: "One folder per running turn: its Claude Code output and the pipe for your messages. A turn keeps running here after you close the window.",
       },
       {
+        paths: ["~/.local/share/soroi-dispatch/history.jsonl"],
+        holds: "A line per task when you mark it done and when cleanup deletes its card, for Stats.",
+      },
+      {
+        paths: ["~/.cache/soroi-dispatch/tokens.json"],
+        holds: "Token counts per day read from Claude Code's session logs, for Stats. Delete it to read the logs again.",
+      },
+      {
         paths: ["~/.local/share/soroi-dispatch/inbox/"],
         holds: "Task files that another program drops here. Dispatch adds each one to the board and deletes the file.",
       },

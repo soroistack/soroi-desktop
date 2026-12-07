@@ -79,6 +79,7 @@ the letter also work on the board.
 | `Ctrl+Enter` | `Ctrl+Enter` | Mark the task done                                              |
 | `m`          | `Ctrl+M`     | MCP servers                                                     |
 | `Shift+U`    |              | Update Claude Code (`claude update`) when a new version is out  |
+| `Shift+S`    |              | Stats: tasks done and token use per day                         |
 | `,`          | `Ctrl+,`     | Settings                                                        |
 
 In the task view, `Ctrl+C` and `Ctrl+X` copy and cut as usual when text is selected in the reply
@@ -168,6 +169,23 @@ after each usage check. macOS keeps that token in the Keychain, so there the cou
 Every hour Dispatch compares `claude --version` with the newest version on Claude Code's release channel
 (`autoUpdatesChannel`, `latest` when unset). When a newer one is out, the top bar shows it and `Shift+U`
 runs `claude update`. Running turns keep their version; new turns use the new one.
+
+## Stats
+
+`Shift+S` on the board opens Stats for today, 7 days, 30 days or all time (`Tab`, arrows or `1`-`4`).
+It shows tasks done and started, the middle time from start to Done, token use and requests, a chart
+per day for tasks and tokens, the tasks that used the most tokens, the models and the logins.
+
+Tasks come from the board and from `history.jsonl`, which keeps a line per task when you mark it done
+and when cleanup deletes its card. Cards deleted before that file existed come from `cleanup.log` and
+are matched to their Claude Code session by title.
+
+Tokens come from Claude Code's session logs (`<config dir>/projects/**/*.jsonl`) of every login on this
+computer, split into Dispatch tasks, `claude` in a terminal, and other runs (`claude -p` scripts,
+background jobs). Token use weighs each kind by its API price relative to fresh input: output 5x,
+1-hour cache writes 2x, 5-minute cache writes 1.25x, cache reads 0.1x. The counts are saved in
+`~/.cache/soroi-dispatch/tokens.json`, so a later open reads only new lines, and days stay counted
+after Claude Code deletes old logs.
 
 ## MCP servers
 

@@ -164,3 +164,63 @@ pub fn board() -> Board {
     }
     Board { tasks, limits: limits.into(), last_id: 0 }
 }
+
+/// Made-up token use for the last 30 days: Dispatch, terminal and script sessions.
+pub fn token_rows() -> Vec<crate::tokens::Row> {
+    use crate::tokens::{Counts, Row};
+    let today = crate::tokens::day_of(format::now());
+    let sessions = board().tasks.iter().filter_map(|t| t.session.clone()).collect::<Vec<_>>();
+    let mut rows = Vec::new();
+    for back in 0..30i64 {
+        // A steady made-up wave, so the chart has shape without a random number source.
+        let k = ((back * 7 + 3) % 11) as u64 + if back % 7 >= 5 { 0 } else { 6 };
+        let counts = |scale: u64| Counts {
+            requests: 40 * scale,
+            input: 900 * scale,
+            output: 52_000 * scale,
+            write_5m: 0,
+            write_1h: 210_000 * scale,
+            read: 3_400_000 * scale,
+        };
+        let session = sessions.get(back as usize % sessions.len().max(1)).cloned().unwrap_or_default();
+        for (session, entry, model, scale) in [
+            (session, "sdk-cli", "claude-opus-5-5", k),
+            ("term".to_string(), "cli", "claude-opus-5-5", k / 3 + 1),
+            ("job".to_string(), "sdk-cli", "claude-haiku-5-5", (k % 4) / 2),
+        ] {
+            if scale > 0 {
+                rows.push(Row {
+                    day: today - back,
+                    session,
+                    entrypoint: entry.into(),
+                    model: model.into(),
+                    counts: counts(scale),
+                });
+            }
+        }
+    }
+    rows
+}
+
+/// Made-up finished tasks from the last 30 days, as cleanup leaves them in the history.
+pub fn history() -> Vec<crate::history::Record> {
+    let now = format::now();
+    let home = dirs::home_dir().unwrap_or_default();
+    let folders = ["Code/shop", "Code/shop", "Code/api", "Code/site", "Code/shop/.claude/worktrees/fix-cart"];
+    (0..46u64)
+        .map(|i| {
+            let back = (i * 13 % 29) as i64;
+            let created = now - back * 86_400 - 3600 * (2 + (i % 5) as i64);
+            crate::history::Record {
+                id: 1000 + i,
+                title: format!("Earlier task {i}"),
+                cwd: home.join(folders[i as usize % folders.len()]),
+                login: if i % 4 == 0 { "claude".into() } else { "claudep".into() },
+                session: String::new(),
+                created,
+                done: created + 1200 + (i as i64 % 7) * 2400,
+                from_log: false,
+            }
+        })
+        .collect()
+}
