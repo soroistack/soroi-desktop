@@ -212,7 +212,7 @@ fn soroi(ui: &mut Ui, t: &Theme, app: &mut App) {
     };
     let ctx = ui.ctx().clone();
     if let Some(a) = app.account.clone() {
-        body(ui, &format!("Connected as {} in {}.", a.email, a.workspace));
+        body(ui, &format!("Connected as {}.", a.email));
         ui.horizontal(|ui| {
             if parts::button(ui, t, "Sync now", Btn::Secondary, Some(Icon::Refresh)).clicked() {
                 app.sync_soroi(&ctx);
