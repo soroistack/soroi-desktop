@@ -413,6 +413,36 @@ impl App {
         files::save(name.replace(['/', '\\'], "-"), wb.to_csv(v.tab), self.picked_tx.clone(), ctx.clone());
     }
 
+    pub fn copy_csv(&mut self, ctx: &egui::Context) {
+        let (Some(v), Some(wb)) = (&self.view, self.book()) else { return };
+        ctx.copy_text(wb.to_csv(v.tab));
+        self.toast(true, "Tab copied as CSV");
+    }
+
+    /// The open sheet's file, saved first so it exists and holds the latest edits.
+    fn book_file(&mut self) -> Option<PathBuf> {
+        let id = self.book()?.id.clone();
+        self.save_due(true);
+        let path = self.store.path_of(&id).filter(|p| p.exists());
+        if path.is_none() {
+            self.toast(false, "This sheet has no file on this computer.");
+        }
+        path
+    }
+
+    pub fn copy_path(&mut self, ctx: &egui::Context) {
+        let Some(path) = self.book_file() else { return };
+        ctx.copy_text(path.display().to_string());
+        self.toast(true, "File path copied");
+    }
+
+    pub fn reveal_file(&mut self) {
+        let Some(path) = self.book_file() else { return };
+        if let Err(e) = files::reveal(&path) {
+            self.toast(false, e);
+        }
+    }
+
     // ---- Cells ----
 
     pub fn cell_input(&self, row: u32, col: u32) -> String {

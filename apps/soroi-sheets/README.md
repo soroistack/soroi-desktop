@@ -22,7 +22,8 @@ and on your other computers.
 - **Share**: when connected, Share copies a public read-only link to the sheet. Anyone with it
   sees every tab in the browser. Turn the link off from the same menu; the old link stops working.
 - **CSV**: open CSV, TSV and semicolon files (drop them on the window, or Ctrl+O) as a new sheet.
-  Save the open tab as CSV.
+  Save the open tab as CSV, or copy it as CSV. Copy the path of the sheet's file, or show it in the file
+  manager.
 - **Sync**: off until you connect. Sheets syncs whole sheets every minute and a few seconds after
   you type. A sheet changed here and on the web keeps both: the copy from this computer gets
   "(this computer)" in its title.

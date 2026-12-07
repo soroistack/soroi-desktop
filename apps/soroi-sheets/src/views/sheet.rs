@@ -90,9 +90,7 @@ fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
         if tool(ui, t, Icon::Import, false, true, "Open a CSV file as a new sheet") {
             app.pick_csv(&ctx);
         }
-        if tool(ui, t, Icon::Export, false, true, "Download this tab as CSV") {
-            app.export_csv(&ctx);
-        }
+        file_menu(ui, t, app);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| share_menu(ui, t, app));
     });
 }
@@ -188,6 +186,31 @@ fn fill_menu(ui: &mut Ui, t: &Theme, app: &mut App, current: Option<Fill>) {
     });
     if let Some(fill) = picked {
         app.set_format(|c| c.fill = fill);
+    }
+}
+
+fn file_menu(ui: &mut Ui, t: &Theme, app: &mut App) {
+    let resp = ui.add(|ui: &mut Ui| parts::icon_button(ui, t, Icon::Export, false)).on_hover_text("Export and file");
+    let files = if cfg!(target_os = "macos") { "Show in Finder" } else { "Show in Files" };
+    let mut picked = None;
+    Popup::menu(&resp).frame(parts::float_frame(t).inner_margin(6)).show(|ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        for (i, label) in ["Download as CSV", "Copy as CSV", "Copy file path", files].into_iter().enumerate() {
+            if menu_row(ui, t, label, false).clicked() {
+                picked = Some(i);
+            }
+        }
+        if picked.is_some() {
+            ui.close();
+        }
+    });
+    let ctx = ui.ctx().clone();
+    match picked {
+        Some(0) => app.export_csv(&ctx),
+        Some(1) => app.copy_csv(&ctx),
+        Some(2) => app.copy_path(&ctx),
+        Some(3) => app.reveal_file(),
+        _ => {}
     }
 }
 

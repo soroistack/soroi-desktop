@@ -156,16 +156,20 @@ impl Store {
         out
     }
 
+    /// The workbook's file. None in demo mode, which keeps nothing on disk.
+    pub fn path_of(&self, id: &str) -> Option<PathBuf> {
+        Some(self.books()?.join(format!("{id}.json")))
+    }
+
     pub fn save(&self, wb: &Workbook) -> Result<(), String> {
-        let Some(dir) = self.books() else { return Ok(()) };
-        let path = dir.join(format!("{}.json", wb.id));
+        let Some(path) = self.path_of(&wb.id) else { return Ok(()) };
         write_atomic(&path, encode(wb).to_string().as_bytes()).map_err(|e| format!("Cannot save {}: {e}", path.display()))
     }
 
     /// Removes the file. A synced workbook is remembered, so sync deletes it on the server.
     pub fn remove(&self, wb: &Workbook) {
-        let Some(dir) = self.books() else { return };
-        let _ = std::fs::remove_file(dir.join(format!("{}.json", wb.id)));
+        let Some(path) = self.path_of(&wb.id) else { return };
+        let _ = std::fs::remove_file(path);
         if wb.sync.base.is_some() {
             let mut ids = self.deleted();
             ids.push(wb.id.clone());

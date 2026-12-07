@@ -70,3 +70,14 @@ pub fn save(name: String, text: String, tx: Sender<Picked>, ctx: eframe::egui::C
         ctx.request_repaint();
     });
 }
+
+/// Shows the file in the file manager. Finder selects it; on Linux xdg-open opens its folder.
+pub fn reveal(path: &std::path::Path) -> Result<(), String> {
+    let (opener, args) = if cfg!(target_os = "macos") {
+        ("open", vec!["-R".as_ref(), path.as_os_str()])
+    } else {
+        ("xdg-open", vec![path.parent().unwrap_or(path).as_os_str()])
+    };
+    let null = std::process::Stdio::null;
+    Command::new(opener).args(args).stdin(null()).stdout(null()).stderr(null()).spawn().map(|_| ()).map_err(|e| format!("{opener}: {e}"))
+}
