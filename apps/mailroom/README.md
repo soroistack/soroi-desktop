@@ -8,9 +8,13 @@ sending it. Like [Mailpit](https://mailpit.axllent.org), as a desktop app.
 - **Same port as Mailpit**: SMTP on `127.0.0.1:1025`, so an app set up for Mailpit needs no
   change. Any user name and password work, and every sender and recipient is taken. Nothing is
   ever sent on.
+- **See it as the reader does**: the Preview tab draws the HTML with its styles, tables and
+  images, like a mail app. Mailroom has its own HTML engine ([Blitz](https://github.com/DioxusLabs/blitz)),
+  so it needs no browser or web view. It loads remote images too. Click a link to open it in
+  the browser.
 - **Read it**: sender, recipients (Bcc too: envelope recipients that are not in To or Cc), the
   text, the HTML source, every header and the whole source. A mail with only HTML shows its
-  text in the Text tab.
+  text in the Text tab. When an app sends HTML code as the text part, the Text tab says so.
 - **Open in browser**: the HTML as sent, with its inline `cid:` images, from a file. Click an
   attachment to open it, or the arrow to save it to Downloads.
 - **Search**: words match the sender, recipients, subject and text. `from:`, `to:`, `subject:`
@@ -104,7 +108,7 @@ The tests run a real SMTP session and the API against a temp folder.
 | `/` or `Ctrl F`         | Search                         |
 | `↑` `↓` or `J` `K`      | Select a mail                  |
 | `Enter` or `O`          | Open in browser                |
-| `1` `2` `3` `4`, `←` `→` | Text, HTML, Headers, Source   |
+| `1` to `5`, `←` `→`     | Preview, Text, HTML, Headers, Source |
 | `U`                     | Mark read or unread            |
 | `D` or `Delete`         | Delete                         |
 | `Esc`                   | Clear the search               |

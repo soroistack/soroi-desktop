@@ -17,6 +17,16 @@ libc.workspace = true
 png.workspace = true
 serde_json.workspace = true
 mail-parser = { version = "1.0.4", default-features = false }
+# Draws the HTML part. Blitz is a browser engine in Rust, so no system web view is needed.
+blitz-dom = { version = "=0.3.0-beta.6", default-features = false, features = ["svg", "woff", "system-fonts", "floats"] }
+blitz-html = { version = "=0.3.0-beta.6", default-features = false }
+blitz-paint = { version = "=0.3.0-beta.6", default-features = false, features = ["svg"] }
+blitz-traits = { version = "=0.3.0-beta.6", default-features = false }
+anyrender = "0.15"
+anyrender_vello_cpu = "0.19"
+peniko = "0.6"
+data-url = "0.3"
+ureq = "3.5.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 soroi-desktop-mac.workspace = true

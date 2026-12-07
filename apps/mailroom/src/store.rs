@@ -312,13 +312,13 @@ fn parse(id: &str, raw: Vec<u8>, meta: &Value) -> Mail {
         s.to = addrs(m.to());
         s.cc = addrs(m.cc());
         s.reply_to = addrs(m.reply_to());
-        s.snippet = m.body_preview(240).map(|p| squash(&p)).unwrap_or_default();
         mail.date = m.date().filter(|d| d.is_valid()).map(|d| d.to_timestamp() * 1000);
         mail.text = m.text_bodies().collect::<Vec<_>>().join("\n");
         mail.html = m.html_body().next().and_then(|p| match p.kind() {
             PartKind::Html => m.body_html(0).map(|h| h.into_owned()),
             _ => None,
         });
+        s.snippet = snippet(&mail);
         let html = mail.html.clone().unwrap_or_default();
         for (i, p) in m.parts().enumerate() {
             if p.is_multipart() || p.in_text_body() || p.in_html_body() {
@@ -376,6 +376,22 @@ fn decode_words(v: &str) -> String {
     }
     let raw = format!("Subject: {v}\r\n\r\n");
     MessageParser::new().parse(raw.as_bytes()).and_then(|m| m.subject().map(str::to_string)).unwrap_or(v.into())
+}
+
+/// True when a text part holds an HTML page. Some apps send their HTML template as the text part.
+pub fn looks_like_html(s: &str) -> bool {
+    let head: String = s.trim_start().chars().take(14).collect::<String>().to_ascii_lowercase();
+    head.starts_with("<!doctype html") || head.starts_with("<html")
+}
+
+/// The first words of the mail for the list. It reads the HTML part when the text part is HTML.
+fn snippet(m: &Mail) -> String {
+    let text = if looks_like_html(&m.text) || m.text.trim().is_empty() {
+        m.html.as_deref().map(mail_parser::html_to_text).unwrap_or_else(|| m.text.clone())
+    } else {
+        m.text.clone()
+    };
+    squash(&text).chars().take(240).collect()
 }
 
 fn squash(s: &str) -> String {
@@ -468,6 +484,17 @@ mod tests {
         assert_eq!(st.remove_all(), 1);
         assert!(st.list().is_empty());
         let _ = fs::remove_dir_all(st.dir());
+    }
+
+    #[test]
+    fn snippet_skips_html_in_the_text_part() {
+        let page = "<!DOCTYPE html><html><head><style>p{color:red}</style></head><body><p>Your return is in</p></body></html>";
+        let raw = format!(
+            "Subject: x\r\nContent-Type: multipart/alternative; boundary=\"a\"\r\n\r\n--a\r\nContent-Type: text/plain\r\n\r\n{page}\r\n--a\r\nContent-Type: text/html\r\n\r\n{page}\r\n--a--\r\n"
+        );
+        let m = parse("x", raw.into_bytes(), &Value::Null);
+        assert!(looks_like_html(&m.text));
+        assert_eq!(m.summary.snippet, "Your return is in");
     }
 
     #[test]

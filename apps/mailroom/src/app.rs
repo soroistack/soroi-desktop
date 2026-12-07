@@ -50,6 +50,7 @@ impl Options {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
+    Preview,
     Text,
     Html,
     Headers,
@@ -57,10 +58,11 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Tab; 4] = [Tab::Text, Tab::Html, Tab::Headers, Tab::Raw];
+    pub const ALL: [Tab; 5] = [Tab::Preview, Tab::Text, Tab::Html, Tab::Headers, Tab::Raw];
 
     pub fn label(self) -> &'static str {
         match self {
+            Tab::Preview => "Preview",
             Tab::Text => "Text",
             Tab::Html => "HTML",
             Tab::Headers => "Headers",
@@ -107,6 +109,7 @@ pub struct App {
     pub selected: Option<String>,
     /// The selected mail, parsed.
     pub open: Option<Mail>,
+    pub preview: Option<crate::preview::Preview>,
     pub tab: Tab,
     pub scroll_to_selected: bool,
     pub focus_search: bool,
@@ -181,7 +184,8 @@ impl App {
             search: opts.search.unwrap_or_default(),
             selected: None,
             open: None,
-            tab: opts.tab.unwrap_or(Tab::Text),
+            preview: None,
+            tab: opts.tab.unwrap_or(Tab::Preview),
             scroll_to_selected: false,
             focus_search: false,
             armed: None,
@@ -354,6 +358,11 @@ impl App {
     }
 
     /// Writes the HTML with its images into the cache and opens it in the browser.
+    pub fn open_link(&mut self, url: &str) {
+        let r = open(url);
+        self.report(r, "Opened in the browser", url);
+    }
+
     pub fn open_in_browser(&mut self) {
         let Some(m) = &self.open else { return };
         let page = crate::http::view_html(m);
@@ -463,7 +472,7 @@ impl App {
         if press(K::U, Modifiers::NONE) {
             self.toggle_read();
         }
-        for (i, k) in [K::Num1, K::Num2, K::Num3, K::Num4].into_iter().enumerate() {
+        for (i, k) in [K::Num1, K::Num2, K::Num3, K::Num4, K::Num5].into_iter().enumerate() {
             if press(k, Modifiers::NONE) {
                 self.tab = Tab::ALL[i];
             }

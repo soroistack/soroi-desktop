@@ -2,6 +2,7 @@ mod app;
 mod demo;
 mod format;
 mod http;
+mod preview;
 mod server;
 mod service;
 mod settings;
@@ -16,7 +17,7 @@ use server::Listen;
 use settings::Settings;
 use store::Store;
 
-const USAGE: &str = "usage: mailroom [--theme <name>] [--search <text>] [--tab text|html|headers|source] [--demo]
+const USAGE: &str = "usage: mailroom [--theme <name>] [--search <text>] [--tab preview|text|html|headers|source] [--demo]
        mailroom --serve | --list | --json | --clear
 
 Catches the mail your local apps send over SMTP and keeps it instead of sending it.

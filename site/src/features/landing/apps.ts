@@ -323,7 +323,7 @@ export const APPS: DesktopApp[] = [
       "Catches the mail your local apps send, so you can read the sign-up mail, the reset link or the invoice without sending anything. Listens on Mailpit's port 1025, so an app set up for Mailpit needs no change.",
     facts: [
       ["What it catches", "Every mail sent to 127.0.0.1:1025 over SMTP, with any login. Nothing is ever sent on."],
-      ["What it shows", "Text, HTML source, headers, source and attachments. Open in browser shows the HTML with its images."],
+      ["What it shows", "The mail as the reader sees it, drawn by its own HTML engine. Also the text, HTML source, headers, source and attachments."],
       ["For tests", "Mailpit's API on port 8025: list, search, the latest mail and delete, with the same JSON."],
     ],
     icon: mailroomIcon,

@@ -16,7 +16,7 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - name: Linux libraries for eframe and Earshot
-        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libpulse-dev
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libpulse-dev libfontconfig-dev
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo build --workspace --release --locked

@@ -5,6 +5,7 @@ use eframe::egui::{
 
 use crate::app::{App, Tab};
 use crate::format;
+use crate::preview::Preview;
 use crate::store::{Addr, Mail};
 use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Theme, W, font};
@@ -21,6 +22,7 @@ enum Act {
     Open(usize),
     Save(usize),
     Copy(String, &'static str),
+    Link(String),
 }
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
@@ -46,8 +48,13 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         }
         tabs(ui, t, app, &m);
         ui.add_space(12.0);
+        let width = ui.available_width();
         ScrollArea::both().id_salt(("body", &m.summary.id, app.tab as u8)).auto_shrink([false, false]).show(ui, |ui| {
-            body(ui, t, app.tab, &m);
+            if app.tab == Tab::Preview && m.html.is_some() {
+                preview(ui, app, &m, width, &mut acts);
+            } else {
+                body(ui, t, app.tab, &m);
+            }
             ui.add_space(12.0);
         });
     });
@@ -65,6 +72,7 @@ fn run(ui: &Ui, app: &mut App, acts: Vec<Act>) {
             Act::Open(id) => app.open_part(id),
             Act::Save(id) => app.save_part(id),
             Act::Copy(text, label) => app.copied(&ctx, &text, label),
+            Act::Link(url) => app.open_link(&url),
         }
     }
 }
@@ -207,7 +215,7 @@ fn tabs(ui: &mut Ui, t: &Theme, app: &mut App, m: &Mail) {
             let (r, resp) = ui.allocate_exact_size(vec2(ts.x + 38.0, 30.0), Sense::click());
             let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
             let on = app.tab == tab;
-            let dim = tab == Tab::Html && m.html.is_none();
+            let dim = matches!(tab, Tab::Html | Tab::Preview) && m.html.is_none();
             if on {
                 p.rect_filled(r, CornerRadius::same(7), t.hl_med);
             } else if resp.hovered() {
@@ -247,16 +255,32 @@ fn mono(ui: &mut Ui, t: &Theme, s: &str) {
     }
 }
 
+/// The HTML part as the reader sees it. A click on a link opens it in the browser.
+fn preview(ui: &mut Ui, app: &mut App, m: &Mail, width: f32, acts: &mut Vec<Act>) {
+    if app.preview.as_ref().is_none_or(|p| p.id != m.summary.id) {
+        let html = m.html_page().unwrap_or_default();
+        app.preview = Some(Preview::new(ui.ctx(), &m.summary.id, html));
+    }
+    if let Some(url) = app.preview.as_mut().and_then(|p| p.show(ui, width)) {
+        acts.push(Act::Link(url));
+    }
+}
+
 fn body(ui: &mut Ui, t: &Theme, tab: Tab, m: &Mail) {
     match tab {
-        Tab::Text => {
+        Tab::Preview | Tab::Text => {
             let text = m.readable();
             if text.trim().is_empty() {
                 ui.label(RichText::new("This mail has no text.").font(font(W::Medium, 13.0)).color(t.muted));
                 return;
             }
-            let note =
-                if m.text.trim().is_empty() && m.html.is_some() { Some("Made from the HTML part.") } else { None };
+            let note = if m.text.trim().is_empty() && m.html.is_some() {
+                Some("Made from the HTML part.")
+            } else if tab == Tab::Text && crate::store::looks_like_html(&m.text) {
+                Some("The text part holds HTML code. Mail apps that show text show this code.")
+            } else {
+                None
+            };
             if let Some(n) = note {
                 ui.label(RichText::new(n).font(font(W::Medium, 11.5)).color(t.muted));
                 ui.add_space(8.0);
