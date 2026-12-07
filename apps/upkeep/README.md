@@ -118,7 +118,7 @@ Its exit code is 3 when something needs attention, so scripts and status bars ca
 cargo run                 # this machine
 cargo run -- --demo       # a made-up upgrade, for screenshots
 cargo run -- --page packages --query firefox
-cargo run -- --update firefox   # asks to update one installed package (Beacon's "update <app>")
+cargo run -- --update firefox   # asks to update one package on the updates page (Beacon's "update <app>")
 cargo run -- --check      # the check as text
 cargo test
 ```

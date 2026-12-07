@@ -65,8 +65,7 @@ impl Options {
                 "--query" => o.query = Some(value()?),
                 "--update" => {
                     let name = value()?;
-                    o.page = Some(Page::Packages);
-                    o.query = Some(name.clone());
+                    o.page = Some(Page::Updates);
                     o.select = Some(name);
                     o.ask = Some(Ask::Update);
                 }
@@ -605,17 +604,33 @@ impl App {
         }
     }
 
-    /// `--select`: picks the first visible package whose name has the text. `--ask update` then opens its dialog.
+    /// `--select`: picks the visible package with this name, else the first whose name has the text.
+    /// `--ask update` (and `--update`) then opens its dialog, or says it is up to date.
     fn select_by_name(&mut self) {
         let Some(name) = &self.select_name else { return };
         let Some(r) = &self.report else { return };
-        let found = self.table.rows.iter().find(|&&i| r.pkgs[i].name.contains(name.as_str())).map(|&i| r.pkgs[i].name.clone());
-        if let Some(n) = found {
-            self.table.selected = Some(n);
-            if self.page == Page::Updates && self.ask == Some(Ask::Update) {
-                self.ask = None;
-                self.ask_update_selected();
+        let rows = &self.table.rows;
+        let found = rows
+            .iter()
+            .find(|&&i| r.pkgs[i].name == *name)
+            .or_else(|| rows.iter().find(|&&i| r.pkgs[i].name.contains(name.as_str())))
+            .map(|&i| r.pkgs[i].name.clone());
+        let update = self.page == Page::Updates && self.ask == Some(Ask::Update);
+        match found {
+            Some(n) => {
+                self.table.selected = Some(n);
+                if update {
+                    self.ask = None;
+                    self.ask_update_selected();
+                }
             }
+            None if update => {
+                let name = name.clone();
+                self.ask = None;
+                self.select_name = None;
+                self.toast(true, "Up to date", &format!("{name} has no update waiting"));
+            }
+            None => {}
         }
     }
 

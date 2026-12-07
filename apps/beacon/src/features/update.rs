@@ -1,8 +1,8 @@
 //! "update <app>": updates the package of one app with Upkeep. Shown only when Upkeep is installed.
+//! "update " alone lists every app that a package installed.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use crate::items::{Accent, Action, Item, Run, Visual};
 use crate::platform::spawn;
@@ -16,18 +16,27 @@ pub struct Updates {
     upkeep: bool,
     /// Desktop file of each app item, by item id.
     files: HashMap<String, PathBuf>,
-    /// Package that owns each desktop file. `None` when no package owns it, like an app in ~/.local.
-    owners: HashMap<PathBuf, Option<String>>,
+    /// Package that owns each desktop file, read once at the first "update". Apps in ~/.local have none.
+    owners: Option<HashMap<PathBuf, String>>,
 }
 
 impl Updates {
     pub fn new(files: HashMap<String, PathBuf>) -> Updates {
-        Updates { upkeep: spawn::which("upkeep").is_some(), files, owners: HashMap::new() }
+        Updates { upkeep: spawn::which("upkeep").is_some(), files, owners: None }
     }
 
     /// One item per app that matches the text after "update". Empty for other queries.
     pub fn items(&mut self, q: &str, all: &[Item]) -> Vec<Item> {
         let Some(name) = app_query(q).filter(|_| self.upkeep) else { return Vec::new() };
+        if name.is_empty() {
+            let mut out: Vec<Item> = all
+                .iter()
+                .filter(|i| i.kind == "Application")
+                .filter_map(|app| self.owner(&app.id).map(|pkg| item(app, Some(pkg))))
+                .collect();
+            out.sort_by_key(|i| i.title.to_lowercase());
+            return out;
+        }
         let mut scored: Vec<(f32, &Item)> = all
             .iter()
             .filter(|i| i.kind == "Application")
@@ -37,51 +46,64 @@ impl Updates {
         scored
             .into_iter()
             .take(MAX)
-            .map(|(_, app)| {
-                let owner = self.files.get(&app.id).cloned().and_then(|f| self.owner(&f));
-                item(app, owner)
-            })
+            .map(|(_, app)| item(app, self.owner(&app.id)))
             .collect()
     }
 
-    fn owner(&mut self, file: &Path) -> Option<String> {
-        self.owners.entry(file.to_path_buf()).or_insert_with(|| owner_of(file)).clone()
+    fn owner(&mut self, id: &str) -> Option<String> {
+        let file = self.files.get(id)?;
+        self.owners.get_or_insert_with(owners).get(file).cloned()
     }
 }
 
-/// The app name in "update mailroom", without the prefix.
+/// The app name in "update mailroom", without the prefix. Empty for "update " alone.
 fn app_query(q: &str) -> Option<&str> {
+    let q = q.trim_start();
     let lower = q.to_lowercase();
     let p = PREFIXES.iter().find(|p| lower.starts_with(*p))?;
-    Some(q[p.len()..].trim()).filter(|n| !n.is_empty())
+    Some(q[p.len()..].trim())
 }
 
-/// Asks pacman or dpkg which package installed the file. macOS apps get `None` and a search instead.
-fn owner_of(file: &Path) -> Option<String> {
+/// Desktop files of all installed packages, from the pacman or dpkg database. Takes some 20 ms.
+fn owners() -> HashMap<PathBuf, String> {
+    let mut out = HashMap::new();
     if cfg!(target_os = "macos") {
-        return None;
+        return out;
     }
-    if spawn::which("pacman").is_some() {
-        let out = Command::new("pacman").arg("-Qqo").arg(file).output().ok()?;
-        return out.status.success().then(|| first_line(&out.stdout)).flatten();
+    for dir in read_dir(Path::new("/var/lib/pacman/local")) {
+        let Ok(files) = std::fs::read_to_string(dir.join("files")) else { continue };
+        let desktop: Vec<&str> = files.lines().filter(|l| is_desktop_file(l)).collect();
+        if desktop.is_empty() {
+            continue;
+        }
+        let Some(name) = std::fs::read_to_string(dir.join("desc")).ok().and_then(|d| pacman_name(&d)) else { continue };
+        out.extend(desktop.into_iter().map(|l| (Path::new("/").join(l), name.clone())));
     }
-    if spawn::which("dpkg-query").is_some() {
-        let out = Command::new("dpkg-query").arg("-S").arg(file).output().ok()?;
-        return out.status.success().then(|| dpkg_owner(&String::from_utf8_lossy(&out.stdout))).flatten();
+    for list in read_dir(Path::new("/var/lib/dpkg/info")) {
+        if list.extension().is_none_or(|e| e != "list") {
+            continue;
+        }
+        let Some(stem) = list.file_stem().and_then(|s| s.to_str()) else { continue };
+        let name = stem.split(':').next().unwrap_or(stem).to_string();
+        let Ok(files) = std::fs::read_to_string(&list) else { continue };
+        out.extend(files.lines().filter(|l| is_desktop_file(l)).map(|l| (PathBuf::from(l), name.clone())));
     }
-    None
+    out
 }
 
-fn first_line(bytes: &[u8]) -> Option<String> {
-    String::from_utf8_lossy(bytes).lines().next().map(str::trim).filter(|l| !l.is_empty()).map(String::from)
+fn read_dir(dir: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(dir).map(|rd| rd.flatten().map(|e| e.path()).collect()).unwrap_or_default()
 }
 
-/// `dpkg-query -S` prints "pkg: /path", or "pkg1, pkg2: /path" when several own it.
-fn dpkg_owner(out: &str) -> Option<String> {
-    let (pkgs, _) = out.lines().next()?.split_once(": ")?;
-    let pkg = pkgs.split(", ").next()?.trim();
-    let pkg = pkg.split(':').next().unwrap_or(pkg);
-    (!pkg.is_empty()).then(|| pkg.to_string())
+fn is_desktop_file(line: &str) -> bool {
+    line.trim_start_matches('/').starts_with("usr/share/applications/") && line.ends_with(".desktop")
+}
+
+/// The `%NAME%` field of a pacman `desc` file.
+fn pacman_name(desc: &str) -> Option<String> {
+    let mut lines = desc.lines();
+    lines.by_ref().find(|l| *l == "%NAME%")?;
+    lines.next().map(str::trim).filter(|n| !n.is_empty()).map(String::from)
 }
 
 fn item(app: &Item, owner: Option<String>) -> Item {
@@ -122,15 +144,23 @@ mod tests {
     fn the_app_name_follows_the_prefix() {
         assert_eq!(app_query("update mailroom"), Some("mailroom"));
         assert_eq!(app_query("Upgrade  Firefox "), Some("Firefox"));
-        assert_eq!(app_query("update "), None);
+        assert_eq!(app_query("update "), Some(""));
+        assert_eq!(app_query("update"), None);
         assert_eq!(app_query("updates"), None);
         assert_eq!(app_query("mailroom"), None);
     }
 
     #[test]
-    fn dpkg_owners_are_read() {
-        assert_eq!(dpkg_owner("firefox-esr: /usr/share/applications/firefox-esr.desktop\n").as_deref(), Some("firefox-esr"));
-        assert_eq!(dpkg_owner("libfoo:amd64, foo: /usr/share/x\n").as_deref(), Some("libfoo"));
-        assert_eq!(dpkg_owner(""), None);
+    fn pacman_names_are_read() {
+        assert_eq!(pacman_name("%NAME%\nsoroi-mailroom-bin\n\n%VERSION%\n0.2.1-1\n").as_deref(), Some("soroi-mailroom-bin"));
+        assert_eq!(pacman_name("%VERSION%\n1\n"), None);
+    }
+
+    #[test]
+    fn desktop_files_are_told_apart() {
+        assert!(is_desktop_file("usr/share/applications/mailroom.desktop"));
+        assert!(is_desktop_file("/usr/share/applications/firefox.desktop"));
+        assert!(!is_desktop_file("usr/share/applications/"));
+        assert!(!is_desktop_file("usr/share/doc/x.desktop"));
     }
 }

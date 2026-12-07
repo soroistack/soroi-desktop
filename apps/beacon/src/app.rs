@@ -261,7 +261,7 @@ impl App {
             if let Some(c) = calc::item(&q) {
                 sections.push(Section { title: "Calculator".into(), items: vec![c] });
             }
-            let updates = self.updates.items(&q, &self.items);
+            let updates = self.updates.items(&self.query, &self.items);
             if !updates.is_empty() {
                 sections.push(Section { title: "Update".into(), items: updates });
             }

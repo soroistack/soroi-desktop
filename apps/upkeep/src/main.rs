@@ -23,7 +23,7 @@ const USAGE: &str = "usage: upkeep [--theme <name>] [--page updates|packages] [-
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
   --page    The page to open: updates (default) or packages.
   --query   Searches the repos and the AUR on the packages page.
-  --update  Finds the installed package on the packages page and asks to update it alone.
+  --update  Opens the updates page and asks to update this package alone.
             Beacon uses it for 'update <app>'.
   --demo    Shows a made-up upgrade instead of this machine's, for screenshots.
   --check   Prints the check as text and exits. The exit code is 0 when nothing needs
