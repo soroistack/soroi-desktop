@@ -501,6 +501,11 @@ impl App {
                                 }
                             }
                         }
+                        upgrade::Out::Bar(b) => {
+                            if let Some(log) = &mut self.log {
+                                log.progress.bar(b);
+                            }
+                        }
                         upgrade::Out::Done(code) => end = Some(code),
                     }
                 }
@@ -652,7 +657,12 @@ impl App {
     /// Space and Ctrl+click on the Packages page.
     pub fn toggle_found(&mut self, f: &Found) {
         let k = f.key();
-        if self.browse.marked.remove(&k).is_none() {
+        if self.browse.marked.remove(&k).is_some() {
+            return;
+        }
+        if f.repo == "local" || (f.installed.is_some() && !f.outdated()) {
+            self.toast(false, "Nothing to do", "This package is installed and up to date");
+        } else {
             self.browse.marked.insert(k, f.clone());
         }
     }
@@ -662,13 +672,11 @@ impl App {
             Page::Updates => {
                 if let Some(n) = self.table.selected.clone() {
                     self.toggle_update(&n);
-                    self.move_selection(1);
                 }
             }
             Page::Packages => {
                 if let Some(f) = self.browse.selected().cloned() {
                     self.toggle_found(&f);
-                    self.move_found(1);
                 }
             }
         }
@@ -1046,7 +1054,9 @@ impl App {
             }
         }
         let env = self.auth.as_ref().map(auth::Auth::env).unwrap_or_default();
-        match upgrade::run_background(script, env, ctx.clone()) {
+        // pacman draws its download bars only for a terminal. apt and Homebrew stay on a pipe.
+        let tty = self.demo || matches!(self.helper(), Helper::Pacman | Helper::Yay | Helper::Paru);
+        match upgrade::run_background(script, env, tty, ctx.clone()) {
             Ok((rx, pid)) => {
                 if let Some(a) = &self.auth {
                     a.begin(pid);

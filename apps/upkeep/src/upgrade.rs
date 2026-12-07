@@ -85,42 +85,144 @@ pub fn open_url(url: &str) -> Result<(), String> {
 
 pub enum Out {
     Line(String),
+    /// A state of one of pacman's download bars. It redraws in place, so it is no log line.
+    Bar(crate::progress::Bar),
     Done(Option<i32>),
 }
 
-/// Runs `cmd` without a terminal and sends each output line. `env` puts Upkeep's `sudo` first on PATH,
+/// Runs `cmd` in the background and sends each output line. `env` puts Upkeep's `sudo` first on PATH,
 /// so root steps ask for the password in the window. Returns the shell's process id too.
-pub fn run_background(cmd: &str, env: Vec<(String, String)>, ctx: egui::Context) -> Result<(Receiver<Out>, u32), String> {
-    use std::io::{BufRead, BufReader};
+/// With `tty`, the output goes to a pseudo terminal, so pacman draws its download bars. Linux only.
+pub fn run_background(cmd: &str, env: Vec<(String, String)>, tty: bool, ctx: egui::Context) -> Result<(Receiver<Out>, u32), String> {
+    use std::io::Read;
     use std::process::Stdio;
-    let mut child = Command::new("sh")
-        .arg("-c")
-        .arg(format!("exec 2>&1; {cmd}"))
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .env("LC_ALL", "C")
-        .envs(mac_env())
-        .envs(env)
-        .spawn()
-        .map_err(|e| format!("cannot run sh: {e}"))?;
-    let out = child.stdout.take().ok_or("no output pipe")?;
+    let pty = if tty && cfg!(target_os = "linux") { open_pty().ok() } else { None };
+    let mut command = Command::new("sh");
+    command.arg("-c").arg(format!("exec 2>&1; {cmd}")).stdin(Stdio::null()).env("LC_ALL", "C").envs(mac_env()).envs(env);
+    let (mut out, mut child): (Box<dyn Read + Send>, _) = match pty {
+        Some((master, slave)) => {
+            let child = command.stdout(Stdio::from(slave)).spawn().map_err(|e| format!("cannot run sh: {e}"))?;
+            (Box::new(master), child)
+        }
+        None => {
+            let mut child = command.stdout(Stdio::piped()).spawn().map_err(|e| format!("cannot run sh: {e}"))?;
+            (Box::new(child.stdout.take().ok_or("no output pipe")?), child)
+        }
+    };
+    // The parent's copy of the terminal's other end must close, or the reader never sees the end.
+    drop(command);
     let pid = child.id();
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        for line in BufReader::new(out).split(b'\n').map_while(Result::ok) {
-            let line = strip_ansi(&String::from_utf8_lossy(&line));
-            // Download progress redraws one line with \r. Only its last state is worth a row.
-            let line = line.rsplit('\r').find(|s| !s.trim().is_empty()).unwrap_or_default().trim_end().to_string();
-            if !line.is_empty() {
-                let _ = tx.send(Out::Line(line));
-                ctx.request_repaint();
+        let mut split = Splitter::default();
+        let mut buf = [0u8; 16 * 1024];
+        // A pseudo terminal reports an error, not 0 bytes, when the job closes it.
+        while let Ok(n @ 1..) = out.read(&mut buf) {
+            for o in split.feed(&buf[..n]) {
+                let _ = tx.send(o);
             }
+            ctx.request_repaint();
+        }
+        for o in split.finish() {
+            let _ = tx.send(o);
         }
         let code = child.wait().ok().and_then(|s| s.code());
         let _ = tx.send(Out::Done(code));
         ctx.request_repaint();
     });
     Ok((rx, pid))
+}
+
+/// A pseudo terminal so wide that pacman never wraps a line. Both ends close on exec.
+#[cfg(target_os = "linux")]
+fn open_pty() -> std::io::Result<(std::fs::File, std::os::fd::OwnedFd)> {
+    use std::os::fd::{FromRawFd, OwnedFd};
+    let (mut m, mut s) = (0, 0);
+    let ws = libc::winsize { ws_row: 50, ws_col: 1000, ws_xpixel: 0, ws_ypixel: 0 };
+    // SAFETY: openpty writes two new file descriptors into m and s. Nothing else owns them.
+    let r = unsafe { libc::openpty(&mut m, &mut s, std::ptr::null_mut(), std::ptr::null(), &ws) };
+    if r != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // SAFETY: m and s are open descriptors from openpty, owned here only.
+    let (master, slave) = unsafe { (std::fs::File::from_raw_fd(m), OwnedFd::from_raw_fd(s)) };
+    for fd in [m, s] {
+        // SAFETY: fd is open. FD_CLOEXEC keeps it out of the job's other processes.
+        unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
+    }
+    Ok((master, slave))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn open_pty() -> std::io::Result<(std::fs::File, std::os::fd::OwnedFd)> {
+    Err(std::io::Error::other("no pseudo terminal here"))
+}
+
+/// Cuts the job's output into log lines and download bars. A line can redraw itself with `\r`, and pacman
+/// moves the cursor up to redraw several bars. Only a line's last state becomes a log line.
+#[derive(Default)]
+struct Splitter {
+    seg: Vec<u8>,
+    last: String,
+    /// Inside an escape sequence: the bytes after ESC.
+    esc: Option<Vec<u8>>,
+    /// Files whose finished bar went to the log already.
+    logged: std::collections::HashSet<String>,
+}
+
+impl Splitter {
+    fn feed(&mut self, bytes: &[u8]) -> Vec<Out> {
+        let mut out = Vec::new();
+        for &b in bytes {
+            if let Some(e) = &mut self.esc {
+                e.push(b);
+                let done = match e.as_slice() {
+                    [b'['] => false,
+                    [_] => true,
+                    [b'[', .., f] => (0x40..=0x7e).contains(f),
+                    _ => true,
+                };
+                if done {
+                    // Cursor moves and line erases end a bar. Colors do not end anything.
+                    let moves = e.len() > 1 && matches!(e.last(), Some(b'A'..=b'H' | b'J' | b'K' | b'f'));
+                    self.esc = None;
+                    if moves {
+                        self.cut(false, &mut out);
+                    }
+                }
+                continue;
+            }
+            match b {
+                0x1b => self.esc = Some(Vec::new()),
+                b'\n' => self.cut(true, &mut out),
+                b'\r' => self.cut(false, &mut out),
+                _ => self.seg.push(b),
+            }
+        }
+        out
+    }
+
+    fn finish(&mut self) -> Vec<Out> {
+        let mut out = Vec::new();
+        self.cut(true, &mut out);
+        out
+    }
+
+    fn cut(&mut self, newline: bool, out: &mut Vec<Out>) {
+        let s = String::from_utf8_lossy(&self.seg).trim_end().to_string();
+        self.seg.clear();
+        if let Some(bar) = crate::progress::parse_bar(&s) {
+            if bar.pct == 100 && bar.of.is_none() && self.logged.insert(bar.name.clone()) {
+                out.push(Out::Line(format!(" {} downloaded, {}", bar.name, crate::format::size(bar.done))));
+            }
+            out.push(Out::Bar(bar));
+        } else if !s.trim().is_empty() {
+            self.last = s;
+        }
+        if newline && !self.last.is_empty() {
+            out.push(Out::Line(std::mem::take(&mut self.last)));
+        }
+    }
 }
 
 /// macOS: an app started from Finder or the Dock gets a short PATH without Homebrew's folder,
@@ -136,26 +238,6 @@ fn mac_env() -> Vec<(String, String)> {
     let mut env = vec![("PATH".to_string(), dirs.join(":"))];
     env.extend(crate::check::brew::ENV.iter().map(|(k, v)| (k.to_string(), v.to_string())));
     env
-}
-
-fn strip_ansi(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut it = s.chars().peekable();
-    while let Some(c) = it.next() {
-        if c == '\u{1b}' {
-            if it.peek() == Some(&'[') {
-                it.next();
-                for d in it.by_ref() {
-                    if d.is_ascii_alphabetic() {
-                        break;
-                    }
-                }
-            }
-            continue;
-        }
-        out.push(c);
-    }
-    out
 }
 
 /// pkexec exits 126 when the person closes the password dialog, and 127 when polkit refuses.
@@ -182,8 +264,32 @@ mod tests {
         assert!(!no_agent(&["error: failed to commit transaction".into()]));
     }
 
+    fn lines(out: Vec<Out>) -> Vec<String> {
+        out.into_iter().filter_map(|o| if let Out::Line(l) = o { Some(l) } else { None }).collect()
+    }
+
     #[test]
     fn strips_colors() {
-        assert_eq!(strip_ansi("\u{1b}[1;32m::\u{1b}[0m Synchronizing"), ":: Synchronizing");
+        let mut s = Splitter::default();
+        assert_eq!(lines(s.feed(b"\x1b[1;32m::\x1b[0m Synchronizing\r\n")), [":: Synchronizing"]);
+    }
+
+    #[test]
+    fn keeps_the_last_state_of_a_line() {
+        let mut s = Splitter::default();
+        let mut got = lines(s.feed(b"Cloning 10%\rCloning 50%\rCloning 100%\r\n  indented\n"));
+        got.extend(lines(s.finish()));
+        assert_eq!(got, ["Cloning 100%", "  indented"]);
+    }
+
+    #[test]
+    fn splits_redrawn_bars() {
+        let mut s = Splitter::default();
+        let bars = b" a-1-1-x86_64  1.0 MiB  1.0 MiB/s 00:01 [##--]  50%\n Total ( 0/2)  1.0 MiB  1.0 MiB/s 00:03 [#---]  25%\x1b[1A\x1b[K\r a-1-1-x86_64  2.0 MiB  1.0 MiB/s 00:00 [####] 100%\r\n";
+        let out = s.feed(bars);
+        let names: Vec<(String, u8)> = out.iter().filter_map(|o| if let Out::Bar(b) = o { Some((b.name.clone(), b.pct)) } else { None }).collect();
+        assert_eq!(names, [("a-1-1-x86_64".to_string(), 50), ("Total ( 0/2)".to_string(), 25), ("a-1-1-x86_64".to_string(), 100)]);
+        assert_eq!(lines(out), [" a-1-1-x86_64 downloaded, 2.0 MiB"]);
+        assert!(lines(s.finish()).is_empty());
     }
 }

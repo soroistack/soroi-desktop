@@ -20,6 +20,7 @@ enum Act {
     Copy(String),
     Close,
     Update,
+    Mark(String),
 }
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
@@ -33,7 +34,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 8.0;
                 match &pkg {
-                    Some(p) => detail(ui, t, p, &mut acts),
+                    Some(p) => detail(ui, t, p, app.marked.contains(&p.name), &mut acts),
                     None => overview(ui, t, app, &mut acts),
                 }
             });
@@ -45,6 +46,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
             Act::Copy(s) => app.copied(ui.ctx(), &s),
             Act::Close => app.table.selected = None,
             Act::Update => app.ask_update_selected(),
+            Act::Mark(n) => app.toggle_update(&n),
         }
     }
 }
@@ -116,6 +118,12 @@ fn news_row(ui: &mut Ui, t: &Theme, n: &crate::check::News) -> egui::Response {
     resp
 }
 
+/// Marks the package for one install or update with others. The hint teaches Space.
+pub(super) fn mark_button(ui: &mut Ui, t: &Theme, marked: bool) -> egui::Response {
+    let label = if marked { "Unmark" } else { "Mark" };
+    parts::button(ui, t, label, Btn::Secondary, Some(Icon::Check), Some("Space")).on_hover_text("Mark several, then install or update them at once")
+}
+
 pub(super) fn fact(ui: &mut Ui, t: &Theme, key: &str, value: &str) {
     let w = ui.available_width();
     let p = ui.painter().clone();
@@ -126,7 +134,7 @@ pub(super) fn fact(ui: &mut Ui, t: &Theme, key: &str, value: &str) {
     p.galley(pos2(r.min.x + 110.0, r.min.y), g, t.text);
 }
 
-fn detail(ui: &mut Ui, t: &Theme, pkg: &Pkg, acts: &mut Vec<Act>) {
+fn detail(ui: &mut Ui, t: &Theme, pkg: &Pkg, marked: bool, acts: &mut Vec<Act>) {
     ui.horizontal(|ui| {
         let w = ui.available_width() - 40.0;
         let mut job = egui::text::LayoutJob::single_section(
@@ -210,6 +218,9 @@ fn detail(ui: &mut Ui, t: &Theme, pkg: &Pkg, acts: &mut Vec<Act>) {
         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
         if pkg.old.is_some() && parts::button(ui, t, "Update", Btn::Primary, Some(Icon::Up), Some(&parts::key_hint("Ctrl Shift U"))).clicked() {
             acts.push(Act::Update);
+        }
+        if pkg.old.is_some() && mark_button(ui, t, marked).clicked() {
+            acts.push(Act::Mark(pkg.name.clone()));
         }
         if parts::button(ui, t, "Package page", Btn::Secondary, Some(Icon::Link), Some("Enter")).clicked() {
             acts.push(Act::Open(pkg.page()));

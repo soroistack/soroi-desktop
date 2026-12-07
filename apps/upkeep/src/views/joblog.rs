@@ -11,6 +11,7 @@ use eframe::egui::{
 use super::packages::spinner;
 use crate::app::{App, JobLog, Run};
 use crate::progress::{Progress, Stage, State};
+use crate::format;
 use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Theme, W, font};
 
@@ -46,6 +47,10 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
             if !log.progress.items.is_empty() {
                 ui.add_space(16.0);
                 tiles(ui, t, &log.progress);
+            }
+            if log.progress.stage == Stage::Download && log.ok.is_none() && log.progress.active(1).next().is_some() {
+                ui.add_space(14.0);
+                downloads(ui, t, &log.progress);
             }
             ui.add_space(16.0);
             let failed = log.ok == Some(false);
@@ -179,7 +184,18 @@ fn count(ui: &mut Ui, t: &Theme, p: &Progress, failed: bool) {
     let frac = ui.ctx().animate_value_with_time(Id::unique("upkeep-progress-frac"), p.fraction(), 0.4);
     let total = p.items.len();
     let left = rect.left_bottom() + vec2(0.0, -12.0);
-    if total > 0 {
+    let dl = p.total.as_ref().or(p.downloads.last().filter(|_| p.downloads.len() == 1)).filter(|_| p.stage == Stage::Download);
+    if let Some(b) = dl {
+        let big = parts::text(painter, left, Align2::LEFT_BOTTOM, &format::size(b.done), W::Bold, 26.0, t.text);
+        let mut of = b.size().map(|s| format!("of {}", format::size(s))).unwrap_or_default();
+        if b.rate > 0 {
+            of.push_str(&format!(" · {}/s", format::size(b.rate)));
+        }
+        if let Some(e) = b.eta.filter(|e| *e > 0) {
+            of.push_str(&format!(" · {} left", clock(e as u64)));
+        }
+        parts::text(painter, pos2(big.max.x + 8.0, big.max.y - 4.0), Align2::LEFT_BOTTOM, &of, W::Medium, 13.0, t.muted);
+    } else if total > 0 {
         let big = parts::text(painter, left, Align2::LEFT_BOTTOM, &p.done().to_string(), W::Bold, 26.0, t.text);
         let of = format!("of {total} {}", if total == 1 { "package" } else { "packages" });
         parts::text(painter, pos2(big.max.x + 8.0, big.max.y - 4.0), Align2::LEFT_BOTTOM, &of, W::Medium, 13.0, t.muted);
@@ -202,6 +218,34 @@ fn count(ui: &mut Ui, t: &Theme, p: &Progress, failed: bool) {
             if glow.width() > 0.0 {
                 painter.rect_filled(glow, CornerRadius::same(3), Color32::from_white_alpha(28));
             }
+        }
+    }
+}
+
+/// The files that download now, like pacman's bars: name, a bar, the size done and the percent.
+fn downloads(ui: &mut Ui, t: &Theme, p: &Progress) {
+    for b in p.active(5) {
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
+        let painter = ui.painter();
+        let mid = rect.center().y;
+        let name = b.name.trim_end_matches("-x86_64").trim_end_matches("-any");
+        let name_w = rect.width() * 0.42;
+        let mut job = egui::text::LayoutJob::single_section(name.to_string(), egui::TextFormat { font_id: font(W::Mono, 12.0), color: t.text, ..Default::default() });
+        job.wrap = egui::text::TextWrapping::truncate_at_width(name_w - 12.0);
+        let g = painter.layout_job(job);
+        painter.galley(pos2(rect.min.x, mid - g.size().y / 2.0), g, t.text);
+        parts::text(painter, pos2(rect.max.x, mid), Align2::RIGHT_CENTER, &format!("{}%", b.pct), W::MonoMedium, 11.5, t.subtle);
+        let size = match b.size() {
+            Some(s) => format!("{} / {}", format::size(b.done), format::size(s)),
+            None => format::size(b.done),
+        };
+        let size_x = rect.max.x - 44.0;
+        parts::text(painter, pos2(size_x, mid), Align2::RIGHT_CENTER, &size, W::Mono, 11.5, t.muted);
+        let bar = Rect::from_min_max(pos2(rect.min.x + name_w, mid - 2.0), pos2(size_x - 150.0, mid + 2.0));
+        if bar.width() > 20.0 {
+            painter.rect_filled(bar, CornerRadius::same(2), t.hl_low);
+            let fill = Rect::from_min_max(bar.min, pos2(bar.min.x + bar.width() * b.pct as f32 / 100.0, bar.max.y));
+            painter.rect_filled(fill, CornerRadius::same(2), t.iris);
         }
     }
 }

@@ -51,6 +51,72 @@ pub struct Item {
     pub state: State,
 }
 
+/// One line of pacman's download bars in a terminal:
+/// ` linux-7.3.6.arch1-1-x86_64   82.1 MiB  12.3 MiB/s 00:05 [#####-----]  56%`,
+/// or the sum over all files: ` Total ( 3/12)   210.4 MiB  20.1 MiB/s 00:12 [###------]  31%`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Bar {
+    /// The file without `.pkg.tar.zst`, like `linux-7.3.6.arch1-1-x86_64`, or `core` for a database.
+    pub name: String,
+    /// Bytes downloaded so far.
+    pub done: u64,
+    pub pct: u8,
+    /// Bytes per second. 0 when pacman shows none.
+    pub rate: u64,
+    /// Seconds left, when pacman knows.
+    pub eta: Option<u32>,
+    /// `(k, n)` on the Total line: files done and all files.
+    pub of: Option<(usize, usize)>,
+}
+
+impl Bar {
+    /// All bytes of the file or the job, from the part done and the percent.
+    pub fn size(&self) -> Option<u64> {
+        (self.pct > 0).then(|| self.done * 100 / self.pct as u64)
+    }
+}
+
+/// `None` for every line that is not a download bar.
+pub fn parse_bar(line: &str) -> Option<Bar> {
+    let l = line.trim();
+    let pct: u8 = l.strip_suffix('%')?.rsplit(|c: char| c.is_whitespace() || c == ']').next()?.parse().ok()?;
+    let open = l.rfind('[')?;
+    let head = l[..open].trim_end();
+    let t: Vec<&str> = head.split_whitespace().collect();
+    let unit = |u: &str| match u {
+        "B" => Some(1.0),
+        "KiB" => Some(1024.0),
+        "MiB" => Some(1024.0 * 1024.0),
+        "GiB" => Some(1024.0 * 1024.0 * 1024.0),
+        "TiB" => Some(1024.0f64.powi(4)),
+        _ => None,
+    };
+    let at = (0..t.len().saturating_sub(1)).find(|&i| t[i].parse::<f64>().is_ok() && unit(t[i + 1]).is_some())?;
+    let name = t[..at].join(" ");
+    if name.is_empty() {
+        return None;
+    }
+    let done = (t[at].parse::<f64>().ok()? * unit(t[at + 1])?) as u64;
+    let mut rate = 0;
+    let mut eta = None;
+    for w in t[at + 2..].windows(2) {
+        if let (Ok(n), Some(u)) = (w[0].parse::<f64>(), w[1].strip_suffix("/s").and_then(unit)) {
+            rate = (n * u) as u64;
+        }
+    }
+    if let Some(last) = t.last().filter(|_| t.len() > at + 2) {
+        let parts: Vec<u32> = last.split(':').map_while(|x| x.parse().ok()).collect();
+        if last.contains(':') && parts.len() == last.split(':').count() {
+            eta = Some(parts.iter().fold(0, |a, x| a * 60 + x));
+        }
+    }
+    let of = name.strip_prefix("Total").and_then(|r| {
+        let (k, n) = r.trim().strip_prefix('(')?.strip_suffix(')')?.split_once('/')?;
+        Some((k.trim().parse().ok()?, n.trim().parse().ok()?))
+    });
+    Some(Bar { name, done, pct: pct.min(100), rate, eta, of })
+}
+
 #[derive(Clone, Debug)]
 pub struct Progress {
     pub stage: Stage,
@@ -65,6 +131,12 @@ pub struct Progress {
     apt_list: bool,
     /// The job ended well and every stage shows as done.
     pub complete: bool,
+    /// Download bars of the files, newest state each, in the order they started.
+    pub downloads: Vec<Bar>,
+    /// The Total bar over all files of this download.
+    pub total: Option<Bar>,
+    /// pacman in a terminal wraps its `Packages (n)` list over several lines.
+    pkg_list: bool,
 }
 
 /// What a job builds, which sets the order of its stages.
@@ -86,7 +158,7 @@ impl Progress {
             Plan::Mixed => vec![Prepare, Download, Verify, Install, Build, Finish],
             Plan::Aur => vec![Prepare, Build, Verify, Install, Finish],
         };
-        Progress { stage: Prepare, stages, items: Vec::new(), step: None, now: String::new(), apt_list: false, complete: false }
+        Progress { stage: Prepare, stages, items: Vec::new(), step: None, now: String::new(), apt_list: false, complete: false, downloads: Vec::new(), total: None, pkg_list: false }
     }
 
     fn index(&self, s: Stage) -> usize {
@@ -107,6 +179,12 @@ impl Progress {
     pub fn fraction(&self) -> f32 {
         if self.complete {
             return 1.0;
+        }
+        if self.stage == Stage::Download
+            && let Some(b) = self.total.as_ref().or(self.downloads.last().filter(|_| self.downloads.len() == 1))
+        {
+            let i = self.index(Stage::Download) as f32;
+            return (i + b.pct as f32 / 100.0) / self.stages.len() as f32;
         }
         let i = self.stages.iter().position(|s| *s == self.stage).unwrap_or(0);
         let inside = match (self.stage, self.step) {
@@ -183,8 +261,43 @@ impl Progress {
         }
     }
 
+    /// One state of a download bar. Database bars come before the package list and only show as bars.
+    pub fn bar(&mut self, b: Bar) {
+        if b.of.is_some() {
+            self.total = Some(b);
+            return;
+        }
+        if self.stage == Stage::Download {
+            let name = strip_version(b.name.trim_end_matches("-x86_64").trim_end_matches("-any")).to_string();
+            if let Some(i) = self.items.iter_mut().find(|i| i.name == name && i.state != State::Done) {
+                i.state = if b.pct < 100 { State::Active } else { State::Waiting };
+            }
+            if b.pct < 100 {
+                self.now = name;
+            }
+        }
+        match self.downloads.iter_mut().find(|d| d.name == b.name) {
+            Some(d) => *d = b,
+            None => self.downloads.push(b),
+        }
+    }
+
+    /// The files that download now, at most `max`.
+    pub fn active(&self, max: usize) -> impl Iterator<Item = &Bar> {
+        self.downloads.iter().filter(|d| d.pct < 100).take(max)
+    }
+
     pub fn feed(&mut self, line: &str) {
         let l = line.trim();
+        if self.pkg_list {
+            if line.starts_with(' ') && !l.is_empty() {
+                for v in l.split_whitespace() {
+                    self.item(strip_version(v));
+                }
+                return;
+            }
+            self.pkg_list = false;
+        }
         if self.apt_list {
             if line.starts_with("  ") {
                 for n in l.split_whitespace() {
@@ -206,6 +319,7 @@ impl Progress {
                     self.item(name);
                 }
             }
+            self.pkg_list = true;
             return;
         }
         // yay lists the AUR packages early, one PKGBUILD each.
@@ -215,6 +329,9 @@ impl Progress {
         }
         if l.starts_with(":: Retrieving packages") {
             self.go(Stage::Download);
+            // Bars before this were the databases.
+            self.downloads.clear();
+            self.total = None;
             return;
         }
         if self.stage == Stage::Download && l.ends_with(" downloading...") {
@@ -433,6 +550,45 @@ mod tests {
         assert_eq!(steps, left);
         assert!(p.complete);
         assert_eq!(p.fraction(), 1.0);
+    }
+
+    #[test]
+    fn reads_download_bars() {
+        let b = parse_bar(" linux-7.3.6.arch1-1-x86_64           82.1 MiB  12.3 MiB/s 00:05 [###########-----------]  56%").unwrap();
+        assert_eq!(b.name, "linux-7.3.6.arch1-1-x86_64");
+        assert_eq!(b.done, (82.1 * 1024.0 * 1024.0) as u64);
+        assert_eq!((b.pct, b.rate, b.eta, b.of), (56, (12.3 * 1024.0 * 1024.0) as u64, Some(5), None));
+        let t = parse_bar(" Total ( 3/12)                       210.4 MiB  20.1 MiB/s 01:02:03 [###---]  31%").unwrap();
+        assert_eq!((t.of, t.eta), (Some((3, 12)), Some(3723)));
+        let db = parse_bar(" core                                 117.4 KiB   412 KiB/s 00:00 [######################] 100%").unwrap();
+        assert_eq!((db.name.as_str(), db.pct), ("core", 100));
+        let slow = parse_bar(" glibc-2.42-1-x86_64   0.0   B  0.00   B/s --:-- [----------------------]   0%").unwrap();
+        assert_eq!((slow.done, slow.eta, slow.pct), (0, None, 0));
+        assert!(parse_bar("(3/12) checking package integrity").is_none());
+        assert!(parse_bar("Total Download Size:   450.00 MiB").is_none());
+        assert!(parse_bar("100%").is_none());
+    }
+
+    #[test]
+    fn bars_drive_the_download_stage() {
+        let mut p = Progress::new(Plan::Repo);
+        p.feed("Packages (2) linux-7.3.6.arch1-1  glibc-2.42-1");
+        p.feed("              mesa-26.1-1");
+        p.feed("");
+        assert_eq!(p.items.len(), 3);
+        p.bar(parse_bar(" core  117.4 KiB  412 KiB/s 00:00 [####] 100%").unwrap());
+        p.feed(":: Retrieving packages...");
+        assert!(p.downloads.is_empty());
+        p.bar(parse_bar(" linux-7.3.6.arch1-1-x86_64  82.1 MiB  12.3 MiB/s 00:05 [####--]  56%").unwrap());
+        p.bar(parse_bar(" Total ( 1/3)  90.0 MiB  12.3 MiB/s 00:20 [##----]  40%").unwrap());
+        assert_eq!(p.items[0].state, State::Active);
+        assert_eq!(p.now, "linux");
+        assert_eq!(p.active(5).count(), 1);
+        let f = p.fraction();
+        assert!(f > 1.0 / 5.0 && f < 2.0 / 5.0, "{f}");
+        p.bar(parse_bar(" linux-7.3.6.arch1-1-x86_64  145.0 MiB  12.3 MiB/s 00:00 [######] 100%").unwrap());
+        assert_eq!(p.items[0].state, State::Waiting);
+        assert_eq!(p.active(5).count(), 0);
     }
 
     #[test]

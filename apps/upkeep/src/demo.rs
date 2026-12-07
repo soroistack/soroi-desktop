@@ -18,7 +18,7 @@ i=0; for a in $A; do i=$((i+1)); echo ":: ($i/4) Downloaded PKGBUILD: $a"; done
 echo 'resolving dependencies...'; echo 'looking for conflicting packages...'
 printf 'Packages (%s)' "$n"; for p in $P; do printf ' %s-1.0-1' "$p"; done; echo
 echo ':: Retrieving packages...'
-for p in $P; do echo " $p-1.0-1-x86_64 downloading..."; sleep 0.01; done
+i=0; for p in $P; do i=$((i+1)); for pc in 20 55 100; do mb=$((pc*12/100)); printf ' %s-1.0-1-x86_64   %d.0 MiB  9.6 MiB/s 00:01 [######-----] %3d%%\r\n' "$p" "$mb" "$pc"; printf ' Total (%2d/%d)   %d.0 MiB  18.4 MiB/s 00:%02d [####-------] %3d%%\r\033[1A' "$((i-1))" "$n" "$(( (i-1)*12 + mb ))" "$(( (n-i)*2/3 ))" "$(( ((i-1)*100 + pc)/n ))"; sleep 0.06; done; done; printf '\n\n'
 i=0; for p in $P; do i=$((i+1)); echo "($i/$n) checking package integrity"; done
 echo ':: Processing package changes...'
 i=0; for p in $P; do i=$((i+1)); echo "($i/$n) upgrading $p"; sleep 0.04; [ $i -eq 14 ] && sleep 30; done

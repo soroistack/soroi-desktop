@@ -322,7 +322,7 @@ mod tests {
         let auth = Auth::start_with(&Root::Sudo(fake), &exe, false, egui::Context::default()).unwrap();
         // Two sudo calls in one job: the window asks once.
         let cmd = "sudo true; sudo true";
-        let (rx, pid) = crate::upgrade::run_background(cmd, auth.env(), egui::Context::default()).unwrap();
+        let (rx, pid) = crate::upgrade::run_background(cmd, auth.env(), false, egui::Context::default()).unwrap();
         auth.begin(pid);
         let ask = auth.asks.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
         assert!(!ask.retry);

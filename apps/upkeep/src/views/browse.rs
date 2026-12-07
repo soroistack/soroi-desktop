@@ -486,6 +486,10 @@ fn detail(ui: &mut Ui, t: &Theme, app: &App, f: &Found, acts: &mut Vec<Act>) {
                 acts.push(Act::Run(Job::Remove(f.clone())));
             }
         }
+        let can_mark = f.repo != "local" && (f.installed.is_none() || f.outdated());
+        if can_mark && super::side::mark_button(ui, t, app.browse.marked.contains_key(&f.key())).clicked() {
+            acts.push(Act::Mark(f.clone()));
+        }
         if let Some(url) = f.page()
             && parts::button(ui, t, "Package page", Btn::Secondary, Some(Icon::Link), Some("Enter")).clicked()
         {
