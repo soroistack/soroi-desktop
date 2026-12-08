@@ -393,6 +393,21 @@ impl Task {
             Outcome::Plain(s) => self.set(Column::NeedsYou, Need::Question, &s),
         }
     }
+
+    /// Takes a card back out of Done with the need and status it had in Needs you before.
+    pub fn undo_done(&mut self) {
+        let before = self
+            .log
+            .iter()
+            .rev()
+            .filter(|e| e.kind == Kind::Outcome)
+            .map(|e| outcome_entry(&e.text))
+            .find(|(c, n, _)| *c == Column::NeedsYou && *n != Need::Ask)
+            .map(|(_, n, s)| (n, s.to_string()));
+        let (need, status) = before.unwrap_or_else(|| (Need::Review, self.status.clone()));
+        let need = if need == Need::None { Need::Review } else { need };
+        self.set(Column::NeedsYou, need, &status);
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -680,6 +695,19 @@ mod tests {
         assert_eq!(outcome("x\nresult: shipped").text(), "shipped");
         t.finish_turn("failed: no network");
         assert_eq!((t.column, t.need), (Column::NeedsYou, Need::Failed));
+    }
+
+    #[test]
+    fn undo_done_restores_the_need() {
+        let mut t = Task::new(1, "t", PathBuf::from("/tmp"), "p");
+        t.finish_turn("needs input: which port?");
+        t.set(Column::Done, Need::None, "which port?");
+        t.undo_done();
+        assert_eq!((t.column, t.need, t.status.as_str()), (Column::NeedsYou, Need::Question, "which port?"));
+        let mut t = Task::new(2, "t", PathBuf::from("/tmp"), "p");
+        t.set(Column::Done, Need::None, "Marked done");
+        t.undo_done();
+        assert_eq!((t.column, t.need), (Column::NeedsYou, Need::Review));
     }
 
     #[test]

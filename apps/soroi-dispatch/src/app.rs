@@ -1483,13 +1483,21 @@ impl App {
     }
 
     /// Done means the whole task is ready, so only you put a card there.
+    /// The same key on a Done card takes it back to Needs you, for a card marked done by mistake.
     pub fn mark_done(&mut self, id: u64) {
         if self.in_turn(id) {
             self.say("Claude still works on it. Stop it first (x, Ctrl X in the task).");
             return;
         }
+        let sweeping = self.sweeping == Some(id);
         let Some(t) = self.task_mut(id) else { return };
         if t.column == Column::Done {
+            if sweeping {
+                self.say("Dispatch cleans up this task. Try again in a moment.");
+                return;
+            }
+            t.undo_done();
+            self.say("Back in Needs you");
             return;
         }
         // Done by hand ends a cleanup that asked you something. The card waits for the next one.

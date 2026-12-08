@@ -267,9 +267,7 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             if app.selected.and_then(|id| app.task(id)).is_some_and(|t| !t.started()) {
                 v.push(("s", "Start"));
             }
-            if !done {
-                v.push(("Ctrl Enter", "Mark done"));
-            }
+            v.push(("Ctrl Enter", if done { "Back to Needs you" } else { "Mark done" }));
             let live = app.selected.is_some_and(|id| app.running(id));
             v.push(("e", "Rename"));
             if live {
@@ -320,9 +318,7 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             if app.selected.and_then(|id| app.task(id)).is_some_and(|t| !t.started()) {
                 v.push(("Ctrl S", "Start"));
             }
-            if !done {
-                v.push(("Ctrl Enter", "Mark done"));
-            }
+            v.push(("Ctrl Enter", if done { "Back to Needs you" } else { "Mark done" }));
             let unread = app.selected.is_some_and(|id| !app.unread(id).is_empty());
             let up = if unread { "Edit unread message" } else { "Sent messages" };
             v.extend([("\u{2191}", up), ("PgUp PgDn", "Scroll"), ("Ctrl E", "Rename")]);
