@@ -1,6 +1,6 @@
 [package]
 name = "headroom"
-version = "0.3.1"
+version = "0.4.0"
 edition.workspace = true
 description = "See what fills your disks: a sunburst of folders and files, like Filelight"
 license.workspace = true
