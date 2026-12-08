@@ -206,8 +206,6 @@ pub struct App {
     /// The Claude Code process that lists the MCP servers. It stays after the view closes only
     /// while a sign-in waits for the browser.
     pub mcp: Option<crate::mcp::Manager>,
-    /// Per task: MCP servers that waited for a sign-in and ones that failed at its last turn's start.
-    pub mcp_trouble: HashMap<u64, (usize, usize)>,
     /// Unsent replies per task.
     pub drafts: HashMap<u64, String>,
     /// Skill lists for the `/` picker, per login and folder.
@@ -396,7 +394,6 @@ impl App {
             stats: StatsView::default(),
             agents_form: None,
             mcp: None,
-            mcp_trouble: HashMap::new(),
             drafts: HashMap::new(),
             focus_reply: false,
             blur_reply: false,
@@ -1921,17 +1918,13 @@ impl App {
             E::Model(m) if self.settings.effort.is_empty() => self.task(id).map(|t| self.account_of(t).effort(m)),
             _ => None,
         };
-        if let E::Mcp { sign_in, failed } = e {
-            self.mcp_trouble.insert(id, (sign_in, failed));
-            return;
-        }
         let mut cleaned = false;
         let mut stopped = false;
         let Some(t) = self.task_mut(id) else { return };
         match e {
             E::Session(s) if t.cleanup => t.cleanup_session = Some(s),
             E::Session(s) => t.session = Some(s),
-            E::Mcp { .. } | E::Context(_) | E::Window { .. } => {}
+            E::Context(_) | E::Window { .. } => {}
             E::Model(m) => {
                 if let Some(effort) = own_effort {
                     t.effort = effort;

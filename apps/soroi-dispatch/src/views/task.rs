@@ -27,22 +27,12 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, id: u64) {
 
     let head = Rect::from_min_size(rect.min, vec2(w, 58.0));
     let login = app.account_of(&task).shown().to_string();
-    let mcp = app.mcp_trouble.get(&id).and_then(|&(sign_in, failed)| {
-        let mut parts = Vec::new();
-        if sign_in > 0 {
-            parts.push(format!("{sign_in} to sign in"));
-        }
-        if failed > 0 {
-            parts.push(format!("{failed} failed"));
-        }
-        (!parts.is_empty()).then(|| format!("MCP {}  Ctrl M", parts.join(", ")))
-    });
-    let (at, title) = header(ui, t, &task, app.working(id), &login, mcp.as_deref(), head);
+    let (at, title) = header(ui, t, &task, app.working(id), &login, head);
     ui.scope_builder(UiBuilder::new().max_rect(Rect::from_min_size(at, title.size())), |ui| {
         ui.add(egui::Label::new(title).selectable(true));
     });
 
-    let bottom_h = if task.ask.is_some() { 258.0 } else { 104.0 };
+    let bottom_h = if task.ask.is_some() { 280.0 } else { 126.0 };
     let log = Rect::from_min_max(pos2(rect.min.x, head.max.y + 8.0), pos2(rect.max.x, rect.max.y - bottom_h - 10.0));
     ui.scope_builder(UiBuilder::new().max_rect(log), |ui| transcript(ui, t, &task, app));
 
@@ -56,7 +46,9 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, id: u64) {
             if task.ask.is_some() {
                 ask_panel(ui, t, &task);
             }
-            reply_box(ui, t, app, &task)
+            let r = reply_box(ui, t, app, &task);
+            status(ui, t, &task);
+            r
         })
         .inner;
     if let Some(menu) = menu {
@@ -72,7 +64,6 @@ fn header(
     task: &Task,
     running: bool,
     login: &str,
-    mcp: Option<&str>,
     r: Rect,
 ) -> (egui::Pos2, Arc<egui::Galley>) {
     let p = ui.painter();
@@ -85,10 +76,9 @@ fn header(
         super::board::working(p, ui.input(|i| i.time) as f32, dot, Rect::NOTHING, state_color(t, task));
     }
     let y = r.min.y + title.size().y + 14.0;
-    let end = context(p, t, task, pos2(r.max.x - 2.0, y));
     parts::folder(p, pos2(r.min.x + 6.0, y), 12.0, t.muted);
     let folder = format::tilde(&task.cwd);
-    let p = &p.with_clip_rect(Rect::from_min_max(pos2(r.min.x, y - 10.0), pos2(end - 14.0, y + 10.0)));
+    let p = &p.with_clip_rect(Rect::from_min_max(pos2(r.min.x, y - 10.0), pos2(r.max.x, y + 10.0)));
     let fr = parts::text(p, pos2(r.min.x + 18.0, y), Align2::LEFT_CENTER, &folder, W::MonoMedium, 11.0, t.muted);
     let mut x = fr.max.x + 14.0;
     if !task.ticket.is_empty() {
@@ -105,28 +95,32 @@ fn header(
     let model = format!("{} {}", format::model_name(&task.model), format::effort_name(&task.effort));
     let model = model.trim();
     let run = if model.is_empty() { login.to_string() } else { format!("{login}  \u{00b7}  {model}") };
-    let rr = parts::text(p, pos2(x, y), Align2::LEFT_CENTER, &run, W::MonoMedium, 11.0, t.subtle);
-    let mut x = rr.max.x + 14.0;
-    if let Some(mcp) = mcp {
-        let c = t.readable(t.gold, t.base);
-        x = parts::text(p, pos2(x, y), Align2::LEFT_CENTER, mcp, W::MonoMedium, 11.0, c).max.x + 14.0;
-    }
-    if !task.agents.is_empty() {
-        let n = task.agents.len();
-        let busy = task.running_agents();
-        let (label, c) = match busy {
-            0 if n == 1 => ("1 sub-agent  Ctrl G".to_string(), t.subtle),
-            0 => (format!("{n} sub-agents  Ctrl G"), t.subtle),
-            _ if n == 1 => ("1 sub-agent working  Ctrl G".to_string(), t.readable(t.iris, t.base)),
-            b => (format!("{b} of {n} sub-agents working  Ctrl G"), t.readable(t.iris, t.base)),
-        };
-        parts::text(p, pos2(x, y), Align2::LEFT_CENTER, &label, W::MonoMedium, 11.0, c);
-    }
+    parts::text(p, pos2(x, y), Align2::LEFT_CENTER, &run, W::MonoMedium, 11.0, t.subtle);
     p.line_segment([pos2(r.min.x, r.max.y), pos2(r.max.x, r.max.y)], (1.0, t.hl_low));
     (r.min, title)
 }
 
-/// How full Claude's context is, at the right end of the header: `context 312k / 1M ▬▬▬ 31%`.
+/// The line under the reply box: sub-agents on the left, context on the right.
+fn status(ui: &mut Ui, t: &Theme, task: &Task) {
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 12.0), Sense::hover());
+    let p = ui.painter();
+    let y = r.center().y;
+    context(p, t, task, pos2(r.max.x - 2.0, y));
+    if task.agents.is_empty() {
+        return;
+    }
+    let n = task.agents.len();
+    let busy = task.running_agents();
+    let (label, c) = match busy {
+        0 if n == 1 => ("1 sub-agent  Ctrl G".to_string(), t.subtle),
+        0 => (format!("{n} sub-agents  Ctrl G"), t.subtle),
+        _ if n == 1 => ("1 sub-agent working  Ctrl G".to_string(), t.readable(t.iris, t.base)),
+        b => (format!("{b} of {n} sub-agents working  Ctrl G"), t.readable(t.iris, t.base)),
+    };
+    parts::text(p, pos2(r.min.x + 6.0, y), Align2::LEFT_CENTER, &label, W::MonoMedium, 11.0, c);
+}
+
+/// How full Claude's context is, at the right end of the status line: `context 312k / 1M ▬▬▬ 31%`.
 /// Returns where it starts.
 fn context(p: &eframe::egui::Painter, t: &Theme, task: &Task, right_center: egui::Pos2) -> f32 {
     if task.context == 0 {

@@ -76,8 +76,8 @@ enum Piece {
     /// A login's resets: its text, the login a click opens them for, and true when one ends within 4 days (red).
     Resets(String, String, bool),
     Bar(f32, Color32),
-    /// How many tasks Claude works on with this login now, after a pinging dot.
-    Working(String),
+    /// A pinging dot: Claude works on a task with this login now.
+    Working,
     Gap(f32),
     /// The start and end of one login's box, so logins read as separate groups.
     Open,
@@ -85,7 +85,7 @@ enum Piece {
 }
 
 const BOX_PAD: f32 = 10.0;
-const DOT_W: f32 = 13.0;
+const DOT_W: f32 = 7.0;
 
 /// Each login's use, like the claude-hud status line: `name 5h ▬▬▬ 16% 1h 30m  7d ▬▬▬ 45%`.
 /// Drops reset times, then bars, when the bar has no room. Returns where each login's resets are, to click.
@@ -131,10 +131,10 @@ fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32, ti
             if several {
                 pieces.push(Piece::Open);
                 pieces.push(Piece::Text(a.shown().to_string(), W::SemiBold, 13.0, t.text));
-                pieces.push(Piece::Gap(12.0));
+                pieces.push(Piece::Gap(if busy > 0 { 7.0 } else { 12.0 }));
             }
             if busy > 0 {
-                pieces.push(Piece::Working(format!("{busy} working")));
+                pieces.push(Piece::Working);
                 pieces.push(Piece::Gap(12.0));
             }
             if let Some(r) = app.resets.get(&a.name).filter(|r| r.left > 0) {
@@ -185,7 +185,7 @@ fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32, ti
             Piece::Text(s, w, size, _) => parts::text_size(p, s, *w, *size).x,
             Piece::Resets(s, ..) => parts::text_size(p, s, W::SemiBold, 11.0).x,
             Piece::Bar(..) => 36.0,
-            Piece::Working(s) => DOT_W + parts::text_size(p, s, W::SemiBold, 11.0).x,
+            Piece::Working => DOT_W,
             Piece::Gap(g) => *g,
             Piece::Open | Piece::Close => BOX_PAD,
         };
@@ -213,13 +213,12 @@ fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32, ti
                     let fill = Rect::from_min_size(bar.min, vec2(36.0 * v.clamp(0.0, 1.0), 5.0));
                     p.rect_filled(fill, 3, *c);
                 }
-                Piece::Working(s) => {
+                Piece::Working => {
                     let c = t.readable(t.iris, t.surface);
                     let dot = pos2(x + 3.5, y);
                     p.circle_filled(dot, 3.5, c);
                     let ping = (time * 0.8).fract();
                     p.circle_stroke(dot, 3.5 + 5.0 * ping, (1.5, c.gamma_multiply(0.7 * (1.0 - ping))));
-                    parts::text(p, pos2(x + DOT_W, y), Align2::LEFT_CENTER, s, W::SemiBold, 11.0, c);
                 }
                 Piece::Gap(_) => {}
                 Piece::Open => open = Some((x, p.add(eframe::egui::Shape::Noop))),
