@@ -249,6 +249,18 @@ impl Task {
         self.session.is_some() || self.log.iter().any(|e| e.kind == Kind::You)
     }
 
+    /// The last turn ended on an error, like the usage limit or a lost connection, not on Claude's own
+    /// `failed:` line. "continue" may then pick the work up again.
+    pub fn cut_off(&self) -> bool {
+        let own_fail = self
+            .log
+            .iter()
+            .rev()
+            .take_while(|e| e.kind != Kind::You)
+            .any(|e| e.kind == Kind::Claude && matches!(outcome(&e.text), Outcome::Failed(_)));
+        self.column == Column::NeedsYou && self.need == Need::Failed && self.job.is_empty() && !own_fail
+    }
+
     pub fn new(id: u64, title: &str, cwd: PathBuf, prompt: &str) -> Task {
         let now = format::now();
         Task {
@@ -668,6 +680,21 @@ mod tests {
         assert_eq!(outcome("x\nresult: shipped").text(), "shipped");
         t.finish_turn("failed: no network");
         assert_eq!((t.column, t.need), (Column::NeedsYou, Need::Failed));
+    }
+
+    #[test]
+    fn cut_off_only_on_errors() {
+        let mut t = Task::new(1, "t", PathBuf::from("/tmp"), "p");
+        t.push(Kind::You, "p");
+        t.push(Kind::Claude, "Checked it.\nfailed: no network");
+        t.set(Column::NeedsYou, Need::Failed, "no network");
+        assert!(!t.cut_off());
+        t.push(Kind::You, "try again");
+        t.push(Kind::Error, "Claude Code ended with exit status: 1");
+        t.set(Column::NeedsYou, Need::Failed, "Claude Code ended with exit status: 1");
+        assert!(t.cut_off());
+        t.job = "abc".into();
+        assert!(!t.cut_off());
     }
 
     #[test]

@@ -1463,6 +1463,25 @@ impl App {
         }
     }
 
+    /// Sends "continue" to a turn that stopped early, for example on the usage limit or a lost connection.
+    pub fn go_on(&mut self, id: u64) {
+        let Some(t) = self.task(id) else { return };
+        if !t.started() {
+            self.start(id);
+        } else if !t.job.is_empty() {
+            self.take_over(id);
+        } else if t.ask.is_some() {
+            self.say("Answer the permission question first");
+        } else if self.in_turn(id) {
+            self.say("Claude still works on it");
+        } else {
+            if let Some(t) = self.task_mut(id) {
+                t.push(Kind::You, "continue");
+            }
+            self.deliver(id, "continue".into());
+        }
+    }
+
     /// Done means the whole task is ready, so only you put a card there.
     pub fn mark_done(&mut self, id: u64) {
         if self.in_turn(id) {
@@ -2322,6 +2341,9 @@ impl App {
             self.open_mcp(Some(id));
         } else if hit(K::G) {
             self.open_agents(id);
+        } else if take(ctx, K::R, Modifiers::COMMAND) {
+            // Ctrl only: plain r opens the card on the board.
+            self.go_on(id);
         } else {
             return false;
         }

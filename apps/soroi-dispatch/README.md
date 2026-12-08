@@ -75,6 +75,7 @@ the letter also work on the board.
 | `Delete`     | `Ctrl+Delete`| Archive the card (task: reply box empty)                        |
 | `Shift+X`    |              | Clean up after the task, then delete the card                   |
 | `k`          | `Ctrl+K`     | Stop the Claude Code background job that holds the card's session, go on here |
+| `Ctrl+R`     | `Ctrl+R`     | Continue: send "continue" to a turn that stopped early (usage limit, lost connection) |
 | `Ctrl+C`     | `Ctrl+C`     | Copy the card's title                                           |
 | `Ctrl+Enter` | `Ctrl+Enter` | Mark the task done                                              |
 | `m`          | `Ctrl+M`     | MCP servers                                                     |
