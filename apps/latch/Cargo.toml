@@ -1,6 +1,6 @@
 [package]
 name = "latch"
-version = "0.2.1"
+version = "0.2.2"
 edition.workspace = true
 description = "A Wayland lock screen with a blurred wallpaper, a clock and a quote of the day, in the Soroi look"
 license.workspace = true
