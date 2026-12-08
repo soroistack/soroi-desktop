@@ -3,29 +3,30 @@
 class Tidings < Formula
   desc "Notification history, do not disturb and per-app rules"
   homepage "https://desktop.soroi.dev/tidings"
-  version "0.2.1"
+  version "0.2.2"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/tidings-v0.2.1/tidings-v0.2.1-aarch64-apple-darwin.tar.gz"
-      sha256 "cceb4fcf4ac00932fe384f87897c05651a4f7a7c19ef44d1897e08f4e847fc2c"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/tidings-v0.2.2/tidings-v0.2.2-aarch64-apple-darwin.tar.gz"
+      sha256 "3e1b1d9ad50e5603fd4ea2ca8951d9d03808ce8bb258edef02750d3a0fe97999"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/tidings-v0.2.1/tidings-v0.2.1-x86_64-apple-darwin.tar.gz"
-      sha256 "22610fa02191851a9d62543e9f9caf523bb0b84152d560fc4b0e5d7b329d1ac1"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/tidings-v0.2.2/tidings-v0.2.2-x86_64-apple-darwin.tar.gz"
+      sha256 "77b63bfc3e4ce4e1d5d38243ffd6766148b96ccbbfa80bd2732d6a17bd4f0d91"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/tidings-v0.2.1/tidings-v0.2.1-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "963b8ba15227b036170ac4a43a31cda21db0ea9ad69d5bc9973922371c3761f4"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/tidings-v0.2.2/tidings-v0.2.2-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "a43e363945fd54e39fc2f8652dd86ab463c085b21d7beff9742dc18ace056f59"
     end
   end
 
   def install
     bin.install "tidings"
+    (share/"beacon/shortcuts").install "tidings.shortcuts"
   end
 
   # `brew services start tidings` receives the notifications at every login.
