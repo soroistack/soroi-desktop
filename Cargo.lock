@@ -5360,7 +5360,7 @@ dependencies = [
 
 [[package]]
 name = "soroi-dispatch"
-version = "0.12.0"
+version = "0.12.1"
 dependencies = [
  "dirs",
  "eframe",
