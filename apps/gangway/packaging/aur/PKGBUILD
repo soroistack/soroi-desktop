@@ -2,7 +2,7 @@
 # Builds gangway from the Soroi Desktop monorepo. Updated by .github/workflows/release.yml.
 pkgname=soroi-gangway
 _app=gangway
-pkgver=0.1.1
+pkgver=0.1.2
 pkgrel=1
 pkgdesc="Your SSH hosts in one window: find one, see if it answers, and connect, with a built-in SSH client and Rosé Pine themes"
 arch=('x86_64' 'aarch64')
