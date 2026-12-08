@@ -321,13 +321,29 @@ fn link_at(galley: &Arc<egui::Galley>, at: egui::Vec2, links: &[(Range<usize>, S
 
 /// Opens a link in the default browser, or a file in its default app.
 pub fn open(url: &str) {
-    let program = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
-    let _ = std::process::Command::new(program)
-        .arg(url)
+    // xdg-open reads the type from the content, so a CSV file reads as text/plain and opens in a
+    // text editor. Spreadsheets go to Sheets when it is installed.
+    if is_sheet(url) && spawn("soroi-sheets", url) {
+        return;
+    }
+    spawn(if cfg!(target_os = "macos") { "open" } else { "xdg-open" }, url);
+}
+
+fn spawn(program: &str, arg: &str) -> bool {
+    std::process::Command::new(program)
+        .arg(arg)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
-        .spawn();
+        .spawn()
+        .is_ok()
+}
+
+/// A local spreadsheet file that Sheets can open.
+fn is_sheet(path: &str) -> bool {
+    let p = std::path::Path::new(path);
+    let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase());
+    p.is_absolute() && matches!(ext.as_deref(), Some("csv" | "tsv" | "tab" | "xlsx" | "xlsm" | "ods"))
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -471,6 +487,14 @@ fn inline(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spreadsheets_open_in_sheets() {
+        assert!(is_sheet("/tmp/orders.csv"));
+        assert!(is_sheet("/tmp/Report.XLSX"));
+        assert!(!is_sheet("/tmp/shot.png"));
+        assert!(!is_sheet("http://localhost:5173/x.csv"));
+    }
 
     fn kinds(s: &str) -> Vec<(u8, String)> {
         spans(s)
