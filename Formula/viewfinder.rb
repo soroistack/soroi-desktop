@@ -3,24 +3,24 @@
 class Viewfinder < Formula
   desc "Screenshots and screen recordings with markup and a trimmer"
   homepage "https://desktop.soroi.dev/viewfinder"
-  version "0.2.2"
+  version "0.3.0"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/viewfinder-v0.2.2/viewfinder-v0.2.2-aarch64-apple-darwin.tar.gz"
-      sha256 "44c5b783ed52af63d09bbe67c672a6e746ac3afc0f587b663af433a5269c5fd9"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/viewfinder-v0.3.0/viewfinder-v0.3.0-aarch64-apple-darwin.tar.gz"
+      sha256 "eff0d46ca38669e9aaf31aac714da15ed96349543f840c8eea300ca429df9049"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/viewfinder-v0.2.2/viewfinder-v0.2.2-x86_64-apple-darwin.tar.gz"
-      sha256 "ec1c12c725ecdf6d17a70c7e62c1ad89b2b26ba5589c18d74e7347b32f2a491c"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/viewfinder-v0.3.0/viewfinder-v0.3.0-x86_64-apple-darwin.tar.gz"
+      sha256 "61fbf1c39349092f7a80a27aec0f2bd4e58d4f8a99ff9fa1ccfdff7adfcb1b71"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/viewfinder-v0.2.2/viewfinder-v0.2.2-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "d65606a26a3f7b73a42e4b06601a2a18518aa265fec17bce23b4daf625826e5c"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/viewfinder-v0.3.0/viewfinder-v0.3.0-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "2e4067ed092264c0c1062b8d3fbfb19ee003b5286252c5e16dbf505a85808c7b"
     end
   end
 
