@@ -5399,7 +5399,7 @@ dependencies = [
 
 [[package]]
 name = "soroi-docs"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "crc32fast",
  "dirs",
