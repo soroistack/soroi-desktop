@@ -229,6 +229,7 @@ pub struct App {
     pub view: Option<SheetView>,
     pub settings: Settings,
     pub settings_open: bool,
+    pub bug: soroi_desktop_report::BugDialog,
     pub demo: bool,
     system_palette: Option<Palette>,
     applied: Option<Theme>,
@@ -270,6 +271,7 @@ impl App {
             connect: Connect { server: settings.server.clone(), pending: None, tx, rx, error: None },
             settings,
             settings_open: opts.settings,
+            bug: Default::default(),
             demo,
             system_palette: theme::detect_system(),
             applied: None,
@@ -782,6 +784,9 @@ impl App {
     // ---- Keys ----
 
     fn keys(&mut self, ctx: &egui::Context) {
+        if self.bug.is_open() {
+            return;
+        }
         if self.settings_open || self.view.is_none() {
             if self.view.is_none() && !self.settings_open {
                 let new = ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::N));
@@ -1262,6 +1267,7 @@ impl eframe::App for App {
         if self.settings_open {
             views::settings::show(&ctx, &t, self);
         }
+        self.bug.show(&ctx, &t);
         self.refresh_values();
         self.save_due(false);
         if !self.unsaved.is_empty() {

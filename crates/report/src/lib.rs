@@ -1,0 +1,58 @@
+//! Crash reports and bug reports to Soroi Errors, shared by the Soroi Desktop apps.
+//!
+//! Crash reports follow the app's "Send crash reports" setting (`crash_reports`, on by default).
+//! Bug reports are written and sent by hand, so they need no setting.
+
+#[cfg(feature = "ui")]
+mod dialog;
+#[cfg(feature = "ui")]
+mod rows;
+
+use std::error::Error;
+use std::path::PathBuf;
+
+#[cfg(feature = "ui")]
+pub use dialog::BugDialog;
+#[cfg(feature = "ui")]
+pub use rows::{Rows, bug_row, crash_toggle, rows};
+
+/// Where the panic hook keeps reports until the next start sends them: `~/.local/state/<app>/`.
+fn state_dir(app: &str) -> Option<PathBuf> {
+    Some(dirs::state_dir().or_else(dirs::data_local_dir)?.join(app))
+}
+
+/// Starts crash reporting. Call it first in `main`, with the app's folder name (`lookout`, `soroi-notes`)
+/// and its version. Reports from an earlier crash go out now when `enabled` is on.
+pub fn init(app: &str, dsn: &str, version: &str, enabled: bool) {
+    let Some(state_dir) = state_dir(app) else {
+        return;
+    };
+    let environment = if cfg!(debug_assertions) { "development" } else { "production" };
+    // Before init, so a crash report from the last run is not sent when the setting is off.
+    soroi_errors::set_enabled(enabled);
+    soroi_errors::init(soroi_errors::Options {
+        dsn: dsn.into(),
+        release: Some(version.into()),
+        environment: Some(environment.into()),
+        state_dir,
+    });
+    // Debug builds only: lets a test check the whole path, from the panic to the event in Errors.
+    if cfg!(debug_assertions) && std::env::var_os("SOROI_CRASH_TEST").is_some() {
+        panic!("crash test: SOROI_CRASH_TEST is set");
+    }
+}
+
+/// Turns automatic reports on or off at once, when the person flips the setting.
+pub fn set_enabled(on: bool) {
+    soroi_errors::set_enabled(on);
+}
+
+/// Reports a real failure the app already logs, like a failed sync or a file it cannot write.
+pub fn capture(e: &dyn Error) {
+    soroi_errors::capture_error(e);
+}
+
+/// Like [`capture`], for failures that only exist as text.
+pub fn capture_message(message: &str) {
+    soroi_errors::capture_message(message, soroi_errors::Level::Error);
+}

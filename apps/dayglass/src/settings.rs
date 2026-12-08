@@ -69,6 +69,8 @@ pub struct Calendar {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub theme: Choice,
+    /// Sends a report to Soroi Errors after a crash. Bug reports are always sent by hand.
+    pub crash_reports: bool,
     pub week_numbers: bool,
     pub calendars: Vec<Calendar>,
 }
@@ -77,6 +79,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             theme: Choice::System,
+            crash_reports: true,
             week_numbers: true,
             calendars: Vec::new(),
         }
@@ -146,6 +149,7 @@ impl Settings {
                         on: on != "off",
                     });
                 }
+                "crash_reports" => s.crash_reports = v.trim() != "false",
                 _ => {}
             }
         }
@@ -154,8 +158,9 @@ impl Settings {
 
     fn serialize(&self) -> String {
         let mut out = format!(
-            "theme={}\nweek_numbers={}\n",
+            "theme={}\ncrash_reports={}\nweek_numbers={}\n",
             self.theme.key(),
+            self.crash_reports,
             self.week_numbers
         );
         for c in &self.calendars {
@@ -191,6 +196,7 @@ impl Settings {
         };
         if let Err(e) = write() {
             eprintln!("dayglass: cannot save settings to {}: {e}", p.display());
+            soroi_desktop_report::capture(&e);
         }
     }
 
@@ -211,7 +217,7 @@ mod tests {
     #[test]
     fn settings_round_trip() {
         let s = Settings {
-            theme: Choice::Fixed(Palette::Nord),
+            theme: Choice::Fixed(Palette::Nord), crash_reports: false,
             week_numbers: false,
             calendars: vec![
                 Calendar {

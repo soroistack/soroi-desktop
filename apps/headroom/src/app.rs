@@ -184,6 +184,7 @@ pub struct App {
     system_palette: Option<Palette>,
     applied: Option<Theme>,
     pub theme_menu: bool,
+    pub bug: soroi_desktop_report::BugDialog,
     pub theme_button: Rect,
     pub confirm: Option<tree::Id>,
     toast: Option<Toast>,
@@ -232,6 +233,7 @@ impl App {
             system_palette: theme::detect_system(),
             applied: None,
             theme_menu: opts.theme_menu,
+            bug: Default::default(),
             theme_button: Rect::NOTHING,
             confirm: None,
             toast: None,
@@ -421,6 +423,9 @@ impl App {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
+        if self.bug.is_open() {
+            return;
+        }
         if self.confirm.is_some() {
             return;
         }
@@ -574,6 +579,8 @@ impl App {
         let detected = self.system_palette.is_some();
         let current = self.settings.theme;
         let mut pick = None;
+        let mut crash = self.settings.crash_reports;
+        let mut reports = soroi_desktop_report::Rows::default();
         let area = egui::Area::new(Id::unique("theme-menu"))
             .order(Order::Foreground)
             .pivot(Align2::RIGHT_TOP)
@@ -601,10 +608,20 @@ impl App {
                             pick = Some(Choice::Fixed(palette));
                         }
                     }
+                    let (sep, _) = ui.allocate_exact_size(vec2(300.0, 9.0), Sense::hover());
+                    p.hline(sep.x_range().shrink(8.0), sep.center().y, Stroke::new(1.0, t.hl_med));
+                    reports = soroi_desktop_report::rows(ui, t, &mut crash, 300.0);
                 });
             });
         if let Some(c) = pick {
             self.change(|s| s.theme = c);
+        }
+        if reports.toggled {
+            self.change(|s| s.crash_reports = crash);
+        }
+        if reports.report {
+            self.bug.open();
+            self.theme_menu = false;
         }
         let clicked_outside = ctx.input(|i| i.pointer.any_click())
             && ctx
@@ -759,6 +776,7 @@ impl eframe::App for App {
         if self.theme_menu {
             self.theme_popup(&ctx, &t);
         }
+        self.bug.show(&ctx, &t);
         self.show_confirm(&ctx, &t);
         self.show_toast(&ctx, &t);
         self.screenshot(&ctx);

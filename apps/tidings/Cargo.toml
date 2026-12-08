@@ -10,6 +10,7 @@ keywords = ["notifications", "notification-daemon", "wayland", "history", "egui"
 categories = ["gui"]
 
 [dependencies]
+soroi-desktop-report = { workspace = true, features = ["ui"] }
 soroi-desktop-theme.workspace = true
 ab_glyph = "0.2.32"
 dirs.workspace = true

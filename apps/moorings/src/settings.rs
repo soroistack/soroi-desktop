@@ -5,13 +5,15 @@ use crate::theme::Choice;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub theme: Choice,
+    /// Sends a report to Soroi Errors after a crash. Bug reports are always sent by hand.
+    pub crash_reports: bool,
     /// Shows databases, system services and desktop apps too.
     pub all: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: Choice::System, all: false }
+        Settings { theme: Choice::System, crash_reports: true, all: false }
     }
 }
 
@@ -35,6 +37,7 @@ impl Settings {
             match k.trim() {
                 "theme" => s.theme = Choice::from_key(v.trim()).unwrap_or(s.theme),
                 "all" => s.all = v.trim() == "true",
+                "crash_reports" => s.crash_reports = v.trim() != "false",
                 _ => {}
             }
         }
@@ -42,7 +45,7 @@ impl Settings {
     }
 
     fn serialize(&self) -> String {
-        format!("theme={}\nall={}\n", self.theme.key(), self.all)
+        format!("theme={}\ncrash_reports={}\nall={}\n", self.theme.key(), self.crash_reports, self.all)
     }
 
     pub fn save(&self) {
@@ -55,6 +58,7 @@ impl Settings {
         };
         if let Err(e) = write() {
             eprintln!("moorings: cannot save settings to {}: {e}", p.display());
+            soroi_desktop_report::capture(&e);
         }
     }
 }
@@ -66,7 +70,7 @@ mod tests {
 
     #[test]
     fn settings_round_trip() {
-        let s = Settings { theme: Choice::Fixed(Palette::Nord), all: true };
+        let s = Settings { theme: Choice::Fixed(Palette::Nord), crash_reports: false, all: true };
         assert_eq!(Settings::parse(&s.serialize()), s);
         assert_eq!(Settings::parse("theme=neon\nfoo=bar"), Settings::default());
     }

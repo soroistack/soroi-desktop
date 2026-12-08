@@ -5,11 +5,16 @@ use crate::theme::Choice;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub theme: Choice,
+    /// Sends a report to Soroi Errors after a crash. Bug reports are always sent by hand.
+    pub crash_reports: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: Choice::System }
+        Settings {
+            theme: Choice::System,
+            crash_reports: true,
+        }
     }
 }
 
@@ -28,6 +33,9 @@ impl Settings {
         let mut s = Settings::default();
         for line in text.lines() {
             let Some((k, v)) = line.split_once('=') else { continue };
+            if k.trim() == "crash_reports" {
+                s.crash_reports = v.trim() != "false";
+            }
             if k.trim() == "theme" {
                 s.theme = Choice::from_key(v).unwrap_or(s.theme);
             }
@@ -41,10 +49,11 @@ impl Settings {
             if let Some(dir) = p.parent() {
                 std::fs::create_dir_all(dir)?;
             }
-            std::fs::write(&p, format!("theme={}\n", self.theme.key()))
+            std::fs::write(&p, format!("theme={}\ncrash_reports={}\n", self.theme.key(), self.crash_reports))
         };
         if let Err(e) = write() {
             eprintln!("soroi-notes: cannot save settings to {}: {e}", p.display());
+            soroi_desktop_report::capture(&e);
         }
     }
 }

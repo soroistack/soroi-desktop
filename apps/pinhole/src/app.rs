@@ -92,6 +92,7 @@ pub struct App {
     pub strip_follow: bool,
     pub toast: Option<Toast>,
     pub theme_menu: bool,
+    pub bug: soroi_desktop_report::BugDialog,
     /// Screenshots only: 1 asks for a right click in the image, 2 has pressed the button.
     pub image_menu: u8,
     pub theme_button: Rect,
@@ -144,6 +145,7 @@ impl App {
             strip_follow: true,
             toast: None,
             theme_menu: false,
+            bug: Default::default(),
             image_menu: 0,
             theme_button: Rect::NOTHING,
             shot,
@@ -480,6 +482,7 @@ impl eframe::App for App {
         if self.theme_menu {
             overlay::theme_menu(self, &ctx, &t);
         }
+        self.bug.show(&ctx, &t);
         overlay::drop_hint(&ctx, &t);
         overlay::toast(self, &ctx, &t);
         overlay::screenshot(self, &ctx);

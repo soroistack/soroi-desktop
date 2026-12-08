@@ -66,7 +66,12 @@ hl.window_rule({
   "format": "󰃭  {}",
 },"#;
 
+/// Where crash and bug reports go. A DSN is public: it can only send reports.
+const ERRORS_DSN: &str = "https://7ea85238d8977298eeb80375892dfdca@errors.soroi.dev/desktop-dayglass";
+
 fn main() -> Result<(), String> {
+    let crash_reports = settings::Settings::load().crash_reports;
+    soroi_desktop_report::init("dayglass", ERRORS_DSN, env!("CARGO_PKG_VERSION"), crash_reports);
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("-h" | "--help") => {

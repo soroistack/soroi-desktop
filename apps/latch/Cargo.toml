@@ -10,6 +10,7 @@ keywords = ["lockscreen", "wayland", "hyprland", "session-lock", "hyprlock"]
 categories = ["gui"]
 
 [dependencies]
+soroi-desktop-report.workspace = true
 soroi-desktop-theme.workspace = true
 dirs.workspace = true
 eframe.workspace = true

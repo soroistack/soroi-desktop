@@ -11,6 +11,7 @@ keywords = ["htop", "system-monitor", "process", "gui", "egui"]
 categories = ["command-line-utilities", "gui"]
 
 [dependencies]
+soroi-desktop-report = { workspace = true, features = ["ui"] }
 soroi-desktop-theme.workspace = true
 dirs.workspace = true
 eframe.workspace = true

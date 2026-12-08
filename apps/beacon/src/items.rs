@@ -98,4 +98,8 @@ pub enum Run {
     /// Removes this text from the clipboard history.
     DeleteClip(String),
     ClearClipboard,
+    /// Opens the "Report a bug" dialog.
+    ReportBug,
+    /// Turns crash reports on or off.
+    CrashReports,
 }

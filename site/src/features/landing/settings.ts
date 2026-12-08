@@ -24,12 +24,20 @@ export type AppSettings = {
   guides?: AppGuide[];
 };
 
+const CRASH_REPORTS: SettingKey = {
+  key: "crash_reports",
+  default: "true",
+  meaning:
+    "`true` sends a crash report to the Soroi team on the next start after a crash. `false` sends nothing by itself. Bug reports go only when you press Send.",
+};
+
 export const APP_SETTINGS: Record<string, AppSettings> = {
   dayglass: {
     file: "~/.config/dayglass/settings",
     writes: true,
     keys: [
       { key: "theme", default: "system" },
+      CRASH_REPORTS,
       { key: "week_numbers", default: "true", meaning: "`true` shows week numbers." },
       {
         key: "calendar",
@@ -57,6 +65,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     writes: true,
     keys: [
       { key: "theme", default: "system" },
+      CRASH_REPORTS,
       {
         key: "sort",
         default: "cpu",
@@ -69,19 +78,19 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
   uplink: {
     file: "~/.config/uplink/settings",
     writes: true,
-    keys: [{ key: "theme", default: "system" }],
+    keys: [{ key: "theme", default: "system" }, CRASH_REPORTS],
     note: "Networks and their passwords stay in NetworkManager, so nmcli and other tools see the same ones.",
   },
   earshot: {
     file: "~/.config/earshot/settings",
     writes: true,
-    keys: [{ key: "theme", default: "system" }],
+    keys: [{ key: "theme", default: "system" }, CRASH_REPORTS],
     note: "Volumes, default devices and profiles stay in the sound server, PipeWire or PulseAudio.",
   },
   lineup: {
     file: "~/.config/lineup/settings",
     writes: true,
-    keys: [{ key: "theme", default: "system" }],
+    keys: [{ key: "theme", default: "system" }, CRASH_REPORTS],
     files: [
       {
         paths: ["~/.config/hypr/displays-lineup.lua"],
@@ -97,7 +106,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
   tailor: {
     file: "~/.config/tailor/settings",
     writes: true,
-    keys: [{ key: "theme", default: "system" }],
+    keys: [{ key: "theme", default: "system" }, CRASH_REPORTS],
     note: "Tailor edits the files below in place. Keys it does not own and comments stay as they are. Before its first change to `hyprland.lua` it saves `hyprland.lua.before-tailor`. `tailor --print` shows the `tailor.lua` it would write.",
     files: [
       {
@@ -121,7 +130,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
   standby: {
     file: "~/.config/standby/settings",
     writes: true,
-    keys: [{ key: "theme", default: "system" }],
+    keys: [{ key: "theme", default: "system" }, CRASH_REPORTS],
     note: "`standby --print-idle` and `standby --print-system` show what Standby would write, without writing it. Values in `/etc/tlp.conf` win over the drop-in, and Standby warns when that file sets them.",
     files: [
       {
@@ -136,13 +145,14 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
   manifest: {
     file: "~/.config/manifest/settings",
     writes: true,
-    keys: [{ key: "theme", default: "system" }],
+    keys: [{ key: "theme", default: "system" }, CRASH_REPORTS],
   },
   moorings: {
     file: "~/.config/moorings/settings",
     writes: true,
     keys: [
       { key: "theme", default: "system" },
+      CRASH_REPORTS,
       { key: "all", default: "false", meaning: "`true` also lists databases, system services and desktop apps." },
     ],
   },
@@ -151,6 +161,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     writes: true,
     keys: [
       { key: "theme", default: "system" },
+      CRASH_REPORTS,
       {
         key: "client",
         default: "auto",
@@ -180,6 +191,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     writes: true,
     keys: [
       { key: "theme", default: "system" },
+      CRASH_REPORTS,
       { key: "smtp", default: "127.0.0.1:1025", meaning: "Where apps send mail. Mailpit's port, so an app set up for Mailpit needs no change." },
       { key: "http", default: "127.0.0.1:8025", meaning: "The Mailpit-style API for tests. Empty turns it off." },
       { key: "keep", default: "500", meaning: "The newest mails to keep. Older ones are deleted. `0` keeps all." },
@@ -201,6 +213,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     writes: true,
     keys: [
       { key: "theme", default: "system" },
+      CRASH_REPORTS,
       { key: "folder", default: "", meaning: "The start folder of new tasks. Empty: your home folder." },
       { key: "account", default: "", meaning: "The Claude login new tasks use, by name, like `claudep`. Empty: the first one found." },
       {
@@ -267,7 +280,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
   tidings: {
     file: "~/.config/tidings/settings",
     writes: true,
-    keys: [{ key: "theme", default: "system" }],
+    keys: [{ key: "theme", default: "system" }, CRASH_REPORTS],
     files: [
       {
         paths: ["~/.config/tidings/rules"],
@@ -280,7 +293,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
   headroom: {
     file: "~/.config/headroom/settings",
     writes: true,
-    keys: [{ key: "theme", default: "system" }],
+    keys: [{ key: "theme", default: "system" }, CRASH_REPORTS],
     files: [{ paths: ["~/.cache/headroom/"], holds: "The last scan of each folder." }],
   },
   upkeep: {
@@ -288,6 +301,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     writes: true,
     keys: [
       { key: "theme", default: "system" },
+      CRASH_REPORTS,
       { key: "sort", default: "risk", meaning: "The column to sort by: `risk`, `name`, `repo`, `change` or `size`." },
       { key: "desc", default: "true", meaning: "`true` sorts from high to low." },
     ],
@@ -303,6 +317,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     writes: true,
     keys: [
       { key: "theme", default: "system" },
+      CRASH_REPORTS,
       { key: "claude_binary", default: "claude", meaning: "The Claude Code CLI." },
       { key: "claude_model", default: "haiku", meaning: "The `--model` for answers." },
       { key: "claude_effort", default: "low", meaning: "The `--effort` for answers." },
@@ -357,6 +372,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     writes: false,
     keys: [
       { key: "theme", default: "rose-pine" },
+      CRASH_REPORTS,
       { key: "output", default: "", meaning: "The screens for the bar, like `DP-1, eDP-1`. Empty: every screen." },
       { key: "position", default: "top", meaning: "`top` or `bottom`." },
       {
@@ -395,7 +411,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
   notes: {
     file: "~/.config/soroi-notes/settings",
     writes: true,
-    keys: [{ key: "theme", default: "system" }],
+    keys: [{ key: "theme", default: "system" }, CRASH_REPORTS],
     note: "The default Soroi server is `https://notes.soroi.dev`. Change it in Settings, with `--server` or with `SOROI_NOTES_URL`.",
     files: [
       {
@@ -416,6 +432,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     writes: true,
     keys: [
       { key: "theme", default: "system" },
+      CRASH_REPORTS,
       {
         key: "server",
         default: "https://sheets.soroi.dev",
@@ -442,6 +459,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     writes: true,
     keys: [
       { key: "theme", default: "system" },
+      CRASH_REPORTS,
       {
         key: "server",
         default: "https://docs.soroi.dev",
@@ -472,6 +490,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     writes: true,
     keys: [
       { key: "theme", default: "system" },
+      CRASH_REPORTS,
       { key: "lock_minutes", default: "10", meaning: "Locks the vault after this many minutes without use. `0` never locks on its own." },
       { key: "clear_clipboard_secs", default: "30", meaning: "Clears a copied value from the clipboard after this many seconds. `0` leaves it there." },
       { key: "backups", default: "on", meaning: "`on` writes one encrypted backup file a day and keeps the newest 30. `off` writes none." },
@@ -501,6 +520,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     writes: true,
     keys: [
       { key: "theme", default: "system" },
+      CRASH_REPORTS,
       {
         key: "server",
         default: "https://time.soroi.dev",
@@ -527,9 +547,15 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     writes: true,
     keys: [
       { key: "theme", default: "system" },
+      CRASH_REPORTS,
       { key: "sort", default: "name", meaning: "The column to sort by: `name`, `size`, `kind` or `modified`." },
       { key: "desc", default: "false", meaning: "`true` reverses the order." },
       { key: "hidden", default: "false", meaning: "`true` shows hidden files." },
+      {
+        key: "server",
+        default: "",
+        meaning: "One line per network share you connected to, newest first. The sidebar offers them again.",
+      },
     ],
     files: [
       {
@@ -553,6 +579,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     writes: true,
     keys: [
       { key: "theme", default: "system" },
+      CRASH_REPORTS,
       { key: "strip", default: "true", meaning: "`false` hides the filmstrip." },
       { key: "details", default: "false", meaning: "`true` opens the details panel." },
       { key: "slide", default: "4", meaning: "Seconds per image in the slideshow. The menu offers 2, 4, 8, 15 and 30." },
@@ -560,13 +587,17 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     files: [{ paths: ["~/.cache/pinhole/thumbs/"], holds: "Thumbnails for the filmstrip." }],
   },
   viewfinder: {
-    note: "Viewfinder has no settings file. Screenshots go to your Pictures folder with names like `2026-12-02T14:05:09-screenshot.png`, and recordings to your Videos folder as `…-recording.mp4`. `xdg-user-dir` names both folders. `--theme <key>` picks a theme for one start.",
+    file: "~/.config/viewfinder/settings",
+    writes: false,
+    keys: [CRASH_REPORTS],
+    note: "Screenshots go to your Pictures folder with names like `2026-12-02T14:05:09-screenshot.png`, and recordings to your Videos folder as `…-recording.mp4`. `xdg-user-dir` names both folders. `--theme <key>` picks a theme for one start.",
   },
   latch: {
     file: "~/.config/latch/settings",
     writes: false,
     keys: [
       { key: "theme", default: "rose-pine" },
+      CRASH_REPORTS,
       { key: "wallpaper", default: "", meaning: "A JPEG, PNG or WebP. Empty: the theme's base color." },
       { key: "quotes", default: "", meaning: "A text file with one quote per line." },
       { key: "clock_font", default: "", meaning: "A fontconfig pattern, as `fc-match` takes it. Empty: the bundled Geist." },
@@ -586,6 +617,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     writes: true,
     keys: [
       { key: "theme", default: "system" },
+      CRASH_REPORTS,
       { key: "mode", default: "picture", meaning: "`picture` keeps one wallpaper on. `timed` changes it with the time." },
       { key: "picture", default: "builtin:mist", meaning: "The wallpaper for `picture`: a path, or `builtin:` and a built-in name." },
       { key: "effect", default: "grow", meaning: "How a change looks: `grow`, `wave`, `wipe`, `fade` or `none`." },

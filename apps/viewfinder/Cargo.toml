@@ -10,6 +10,7 @@ keywords = ["screenshot", "screen-recorder", "annotate", "wayland", "hyprland"]
 categories = ["gui", "multimedia"]
 
 [dependencies]
+soroi-desktop-report.workspace = true
 soroi-desktop-theme.workspace = true
 soroi-desktop-mac.workspace = true
 dirs.workspace = true

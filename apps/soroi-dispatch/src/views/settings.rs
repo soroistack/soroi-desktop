@@ -2,8 +2,8 @@ use eframe::egui::{self, Align2, Id, Rect, Ui, pos2};
 
 use super::modal;
 use crate::app::{
-    ACCOUNT_ROW, App, CLEANUP_ROW, EFFORT_ROW, FOLDER_ROW, MODE_ROW, MODEL_ROW, NAME_ROW, PROGRAM_ROW, THEME_ROW,
-    is_picker,
+    ACCOUNT_ROW, App, CLEANUP_ROW, CRASH_ROW, EFFORT_ROW, FOLDER_ROW, MODE_ROW, MODEL_ROW, NAME_ROW, PROGRAM_ROW,
+    THEME_ROW, is_picker,
 };
 use crate::theme::parts;
 use crate::theme::{Choice, Theme, W};
@@ -70,6 +70,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
     }
     let at = |row: usize| focus && f.row == row;
     let mut clicked = None;
+    let mut report = false;
     modal::show(ctx, t, "settings", 620.0, |ui| {
         modal::heading(ui, t, "Settings", "Saved in ~/.config/soroi-dispatch/settings. New turns use them.");
         let gap = |ui: &mut Ui| ui.add_space(6.0);
@@ -155,6 +156,19 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         if picker(ui, t, f.row == THEME_ROW, name, false, note) {
             clicked = Some(THEME_ROW);
         }
+        gap(ui);
+
+        modal::label(ui, t, "Send crash reports");
+        let (value, note) = if f.crash_reports {
+            ("on", "after a crash, the next start sends it to the Soroi team")
+        } else {
+            ("off", "nothing is sent by itself")
+        };
+        if picker(ui, t, f.row == CRASH_ROW, value, false, note) {
+            clicked = Some(CRASH_ROW);
+        }
+        gap(ui);
+        report = soroi_desktop_report::bug_row(ui, t, ui.available_width());
 
         modal::error(ui, t, f.error.as_deref());
         modal::hints(ui, t, &[("Enter", "Save"), ("Tab", "Next"), ("\u{2190} \u{2192}", "Change"), ("Esc", "Cancel")]);
@@ -163,5 +177,12 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         f.row = row;
         ctx.memory_mut(|m| m.stop_text_input());
         app.cycle_setting(1);
+    }
+    // Saves the form first, so the edits are not lost when the dialog takes over.
+    if report {
+        app.submit_settings();
+        if app.settings_form.is_none() {
+            app.bug.open();
+        }
     }
 }

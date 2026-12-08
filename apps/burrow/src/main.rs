@@ -63,7 +63,12 @@ Ctrl+Shift+F search the text in files too,
 / filter this folder, Ctrl+L type a path,
 Ctrl+H hidden files, Tab next list, F4 terminal, F5 reload.";
 
+/// Where crash and bug reports go. A DSN is public: it can only send reports.
+const ERRORS_DSN: &str = "https://089205b94747d073cc16ab6d4f640a31@errors.soroi.dev/desktop-burrow";
+
 fn main() -> Result<(), String> {
+    let crash_reports = settings::Settings::load().crash_reports;
+    soroi_desktop_report::init("burrow", ERRORS_DSN, env!("CARGO_PKG_VERSION"), crash_reports);
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("-h" | "--help") => {

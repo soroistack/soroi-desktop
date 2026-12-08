@@ -120,6 +120,7 @@ pub struct App {
     system_palette: Option<Palette>,
     applied: Option<Theme>,
     pub theme_menu: bool,
+    pub bug: soroi_desktop_report::BugDialog,
     pub theme_button: Rect,
     toast: Option<Toast>,
     shot: Option<Shot>,
@@ -194,6 +195,7 @@ impl App {
             system_palette: theme::detect_system(),
             applied: None,
             theme_menu: opts.theme_menu,
+            bug: Default::default(),
             theme_button: Rect::NOTHING,
             toast: None,
             shot: opts.screenshot.map(|path| Shot {
@@ -252,6 +254,13 @@ impl App {
 
     pub fn set_theme(&mut self, c: Choice) {
         self.settings.theme = c;
+        if !self.demo {
+            self.settings.save();
+        }
+    }
+
+    pub fn set_crash_reports(&mut self, on: bool) {
+        self.settings.crash_reports = on;
         if !self.demo {
             self.settings.save();
         }
@@ -437,6 +446,9 @@ impl App {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
+        if self.bug.is_open() {
+            return;
+        }
         let press = |k: K, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
         let search = Id::unique(SEARCH_ID);
         if ctx.memory(|m| m.has_focus(search)) {
@@ -617,6 +629,7 @@ impl App {
         if self.theme_menu {
             views::theme_menu::show(&ctx, &t, self);
         }
+        self.bug.show(&ctx, &t);
         self.show_toast(&ctx, &t);
         self.screenshot(&ctx);
     }

@@ -5,6 +5,8 @@ use crate::theme::Choice;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub theme: Choice,
+    /// Sends a report to Soroi Errors after a crash. Bug reports are always sent by hand.
+    pub crash_reports: bool,
     pub claude: Claude,
 }
 
@@ -22,6 +24,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             theme: Choice::System,
+            crash_reports: true,
             claude: Claude {
                 binary: "claude".into(),
                 model: "haiku".into(),
@@ -54,6 +57,7 @@ impl Settings {
                 "claude_model" if !v.is_empty() => s.claude.model = v,
                 "claude_effort" if !v.is_empty() => s.claude.effort = v,
                 "claude_config_dir" => s.claude.config_dir = v,
+                "crash_reports" => s.crash_reports = v.trim() != "false",
                 _ => {}
             }
         }
@@ -63,8 +67,9 @@ impl Settings {
     fn serialize(&self) -> String {
         let c = &self.claude;
         format!(
-            "theme={}\nclaude_binary={}\nclaude_model={}\nclaude_effort={}\nclaude_config_dir={}\n",
+            "theme={}\ncrash_reports={}\nclaude_binary={}\nclaude_model={}\nclaude_effort={}\nclaude_config_dir={}\n",
             self.theme.key(),
+            self.crash_reports,
             c.binary,
             c.model,
             c.effort,
@@ -82,6 +87,7 @@ impl Settings {
         };
         if let Err(e) = write() {
             eprintln!("beacon: cannot save settings to {}: {e}", p.display());
+            soroi_desktop_report::capture(&e);
         }
     }
 }

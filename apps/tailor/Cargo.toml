@@ -11,6 +11,7 @@ categories = ["gui"]
 
 [dependencies]
 soroi-desktop-keys.workspace = true
+soroi-desktop-report = { workspace = true, features = ["ui"] }
 soroi-desktop-theme.workspace = true
 dirs.workspace = true
 eframe.workspace = true

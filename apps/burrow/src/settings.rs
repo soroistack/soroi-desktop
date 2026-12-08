@@ -6,6 +6,8 @@ use crate::theme::Choice;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub theme: Choice,
+    /// Sends a report to Soroi Errors after a crash. Bug reports are always sent by hand.
+    pub crash_reports: bool,
     pub sort: SortKey,
     pub desc: bool,
     pub hidden: bool,
@@ -15,7 +17,14 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: Choice::System, sort: SortKey::Name, desc: false, hidden: false, servers: Vec::new() }
+        Settings {
+            theme: Choice::System,
+            crash_reports: true,
+            sort: SortKey::Name,
+            desc: false,
+            hidden: false,
+            servers: Vec::new(),
+        }
     }
 }
 
@@ -41,6 +50,7 @@ impl Settings {
                 "desc" => s.desc = v == "true",
                 "hidden" => s.hidden = v == "true",
                 "server" if !v.is_empty() => s.servers.push(v.to_string()),
+                "crash_reports" => s.crash_reports = v.trim() != "false",
                 _ => {}
             }
         }
@@ -48,7 +58,14 @@ impl Settings {
     }
 
     fn serialize(&self) -> String {
-        let mut out = format!("theme={}\nsort={}\ndesc={}\nhidden={}\n", self.theme.key(), self.sort.key(), self.desc, self.hidden);
+        let mut out = format!(
+            "theme={}\ncrash_reports={}\nsort={}\ndesc={}\nhidden={}\n",
+            self.theme.key(),
+            self.crash_reports,
+            self.sort.key(),
+            self.desc,
+            self.hidden
+        );
         for s in &self.servers {
             out.push_str(&format!("server={s}\n"));
         }
@@ -65,6 +82,7 @@ impl Settings {
         };
         if let Err(e) = write() {
             eprintln!("burrow: cannot save settings to {}: {e}", p.display());
+            soroi_desktop_report::capture(&e);
         }
     }
 }
@@ -77,7 +95,7 @@ mod tests {
     #[test]
     fn settings_round_trip() {
         let s = Settings {
-            theme: Choice::Fixed(Palette::Nord),
+            theme: Choice::Fixed(Palette::Nord), crash_reports: false,
             sort: SortKey::Modified,
             desc: true,
             hidden: true,

@@ -106,6 +106,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                 &format!("Saved in {}", crate::app::settings_path().display()),
             );
             look(ui, t, app);
+            reports(ui, t, app);
             security(ui, t, app);
             backups(ui, t, app);
             browsers(ui, t, app);
@@ -122,6 +123,19 @@ fn look(ui: &mut Ui, t: &Theme, app: &mut App) {
         options.extend(Palette::ALL.iter().map(|p| (Choice::Fixed(*p), p.label())));
         if choice(ui, t, "theme", &mut app.settings.theme, &options) {
             app.settings.save();
+        }
+    });
+}
+
+fn reports(ui: &mut Ui, t: &Theme, app: &mut App) {
+    section(ui, t, "Reports", |ui| {
+        let w = ui.available_width();
+        let r = soroi_desktop_report::rows(ui, t, &mut app.settings.crash_reports, w);
+        if r.toggled {
+            app.settings.save();
+        }
+        if r.report {
+            app.bug.open();
         }
     });
 }

@@ -117,5 +117,23 @@ pub fn items() -> Vec<Item> {
             Accent::Iris,
             Run::Page(Page::Theme),
         ),
+        command(
+            "beacon:report-bug",
+            "Report a Bug",
+            "Beacon",
+            &["bug", "feedback", "problem", "issue"],
+            Icon::Forward,
+            Accent::Love,
+            Run::ReportBug,
+        ),
+        command(
+            "beacon:crash-reports",
+            "Crash Reports On or Off",
+            "Beacon",
+            &["crash", "privacy", "telemetry", "errors"],
+            Icon::Lock,
+            Accent::Gold,
+            Run::CrashReports,
+        ),
     ]
 }

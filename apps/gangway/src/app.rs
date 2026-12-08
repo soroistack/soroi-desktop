@@ -91,6 +91,7 @@ pub struct App {
     system_palette: Option<Palette>,
     applied: Option<Theme>,
     pub theme_menu: bool,
+    pub bug: soroi_desktop_report::BugDialog,
     pub theme_button: Rect,
     pub add: Option<AddForm>,
     toast: Option<Toast>,
@@ -148,6 +149,7 @@ impl App {
             system_palette: theme::detect_system(),
             applied: None,
             theme_menu: opts.theme_menu,
+            bug: Default::default(),
             theme_button: Rect::NOTHING,
             add: opts.add.then(|| AddForm {
                 draft: if opts.demo { demo_draft() } else { Draft::default() },
@@ -179,6 +181,11 @@ impl App {
 
     pub fn set_theme(&mut self, c: Choice) {
         self.settings.theme = c;
+        self.save_settings();
+    }
+
+    pub fn set_crash_reports(&mut self, on: bool) {
+        self.settings.crash_reports = on;
         self.save_settings();
     }
 
@@ -336,6 +343,9 @@ impl App {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
+        if self.bug.is_open() {
+            return;
+        }
         let press = |k: K, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
         if self.add.is_some() {
             if press(K::Escape, Modifiers::NONE) {
@@ -542,6 +552,7 @@ impl eframe::App for App {
         if self.theme_menu {
             views::theme_menu::show(&ctx, &t, self);
         }
+        self.bug.show(&ctx, &t);
         if self.add.is_some() {
             views::add::show(&ctx, &t, self);
         }

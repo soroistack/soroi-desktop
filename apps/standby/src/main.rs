@@ -24,7 +24,12 @@ Power profiles and the charge limit go through TLP. Idle timers live in hypridle
 Lid actions go to systemd-logind. Applying system settings asks for your password once.
 Keys: Enter apply, Esc undo changes, R refresh.";
 
+/// Where crash and bug reports go. A DSN is public: it can only send reports.
+const ERRORS_DSN: &str = "https://140edcb029f2ac6017ef3a70c1aea0c6@errors.soroi.dev/desktop-standby";
+
 fn main() -> Result<(), String> {
+    let crash_reports = settings::Settings::load().crash_reports;
+    soroi_desktop_report::init("standby", ERRORS_DSN, env!("CARGO_PKG_VERSION"), crash_reports);
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("-h" | "--help") => {

@@ -10,6 +10,7 @@ keywords = ["waybar", "statusbar", "wayland", "hyprland", "layer-shell"]
 categories = ["gui"]
 
 [dependencies]
+soroi-desktop-report.workspace = true
 soroi-desktop-theme.workspace = true
 ab_glyph = "0.2.32"
 chrono = "0.4.45"

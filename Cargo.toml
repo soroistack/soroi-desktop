@@ -10,8 +10,10 @@ repository = "https://github.com/soroistack/soroi-desktop"
 [workspace.dependencies]
 soroi-desktop-keys = { path = "crates/keys" }
 soroi-desktop-mac = { path = "crates/mac" }
+soroi-desktop-report = { path = "crates/report" }
 soroi-desktop-theme = { path = "crates/theme" }
 soroi-secrets-crypto = { path = "crates/secrets-crypto" }
+soroi-errors = { git = "https://github.com/soroistack/soroi", rev = "4526d98669dbe25538c5ecb34db0a7a49bda5389" }
 dirs = "7.0.0"
 eframe = { version = "0.37.0", default-features = false, features = ["clipboard", "default_fonts", "glow", "wayland", "x11"] }
 libc = "0.2.191"
@@ -22,4 +24,4 @@ serde_json = "1.0.154"
 opt-level = 3
 lto = "thin"
 codegen-units = 4
-strip = true
+strip = "debuginfo"

@@ -98,6 +98,7 @@ pub struct SettingsForm {
     pub claude: String,
     pub cleanup_days: u32,
     pub theme: Choice,
+    pub crash_reports: bool,
     pub row: usize,
     /// Puts the cursor in the row's field on the next frame.
     pub focus: bool,
@@ -167,7 +168,8 @@ pub const EFFORT_ROW: usize = 5;
 pub const PROGRAM_ROW: usize = 6;
 pub const CLEANUP_ROW: usize = 7;
 pub const THEME_ROW: usize = 8;
-pub const SETTINGS_ROWS: usize = 9;
+pub const CRASH_ROW: usize = 9;
+pub const SETTINGS_ROWS: usize = 10;
 /// A stop that Claude Code does not answer with a result in this time ends the process.
 const STOP_WAIT: Duration = Duration::from_secs(5);
 
@@ -199,6 +201,7 @@ pub struct App {
     pub rename: Option<Rename>,
     pub search: Option<SearchForm>,
     pub settings_form: Option<SettingsForm>,
+    pub bug: soroi_desktop_report::BugDialog,
     pub mcp_form: Option<McpForm>,
     pub resets_form: Option<ResetsForm>,
     pub stats: StatsView,
@@ -389,6 +392,7 @@ impl App {
             rename: None,
             search: None,
             settings_form: None,
+            bug: Default::default(),
             mcp_form: None,
             resets_form: None,
             stats: StatsView::default(),
@@ -761,6 +765,7 @@ impl App {
             claude: s.claude.clone(),
             cleanup_days: s.cleanup_days,
             theme: s.theme,
+            crash_reports: s.crash_reports,
             row: 0,
             focus: true,
             error: None,
@@ -1106,6 +1111,8 @@ impl App {
         s.claude = f.claude.trim().to_string();
         s.cleanup_days = f.cleanup_days;
         s.theme = f.theme;
+        s.crash_reports = f.crash_reports;
+        soroi_desktop_report::set_enabled(f.crash_reports);
         self.settings_form = None;
         if !self.demo {
             self.settings.save();
@@ -2129,6 +2136,9 @@ impl App {
 
     fn keys(&mut self, ctx: &egui::Context) {
         let in_task = matches!(self.screen, Screen::Task(_));
+        if self.bug.is_open() {
+            return;
+        }
         if self.mcp_form.is_some() {
             self.mcp_keys(ctx);
             self.focus_reply |= in_task && self.mcp_form.is_none();
@@ -2426,6 +2436,7 @@ impl App {
             return Some((views::new::prompt_id(), f.prompt.clone(), a.clone(), self.settings.folder_path()));
         }
         if self.rename.is_some()
+            || self.bug.is_open()
             || self.settings_form.is_some()
             || self.mcp_form.is_some()
             || self.resets_form.is_some()
@@ -2661,6 +2672,7 @@ impl App {
             EFFORT_ROW => f.effort = step(&EFFORTS, &f.effort.as_str(), d).to_string(),
             CLEANUP_ROW => f.cleanup_days = step(&CLEANUP_DAYS, &f.cleanup_days, d),
             THEME_ROW => f.theme = step(&themes(), &f.theme, d),
+            CRASH_ROW => f.crash_reports = !f.crash_reports,
             _ => {}
         }
     }
@@ -2981,6 +2993,7 @@ impl eframe::App for App {
         if self.settings_form.is_some() {
             views::settings::show(&ctx, &t, self);
         }
+        self.bug.show(&ctx, &t);
         if self.mcp_form.is_some() {
             views::mcp::show(&ctx, &t, self);
         }

@@ -242,6 +242,7 @@ impl Skyline {
         let (w, h) = (pm.width() as i32, pm.height() as i32);
         let Ok((buffer, canvas)) = self.pool.create_buffer(w, h, w * 4, wl_shm::Format::Argb8888) else {
             eprintln!("skyline: cannot allocate a {w}x{h} buffer");
+            soroi_desktop_report::capture_message(&format!("cannot allocate a {w}x{h} buffer"));
             return;
         };
         to_argb(pm.data(), canvas);

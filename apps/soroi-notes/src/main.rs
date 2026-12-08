@@ -37,7 +37,12 @@ Keys: Ctrl K search, Ctrl N new page, Ctrl S save now, Ctrl B bold, Ctrl I itali
 Ctrl D date and reminder, Ctrl T task, Shift Tab from the text to the title,
 [[ link a page, Ctrl+click follow a link.";
 
+/// Where crash and bug reports go. A DSN is public: it can only send reports.
+const ERRORS_DSN: &str = "https://ec65241b5dd13d875f49d99a06089637@errors.soroi.dev/desktop-notes";
+
 fn main() -> Result<(), String> {
+    let crash_reports = settings::Settings::load().crash_reports;
+    soroi_desktop_report::init("soroi-notes", ERRORS_DSN, env!("CARGO_PKG_VERSION"), crash_reports);
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("-h" | "--help") => {

@@ -28,6 +28,8 @@ impl Client {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub theme: Choice,
+    /// Sends a report to Soroi Errors after a crash. Bug reports are always sent by hand.
+    pub crash_reports: bool,
     pub client: Client,
     /// Checks each host's SSH port on start and on refresh.
     pub check: bool,
@@ -43,6 +45,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             theme: Choice::System,
+            crash_reports: true,
             client: Client::Auto,
             check: true,
             tailscale: true,
@@ -79,6 +82,7 @@ impl Settings {
                 "lan" => s.lan = v != "false",
                 "terminal" => s.terminal = v.to_string(),
                 "pins" => s.pins = v.split(',').map(str::trim).filter(|p| !p.is_empty()).map(String::from).collect(),
+                "crash_reports" => s.crash_reports = v.trim() != "false",
                 _ => {}
             }
         }
@@ -87,8 +91,9 @@ impl Settings {
 
     fn serialize(&self) -> String {
         format!(
-            "theme={}\nclient={}\ncheck={}\ntailscale={}\nlan={}\nterminal={}\npins={}\n",
+            "theme={}\ncrash_reports={}\nclient={}\ncheck={}\ntailscale={}\nlan={}\nterminal={}\npins={}\n",
             self.theme.key(),
+            self.crash_reports,
             self.client.key(),
             self.check,
             self.tailscale,
@@ -108,6 +113,7 @@ impl Settings {
         };
         if let Err(e) = write() {
             eprintln!("gangway: cannot save settings to {}: {e}", p.display());
+            soroi_desktop_report::capture(&e);
         }
     }
 }
@@ -121,6 +127,7 @@ mod tests {
     fn settings_round_trip() {
         let s = Settings {
             theme: Choice::Fixed(Palette::Nord),
+            crash_reports: false,
             client: Client::BuiltIn,
             check: false,
             tailscale: false,

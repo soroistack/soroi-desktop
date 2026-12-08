@@ -404,6 +404,7 @@ dependencies = [
  "png",
  "smithay-client-toolkit 0.20.0",
  "soroi-desktop-mac",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
  "wayland-client",
 ]
@@ -451,6 +452,7 @@ dependencies = [
  "resvg",
  "serde_json",
  "soroi-desktop-mac",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
 ]
 
@@ -692,6 +694,7 @@ dependencies = [
  "rustc-hash 2.1.3",
  "serde_json",
  "soroi-desktop-mac",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
  "wayland-client",
  "wayland-protocols",
@@ -1247,6 +1250,7 @@ dependencies = [
  "png",
  "rrule",
  "serde_json",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
  "tray-icon",
  "ureq",
@@ -1427,6 +1431,7 @@ dependencies = [
  "libpulse-binding",
  "libpulse-sys",
  "png",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
 ]
 
@@ -2122,6 +2127,7 @@ dependencies = [
  "russh",
  "serde_json",
  "soroi-desktop-mac",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
  "tokio",
 ]
@@ -2411,6 +2417,7 @@ dependencies = [
  "libc",
  "png",
  "soroi-desktop-mac",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
 ]
 
@@ -2920,6 +2927,7 @@ dependencies = [
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "smithay-client-toolkit 0.20.0",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
  "tiny-skia",
  "wayland-client",
@@ -3000,6 +3008,7 @@ dependencies = [
  "eframe",
  "png",
  "serde_json",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
 ]
 
@@ -3050,6 +3059,7 @@ dependencies = [
  "eframe",
  "libc",
  "png",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
  "sysinfo",
 ]
@@ -3094,6 +3104,7 @@ dependencies = [
  "png",
  "serde_json",
  "soroi-desktop-mac",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
  "stylo",
  "ureq",
@@ -3120,6 +3131,7 @@ dependencies = [
  "png",
  "serde_json",
  "soroi-desktop-mac",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
 ]
 
@@ -3238,6 +3250,7 @@ dependencies = [
  "resvg",
  "serde_json",
  "soroi-desktop-mac",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
 ]
 
@@ -4177,6 +4190,7 @@ dependencies = [
  "kamadak-exif",
  "png",
  "soroi-desktop-mac",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
 ]
 
@@ -5214,6 +5228,7 @@ dependencies = [
  "serde_json",
  "smithay-client-toolkit 0.20.0",
  "soroi-desktop-mac",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
  "tiny-skia",
  "wayland-client",
@@ -5351,6 +5366,16 @@ name = "soroi-desktop-mac"
 version = "0.1.0"
 
 [[package]]
+name = "soroi-desktop-report"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "eframe",
+ "soroi-desktop-theme",
+ "soroi-errors",
+]
+
+[[package]]
 name = "soroi-desktop-theme"
 version = "0.1.0"
 dependencies = [
@@ -5367,6 +5392,7 @@ dependencies = [
  "libc",
  "png",
  "serde_json",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
  "ureq",
 ]
@@ -5386,9 +5412,19 @@ dependencies = [
  "png",
  "roxmltree",
  "serde_json",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
  "subsetter",
  "ttf-parser",
+ "ureq",
+]
+
+[[package]]
+name = "soroi-errors"
+version = "0.1.0"
+source = "git+https://github.com/soroistack/soroi?rev=4526d98669dbe25538c5ecb34db0a7a49bda5389#4526d98669dbe25538c5ecb34db0a7a49bda5389"
+dependencies = [
+ "serde_json",
  "ureq",
 ]
 
@@ -5403,6 +5439,7 @@ dependencies = [
  "image",
  "png",
  "serde_json",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
  "ureq",
 ]
@@ -5426,6 +5463,7 @@ dependencies = [
  "sha1",
  "sha2",
  "soroi-desktop-keys",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
  "soroi-secrets-crypto",
  "ureq",
@@ -5460,6 +5498,7 @@ dependencies = [
  "serde_json",
  "soroi-desktop-keys",
  "soroi-desktop-mac",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
  "ureq",
 ]
@@ -5476,6 +5515,7 @@ dependencies = [
  "png",
  "roxmltree",
  "serde_json",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
  "ureq",
 ]
@@ -5490,6 +5530,7 @@ dependencies = [
  "libc",
  "png",
  "serde_json",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
  "tray-icon",
  "ureq",
@@ -5587,6 +5628,7 @@ dependencies = [
  "libc",
  "png",
  "soroi-desktop-mac",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
 ]
 
@@ -5912,6 +5954,7 @@ dependencies = [
  "serde_json",
  "soroi-desktop-keys",
  "soroi-desktop-mac",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
 ]
 
@@ -6008,6 +6051,7 @@ dependencies = [
  "serde_json",
  "smithay-client-toolkit 0.20.0",
  "soroi-desktop-mac",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
  "tiny-skia",
  "wayland-client",
@@ -6361,6 +6405,7 @@ dependencies = [
  "libc",
  "png",
  "serde_json",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
 ]
 
@@ -6373,6 +6418,7 @@ dependencies = [
  "png",
  "serde_json",
  "soroi-desktop-mac",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
 ]
 
@@ -6554,6 +6600,7 @@ dependencies = [
  "serde_json",
  "smithay-client-toolkit 0.20.0",
  "soroi-desktop-mac",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
  "wayland-client",
 ]

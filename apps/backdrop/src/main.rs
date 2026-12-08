@@ -27,7 +27,12 @@ const USAGE: &str = "usage: backdrop [--apply | --daemon | --status] [--at HH:MM
 
 Settings: ~/.config/backdrop/settings.";
 
+/// Where crash and bug reports go. A DSN is public: it can only send reports.
+const ERRORS_DSN: &str = "https://6b98a6bc255df7e6588c1841d189e029@errors.soroi.dev/desktop-backdrop";
+
 fn main() -> Result<(), String> {
+    let crash_reports = settings::Settings::load().crash_reports;
+    soroi_desktop_report::init("backdrop", ERRORS_DSN, env!("CARGO_PKG_VERSION"), crash_reports);
     let args: Vec<String> = std::env::args().skip(1).collect();
     let at = args
         .iter()

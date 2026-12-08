@@ -26,7 +26,12 @@ const USAGE: &str = "usage: uplink [--theme <name>] [--connect <ssid>] [--demo]
 Keys: / filter, arrows select, Enter connect or disconnect, Del forget, R scan.
 Needs NetworkManager and nmcli.";
 
+/// Where crash and bug reports go. A DSN is public: it can only send reports.
+const ERRORS_DSN: &str = "https://1e521def803cf0ad7bafa964d2ff3a8a@errors.soroi.dev/desktop-uplink";
+
 fn main() -> Result<(), String> {
+    let crash_reports = settings::Settings::load().crash_reports;
+    soroi_desktop_report::init("uplink", ERRORS_DSN, env!("CARGO_PKG_VERSION"), crash_reports);
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("-h" | "--help") => {

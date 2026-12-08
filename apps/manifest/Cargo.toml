@@ -10,6 +10,7 @@ keywords = ["hardware", "devices", "drivers", "gui", "egui"]
 categories = ["gui", "hardware-support"]
 
 [dependencies]
+soroi-desktop-report = { workspace = true, features = ["ui"] }
 soroi-desktop-theme.workspace = true
 dirs.workspace = true
 eframe.workspace = true

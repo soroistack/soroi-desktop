@@ -114,6 +114,7 @@ struct Shot {
 
 pub struct App {
     pub settings: Settings,
+    pub bug: soroi_desktop_report::BugDialog,
     pub store: Store,
     tx: Sender<Done>,
     rx: Receiver<Done>,
@@ -187,6 +188,7 @@ impl App {
         let day = opts.date.unwrap_or(now.date());
         let mut app = App {
             settings,
+            bug: Default::default(),
             store,
             tx,
             rx,
@@ -921,6 +923,9 @@ impl App {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
+        if self.bug.is_open() {
+            return;
+        }
         if ctx.input(|i| i.key_pressed(Key::Escape)) {
             if self.view != View::Month {
                 self.view = View::Month;
@@ -1081,6 +1086,7 @@ impl eframe::App for App {
                 }
             });
         self.list = list;
+        self.bug.show(&ctx, &t);
         self.screenshot(&ctx);
         // Moves the "now" marks and the sync age along.
         ctx.request_repaint_after(StdDuration::from_secs(30));

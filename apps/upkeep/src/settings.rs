@@ -6,13 +6,15 @@ use crate::theme::Choice;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub theme: Choice,
+    /// Sends a report to Soroi Errors after a crash. Bug reports are always sent by hand.
+    pub crash_reports: bool,
     pub sort: SortKey,
     pub desc: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: Choice::System, sort: SortKey::Risk, desc: true }
+        Settings { theme: Choice::System, crash_reports: true, sort: SortKey::Risk, desc: true }
     }
 }
 
@@ -36,6 +38,7 @@ impl Settings {
                 "theme" => s.theme = Choice::from_key(v).unwrap_or(s.theme),
                 "sort" => s.sort = SortKey::from_key(v).unwrap_or(s.sort),
                 "desc" => s.desc = v == "true",
+                "crash_reports" => s.crash_reports = v.trim() != "false",
                 _ => {}
             }
         }
@@ -43,7 +46,13 @@ impl Settings {
     }
 
     fn serialize(&self) -> String {
-        format!("theme={}\nsort={}\ndesc={}\n", self.theme.key(), self.sort.key(), self.desc)
+        format!(
+            "theme={}\ncrash_reports={}\nsort={}\ndesc={}\n",
+            self.theme.key(),
+            self.crash_reports,
+            self.sort.key(),
+            self.desc
+        )
     }
 
     pub fn save(&self) {
@@ -56,6 +65,7 @@ impl Settings {
         };
         if let Err(e) = write() {
             eprintln!("upkeep: cannot save settings to {}: {e}", p.display());
+            soroi_desktop_report::capture(&e);
         }
     }
 }
@@ -67,7 +77,8 @@ mod tests {
 
     #[test]
     fn settings_round_trip() {
-        let s = Settings { theme: Choice::Fixed(Palette::Nord), sort: SortKey::Size, desc: false };
+        let s =
+            Settings { theme: Choice::Fixed(Palette::Nord), crash_reports: false, sort: SortKey::Size, desc: false };
         assert_eq!(Settings::parse(&s.serialize()), s);
         assert_eq!(Settings::parse("theme=neon\nnonsense"), Settings::default());
     }

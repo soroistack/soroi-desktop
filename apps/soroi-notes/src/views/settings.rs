@@ -33,6 +33,8 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
     let mut connect = false;
     let mut disconnect = false;
     let mut sync_now = false;
+    let mut crash = app.settings.crash_reports;
+    let mut reports = soroi_desktop_report::Rows::default();
     egui::Area::new(Id::unique("settings-shade"))
         .order(Order::Foreground)
         .fixed_pos(screen.min)
@@ -64,6 +66,10 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
                 };
                 line(ui, t, "Every page is saved on this computer first, so Notes works offline.", W::Regular, 13.0, t.text);
                 line(ui, t, &folder, W::Mono, 12.0, t.muted);
+                ui.add_space(14.0);
+
+                line(ui, t, "Reports", W::SemiBold, 12.0, t.subtle);
+                reports = soroi_desktop_report::rows(ui, &crate::theme::shared(t), &mut crash, w - 44.0);
                 ui.add_space(14.0);
 
                 line(ui, t, "Soroi sync", W::SemiBold, 12.0, t.subtle);
@@ -147,6 +153,14 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
             });
         });
     if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        close = true;
+    }
+    if reports.toggled {
+        app.settings.crash_reports = crash;
+        app.settings.save();
+    }
+    if reports.report {
+        app.bug.open();
         close = true;
     }
     if connect {

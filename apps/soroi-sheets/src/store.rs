@@ -163,7 +163,10 @@ impl Store {
 
     pub fn save(&self, wb: &Workbook) -> Result<(), String> {
         let Some(path) = self.path_of(&wb.id) else { return Ok(()) };
-        write_atomic(&path, encode(wb).to_string().as_bytes()).map_err(|e| format!("Cannot save {}: {e}", path.display()))
+        write_atomic(&path, encode(wb).to_string().as_bytes()).map_err(|e| {
+            soroi_desktop_report::capture(&e);
+            format!("Cannot save {}: {e}", path.display())
+        })
     }
 
     /// Removes the file. A synced workbook is remembered, so sync deletes it on the server.
@@ -194,6 +197,7 @@ impl Store {
         text.push('\n');
         if let Err(e) = write_atomic(&dir.join("deleted"), text.as_bytes()) {
             eprintln!("soroi-sheets: cannot save the deleted list: {e}");
+            soroi_desktop_report::capture(&e);
         }
     }
 }

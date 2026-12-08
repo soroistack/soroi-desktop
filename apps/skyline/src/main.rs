@@ -49,7 +49,12 @@ Settings live in ~/.config/skyline/settings, one `key = value` per line. Saved c
 
 Modules: clock calendar workspaces window tray network battery backlight notifications volume updates";
 
+/// Where crash and bug reports go. A DSN is public: it can only send reports.
+const ERRORS_DSN: &str = "https://72b8b8d7d421e60fd6428acb9d396d28@errors.soroi.dev/desktop-skyline";
+
 fn main() {
+    let crash_reports = settings::Settings::load().crash_reports;
+    soroi_desktop_report::init("skyline", ERRORS_DSN, env!("CARGO_PKG_VERSION"), crash_reports);
     let args: Vec<String> = std::env::args().skip(1).collect();
     let has = |f: &str| args.iter().any(|a| a == f);
     let opt = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str);

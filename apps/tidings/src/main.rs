@@ -40,7 +40,12 @@ const USAGE: &str = "usage: tidings [--theme <name>] [--demo] [--filter <text>] 
 Keys: / filter, arrows select, Enter show again, Delete delete, D do not disturb, Ctrl C copy.
 History: ~/.local/share/tidings/history.jsonl. App rules: ~/.config/tidings/rules.";
 
+/// Where crash and bug reports go. A DSN is public: it can only send reports.
+const ERRORS_DSN: &str = "https://381fb42681af2ce8dbd2904867488246@errors.soroi.dev/desktop-tidings";
+
 fn main() -> Result<(), String> {
+    let crash_reports = settings::Settings::load().crash_reports;
+    soroi_desktop_report::init("tidings", ERRORS_DSN, env!("CARGO_PKG_VERSION"), crash_reports);
     let args: Vec<String> = std::env::args().skip(1).collect();
     let word = |i: usize| args.get(i).map(String::as_str);
     let fail = |e: String| -> ! {
@@ -72,7 +77,7 @@ fn main() -> Result<(), String> {
         // Draws the sample popups to a PNG file, for the README: popups <out.png> [theme] [scale].
         Some("popups") => {
             let choice = word(2).and_then(theme::Choice::from_key).unwrap_or(theme::Choice::System);
-            let palette = settings::Settings { theme: choice }.palette();
+            let palette = settings::Settings { theme: choice, ..Default::default() }.palette();
             let scale = word(3).and_then(|s| s.parse().ok()).unwrap_or(2.0);
             let out = word(1).unwrap_or("popups.png");
             let pix = daemon::preview::draw(palette.theme(), scale).unwrap_or_else(|| fail("cannot draw".into()));

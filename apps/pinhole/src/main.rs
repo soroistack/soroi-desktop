@@ -32,7 +32,12 @@ T filmstrip. S slideshow. Delete moves to the trash. Ctrl+C copies the image.
 
 Settings: ~/.config/pinhole/settings";
 
+/// Where crash and bug reports go. A DSN is public: it can only send reports.
+const ERRORS_DSN: &str = "https://69399779eb96a1ae2c775307f5484afc@errors.soroi.dev/desktop-pinhole";
+
 fn main() -> Result<(), String> {
+    let crash_reports = settings::Settings::load().crash_reports;
+    soroi_desktop_report::init("pinhole", ERRORS_DSN, env!("CARGO_PKG_VERSION"), crash_reports);
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("-h" | "--help") => {

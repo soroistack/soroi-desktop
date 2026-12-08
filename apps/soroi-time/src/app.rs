@@ -26,6 +26,7 @@ pub struct Options {
 
 pub struct App {
     settings: Settings,
+    bug: soroi_desktop_report::BugDialog,
     settings_open: bool,
     system_palette: Option<Palette>,
     applied: Option<Theme>,
@@ -85,6 +86,7 @@ impl App {
         let (connect_tx, connect_rx) = channel();
         App {
             settings,
+            bug: Default::default(),
             settings_open: opts.settings,
             system_palette: crate::theme::detect_system(),
             applied: None,
@@ -517,6 +519,19 @@ impl App {
         ui.add_space(8.0);
         card(t).show(ui, |ui| {
             ui.set_width(ui.available_width());
+            ui.label(label("Reports", t));
+            let w = ui.available_width();
+            let r = soroi_desktop_report::rows(ui, t, &mut self.settings.crash_reports, w);
+            if r.toggled && !self.demo {
+                self.settings.save();
+            }
+            if r.report {
+                self.bug.open();
+            }
+        });
+        ui.add_space(8.0);
+        card(t).show(ui, |ui| {
+            ui.set_width(ui.available_width());
             ui.label(label("Billing", t));
             self.billing_settings(ui, t);
         });
@@ -702,6 +717,7 @@ impl eframe::App for App {
                 self.today(ui, &t, &state);
             });
         });
+        self.bug.show(&ctx, &t);
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {

@@ -14,7 +14,12 @@ const USAGE: &str = "usage: earshot [--theme <name>] [--demo]
 
 Keys: Up and Down change the default output volume, M mutes it, Esc closes menus.";
 
+/// Where crash and bug reports go. A DSN is public: it can only send reports.
+const ERRORS_DSN: &str = "https://86ef27e4008e3a02f229092f2a366bec@errors.soroi.dev/desktop-earshot";
+
 fn main() -> Result<(), String> {
+    let crash_reports = settings::Settings::load().crash_reports;
+    soroi_desktop_report::init("earshot", ERRORS_DSN, env!("CARGO_PKG_VERSION"), crash_reports);
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("-h" | "--help") => {

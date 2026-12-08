@@ -11,6 +11,7 @@ keywords = ["passwords", "secrets", "soroi", "gui", "egui"]
 categories = ["gui", "cryptography"]
 
 [dependencies]
+soroi-desktop-report = { workspace = true, features = ["ui"] }
 soroi-desktop-theme.workspace = true
 soroi-secrets-crypto.workspace = true
 dirs.workspace = true

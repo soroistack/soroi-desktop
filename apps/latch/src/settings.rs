@@ -6,6 +6,8 @@ use soroi_desktop_theme::{Choice, Palette};
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub theme: Choice,
+    /// Sends a report to Soroi Errors after a crash.
+    pub crash_reports: bool,
     /// Empty means a plain background in the theme's base color.
     pub wallpaper: Option<PathBuf>,
     /// A text file with one quote per line. Empty means no quote.
@@ -21,6 +23,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             theme: Choice::Fixed(Palette::RosePine),
+            crash_reports: true,
             wallpaper: None,
             quotes: None,
             clock_font: String::new(),
@@ -61,6 +64,7 @@ impl Settings {
                 "clock_font" if !v.is_empty() => s.clock_font = v.into(),
                 "quote_font" if !v.is_empty() => s.quote_font = v.into(),
                 "pam_service" => s.pam_service = v.into(),
+                "crash_reports" => s.crash_reports = v != "false",
                 _ => {}
             }
         }

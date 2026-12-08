@@ -26,7 +26,12 @@ const USAGE: &str = "usage: manifest [--theme <name>] [--demo] [--filter <text>]
 Keys: / filter, arrows select, Enter eject or connect, Ctrl C copy details, R scan again.
 Reads sysfs. Eject needs udisks2, Bluetooth needs BlueZ.";
 
+/// Where crash and bug reports go. A DSN is public: it can only send reports.
+const ERRORS_DSN: &str = "https://31a52deee157c6d481ab9cbda42a9498@errors.soroi.dev/desktop-manifest";
+
 fn main() -> Result<(), String> {
+    let crash_reports = settings::Settings::load().crash_reports;
+    soroi_desktop_report::init("manifest", ERRORS_DSN, env!("CARGO_PKG_VERSION"), crash_reports);
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("-h" | "--help") => {

@@ -3,12 +3,18 @@ mod features;
 mod image;
 mod launch;
 mod platform;
+mod settings;
 mod shell;
 mod theme;
 
 use cli::{Cmd, Options, USAGE};
 
+/// Where crash and bug reports go. A DSN is public: it can only send reports.
+const ERRORS_DSN: &str = "https://ae6234ce8d856040e0c659adfb0dc42a@errors.soroi.dev/desktop-viewfinder";
+
 fn main() {
+    let crash_reports = settings::Settings::load().crash_reports;
+    soroi_desktop_report::init("viewfinder", ERRORS_DSN, env!("CARGO_PKG_VERSION"), crash_reports);
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("-h" | "--help") => {

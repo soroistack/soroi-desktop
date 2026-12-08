@@ -11,6 +11,7 @@ keywords = ["time-tracking", "timer", "soroi", "gui", "egui"]
 categories = ["gui"]
 
 [dependencies]
+soroi-desktop-report = { workspace = true, features = ["ui"] }
 soroi-desktop-theme.workspace = true
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 dirs.workspace = true

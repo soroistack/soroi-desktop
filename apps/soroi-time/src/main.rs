@@ -46,7 +46,12 @@ fn fail(e: impl std::fmt::Display) -> ! {
     std::process::exit(1);
 }
 
+/// Where crash and bug reports go. A DSN is public: it can only send reports.
+const ERRORS_DSN: &str = "https://0b131ef2bcbf2e76e8168f694311bb7e@errors.soroi.dev/desktop-time";
+
 fn main() {
+    let crash_reports = settings::Settings::load().crash_reports;
+    soroi_desktop_report::init("soroi-time", ERRORS_DSN, env!("CARGO_PKG_VERSION"), crash_reports);
     let args: Vec<String> = std::env::args().skip(1).collect();
     let has = |a: &str| args.iter().any(|x| x == a);
     if has("-h") || has("--help") {

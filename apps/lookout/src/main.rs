@@ -19,7 +19,12 @@ const USAGE: &str = "usage: lookout [--theme <name>] [--demo]
 
 Keys: / filter, arrows select, Del terminate, Shift+Del kill, Tab list or tree, Space pause.";
 
+/// Where crash and bug reports go. A DSN is public: it can only send reports.
+const ERRORS_DSN: &str = "https://d79629140bb3fa4dc4d3d9e5835e429b@errors.soroi.dev/desktop-lookout";
+
 fn main() -> Result<(), String> {
+    let crash_reports = settings::Settings::load().crash_reports;
+    soroi_desktop_report::init("lookout", ERRORS_DSN, env!("CARGO_PKG_VERSION"), crash_reports);
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("-h" | "--help") => {

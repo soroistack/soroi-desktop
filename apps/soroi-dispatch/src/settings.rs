@@ -15,6 +15,8 @@ pub const CLEANUP_DAYS: [u32; 5] = [0, 1, 3, 7, 14];
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub theme: Choice,
+    /// Sends a report to Soroi Errors after a crash. Bug reports are always sent by hand.
+    pub crash_reports: bool,
     /// The folder every new task starts in. Empty: the home folder.
     pub folder: String,
     /// The login new tasks use, by account name. Empty: the first one found.
@@ -41,6 +43,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             theme: Choice::System,
+            crash_reports: true,
             folder: String::new(),
             account: String::new(),
             accounts: String::new(),
@@ -85,6 +88,7 @@ impl Settings {
                 "effort" => s.effort = v,
                 "claude" => s.claude = v,
                 "cleanup_days" => s.cleanup_days = v.parse().unwrap_or(s.cleanup_days),
+                "crash_reports" => s.crash_reports = v.trim() != "false",
                 _ => {}
             }
         }
@@ -93,8 +97,9 @@ impl Settings {
 
     fn serialize(&self) -> String {
         format!(
-            "theme={}\nfolder={}\naccount={}\naccounts={}\nnames={}\npermission_mode={}\nmodel={}\neffort={}\nclaude={}\ncleanup_days={}\n",
+            "theme={}\ncrash_reports={}\nfolder={}\naccount={}\naccounts={}\nnames={}\npermission_mode={}\nmodel={}\neffort={}\nclaude={}\ncleanup_days={}\n",
             self.theme.key(),
+            self.crash_reports,
             self.folder,
             self.account,
             self.accounts,
@@ -117,6 +122,7 @@ impl Settings {
         };
         if let Err(e) = write() {
             eprintln!("soroi-dispatch: cannot save settings to {}: {e}", p.display());
+            soroi_desktop_report::capture(&e);
         }
     }
 
@@ -138,6 +144,7 @@ mod tests {
     fn settings_round_trip() {
         let s = Settings {
             theme: Choice::Fixed(Palette::Nord),
+            crash_reports: false,
             folder: "~/Code".into(),
             account: "claudep".into(),
             accounts: "claude:, claudep:~/.claude-personal".into(),

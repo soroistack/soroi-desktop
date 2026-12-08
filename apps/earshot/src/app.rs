@@ -91,6 +91,7 @@ pub struct App {
     system_palette: Option<Palette>,
     applied: Option<Theme>,
     pub theme_menu: bool,
+    pub bug: soroi_desktop_report::BugDialog,
     /// Where the top bar drew the theme button this frame. The menu opens under it.
     pub theme_button: Rect,
     pub menu: Option<Menu>,
@@ -147,6 +148,7 @@ impl App {
             system_palette: theme::detect_system(),
             applied: None,
             theme_menu: false,
+            bug: Default::default(),
             theme_button: Rect::NOTHING,
             menu: None,
             open_request: None,
@@ -235,6 +237,9 @@ impl App {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
+        if self.bug.is_open() {
+            return;
+        }
         let press = |k: Key| ctx.input_mut(|i| i.consume_key(Modifiers::NONE, k));
         if press(Key::Escape) {
             self.menu = None;
@@ -328,6 +333,8 @@ impl App {
         let detected = self.system_palette.is_some();
         let current = self.settings.theme;
         let mut pick = None;
+        let mut crash = self.settings.crash_reports;
+        let mut reports = soroi_desktop_report::Rows::default();
         let area = egui::Area::new(Id::unique("theme-menu"))
             .order(Order::Foreground)
             .pivot(Align2::RIGHT_TOP)
@@ -388,11 +395,22 @@ impl App {
                                 pick = Some(Choice::Fixed(palette));
                             }
                         }
+                        let (sep, _) = ui.allocate_exact_size(vec2(300.0, 9.0), Sense::hover());
+                        p.hline(sep.x_range().shrink(8.0), sep.center().y, Stroke::new(1.0, t.hl_med));
+                        reports = soroi_desktop_report::rows(ui, t, &mut crash, 300.0);
                     });
             });
         if let Some(c) = pick {
             self.settings.theme = c;
             self.settings.save();
+        }
+        if reports.toggled {
+            self.settings.crash_reports = crash;
+            self.settings.save();
+        }
+        if reports.report {
+            self.bug.open();
+            self.theme_menu = false;
         }
         if clicked_outside(ctx, area.response.rect, anchor) {
             self.theme_menu = false;
@@ -474,6 +492,7 @@ impl eframe::App for App {
         if self.theme_menu {
             self.theme_popup(&ctx, &t);
         }
+        self.bug.show(&ctx, &t);
         if !self.pending.is_empty() {
             ctx.request_repaint_after(Duration::from_millis(100));
         }

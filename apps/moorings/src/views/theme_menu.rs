@@ -15,6 +15,8 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
     let detected = app.system_detected();
     let current = app.settings.theme;
     let mut pick = None;
+    let mut crash = app.settings.crash_reports;
+    let mut reports = soroi_desktop_report::Rows::default();
     let area = egui::Area::new(Id::unique("theme-menu"))
         .order(Order::Foreground)
         .pivot(Align2::RIGHT_TOP)
@@ -50,10 +52,20 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
                         pick = Some(Choice::Fixed(palette));
                     }
                 }
+                let (sep, _) = ui.allocate_exact_size(vec2(300.0, 9.0), Sense::hover());
+                p.hline(sep.x_range().shrink(8.0), sep.center().y, Stroke::new(1.0, t.hl_med));
+                reports = soroi_desktop_report::rows(ui, t, &mut crash, 300.0);
             });
         });
     if let Some(c) = pick {
         app.set_theme(c);
+    }
+    if reports.toggled {
+        app.set_crash_reports(crash);
+    }
+    if reports.report {
+        app.bug.open();
+        app.theme_menu = false;
     }
     // A click outside the menu and its button closes it.
     let clicked_outside = ctx.input(|i| i.pointer.any_click())

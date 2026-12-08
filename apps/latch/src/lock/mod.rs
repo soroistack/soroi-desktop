@@ -87,6 +87,7 @@ pub fn run(settings: Settings) -> i32 {
         Ok(code) => code,
         Err(e) => {
             eprintln!("latch: {e}");
+            soroi_desktop_report::capture_message(&format!("lock failed: {e}"));
             1
         }
     }
@@ -202,6 +203,7 @@ impl Latch {
         let (fx, fy) = (bx * scale, by * scale);
         let Ok((buffer, canvas)) = self.pool.create_buffer(w, h, w * 4, wl_shm::Format::Argb8888) else {
             eprintln!("latch: cannot allocate a {w}x{h} buffer");
+            soroi_desktop_report::capture_message(&format!("cannot allocate a {w}x{h} buffer"));
             return;
         };
         canvas.copy_from_slice(&s.base);

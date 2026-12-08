@@ -36,6 +36,8 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
     let mut disconnect = false;
     let mut sync_now = false;
     let mut theme = None;
+    let mut crash = app.settings.crash_reports;
+    let mut reports = soroi_desktop_report::Rows::default();
     egui::Area::new(Id::unique("settings-shade")).order(Order::Foreground).fixed_pos(screen.min).show(ctx, |ui| {
         let (r, resp) = ui.allocate_exact_size(screen.size(), Sense::click());
         ui.painter().rect_filled(r, 0.0, t.shade(if t.dark { 120 } else { 60 }));
@@ -66,6 +68,10 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
                     }
                 });
             }
+            ui.add_space(14.0);
+
+            line(ui, t, "Reports", W::SemiBold, 12.0, t.subtle);
+            reports = soroi_desktop_report::rows(ui, t, &mut crash, inner);
             ui.add_space(14.0);
 
             line(ui, t, "Documents", W::SemiBold, 12.0, t.subtle);
@@ -146,6 +152,14 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         });
     });
     if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        close = true;
+    }
+    if reports.toggled {
+        app.settings.crash_reports = crash;
+        app.settings.save();
+    }
+    if reports.report {
+        app.bug.open();
         close = true;
     }
     if let Some(c) = theme {

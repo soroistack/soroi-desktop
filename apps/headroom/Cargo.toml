@@ -10,6 +10,7 @@ keywords = ["disk", "usage", "storage", "filelight", "egui"]
 categories = ["command-line-utilities", "gui", "filesystem"]
 
 [dependencies]
+soroi-desktop-report = { workspace = true, features = ["ui"] }
 soroi-desktop-theme.workspace = true
 dirs.workspace = true
 eframe.workspace = true

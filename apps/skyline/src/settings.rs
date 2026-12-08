@@ -79,6 +79,8 @@ impl Button {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub theme: Choice,
+    /// Sends a report to Soroi Errors after a crash.
+    pub crash_reports: bool,
     /// Output names (DP-1, eDP-1). Empty means every output.
     pub outputs: Vec<String>,
     pub bottom: bool,
@@ -103,6 +105,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             theme: Choice::Fixed(Palette::RosePine),
+            crash_reports: true,
             outputs: Vec::new(),
             bottom: false,
             left: parse_section(DEFAULT_LEFT),
@@ -146,6 +149,7 @@ impl Settings {
                     s.outputs = v.split([',', ' ']).filter(|o| !o.is_empty()).map(String::from).collect()
                 }
                 "position" => s.bottom = v == "bottom",
+                "crash_reports" => s.crash_reports = v != "false",
                 "left" => s.left = parse_section(v),
                 "center" => s.center = parse_section(v),
                 "right" => s.right = parse_section(v),

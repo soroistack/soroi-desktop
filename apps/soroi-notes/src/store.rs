@@ -174,6 +174,7 @@ impl Store {
         let path = dir.join("pages").join(format!("{}.json", safe_name(id)));
         if let Err(e) = write_atomic(&path, page_json(p).to_string().as_bytes()) {
             eprintln!("soroi-notes: cannot save {}: {e}", path.display());
+            soroi_desktop_report::capture(&e);
         }
     }
 
@@ -189,6 +190,7 @@ impl Store {
         let state = json!({ "owner": self.owner, "deleted": self.deleted, "uploads": uploads });
         if let Err(e) = write_atomic(&dir.join("sync.json"), state.to_string().as_bytes()) {
             eprintln!("soroi-notes: cannot save the sync state: {e}");
+            soroi_desktop_report::capture(&e);
         }
     }
 

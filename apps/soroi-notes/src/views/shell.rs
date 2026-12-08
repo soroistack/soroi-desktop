@@ -111,6 +111,7 @@ pub fn overlays(ctx: &egui::Context, t: &Theme, app: &mut App) {
     if app.settings_open {
         settings::show(ctx, t, app);
     }
+    app.bug.show(ctx, &crate::theme::shared(t));
     if let Some((text, at)) = &app.toast {
         let age = at.elapsed().as_secs_f32();
         if age > 4.0 {

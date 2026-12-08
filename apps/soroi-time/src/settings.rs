@@ -8,13 +8,15 @@ use crate::theme::Choice;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub theme: Choice,
+    /// Sends a report to Soroi Errors after a crash. Bug reports are always sent by hand.
+    pub crash_reports: bool,
     /// The Soroi Time server that "Connect to Soroi" opens.
     pub server: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: Choice::System, server: DEFAULT_SERVER.to_string() }
+        Settings { theme: Choice::System, crash_reports: true, server: DEFAULT_SERVER.to_string() }
     }
 }
 
@@ -37,6 +39,7 @@ impl Settings {
             match k.trim() {
                 "theme" => s.theme = Choice::from_key(v).unwrap_or(s.theme),
                 "server" if v.starts_with("http") => s.server = v.trim_end_matches('/').to_string(),
+                "crash_reports" => s.crash_reports = v.trim() != "false",
                 _ => {}
             }
         }
@@ -44,7 +47,7 @@ impl Settings {
     }
 
     fn serialize(&self) -> String {
-        format!("theme={}\nserver={}\n", self.theme.key(), self.server)
+        format!("theme={}\ncrash_reports={}\nserver={}\n", self.theme.key(), self.crash_reports, self.server)
     }
 
     pub fn save(&self) {
@@ -57,6 +60,7 @@ impl Settings {
         };
         if let Err(e) = write() {
             eprintln!("soroi-time: cannot save settings to {}: {e}", p.display());
+            soroi_desktop_report::capture(&e);
         }
     }
 }
@@ -67,7 +71,8 @@ mod tests {
 
     #[test]
     fn settings_round_trip() {
-        let s = Settings { theme: Choice::System, server: "http://time.soroi.localhost:3165".into() };
+        let s =
+            Settings { theme: Choice::System, crash_reports: false, server: "http://time.soroi.localhost:3165".into() };
         assert_eq!(Settings::parse(&s.serialize()), s);
         assert_eq!(Settings::parse("server=ftp://x\nfoo=1").server, DEFAULT_SERVER);
     }

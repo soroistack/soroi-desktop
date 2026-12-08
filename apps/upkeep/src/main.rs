@@ -37,7 +37,12 @@ Keys: F5 check again, Ctrl+U upgrade, Tab updates or packages, Ctrl+1 updates, C
       / search, arrows select (also while you type), Space marks for one install or update,
       Enter package page, Ctrl+I install, Ctrl+Shift+U update, Del remove.";
 
+/// Where crash and bug reports go. A DSN is public: it can only send reports.
+const ERRORS_DSN: &str = "https://7a415a4ac32004be922a9f9e6fd088fb@errors.soroi.dev/desktop-upkeep";
+
 fn main() -> Result<(), String> {
+    let crash_reports = settings::Settings::load().crash_reports;
+    soroi_desktop_report::init("upkeep", ERRORS_DSN, env!("CARGO_PKG_VERSION"), crash_reports);
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("-h" | "--help") => {

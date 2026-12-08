@@ -90,7 +90,10 @@ impl Store {
     pub fn save(&self, d: &Document) -> Result<(), String> {
         let Some(dir) = self.docs() else { return Ok(()) };
         let path = dir.join(format!("{}.json", d.id));
-        write_atomic(&path, encode(d).to_string().as_bytes()).map_err(|e| format!("Cannot save {}: {e}", path.display()))
+        write_atomic(&path, encode(d).to_string().as_bytes()).map_err(|e| {
+            soroi_desktop_report::capture(&e);
+            format!("Cannot save {}: {e}", path.display())
+        })
     }
 
     /// Removes the file. A synced document is remembered, so sync deletes it on the server.
@@ -121,6 +124,7 @@ impl Store {
         text.push('\n');
         if let Err(e) = write_atomic(&dir.join("deleted"), text.as_bytes()) {
             eprintln!("soroi-docs: cannot save the deleted list: {e}");
+            soroi_desktop_report::capture(&e);
         }
     }
 }

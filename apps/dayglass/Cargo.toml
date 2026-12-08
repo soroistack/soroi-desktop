@@ -10,6 +10,7 @@ keywords = ["calendar", "waybar", "ical", "google-calendar", "egui"]
 categories = ["gui"]
 
 [dependencies]
+soroi-desktop-report = { workspace = true, features = ["ui"] }
 soroi-desktop-theme.workspace = true
 chrono = "0.4.45"
 chrono-tz = "0.10.4"

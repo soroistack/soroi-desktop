@@ -11,6 +11,7 @@ keywords = ["documents", "docx", "word", "soroi", "egui"]
 categories = ["gui", "text-editors"]
 
 [dependencies]
+soroi-desktop-report = { workspace = true, features = ["ui"] }
 soroi-desktop-theme.workspace = true
 crc32fast = "1.5"
 dirs.workspace = true

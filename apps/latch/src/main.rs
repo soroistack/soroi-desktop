@@ -35,7 +35,12 @@ Settings live in ~/.config/latch/settings, one `key = value` per line:
   pam_service = latch                 default: latch, hyprlock, swaylock, screensaver or login,
                                       the first in /etc/pam.d";
 
+/// Where crash and bug reports go. A DSN is public: it can only send reports.
+const ERRORS_DSN: &str = "https://60a615b0815b4e553f0628996edf91bc@errors.soroi.dev/desktop-latch";
+
 fn main() {
+    let crash_reports = settings::Settings::load().crash_reports;
+    soroi_desktop_report::init("latch", ERRORS_DSN, env!("CARGO_PKG_VERSION"), crash_reports);
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         None => exit(lock::run(Settings::load())),

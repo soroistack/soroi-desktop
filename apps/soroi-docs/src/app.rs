@@ -109,6 +109,7 @@ pub struct App {
     pub title: String,
     pub settings: Settings,
     pub settings_open: bool,
+    pub bug: soroi_desktop_report::BugDialog,
     pub demo: bool,
     system_palette: Option<Palette>,
     applied: Option<Theme>,
@@ -155,6 +156,7 @@ impl App {
             connect: Connect { server: settings.server.clone(), pending: None, tx, rx, error: None },
             settings,
             settings_open: opts.settings,
+            bug: Default::default(),
             demo,
             system_palette: theme::detect_system(),
             applied: None,
@@ -324,6 +326,9 @@ impl App {
     // ---- Keys outside the editor ----
 
     fn keys(&mut self, ctx: &egui::Context) {
+        if self.bug.is_open() {
+            return;
+        }
         if self.settings_open {
             return;
         }
@@ -657,6 +662,7 @@ impl App {
         if self.settings_open {
             views::settings::show(&ctx, &t, self);
         }
+        self.bug.show(&ctx, &t);
         self.save_due(false);
         if !self.unsaved.is_empty() {
             ctx.request_repaint_after(SAVE_AFTER);

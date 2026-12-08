@@ -14,6 +14,7 @@ name = "soroi-dispatch"
 path = "src/main.rs"
 
 [dependencies]
+soroi-desktop-report = { workspace = true, features = ["ui"] }
 soroi-desktop-theme.workspace = true
 dirs.workspace = true
 eframe.workspace = true

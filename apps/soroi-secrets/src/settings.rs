@@ -10,6 +10,8 @@ use crate::theme::Choice;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub theme: Choice,
+    /// Sends a report to Soroi Errors after a crash. Bug reports are always sent by hand.
+    pub crash_reports: bool,
     /// Locks after this many idle minutes. 0 never locks on its own.
     pub lock_minutes: u32,
     /// Clears a copied value from the clipboard after this many seconds.
@@ -35,6 +37,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             theme: Choice::System,
+            crash_reports: true,
             lock_minutes: 10,
             clear_clipboard_secs: 30,
             backups: true,
@@ -64,6 +67,7 @@ impl Settings {
                 }
                 "backups" => s.backups = v != "off",
                 "backup_dir" if !v.is_empty() => s.backup_dir = PathBuf::from(v),
+                "crash_reports" => s.crash_reports = v.trim() != "false",
                 _ => {}
             }
         }
@@ -72,8 +76,9 @@ impl Settings {
 
     fn serialize(&self) -> String {
         format!(
-            "theme={}\nlock_minutes={}\nclear_clipboard_secs={}\nbackups={}\nbackup_dir={}\n",
+            "theme={}\ncrash_reports={}\nlock_minutes={}\nclear_clipboard_secs={}\nbackups={}\nbackup_dir={}\n",
             self.theme.key(),
+            self.crash_reports,
             self.lock_minutes,
             self.clear_clipboard_secs,
             if self.backups { "on" } else { "off" },
@@ -92,6 +97,7 @@ impl Settings {
                 "soroi-secrets: cannot save settings to {}: {e}",
                 p.display()
             );
+            soroi_desktop_report::capture(&e);
         }
     }
 }
@@ -173,7 +179,7 @@ mod tests {
     #[test]
     fn settings_round_trip() {
         let s = Settings {
-            theme: Choice::Fixed(Palette::Nord),
+            theme: Choice::Fixed(Palette::Nord), crash_reports: false,
             lock_minutes: 0,
             clear_clipboard_secs: 45,
             backups: false,

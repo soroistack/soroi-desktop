@@ -38,7 +38,12 @@ Ports and the number of kept mails are in ~/.config/mailroom/settings.
 Keys: / search, arrows or J K select, O or Enter open in browser, 1-4 tabs,
 U read or unread, D or Delete delete.";
 
+/// Where crash and bug reports go. A DSN is public: it can only send reports.
+const ERRORS_DSN: &str = "https://83d739aa6d2ea6f2464f068b3206f11c@errors.soroi.dev/desktop-mailroom";
+
 fn main() -> Result<(), String> {
+    let crash_reports = settings::Settings::load().crash_reports;
+    soroi_desktop_report::init("mailroom", ERRORS_DSN, env!("CARGO_PKG_VERSION"), crash_reports);
     let args: Vec<String> = std::env::args().skip(1).collect();
     let has = |f: &str| args.iter().any(|a| a == f);
     if has("-h") || has("--help") {

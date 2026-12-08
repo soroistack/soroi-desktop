@@ -102,6 +102,7 @@ pub struct App {
     input: String,
     actions: Option<usize>,
     confirm: Option<Confirm>,
+    bug: soroi_desktop_report::BugDialog,
     toast: Option<Toast>,
     system_palette: Option<Palette>,
     applied: Option<Theme>,
@@ -164,6 +165,7 @@ impl App {
             input: String::new(),
             actions: opts.actions.then_some(0),
             confirm: None,
+            bug: Default::default(),
             toast: None,
             system_palette,
             applied: None,
@@ -360,6 +362,19 @@ impl App {
                 self.dirty = true;
             }
             Run::Page(p) => self.open_page(p),
+            Run::ReportBug => self.bug.open(),
+            Run::CrashReports => {
+                self.settings.crash_reports = !self.settings.crash_reports;
+                soroi_desktop_report::set_enabled(self.settings.crash_reports);
+                if self.shot.is_none() {
+                    self.settings.save();
+                }
+                if self.settings.crash_reports {
+                    self.notify(true, "Crash reports on", "After a crash, the next start sends it");
+                } else {
+                    self.notify(true, "Crash reports off", "Nothing is sent by itself");
+                }
+            }
             Run::DeleteClip(text) => {
                 if let View::Clipboard(page) = &mut self.view {
                     page.replace(clipboard::delete(&text));
@@ -434,7 +449,7 @@ impl App {
     fn keys(&mut self, ctx: &egui::Context) {
         let press = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
         let tab = std::mem::take(&mut self.tab);
-        if self.confirm.is_some() {
+        if self.confirm.is_some() || self.bug.is_open() {
             return;
         }
         let (_, acts) = self.current_actions();
@@ -584,7 +599,9 @@ impl App {
         // Closes when another window takes the focus, like a menu.
         match ctx.input(|i| i.viewport().focused) {
             Some(true) => self.had_focus = true,
-            Some(false) if self.had_focus && !self.stay && self.confirm.is_none() => self.close = true,
+            Some(false) if self.had_focus && !self.stay && self.confirm.is_none() && !self.bug.is_open() => {
+                self.close = true
+            }
             _ => {}
         }
         if let View::Chat(chat) = &mut self.view {
@@ -601,7 +618,7 @@ impl App {
         let foot = Rect::from_min_max(pos2(full.min.x, full.max.y - footer::H), full.max);
         let body = Rect::from_min_max(pos2(full.min.x, bar.max.y), pos2(full.max.x, foot.min.y));
         self.footer_rect = foot;
-        let focus = self.actions.is_none() && self.confirm.is_none();
+        let focus = self.actions.is_none() && self.confirm.is_none() && !self.bug.is_open();
 
         let model = self.settings.claude.model.clone();
         let changed = ui
@@ -769,6 +786,7 @@ impl App {
                 None => {}
             }
         }
+        self.bug.show(ctx, t);
         if let Some(toast) = &self.toast {
             let life = if toast.ok { 2.5 } else { 5.0 };
             if toast.at.elapsed().as_secs_f32() > life {

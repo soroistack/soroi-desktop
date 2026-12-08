@@ -39,7 +39,12 @@ indent list items, Shift+Enter line break, Ctrl+Enter page break, Ctrl+Shift+L/E
 Ctrl+\\ clear formatting, Ctrl+Z undo, Ctrl+Y redo, Ctrl+N new document, Ctrl+O open a .docx file,
 Ctrl+P save as PDF. Ctrl+click opens a link.";
 
+/// Where crash and bug reports go. A DSN is public: it can only send reports.
+const ERRORS_DSN: &str = "https://30f55753c8428e2a7eb610e86fe5cb30@errors.soroi.dev/desktop-docs";
+
 fn main() -> Result<(), String> {
+    let crash_reports = settings::Settings::load().crash_reports;
+    soroi_desktop_report::init("soroi-docs", ERRORS_DSN, env!("CARGO_PKG_VERSION"), crash_reports);
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("-h" | "--help") => {

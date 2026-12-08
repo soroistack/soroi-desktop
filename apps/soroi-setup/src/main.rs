@@ -1,6 +1,7 @@
 mod catalog;
 mod desktop;
 mod packages;
+mod settings;
 mod setup;
 mod term;
 mod theme;
@@ -111,7 +112,12 @@ fn parse(args: &[String]) -> Result<Mode, String> {
     Ok(if remove { Mode::RemoveConfig(o.desktop) } else { Mode::Setup(o) })
 }
 
+/// Where crash and bug reports go. A DSN is public: it can only send reports.
+const ERRORS_DSN: &str = "https://09095933018ba8e7946e784053977109@errors.soroi.dev/desktop-setup";
+
 fn main() {
+    let crash_reports = settings::Settings::load().crash_reports;
+    soroi_desktop_report::init("soroi-setup", ERRORS_DSN, env!("CARGO_PKG_VERSION"), crash_reports);
     // Rust ignores SIGPIPE, so `soroi-setup --list | head` panicked. The default ends the process quietly.
     unsafe {
         libc::signal(libc::SIGPIPE, libc::SIG_DFL);

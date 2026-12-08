@@ -156,6 +156,7 @@ pub struct App {
     pub notes: Box<Notes>,
     pub connect: Connect,
     pub settings_open: bool,
+    pub bug: soroi_desktop_report::BugDialog,
     pub settings: Settings,
     system_palette: Option<Palette>,
     applied: Option<Theme>,
@@ -263,6 +264,7 @@ impl App {
                 error: None,
             },
             settings_open: opts.screen.as_deref() == Some("settings"),
+            bug: Default::default(),
             settings,
             system_palette: theme::detect_system(),
             applied: None,
@@ -628,6 +630,9 @@ impl App {
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
+        if self.bug.is_open() {
+            return;
+        }
         let (k, n_key, s, date, task) = ctx.input_mut(|i| {
             (
                 i.consume_key(Modifiers::COMMAND, Key::K),
@@ -904,6 +909,7 @@ impl eframe::App for App {
             let doc = (!o.read_only).then(|| doc::from_markdown(&o.body.text, &o.links));
             if let Err(e) = n.worker.backend.update(&o.id, Some(&o.title), doc.as_ref()) {
                 eprintln!("soroi-notes: last edits not saved: {e}");
+                soroi_desktop_report::capture_message(&format!("last edits not saved: {e}"));
             }
         }
     }

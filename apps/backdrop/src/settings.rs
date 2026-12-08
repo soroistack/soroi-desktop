@@ -71,6 +71,8 @@ impl Picture {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub theme: Choice,
+    /// Sends a report to Soroi Errors after a crash. Bug reports are always sent by hand.
+    pub crash_reports: bool,
     pub mode: Mode,
     /// The still picture for `Mode::Picture`.
     pub picture: Picture,
@@ -96,6 +98,7 @@ impl Default for Settings {
             .join("Wallpapers");
         Settings {
             theme: Choice::System,
+            crash_reports: true,
             mode: Mode::Picture,
             picture: Picture::Builtin(builtin::DEFAULT.to_string()),
             effect: Effect::Grow,
@@ -177,6 +180,7 @@ impl Settings {
                     pin = (!v.is_empty()).then(|| expand(v));
                 }
                 "link" => s.link = (!v.is_empty()).then(|| expand(v)),
+                "crash_reports" => s.crash_reports = v.trim() != "false",
                 _ => {}
             }
         }
@@ -202,8 +206,9 @@ impl Settings {
         // A 0.2 rotation that still runs reads only `pin`, so it shows the picture too.
         let pin = (self.mode == Mode::Picture).then(|| self.picture.path());
         format!(
-            "theme={}\nmode={}\npicture={}\neffect={}\nlibrary={}\nset={}\nevery={}\npin={}\nlink={}\n",
+            "theme={}\ncrash_reports={}\nmode={}\npicture={}\neffect={}\nlibrary={}\nset={}\nevery={}\npin={}\nlink={}\n",
             self.theme.key(),
+            self.crash_reports,
             self.mode.key(),
             self.picture.key(),
             self.effect.key(),
@@ -228,6 +233,7 @@ impl Settings {
         };
         if let Err(e) = write() {
             eprintln!("backdrop: cannot save settings to {}: {e}", p.display());
+            soroi_desktop_report::capture(&e);
         }
     }
 }
@@ -260,7 +266,7 @@ mod tests {
     #[test]
     fn settings_round_trip() {
         let s = Settings {
-            theme: Choice::Fixed(Palette::Nord),
+            theme: Choice::Fixed(Palette::Nord), crash_reports: false,
             mode: Mode::Timed,
             picture: Picture::File(PathBuf::from("/w/lakeside/3.jpg")),
             effect: Effect::Wave,

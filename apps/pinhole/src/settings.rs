@@ -5,6 +5,8 @@ use crate::theme::Choice;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub theme: Choice,
+    /// Sends a report to Soroi Errors after a crash. Bug reports are always sent by hand.
+    pub crash_reports: bool,
     pub strip: bool,
     pub details: bool,
     /// Seconds per image in the slideshow.
@@ -17,6 +19,7 @@ impl Default for Settings {
     fn default() -> Self {
         Settings {
             theme: Choice::System,
+            crash_reports: true,
             strip: true,
             details: false,
             slide: 4,
@@ -49,6 +52,7 @@ impl Settings {
                 "strip" => s.strip = v != "false",
                 "details" => s.details = v == "true",
                 "slide" => s.slide = v.parse().ok().filter(|n| *n > 0).unwrap_or(s.slide),
+                "crash_reports" => s.crash_reports = v.trim() != "false",
                 _ => {}
             }
         }
@@ -57,8 +61,9 @@ impl Settings {
 
     fn serialize(&self) -> String {
         format!(
-            "theme={}\nstrip={}\ndetails={}\nslide={}\n",
+            "theme={}\ncrash_reports={}\nstrip={}\ndetails={}\nslide={}\n",
             self.theme.key(),
+            self.crash_reports,
             self.strip,
             self.details,
             self.slide,
@@ -77,6 +82,7 @@ impl Settings {
         };
         if let Err(e) = write() {
             eprintln!("pinhole: cannot save settings to {}: {e}", p.display());
+            soroi_desktop_report::capture(&e);
         }
     }
 }
@@ -89,7 +95,7 @@ mod tests {
     #[test]
     fn settings_round_trip() {
         let s = Settings {
-            theme: Choice::Fixed(Palette::Nord),
+            theme: Choice::Fixed(Palette::Nord), crash_reports: false,
             strip: false,
             details: true,
             slide: 8,

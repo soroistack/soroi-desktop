@@ -378,4 +378,17 @@ fn options(ui: &mut Ui, t: &Theme, app: &mut App) {
             app.change(|s| s.week_numbers = !on);
         }
     });
+    ui.horizontal(|ui| {
+        row(ui, "Crash reports");
+        let on = app.settings.crash_reports;
+        let hint = "After a crash, the next start sends a report to the Soroi team";
+        if parts::switch(ui, t, on).on_hover_text(hint).clicked() {
+            app.change(|s| s.crash_reports = !on);
+            soroi_desktop_report::set_enabled(!on);
+        }
+        ui.add_space(16.0);
+        if parts::button(ui, t, "Report a bug", Btn::Ghost, None).clicked() {
+            app.bug.open();
+        }
+    });
 }

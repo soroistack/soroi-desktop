@@ -76,9 +76,13 @@ pub fn shell(ui: &mut Ui, t: &Theme, app: &mut App) {
         );
     }
     toast(ui, t, app);
+    app.bug.show(ui.ctx(), t);
 }
 
 fn keys(ui: &mut Ui, app: &mut App) {
+    if app.bug.is_open() {
+        return;
+    }
     let (find, new, lock) = ui.input_mut(|i| {
         (
             i.consume_key(egui::Modifiers::COMMAND, Key::F),

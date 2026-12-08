@@ -13,6 +13,9 @@ fn any(ctx: &Context, keys: &[Key]) -> bool {
 }
 
 pub fn handle(app: &mut App, ctx: &Context) {
+    if app.bug.is_open() {
+        return;
+    }
     // egui turns Ctrl+C into a copy event, not a key press.
     if ctx.input(|i| i.events.iter().any(|e| matches!(e, Event::Copy))) {
         app.copy(ctx);
