@@ -2,7 +2,7 @@
 # Builds soroi-docs from the Soroi Desktop monorepo. Updated by .github/workflows/release.yml.
 pkgname=soroi-docs
 _app=soroi-docs
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc="Docs: documents on real pages on this computer, .docx and PDF, with optional Soroi sync"
 arch=('x86_64' 'aarch64')

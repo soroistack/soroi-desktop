@@ -2,7 +2,7 @@
 # Installs the prebuilt soroi-docs binary from the GitHub release. Updated by .github/workflows/release.yml.
 pkgname=soroi-docs-bin
 _app=soroi-docs
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc="Docs: documents on real pages on this computer, .docx and PDF, with optional Soroi sync (prebuilt binary)"
 arch=('x86_64')
