@@ -1,6 +1,6 @@
 [package]
 name = "viewfinder"
-version = "0.2.1"
+version = "0.2.2"
 edition.workspace = true
 description = "Screenshots and screen recordings for Hyprland: select an area, mark it up or trim the video"
 license.workspace = true
