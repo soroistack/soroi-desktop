@@ -135,8 +135,31 @@ async function fill(tabId) {
     await forget(tabId);
     answer = await askApp({ ...request, itemId: null, after: null, token: null });
   }
-  await inPage(tabId, "fill", { origin: scan.origin, step: answer.step, value: answer.value });
+  const filled = await inPage(tabId, "fill", { origin: scan.origin, step: answer.step, value: answer.value });
   await remember(tabId, scan.origin, answer);
+  if (filled.copy) {
+    await copyText(answer.value);
+    await showNotice(tabId, "The 2FA code is copied. Paste it into the page.");
+  }
+}
+
+// Chrome: a service worker has no clipboard, so an offscreen page copies. Firefox: the
+// background is a page and copies itself.
+async function copyText(text) {
+  if (!chrome.offscreen) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  if (!(await chrome.offscreen.hasDocument())) {
+    await chrome.offscreen.createDocument({
+      url: "offscreen.html",
+      reasons: ["CLIPBOARD"],
+      justification: "Copy the 2FA code when the page has no code field",
+    });
+  }
+  const answer = await chrome.runtime.sendMessage({ target: "offscreen", type: "copy", text });
+  await chrome.offscreen.closeDocument();
+  if (!answer || !answer.ok) throw new Error("Secrets could not copy the 2FA code.");
 }
 
 async function generate(tabId) {
@@ -170,10 +193,14 @@ async function run(action, tab) {
   }
 }
 
-async function showError(tabId, text) {
+function showNotice(tabId, text) {
+  return showError(tabId, text, { color: "#56949f", badge: "✓" });
+}
+
+async function showError(tabId, text, look = { color: "#b4637a", badge: "!" }) {
   try {
-    await chrome.action.setBadgeBackgroundColor({ tabId, color: "#b4637a" });
-    await chrome.action.setBadgeText({ tabId, text: "!" });
+    await chrome.action.setBadgeBackgroundColor({ tabId, color: look.color });
+    await chrome.action.setBadgeText({ tabId, text: look.badge });
     await chrome.action.setTitle({ tabId, title: `Secrets: ${text}` });
   } catch {
     return;

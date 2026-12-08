@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Secrets test: GitHub-like sign in</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; background: #191724; color: #e0def4; margin: 0; padding: 2rem; }
+  main { max-width: 22rem; margin: 0 auto; }
+  section { background: #1f1d2e; padding: 1.5rem; border-radius: 0.75rem; }
+  label { display: block; margin: 0.75rem 0 0.25rem; color: #908caa; }
+  input { width: 100%; box-sizing: border-box; padding: 0.5rem; border: 0; border-radius: 0.375rem; background: #26233a; color: #e0def4; font: inherit; }
+  button { margin-top: 1rem; background: #f6c177; color: #191724; border: 0; padding: 0.5rem 1rem; border-radius: 0.375rem; font: inherit; cursor: pointer; }
+  .hidden { display: none; }
+  #log { margin-top: 1.5rem; color: #908caa; font: 13px/1.4 ui-monospace, monospace; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<main>
+  <!-- Two pages like github.com: username and password together, then the 2FA code.
+       With #plain the code field has no name or autocomplete hint, so Secrets copies the code. -->
+  <section id="login">
+    <h1>Sign in</h1>
+    <form>
+      <label for="login_field">Username or email address</label>
+      <input id="login_field" name="login" autocomplete="username">
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password">
+      <button type="submit">Sign in</button>
+    </form>
+  </section>
+  <section id="two-factor" class="hidden">
+    <h1>Two-factor authentication</h1>
+    <form>
+      <label for="app_totp">Authentication code</label>
+      <input id="app_totp" name="app_otp" autocomplete="one-time-code" inputmode="numeric" maxlength="6">
+      <button type="submit">Verify</button>
+    </form>
+  </section>
+  <div id="log"></div>
+</main>
+<script>
+  const log = (text) => { document.getElementById("log").textContent += text + "\n"; };
+  if (location.hash === "#plain") {
+    const code = document.getElementById("app_totp");
+    code.removeAttribute("name");
+    code.removeAttribute("autocomplete");
+    code.removeAttribute("inputmode");
+    code.removeAttribute("maxlength");
+    code.id = "field";
+  }
+  document.querySelector("#login form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    log(`signed in as ${document.getElementById("login_field").value} with a ${document.getElementById("password").value.length} character password`);
+    document.getElementById("login").classList.add("hidden");
+    document.getElementById("two-factor").classList.remove("hidden");
+  });
+  document.querySelector("#two-factor form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    log(`code ${document.querySelector("#two-factor input").value}`);
+  });
+  for (const input of document.querySelectorAll("input")) {
+    input.addEventListener("input", () => log(`input ${input.id || input.name}`));
+  }
+</script>
+</body>
+</html>

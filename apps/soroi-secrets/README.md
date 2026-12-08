@@ -16,10 +16,16 @@ the browser button or the browser menu. It never fills or submits on its own.
 - **Items**: logins (websites, username, password, one-time code), API keys, env files and notes.
   Search with Ctrl+F. Every save is a version: open History to see and restore an older one.
   Deleted items stay in Trash for 30 days.
+- **2FA codes**: a login can hold a 2FA code. Paste the setup key or `otpauth://` link, or press the
+  scan button to read the QR code on screen (grim on Wayland, screencapture on macOS). The item shows
+  the code with the seconds left; click it to copy. "Import 2FA codes" in the sidebar reads a Google
+  Authenticator export QR code on screen and puts each code on the matching login, or on a new one.
+  Exports from 1Password, Bitwarden and Aegis are imported on secrets.soroi.dev and sync here.
 - **Fill in the browser**: press Ctrl+Shift+L, the toolbar button or "Fill with Secrets" in the
   page menu. The picker is the Secrets window, and it shows the page's origin. Only items saved for
   exactly that origin are offered. Each press fills the next step: username, then password, then
-  the one-time code. Nothing is submitted for you. "Save this login" and "Generate" save the item
+  the one-time code. When the page has no code field the extension finds, it copies the code
+  instead. Nothing is submitted for you. "Save this login" and "Generate" save the item
   before they fill it, so a failed fill never loses a password.
 - **Fill in other windows**: the same shortcut in a terminal or another app opens the picker and
   types the next step into that window.

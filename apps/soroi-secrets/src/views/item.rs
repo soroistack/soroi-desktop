@@ -3,6 +3,7 @@
 use eframe::egui::{self, Align2, Id, Key, Rect, Sense, Ui, vec2};
 
 use crate::app::{App, Draft, Filter};
+use crate::codes::{self, Scan};
 use crate::generate::{self, Recipe};
 use crate::model::{Field, ItemData, Kind};
 use crate::theme::parts::{self, Btn, Icon};
@@ -576,6 +577,7 @@ fn editor(ui: &mut Ui, t: &Theme, app: &mut App) {
             parts::input(ui, t, Id::unique("ed-user"), &mut draft.data.username, "Username or email", false, w);
         }
         let mut remove = None;
+        let mut scan = None;
         let n = draft.data.fields.len();
         for i in 0..n {
             let f = &mut draft.data.fields[i];
@@ -592,8 +594,12 @@ fn editor(ui: &mut Ui, t: &Theme, app: &mut App) {
             ui.horizontal(|ui| {
                 parts::input(ui, t, Id::unique(("ed-label", i)), &mut f.label, "Label", false, 150.0);
                 let vw = (w - 150.0 - 8.0 - 3.0 * 38.0).max(120.0);
+                let vw = if f.kind == "totp" { vw + 38.0 } else { vw };
                 let hint = if f.kind == "totp" { "otpauth://… or the base32 secret" } else { "Value" };
                 parts::input_sized(ui, t, Id::unique(("ed-value", i)), &mut f.value, hint, f.kind == "secret" && !draft.reveal, vw, W::Mono);
+                if f.kind == "totp" && parts::icon_button(ui, t, Icon::Scan, "Scan the QR code on screen").clicked() {
+                    scan = Some(i);
+                }
                 if f.kind == "secret" {
                     if parts::icon_button(ui, t, Icon::Dice, "Generate").clicked() {
                         f.value = generate::password(Recipe::default()).to_string();
@@ -613,6 +619,17 @@ fn editor(ui: &mut Ui, t: &Theme, app: &mut App) {
         }
         if let Some(i) = remove {
             draft.data.fields.remove(i);
+        }
+        if let Some(i) = scan {
+            match crate::qr::scan_screen().map(|texts| codes::one_code(&texts)) {
+                Ok(Scan::Code(link)) => {
+                    draft.data.fields[i].value = link;
+                    app.toast(true, "2FA code added from the screen");
+                }
+                Ok(Scan::Many(n)) => app.toast(false, format!("This QR code holds {n} codes. Use Import 2FA codes in the sidebar")),
+                Ok(Scan::Nothing) => app.toast(false, "No 2FA QR code on screen. Show it next to this window and scan again"),
+                Err(e) => app.toast(false, e),
+            }
         }
         ui.horizontal(|ui| {
             let next = draft.data.fields.len() + 1;

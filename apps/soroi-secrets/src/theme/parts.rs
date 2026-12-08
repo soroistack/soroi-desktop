@@ -65,6 +65,7 @@ pub enum Icon {
     Dice,
     Shield,
     Clock,
+    Scan,
 }
 
 /// Paints an icon in a 16 px box scaled to `size`.
@@ -142,6 +143,13 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
                 ]);
             }
             line(&arc(8.0, 8.0, 4.3, 0.0, 360.0));
+        }
+        Icon::Scan => {
+            line(&[(2.5, 5.5), (2.5, 2.5), (5.5, 2.5)]);
+            line(&[(10.5, 2.5), (13.5, 2.5), (13.5, 5.5)]);
+            line(&[(13.5, 10.5), (13.5, 13.5), (10.5, 13.5)]);
+            line(&[(5.5, 13.5), (2.5, 13.5), (2.5, 10.5)]);
+            line(&[(4.5, 8.0), (11.5, 8.0)]);
         }
         Icon::History | Icon::Clock => {
             line(&arc(

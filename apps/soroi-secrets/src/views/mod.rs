@@ -98,6 +98,39 @@ fn keys(ui: &mut Ui, app: &mut App) {
     }
 }
 
+/// Scans the screen for Google Authenticator export QR codes (or setup codes) and adds them.
+fn import_codes(app: &mut App) {
+    let found = match crate::qr::scan_screen() {
+        Ok(texts) => crate::codes::all_codes(&texts),
+        Err(e) => return app.toast(false, e),
+    };
+    if found.0.is_empty() {
+        return app.toast(
+            false,
+            "No 2FA QR code on screen. In Google Authenticator, open Transfer accounts, Export, and show the QR code",
+        );
+    }
+    let Some(s) = app.session.as_mut() else {
+        return;
+    };
+    match crate::codes::import(s, found.0, found.1) {
+        Ok(r) => {
+            let mut text = format!(
+                "Added {} to existing items, {} as new items",
+                r.merged, r.created
+            );
+            if r.known > 0 {
+                text.push_str(&format!(", {} already here", r.known));
+            }
+            if r.skipped > 0 {
+                text.push_str(&format!(", {} skipped (not time-based)", r.skipped));
+            }
+            app.toast(true, text);
+        }
+        Err(e) => app.toast(false, e),
+    }
+}
+
 pub fn start_new(app: &mut App, kind: Kind) {
     app.show_settings = false;
     app.history = false;
@@ -171,10 +204,33 @@ fn sidebar(ui: &mut Ui, t: &Theme, app: &mut App) {
             app.draft = None;
         }
     }
-    let bottom = ui.max_rect().max.y - 76.0;
+    let bottom = ui.max_rect().max.y - 112.0;
     let gap = bottom - ui.cursor().min.y;
     if gap > 0.0 {
         ui.add_space(gap);
+    }
+    let (rect, resp) = parts::row(ui, t, Id::unique("side-import"), 32.0, false);
+    parts::icon(
+        ui.painter(),
+        rect.left_center() + vec2(16.0, 0.0),
+        Icon::Scan,
+        15.0,
+        t.subtle,
+    );
+    parts::text(
+        ui.painter(),
+        rect.left_center() + vec2(34.0, 0.0),
+        Align2::LEFT_CENTER,
+        "Import 2FA codes",
+        W::Medium,
+        13.0,
+        t.text,
+    );
+    if resp
+        .on_hover_text("Scans the Google Authenticator export QR code on screen")
+        .clicked()
+    {
+        import_codes(app);
     }
     let (rect, resp) = parts::row(ui, t, Id::unique("side-settings"), 32.0, app.show_settings);
     parts::icon(

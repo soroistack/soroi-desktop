@@ -28,6 +28,10 @@ zeroize = "1.9.2"
 arboard = { version = "3.7.0", default-features = false, features = ["wayland-data-control"] }
 soroi-desktop-keys.workspace = true
 ureq = "3.5.2"
+rqrr = "0.10"
+
+[dev-dependencies]
+qrcode = { version = "0.14", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 wayland-client = "0.31.15"

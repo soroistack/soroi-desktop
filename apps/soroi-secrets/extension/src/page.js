@@ -79,6 +79,8 @@ export function secretsPage(action, arg) {
     else if (step === "password") target = passwords.find((el) => tokens(el).includes("current-password")) || passwords[0];
     else if (step === "code") target = codes[0];
     target = target || focusedEditable();
+    // No code field: the extension copies the code instead, so the person can paste it.
+    if (!target && step === "code") return { ok: true, copy: true };
     if (!target) return noField;
     setValue(target, value);
     return { ok: true };

@@ -35,6 +35,7 @@ Errors: `{ "id": 1, "ok": false, "error": "text for the person", "cancelled": tr
 - `page` says which fields the page shows now. When all three are false, the app treats every step as possible and the value goes into the focused field.
 - `itemId` + `after` + `token`: the extension remembers, per tab and origin, the item picked last, the last step filled and the `token` from that answer (for 2 minutes, in `chrome.storage.session`). The next press sends them, so it fills the next step without the picker: username → password → code. Without `itemId` the app opens the picker. The token is single-use and bound to the item and origin, so another program on the computer cannot ask for the next step without the picker.
 - `step` is `username`, `password` or `code` (the current TOTP code). `more` is true when the item has a later step.
+- For the `code` step, when the page has no code field and no focused field, the extension copies the code to the clipboard (Chrome through an offscreen page) and shows ✓ on the toolbar button.
 - The app skips steps the item lacks or the page does not show. When no step is left, it answers `ok: false` with `error: "Nothing left to fill"`, and the extension forgets the memory for that tab, so the next press opens the picker again.
 
 ### `save`
