@@ -5329,7 +5329,7 @@ dependencies = [
 
 [[package]]
 name = "soroi-notes"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "arboard",
  "chrono",
