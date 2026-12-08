@@ -1,0 +1,8 @@
+# Beacon shortcuts for Latch. The format is in Beacon's README, "Add shortcuts from your app".
+
+[Shortcut lock]
+Name=Lock with Latch
+Comment=Latch
+Keywords=lock;screen;away
+Icon=latch
+Exec=latch

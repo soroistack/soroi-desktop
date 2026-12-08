@@ -20,6 +20,7 @@ package() {
   cd "$_app-v$pkgver-x86_64-unknown-linux-gnu"
   install -Dm755 upkeep "$pkgdir/usr/bin/upkeep"
   install -Dm644 upkeep.desktop "$pkgdir/usr/share/applications/upkeep.desktop"
+  install -Dm644 upkeep.shortcuts "$pkgdir/usr/share/beacon/shortcuts/upkeep.shortcuts"
   for s in 32 48 64 128 256 512; do
     install -Dm644 "icons/upkeep-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/upkeep.png"
   done

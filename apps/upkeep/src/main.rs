@@ -1,4 +1,5 @@
 mod app;
+mod apps;
 mod auth;
 mod browse;
 mod check;
@@ -18,6 +19,7 @@ mod views;
 use eframe::egui;
 
 const USAGE: &str = "usage: upkeep [--theme <name>] [--page updates|packages] [--query <text>] [--update <package>] [--demo]
+       upkeep --apps | --check
 
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
@@ -25,6 +27,8 @@ const USAGE: &str = "usage: upkeep [--theme <name>] [--page updates|packages] [-
   --query   Searches the repos and the AUR on the packages page.
   --update  Opens the updates page and asks to update this package alone.
             Beacon uses it for 'update <app>'.
+  --apps    Prints the apps that packages installed, one per line: package, app name,
+            subtitle and icon, split by tabs. Beacon's 'update <app>' lists them.
   --demo    Shows a made-up upgrade instead of this machine's, for screenshots.
   --check   Prints the check as text and exits. The exit code is 0 when nothing needs
             attention, 1 when the check fails and 3 when something needs attention.
@@ -41,6 +45,10 @@ fn main() -> Result<(), String> {
             return Ok(());
         }
         Some("--askpass") => std::process::exit(auth::askpass()),
+        Some("--apps") => {
+            apps::print();
+            return Ok(());
+        }
         Some("-V" | "--version") => {
             println!("upkeep {}", env!("CARGO_PKG_VERSION"));
             return Ok(());

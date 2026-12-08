@@ -1,0 +1,11 @@
+# Beacon shortcuts for Mailroom. The format is in Beacon's README, "Add shortcuts from your app".
+
+[Shortcut clear]
+Name=Delete Caught Mail
+Comment=Mailroom
+Keywords=clear;mail;smtp
+Icon=mailroom
+Exec=mailroom --clear
+Confirm=Delete all caught mail?
+ConfirmBody=Mailroom deletes every mail it caught. This cannot be undone.
+ConfirmButton=Delete

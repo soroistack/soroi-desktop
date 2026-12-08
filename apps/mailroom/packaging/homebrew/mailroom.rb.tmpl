@@ -26,6 +26,7 @@ class Mailroom < Formula
 
   def install
     bin.install "mailroom"
+    (share/"beacon/shortcuts").install "mailroom.shortcuts"
   end
 
   service do

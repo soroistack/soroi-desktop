@@ -39,6 +39,7 @@ package() {
   cd "soroi-desktop-$_app-v$pkgver"
   install -Dm755 target/release/soroi-notes "$pkgdir/usr/bin/soroi-notes"
   install -Dm644 apps/soroi-notes/assets/soroi-notes.desktop "$pkgdir/usr/share/applications/soroi-notes.desktop"
+  install -Dm644 apps/soroi-notes/assets/soroi-notes.shortcuts "$pkgdir/usr/share/beacon/shortcuts/soroi-notes.shortcuts"
   for s in 32 48 64 128 256 512; do
     install -Dm644 "apps/soroi-notes/assets/icons/soroi-notes-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/soroi-notes.png"
   done

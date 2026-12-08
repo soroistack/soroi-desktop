@@ -1,14 +1,14 @@
 import type { DesktopApp } from "./apps";
 import { CodeText } from "./CodeText";
 import { THEMES } from "./links";
-import { APP_SETTINGS } from "./settings";
+import { APP_SETTINGS, type SettingKey } from "./settings";
 
 const THEME_MEANING = `\`system\` follows your GTK theme. Or a fixed theme: ${THEMES.map((t) => `\`${t.key}\``).join(", ")}.`;
 
 export function AppConfig({ app }: { app: DesktopApp }) {
   const settings = APP_SETTINGS[app.id];
   if (!settings) return null;
-  const { file, writes, keys = [], example, note, files = [] } = settings;
+  const { file, writes, keys = [], example, note, files = [], guides = [] } = settings;
   const intro = !file
     ? undefined
     : writes
@@ -36,21 +36,7 @@ export function AppConfig({ app }: { app: DesktopApp }) {
           {file && keys.length > 0 && (
             <div className="min-w-0">
               <h3 className="font-mono text-sm break-all text-iris">{file}</h3>
-              <dl className="mt-3 divide-y divide-hl-low border-y border-hl-low">
-                {keys.map((k) => (
-                  <div key={k.key} className="grid grid-cols-1 gap-1 py-4 sm:grid-cols-[minmax(0,15rem)_1fr] sm:gap-5">
-                    <dt className="min-w-0">
-                      <span className="font-mono text-sm break-words text-text">{k.key}</span>
-                      <span className="mt-1 block text-sm break-words text-muted">
-                        Default {k.default ? <span className="font-mono whitespace-pre-wrap">{k.default}</span> : "empty"}
-                      </span>
-                    </dt>
-                    <dd className="leading-relaxed text-subtle">
-                      <CodeText text={k.meaning ?? THEME_MEANING} />
-                    </dd>
-                  </div>
-                ))}
-              </dl>
+              <KeyList keys={keys} />
             </div>
           )}
           {example && (
@@ -80,6 +66,24 @@ export function AppConfig({ app }: { app: DesktopApp }) {
               </dl>
             </div>
           )}
+          {guides.map((g) => (
+            <div key={g.title} className="min-w-0">
+              <h3 className="text-lg font-semibold tracking-tight text-text">{g.title}</h3>
+              <div className="mt-3 flex flex-col gap-3 leading-relaxed text-pretty text-subtle">
+                {g.text.map((t) => (
+                  <p key={t}>
+                    <CodeText text={t} />
+                  </p>
+                ))}
+              </div>
+              {g.example && (
+                <pre className="mt-4 overflow-x-auto rounded-xl bg-surface px-4 py-3.5 font-mono text-sm leading-relaxed ring-1 ring-hl-low">
+                  {g.example}
+                </pre>
+              )}
+              {g.keys && <KeyList keys={g.keys} defaults={false} />}
+            </div>
+          ))}
           {(file || files.length > 0) && (
             <p className="text-sm leading-relaxed text-muted">
               <CodeText
@@ -92,5 +96,27 @@ export function AppConfig({ app }: { app: DesktopApp }) {
         </div>
       </div>
     </section>
+  );
+}
+
+function KeyList({ keys, defaults = true }: { keys: SettingKey[]; defaults?: boolean }) {
+  return (
+    <dl className="mt-3 divide-y divide-hl-low border-y border-hl-low">
+      {keys.map((k) => (
+        <div key={k.key} className="grid grid-cols-1 gap-1 py-4 sm:grid-cols-[minmax(0,15rem)_1fr] sm:gap-5">
+          <dt className="min-w-0">
+            <span className="font-mono text-sm break-words text-text">{k.key}</span>
+            {defaults && (
+              <span className="mt-1 block text-sm break-words text-muted">
+                Default {k.default ? <span className="font-mono whitespace-pre-wrap">{k.default}</span> : "empty"}
+              </span>
+            )}
+          </dt>
+          <dd className="leading-relaxed text-subtle">
+            <CodeText text={k.meaning ?? THEME_MEANING} />
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }

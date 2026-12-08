@@ -1,0 +1,19 @@
+# Beacon shortcuts for Time. The format is in Beacon's README, "Add shortcuts from your app".
+
+[Shortcut toggle]
+Name=Start or Stop Timer
+Comment=Time
+Keywords=track;time;stop timer
+Icon=soroi-time
+Exec=soroi-time --toggle
+
+[Shortcut start]
+Name=Start Timer
+Comment=Time
+Keywords=track;time
+Icon=soroi-time
+Prefix=timer;track
+Title=Start Timer: %s
+Suggest=soroi-time --projects
+FreeText=true
+Exec=soroi-time --start %s

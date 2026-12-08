@@ -37,6 +37,7 @@ package() {
   cd "soroi-desktop-$_app-v$pkgver"
   install -Dm755 target/release/gangway "$pkgdir/usr/bin/gangway"
   install -Dm644 apps/gangway/assets/gangway.desktop "$pkgdir/usr/share/applications/gangway.desktop"
+  install -Dm644 apps/gangway/assets/gangway.shortcuts "$pkgdir/usr/share/beacon/shortcuts/gangway.shortcuts"
   for s in 32 48 64 128 256 512; do
     install -Dm644 "apps/gangway/assets/icons/gangway-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/gangway.png"
   done

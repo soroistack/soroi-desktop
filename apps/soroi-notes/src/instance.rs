@@ -13,6 +13,7 @@ use eframe::egui::{self, UserAttentionType, ViewportCommand};
 pub enum Ask {
     Focus,
     Open(String),
+    New,
     /// Checks a task off, or opens it again.
     Done(String, bool),
 }
@@ -22,6 +23,7 @@ impl Ask {
         match self {
             Ask::Focus => "focus".into(),
             Ask::Open(id) => format!("open {id}"),
+            Ask::New => "new".into(),
             Ask::Done(id, true) => format!("done {id}"),
             Ask::Done(id, false) => format!("undone {id}"),
         }
@@ -31,6 +33,7 @@ impl Ask {
         let (verb, id) = line.trim().split_once(' ').unwrap_or((line.trim(), ""));
         match (verb, id) {
             ("focus", "") => Some(Ask::Focus),
+            ("new", "") => Some(Ask::New),
             (_, "") => None,
             ("open", id) => Some(Ask::Open(id.into())),
             ("done", id) => Some(Ask::Done(id.into(), true)),
@@ -128,13 +131,14 @@ mod tests {
     fn requests_round_trip() {
         for a in [
             Ask::Focus,
+            Ask::New,
             Ask::Open("a1".into()),
             Ask::Done("a1".into(), true),
             Ask::Done("a1".into(), false),
         ] {
             assert_eq!(Ask::parse(&a.line()), Some(a));
         }
-        for bad in ["", "open", "open ", "delete a1", "focus a1"] {
+        for bad in ["", "open", "open ", "delete a1", "focus a1", "new a1"] {
             assert_eq!(Ask::parse(bad), None, "{bad}");
         }
     }

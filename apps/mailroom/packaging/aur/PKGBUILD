@@ -37,6 +37,7 @@ package() {
   cd "soroi-desktop-$_app-v$pkgver"
   install -Dm755 target/release/mailroom "$pkgdir/usr/bin/mailroom"
   install -Dm644 apps/mailroom/assets/mailroom.desktop "$pkgdir/usr/share/applications/mailroom.desktop"
+  install -Dm644 apps/mailroom/assets/mailroom.shortcuts "$pkgdir/usr/share/beacon/shortcuts/mailroom.shortcuts"
   for s in 32 48 64 128 256 512; do
     install -Dm644 "apps/mailroom/assets/icons/mailroom-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/mailroom.png"
   done

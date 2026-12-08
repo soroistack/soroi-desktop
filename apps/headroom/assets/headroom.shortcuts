@@ -1,0 +1,8 @@
+# Beacon shortcuts for Headroom. The format is in Beacon's README, "Add shortcuts from your app".
+
+[Shortcut disks]
+Name=Disk Space
+Comment=Headroom
+Keywords=disks;storage;free space
+Icon=headroom
+Exec=headroom --disks

@@ -19,6 +19,7 @@ package() {
   cd "$_app-v$pkgver-x86_64-unknown-linux-gnu"
   install -Dm755 manifest "$pkgdir/usr/bin/manifest"
   install -Dm644 manifest.desktop "$pkgdir/usr/share/applications/manifest.desktop"
+  install -Dm644 manifest.shortcuts "$pkgdir/usr/share/beacon/shortcuts/manifest.shortcuts"
   for s in 32 48 64 128 256 512; do
     install -Dm644 "icons/manifest-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/manifest.png"
   done

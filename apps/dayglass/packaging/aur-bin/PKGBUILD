@@ -19,6 +19,7 @@ package() {
   cd "$_app-v$pkgver-x86_64-unknown-linux-gnu"
   install -Dm755 dayglass "$pkgdir/usr/bin/dayglass"
   install -Dm644 dayglass.desktop "$pkgdir/usr/share/applications/dayglass.desktop"
+  install -Dm644 dayglass.shortcuts "$pkgdir/usr/share/beacon/shortcuts/dayglass.shortcuts"
   for s in 32 48 64 128 256 512; do
     install -Dm644 "icons/dayglass-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/dayglass.png"
   done

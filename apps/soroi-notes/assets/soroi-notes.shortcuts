@@ -1,0 +1,8 @@
+# Beacon shortcuts for Notes. The format is in Beacon's README, "Add shortcuts from your app".
+
+[Shortcut new]
+Name=New Note
+Comment=Notes
+Keywords=page;write;memo
+Icon=soroi-notes
+Exec=soroi-notes --new

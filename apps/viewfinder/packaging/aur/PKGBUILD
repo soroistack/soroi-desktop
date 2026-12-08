@@ -37,6 +37,7 @@ package() {
   cd "soroi-desktop-$_app-v$pkgver"
   install -Dm755 target/release/viewfinder "$pkgdir/usr/bin/viewfinder"
   install -Dm644 apps/viewfinder/assets/viewfinder.desktop "$pkgdir/usr/share/applications/viewfinder.desktop"
+  install -Dm644 apps/viewfinder/assets/viewfinder.shortcuts "$pkgdir/usr/share/beacon/shortcuts/viewfinder.shortcuts"
   for s in 32 48 64 128 256 512; do
     install -Dm644 "apps/viewfinder/assets/icons/viewfinder-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/viewfinder.png"
   done

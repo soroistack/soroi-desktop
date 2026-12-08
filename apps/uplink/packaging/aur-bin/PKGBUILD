@@ -19,6 +19,7 @@ package() {
   cd "$_app-v$pkgver-x86_64-unknown-linux-gnu"
   install -Dm755 uplink "$pkgdir/usr/bin/uplink"
   install -Dm644 uplink.desktop "$pkgdir/usr/share/applications/uplink.desktop"
+  install -Dm644 uplink.shortcuts "$pkgdir/usr/share/beacon/shortcuts/uplink.shortcuts"
   for s in 32 48 64 128 256 512; do
     install -Dm644 "icons/uplink-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/uplink.png"
   done

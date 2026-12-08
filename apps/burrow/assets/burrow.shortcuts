@@ -1,0 +1,10 @@
+# Beacon shortcuts for Burrow. The format is in Beacon's README, "Add shortcuts from your app".
+
+[Shortcut search]
+Name=Search Files
+Comment=Burrow
+Keywords=find;files;locate
+Icon=burrow
+Prefix=find;files
+Title=Search Files for %s
+Exec=burrow --search %s

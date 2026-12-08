@@ -26,6 +26,7 @@ class Gangway < Formula
 
   def install
     bin.install "gangway"
+    (share/"beacon/shortcuts").install "gangway.shortcuts"
   end
 
   test do

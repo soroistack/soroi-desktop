@@ -1,0 +1,22 @@
+# Beacon shortcuts for Tailor. The format is in Beacon's README, "Add shortcuts from your app".
+
+[Shortcut fonts]
+Name=Font Settings
+Comment=Tailor
+Keywords=fonts;text size
+Icon=tailor
+Exec=tailor --page fonts
+
+[Shortcut keyboard]
+Name=Keyboard Settings
+Comment=Tailor
+Keywords=layout;repeat
+Icon=tailor
+Exec=tailor --page keyboard
+
+[Shortcut shortcuts]
+Name=Keyboard Shortcuts
+Comment=Tailor
+Keywords=keybindings;hotkeys;binds
+Icon=tailor
+Exec=tailor --page shortcuts

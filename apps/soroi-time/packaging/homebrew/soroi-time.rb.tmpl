@@ -26,6 +26,7 @@ class SoroiTime < Formula
 
   def install
     bin.install "soroi-time"
+    (share/"beacon/shortcuts").install "soroi-time.shortcuts"
   end
 
   service do

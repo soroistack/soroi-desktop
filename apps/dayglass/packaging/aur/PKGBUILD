@@ -36,6 +36,7 @@ package() {
   cd "soroi-desktop-$_app-v$pkgver"
   install -Dm755 target/release/dayglass "$pkgdir/usr/bin/dayglass"
   install -Dm644 apps/dayglass/assets/dayglass.desktop "$pkgdir/usr/share/applications/dayglass.desktop"
+  install -Dm644 apps/dayglass/assets/dayglass.shortcuts "$pkgdir/usr/share/beacon/shortcuts/dayglass.shortcuts"
   for s in 32 48 64 128 256 512; do
     install -Dm644 "apps/dayglass/assets/icons/dayglass-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/dayglass.png"
   done

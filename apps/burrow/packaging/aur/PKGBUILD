@@ -41,6 +41,7 @@ package() {
   cd "soroi-desktop-$_app-v$pkgver"
   install -Dm755 target/release/burrow "$pkgdir/usr/bin/burrow"
   install -Dm644 apps/burrow/assets/burrow.desktop "$pkgdir/usr/share/applications/burrow.desktop"
+  install -Dm644 apps/burrow/assets/burrow.shortcuts "$pkgdir/usr/share/beacon/shortcuts/burrow.shortcuts"
   for s in 32 48 64 128 256 512; do
     install -Dm644 "apps/burrow/assets/icons/burrow-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/burrow.png"
   done

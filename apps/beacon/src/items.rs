@@ -92,6 +92,8 @@ pub enum Run {
         run: Box<Run>,
     },
     AskClaude(String),
+    /// Puts this text in the search field, like "update " for a shortcut that takes an argument.
+    Fill(String),
     Page(Page),
     /// Removes this text from the clipboard history.
     DeleteClip(String),

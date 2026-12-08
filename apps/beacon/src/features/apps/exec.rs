@@ -38,7 +38,7 @@ fn expand(arg: &str, name: &str, path: &str) -> String {
 }
 
 /// Splits on spaces outside double quotes. Inside quotes a backslash escapes `"`, `` ` ``, `$` and `\`.
-fn split(exec: &str) -> Vec<String> {
+pub fn split(exec: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
     let mut quoted = false;

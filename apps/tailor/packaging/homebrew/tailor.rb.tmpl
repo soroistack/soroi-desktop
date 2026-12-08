@@ -26,6 +26,7 @@ class Tailor < Formula
 
   def install
     bin.install "tailor"
+    (share/"beacon/shortcuts").install "tailor.shortcuts"
   end
 
   test do

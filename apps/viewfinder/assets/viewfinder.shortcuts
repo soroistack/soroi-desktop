@@ -1,0 +1,17 @@
+# Beacon shortcuts for Viewfinder. The format is in Beacon's README, "Add shortcuts from your app".
+
+# The short wait lets Beacon's window close before the screen freezes.
+[Shortcut area]
+Name=Screenshot Area
+Comment=Viewfinder
+Keywords=capture;screen;snip;record
+Icon=viewfinder
+TryExec=viewfinder
+Exec=sh -c "sleep 0.3; exec viewfinder"
+
+[Shortcut stop]
+Name=Stop Recording
+Comment=Viewfinder
+Keywords=screen recording;video
+Icon=viewfinder
+Exec=viewfinder stop

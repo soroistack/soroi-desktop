@@ -37,6 +37,7 @@ package() {
   cd "soroi-desktop-$_app-v$pkgver"
   install -Dm755 target/release/soroi-time "$pkgdir/usr/bin/soroi-time"
   install -Dm644 apps/soroi-time/assets/soroi-time.desktop "$pkgdir/usr/share/applications/soroi-time.desktop"
+  install -Dm644 apps/soroi-time/assets/soroi-time.shortcuts "$pkgdir/usr/share/beacon/shortcuts/soroi-time.shortcuts"
   for s in 32 48 64 128 256 512; do
     install -Dm644 "apps/soroi-time/assets/icons/soroi-time-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/soroi-time.png"
   done

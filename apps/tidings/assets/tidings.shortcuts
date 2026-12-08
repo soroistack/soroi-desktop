@@ -1,0 +1,15 @@
+# Beacon shortcuts for Tidings. The format is in Beacon's README, "Add shortcuts from your app".
+
+[Shortcut dnd]
+Name=Do Not Disturb
+Comment=Tidings: turns it on or off
+Keywords=dnd;notifications;quiet;focus
+Icon=tidings
+Exec=tidings dnd toggle
+
+[Shortcut close]
+Name=Close Notifications
+Comment=Tidings
+Keywords=dismiss;clear;popups
+Icon=tidings
+Exec=tidings close

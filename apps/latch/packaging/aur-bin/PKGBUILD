@@ -23,6 +23,7 @@ package() {
   install -dm755 "$pkgdir/etc/pam.d"
   printf '# PAM configuration for the Latch lock screen.\nauth        include     login\n' > "$pkgdir/etc/pam.d/latch"
   install -Dm644 latch.desktop "$pkgdir/usr/share/applications/latch.desktop"
+  install -Dm644 latch.shortcuts "$pkgdir/usr/share/beacon/shortcuts/latch.shortcuts"
   for s in 32 48 64 128 256 512; do
     install -Dm644 "icons/latch-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/latch.png"
   done

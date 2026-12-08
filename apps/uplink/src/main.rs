@@ -12,10 +12,15 @@ mod views;
 
 use eframe::egui;
 
-const USAGE: &str = "usage: uplink [--theme <name>] [--demo]
+const USAGE: &str = "usage: uplink [--theme <name>] [--connect <ssid>] [--demo]
+       uplink --networks
 
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
+  --connect Connects to this Wi-Fi network, or asks for its password first.
+  --networks
+            Prints the Wi-Fi networks in range, one per line: SSID, SSID and details, split by
+            tabs. For Beacon. It does not scan, so it is fast.
   --demo    Shows made-up networks instead of this machine's, for screenshots.
 
 Keys: / filter, arrows select, Enter connect or disconnect, Del forget, R scan.
@@ -30,6 +35,10 @@ fn main() -> Result<(), String> {
         }
         Some("-V" | "--version") => {
             println!("uplink {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        Some("--networks") => {
+            print_networks();
             return Ok(());
         }
         _ => {}
@@ -65,4 +74,26 @@ fn icon() -> Option<egui::IconData> {
     }
     buf.truncate(info.buffer_size());
     Some(egui::IconData { rgba: buf, width: info.width, height: info.height })
+}
+
+fn print_networks() {
+    let Ok(text) = nm::run(&["-t", "-e", "yes", "-f", nm::AP_FIELDS, "device", "wifi", "list", "--rescan", "no"])
+    else {
+        return;
+    };
+    let mut list = model::networks(&nm::parse_aps(&text));
+    list.sort_by(|a, b| b.in_use.cmp(&a.in_use).then(b.signal.cmp(&a.signal)));
+    for n in list {
+        println!("{}", network_line(&n));
+    }
+}
+
+fn network_line(n: &model::Network) -> String {
+    let ssid = n.ssid.replace(['\t', '\n'], " ");
+    let mut details = vec![format!("{}%", n.signal)];
+    details.push(if n.security.needs_password() { n.security_text.clone() } else { "Open".into() });
+    if n.in_use {
+        details.push("Connected".into());
+    }
+    format!("{ssid}\t{ssid}\t{}", details.join(" · "))
 }

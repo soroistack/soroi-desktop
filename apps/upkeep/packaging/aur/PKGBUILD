@@ -38,6 +38,7 @@ package() {
   cd "soroi-desktop-$_app-v$pkgver"
   install -Dm755 target/release/upkeep "$pkgdir/usr/bin/upkeep"
   install -Dm644 apps/upkeep/assets/upkeep.desktop "$pkgdir/usr/share/applications/upkeep.desktop"
+  install -Dm644 apps/upkeep/assets/upkeep.shortcuts "$pkgdir/usr/share/beacon/shortcuts/upkeep.shortcuts"
   for s in 32 48 64 128 256 512; do
     install -Dm644 "apps/upkeep/assets/icons/upkeep-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/upkeep.png"
   done

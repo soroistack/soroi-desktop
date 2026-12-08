@@ -1,0 +1,8 @@
+# Beacon shortcuts for Manifest. The format is in Beacon's README, "Add shortcuts from your app".
+
+[Shortcut pair]
+Name=Pair Bluetooth Device
+Comment=Manifest
+Keywords=bluetooth;connect;headphones
+Icon=manifest
+Exec=manifest --pair

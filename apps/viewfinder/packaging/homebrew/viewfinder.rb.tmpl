@@ -26,6 +26,7 @@ class Viewfinder < Formula
 
   def install
     bin.install "viewfinder"
+    (share/"beacon/shortcuts").install "viewfinder.shortcuts"
   end
 
   test do

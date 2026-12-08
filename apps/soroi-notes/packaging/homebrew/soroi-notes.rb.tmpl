@@ -26,6 +26,7 @@ class SoroiNotes < Formula
 
   def install
     bin.install "soroi-notes"
+    (share/"beacon/shortcuts").install "soroi-notes.shortcuts"
   end
 
   test do

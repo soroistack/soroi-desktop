@@ -20,6 +20,7 @@ package() {
   cd "$_app-v$pkgver-x86_64-unknown-linux-gnu"
   install -Dm755 mailroom "$pkgdir/usr/bin/mailroom"
   install -Dm644 mailroom.desktop "$pkgdir/usr/share/applications/mailroom.desktop"
+  install -Dm644 mailroom.shortcuts "$pkgdir/usr/share/beacon/shortcuts/mailroom.shortcuts"
   for s in 32 48 64 128 256 512; do
     install -Dm644 "icons/mailroom-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/mailroom.png"
   done

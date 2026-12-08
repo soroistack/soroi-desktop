@@ -22,12 +22,17 @@ use eframe::egui;
 
 use crate::backend::{Backend, Cmd, Failure};
 
-const USAGE: &str = "usage: soroi-time [--tray | --status | --toggle] [--demo] [--settings] [--theme <name>]
+const USAGE: &str = "usage: soroi-time [--tray | --status | --toggle | --start <project or text> | --projects]
+                  [--demo] [--settings] [--theme <name>]
 
   (none)    Opens the timer window.
   --tray    Shows the timer in the tray (Linux) or the menu bar (macOS), with start and stop in its menu.
   --status  Prints the running timer, like `1:23:45 Code review · Website`, or nothing. For status bars.
   --toggle  Stops the running timer, or starts the last one again. For a keyboard shortcut.
+  --start   Starts a timer. A project name or id starts that project with its newest description.
+            Other text starts a timer with that description.
+  --projects
+            Prints the projects, one per line: id, name and client, split by tabs. For Beacon.
   --demo    Shows made-up hours kept in memory, for screenshots. Nothing is saved.
   --settings Opens on Settings.
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
@@ -53,6 +58,7 @@ fn main() {
         return;
     }
     let mut theme = None;
+    let mut start = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -61,13 +67,23 @@ fn main() {
                 let key = args.get(i).map(String::as_str).unwrap_or_default();
                 theme = Some(theme::Choice::from_key(key).unwrap_or_else(|| fail(format!("unknown theme {key}\n\n{USAGE}"))));
             }
-            "--tray" | "--status" | "--toggle" | "--demo" | "--settings" => {}
+            "--start" => {
+                i += 1;
+                start = Some(args.get(i).cloned().unwrap_or_else(|| fail(format!("--start needs a value\n\n{USAGE}"))));
+            }
+            "--tray" | "--status" | "--toggle" | "--projects" | "--demo" | "--settings" => {}
             other => fail(format!("unknown argument {other}\n\n{USAGE}")),
         }
         i += 1;
     }
+    if let Some(text) = start {
+        return once(Once::Start(text));
+    }
+    if has("--projects") {
+        return once(Once::Projects);
+    }
     if has("--status") || has("--toggle") {
-        return once(has("--toggle"));
+        return once(if has("--toggle") { Once::Toggle } else { Once::Status });
     }
     if has("--tray") {
         #[cfg(target_os = "linux")]
@@ -98,20 +114,76 @@ fn main() {
     }
 }
 
-/// `--status` and `--toggle`: one call, no window.
-fn once(toggle: bool) {
+enum Once {
+    Status,
+    Toggle,
+    Start(String),
+    Projects,
+}
+
+/// `--status`, `--toggle`, `--start` and `--projects`: one call, no window.
+fn once(job: Once) {
     let mut backend = Backend::from_saved().unwrap_or_else(|e| fail(e));
     let explain = |f: Failure| match f {
         Failure::SignedOut => fail("Soroi Time refused the token. Connect again in the app's Settings."),
         Failure::Other(e) => fail(e),
     };
     let mut state = backend.run(&Cmd::Refresh).unwrap_or_else(explain);
-    if toggle {
-        let cmd = tray_menu::toggle_cmd(&state);
+    let cmd = match job {
+        Once::Status => None,
+        Once::Toggle => Some(tray_menu::toggle_cmd(&state)),
+        Once::Start(text) => Some(start_cmd(&state, &text)),
+        Once::Projects => {
+            for p in &state.projects {
+                let client = p.client.as_deref().unwrap_or("Soroi Time");
+                println!("{}\t{}\t{}", p.id, p.name.replace('\t', " "), client.replace('\t', " "));
+            }
+            return;
+        }
+    };
+    if let Some(cmd) = cmd {
         state = backend.run(&cmd).unwrap_or_else(explain);
     }
     if let Some(r) = &state.running {
         let work = model::Work { description: r.description.clone(), project_id: r.project_id.clone() };
         println!("{} {}", model::clock(r.length_ms(Utc::now())), state.label(&work));
+    }
+}
+
+/// A project id or name starts that project with its newest description. Other text is the description.
+fn start_cmd(state: &model::State, text: &str) -> Cmd {
+    let text = text.trim();
+    let Some(p) = state.projects.iter().find(|p| p.id == text || p.name.eq_ignore_ascii_case(text)) else {
+        return Cmd::Start { description: text.to_string(), project_id: None };
+    };
+    let project_id = Some(p.id.clone());
+    let description =
+        state.recent.iter().find(|w| w.project_id == project_id).map(|w| w.description.clone()).unwrap_or_default();
+    Cmd::Start { description, project_id }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use model::{Project, State, Work};
+
+    #[test]
+    fn start_finds_the_project_or_takes_the_text() {
+        let project = |id: &str, name: &str| Project {
+            id: id.into(),
+            name: name.into(),
+            client: None,
+            color: "teal".into(),
+            bill_percent: 100,
+        };
+        let state = State {
+            projects: vec![project("p1", "Website"), project("p2", "Docs")],
+            recent: vec![Work { description: "Review".into(), project_id: Some("p1".into()) }],
+            ..State::default()
+        };
+        let start = |d: &str, p: Option<&str>| Cmd::Start { description: d.into(), project_id: p.map(String::from) };
+        assert_eq!(start_cmd(&state, "website"), start("Review", Some("p1")));
+        assert_eq!(start_cmd(&state, "p2"), start("", Some("p2")));
+        assert_eq!(start_cmd(&state, " Write the report "), start("Write the report", None));
     }
 }

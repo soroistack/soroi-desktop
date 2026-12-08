@@ -1,0 +1,12 @@
+# Beacon shortcuts for Uplink. The format is in Beacon's README, "Add shortcuts from your app".
+
+[Shortcut connect]
+Name=Connect to Wi-Fi
+Comment=Uplink
+Keywords=wifi;wireless;network
+Icon=uplink
+Prefix=wifi;connect
+Title=Connect to %s
+Suggest=uplink --networks
+FreeText=true
+Exec=uplink --connect %s

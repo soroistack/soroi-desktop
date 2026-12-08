@@ -26,6 +26,7 @@ class Uplink < Formula
 
   def install
     bin.install "uplink"
+    (share/"beacon/shortcuts").install "uplink.shortcuts"
   end
 
   test do

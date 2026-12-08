@@ -22,6 +22,7 @@ package() {
   cd "$_app-v$pkgver-x86_64-unknown-linux-gnu"
   install -Dm755 soroi-notes "$pkgdir/usr/bin/soroi-notes"
   install -Dm644 soroi-notes.desktop "$pkgdir/usr/share/applications/soroi-notes.desktop"
+  install -Dm644 soroi-notes.shortcuts "$pkgdir/usr/share/beacon/shortcuts/soroi-notes.shortcuts"
   for s in 32 48 64 128 256 512; do
     install -Dm644 "icons/soroi-notes-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/soroi-notes.png"
   done

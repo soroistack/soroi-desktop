@@ -1,0 +1,8 @@
+# Beacon shortcuts for Gangway. The format is in Beacon's README, "Add shortcuts from your app".
+
+[Shortcut add]
+Name=Add SSH Host
+Comment=Gangway
+Keywords=ssh;server;new host
+Icon=gangway
+Exec=gangway --add

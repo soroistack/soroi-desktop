@@ -1,0 +1,18 @@
+# Beacon shortcuts for Upkeep. The format is in Beacon's README, "Add shortcuts from your app".
+
+[Shortcut update]
+Name=Update an App
+Comment=Upkeep
+Keywords=upgrade;package
+Icon=upkeep
+Prefix=update;upgrade
+Title=Update %s
+Suggest=upkeep --apps
+Exec=upkeep --update %s
+
+[Shortcut check]
+Name=Check for Updates
+Comment=Upkeep
+Keywords=upgrade;system update;packages
+Icon=upkeep
+Exec=upkeep

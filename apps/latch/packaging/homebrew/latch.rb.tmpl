@@ -26,6 +26,7 @@ class Latch < Formula
 
   def install
     bin.install "latch"
+    (share/"beacon/shortcuts").install "latch.shortcuts"
   end
 
   test do

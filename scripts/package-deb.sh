@@ -35,6 +35,9 @@ if [ -f "$from/$app.desktop" ]; then
   done
   install -Dm644 "$from/icon.svg" "$root/usr/share/icons/hicolor/scalable/apps/$app.svg"
 fi
+if [ -f "$from/$app.shortcuts" ]; then
+  install -Dm644 "$from/$app.shortcuts" "$root/usr/share/beacon/shortcuts/$app.shortcuts"
+fi
 for f in "$from"/*.policy; do
   if [ -f "$f" ]; then install -Dm644 "$f" "$root/usr/share/polkit-1/actions/$(basename "$f")"; fi
 done

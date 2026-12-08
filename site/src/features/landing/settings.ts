@@ -9,6 +9,9 @@ export type SettingKey = {
 
 export type AppFile = { paths: string[]; holds: string };
 
+/** A file format other apps write for this app, like Beacon's shortcuts. */
+export type AppGuide = { title: string; text: string[]; example?: string; keys?: SettingKey[] };
+
 export type AppSettings = {
   /** The app's own settings file. Absent when the app has none. */
   file?: string;
@@ -18,6 +21,7 @@ export type AppSettings = {
   example?: string;
   note?: string;
   files?: AppFile[];
+  guides?: AppGuide[];
 };
 
 export const APP_SETTINGS: Record<string, AppSettings> = {
@@ -309,6 +313,38 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       {
         paths: ["~/.local/state/beacon/clipboard"],
         holds: "The clipboard history: the last 300 texts, up to 256 KB each. Only you can read it.",
+      },
+      {
+        paths: ["~/.local/share/beacon/shortcuts/", "/usr/share/beacon/shortcuts/", "$(brew --prefix)/share/beacon/shortcuts/"],
+        holds:
+          "Shortcuts that apps add, one `<app>.shortcuts` file per app. Packages install them and remove them with the app. A file in your own folder replaces a system file with the same name.",
+      },
+    ],
+    guides: [
+      {
+        title: "Add shortcuts from your app",
+        text: [
+          "Any app can add commands to Beacon with an `<app>.shortcuts` file in one of the folders above. Beacon reads them when it opens, so nothing runs while you type. It hides a shortcut when its program is not on `PATH`.",
+          "The file looks like a `.desktop` file, with one `[Shortcut <id>]` group per shortcut. A shortcut with `Prefix` takes an argument: `update mailroom` runs `Exec` with `%s` = `mailroom`. Enter on its name types the prefix.",
+          "`Suggest` lists the choices for the argument. It runs once per window, in the background, and stops after 3 seconds. It prints one choice per line: `value`, `title`, `subtitle` and `icon`, split by tabs. Only the value is needed. Beacon filters the choices as you type.",
+        ],
+        example:
+          "[Shortcut new]\nName=New Note\nComment=Notes\nKeywords=page;write\nIcon=soroi-notes\nExec=soroi-notes --new\n\n[Shortcut update]\nName=Update an App\nIcon=upkeep\nPrefix=update;upgrade\nTitle=Update %s\nSuggest=upkeep --apps\nExec=upkeep --update %s",
+        keys: [
+          { key: "Name", default: "", meaning: "Needed. The title in the list." },
+          { key: "Exec", default: "", meaning: "Needed. The command, quoted as in `.desktop` files. No shell runs it. `%s` is the argument." },
+          { key: "Comment", default: "", meaning: "The subtitle, like your app's name." },
+          { key: "Keywords", default: "", meaning: "More words that find it, split by `;`." },
+          { key: "Icon", default: "", meaning: "An icon name from the icon theme, or a file path." },
+          { key: "TryExec", default: "", meaning: "The program that must be installed. Default: the first word of `Exec`." },
+          { key: "Prefix", default: "", meaning: "Words that take an argument, split by `;`." },
+          { key: "Title", default: "", meaning: "The title of an item with an argument. `%s` is the argument." },
+          { key: "Suggest", default: "", meaning: "A command that prints the choices for the argument." },
+          { key: "FreeText", default: "", meaning: "`true` also offers the typed text when `Suggest` is set." },
+          { key: "Confirm", default: "", meaning: "A question Beacon asks before it runs the command." },
+          { key: "ConfirmBody", default: "", meaning: "More text under the question." },
+          { key: "ConfirmButton", default: "", meaning: "The label of the button that runs it. Default: `Name`." },
+        ],
       },
     ],
   },

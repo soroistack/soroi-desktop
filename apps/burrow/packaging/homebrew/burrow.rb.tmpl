@@ -26,6 +26,7 @@ class Burrow < Formula
 
   def install
     bin.install "burrow"
+    (share/"beacon/shortcuts").install "burrow.shortcuts"
   end
 
   test do

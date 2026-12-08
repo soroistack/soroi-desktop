@@ -1,0 +1,8 @@
+# Beacon shortcuts for Dayglass. The format is in Beacon's README, "Add shortcuts from your app".
+
+[Shortcut new]
+Name=New Event
+Comment=Dayglass
+Keywords=calendar;meeting;appointment
+Icon=dayglass
+Exec=dayglass --window --new-event

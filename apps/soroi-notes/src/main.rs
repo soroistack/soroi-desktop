@@ -19,12 +19,13 @@ mod views;
 use eframe::egui;
 use instance::Ask;
 
-const USAGE: &str = "usage: soroi-notes [--open <page id>] [--server <url>] [--theme <name>] [--demo]
+const USAGE: &str = "usage: soroi-notes [--open <page id> | --new] [--server <url>] [--theme <name>] [--demo]
        soroi-notes --done <page id> | --undone <page id>
 
 Notes keeps every page on this computer. Connect a Soroi account in Settings to sync.
 
   --open    Opens this page. A Notes that already runs opens it in its window.
+  --new     Starts a new page, in the running Notes when there is one.
   --done    Checks a task off without a window. --undone opens it again.
   --server  The Soroi Notes address that Settings connects to. Default: https://notes.soroi.dev,
             or SOROI_NOTES_URL. Local development: http://notes.soroi.localhost:3070
@@ -57,7 +58,11 @@ fn main() -> Result<(), String> {
         return mark_done(id, *done);
     }
     if !opts.demo && opts.screenshot.is_none() {
-        let ask = opts.open.clone().map_or(Ask::Focus, Ask::Open);
+        let ask = if opts.new {
+            Ask::New
+        } else {
+            opts.open.clone().map_or(Ask::Focus, Ask::Open)
+        };
         if instance::send(&ask) {
             return Ok(());
         }

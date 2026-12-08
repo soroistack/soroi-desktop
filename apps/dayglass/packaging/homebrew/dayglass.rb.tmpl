@@ -26,6 +26,7 @@ class Dayglass < Formula
 
   def install
     bin.install "dayglass"
+    (share/"beacon/shortcuts").install "dayglass.shortcuts"
   end
 
   # `brew services start dayglass` puts it in the menu bar at every login.

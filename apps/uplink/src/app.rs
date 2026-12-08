@@ -22,6 +22,8 @@ pub struct Options {
     pub screenshot: Option<PathBuf>,
     pub theme: Option<Choice>,
     pub select: Option<String>,
+    /// A Wi-Fi network to connect to at the start, as if the user pressed Enter on it.
+    pub connect: Option<String>,
     pub modal: Option<String>,
     pub theme_menu: bool,
     pub demo: bool,
@@ -37,6 +39,7 @@ impl Options {
                 "--screenshot" => o.screenshot = Some(PathBuf::from(value()?)),
                 "--theme" => o.theme = Some(Choice::from_key(&value()?).ok_or("unknown theme")?),
                 "--select" => o.select = Some(value()?),
+                "--connect" => o.connect = Some(value()?),
                 "--modal" => o.modal = Some(value()?),
                 "--theme-menu" => o.theme_menu = true,
                 "--demo" => o.demo = true,
@@ -116,9 +119,13 @@ pub struct App {
     shot: Option<Shot>,
     open_modal: Option<String>,
     select_title: Option<String>,
+    /// `--connect`: the SSID and when the wait for it started.
+    connect: Option<(String, Instant)>,
 }
 
 pub const SEARCH_ID: &str = "uplink-search";
+/// A scan can take some seconds to list a network that was just turned on.
+const CONNECT_WAIT: Duration = Duration::from_secs(15);
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, opts: Options) -> App {
@@ -168,6 +175,7 @@ impl App {
             shot,
             open_modal: opts.modal,
             select_title: opts.select,
+            connect: opts.connect.map(|ssid| (ssid, Instant::now())),
         }
     }
 
@@ -269,6 +277,27 @@ impl App {
 
     pub fn fail(&mut self, title: &str, detail: &str) {
         self.toast = Some(Toast { ok: false, title: title.into(), detail: detail.into(), at: Instant::now() });
+    }
+
+    /// `--connect`: waits for the network to show up, then connects or asks for its password.
+    fn connect_asked(&mut self, ctx: &egui::Context) {
+        let Some((ssid, since)) = self.connect.clone() else { return };
+        let found = self.entries.iter().find(|e| e.network.as_ref().is_some_and(|n| n.ssid == ssid)).cloned();
+        match found {
+            Some(e) => {
+                self.connect = None;
+                self.selected = Some(e.key.clone());
+                self.scroll_to_selected = true;
+                if !matches!(e.state, State::Connected | State::Connecting) {
+                    self.toggle(ctx, &e);
+                }
+            }
+            None if since.elapsed() > CONNECT_WAIT => {
+                self.connect = None;
+                self.fail("Network not found", &ssid);
+            }
+            None => ctx.request_repaint_after(Duration::from_millis(250)),
+        }
     }
 
     fn take_samples(&mut self) {
@@ -505,6 +534,7 @@ impl eframe::App for App {
             self.applied = Some(t);
         }
         self.take_samples();
+        self.connect_asked(&ctx);
         self.take_outcomes(&ctx);
         self.keys(&ctx);
         if !self.busy.is_empty() || self.snap.as_ref().is_some_and(|s| s.scanning) {

@@ -26,6 +26,7 @@ class Headroom < Formula
 
   def install
     bin.install "headroom"
+    (share/"beacon/shortcuts").install "headroom.shortcuts"
   end
 
   test do

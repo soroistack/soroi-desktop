@@ -134,12 +134,12 @@ pub fn parse(id: &str, path: &Path, text: &str, desktops: &[String]) -> Option<E
     })
 }
 
-fn list(v: &str) -> impl Iterator<Item = &str> {
+pub fn list(v: &str) -> impl Iterator<Item = &str> {
     v.split(';').map(str::trim).filter(|s| !s.is_empty())
 }
 
 /// Groups of key=value lines. Localized keys like `Name[et]` are skipped.
-fn groups(text: &str) -> HashMap<String, HashMap<String, String>> {
+pub fn groups(text: &str) -> HashMap<String, HashMap<String, String>> {
     let mut out: HashMap<String, HashMap<String, String>> = HashMap::new();
     let mut cur: Option<String> = None;
     for line in text.lines() {

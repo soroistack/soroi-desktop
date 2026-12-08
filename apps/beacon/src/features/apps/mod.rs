@@ -1,5 +1,5 @@
 pub mod desktop;
-mod exec;
+pub mod exec;
 pub mod icons;
 pub mod mac;
 

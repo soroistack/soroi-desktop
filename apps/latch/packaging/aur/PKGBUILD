@@ -39,6 +39,7 @@ package() {
   install -Dm755 target/release/latch "$pkgdir/usr/bin/latch"
   install -Dm644 apps/latch/assets/pam "$pkgdir/etc/pam.d/latch"
   install -Dm644 apps/latch/assets/latch.desktop "$pkgdir/usr/share/applications/latch.desktop"
+  install -Dm644 apps/latch/assets/latch.shortcuts "$pkgdir/usr/share/beacon/shortcuts/latch.shortcuts"
   for s in 32 48 64 128 256 512; do
     install -Dm644 "apps/latch/assets/icons/latch-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/latch.png"
   done

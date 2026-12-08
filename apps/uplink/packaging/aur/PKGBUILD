@@ -37,6 +37,7 @@ package() {
   cd "soroi-desktop-$_app-v$pkgver"
   install -Dm755 target/release/uplink "$pkgdir/usr/bin/uplink"
   install -Dm644 apps/uplink/assets/uplink.desktop "$pkgdir/usr/share/applications/uplink.desktop"
+  install -Dm644 apps/uplink/assets/uplink.shortcuts "$pkgdir/usr/share/beacon/shortcuts/uplink.shortcuts"
   for s in 32 48 64 128 256 512; do
     install -Dm644 "apps/uplink/assets/icons/uplink-$s.png" "$pkgdir/usr/share/icons/hicolor/${s}x${s}/apps/uplink.png"
   done

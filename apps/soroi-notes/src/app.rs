@@ -35,6 +35,8 @@ pub struct Options {
     pub screen: Option<String>,
     /// A page id to open at the start.
     pub open: Option<String>,
+    /// Starts on a new blank page.
+    pub new: bool,
     /// Checks a task off, or opens it again, without a window.
     pub done: Option<(String, bool)>,
 }
@@ -52,6 +54,7 @@ impl Options {
                 "--server" => o.server = Some(value()?),
                 "--screen" => o.screen = Some(value()?),
                 "--open" => o.open = Some(value()?),
+                "--new" => o.new = true,
                 "--done" => o.done = Some((value()?, true)),
                 "--undone" => o.done = Some((value()?, false)),
                 _ => return Err(format!("unknown argument {a}")),
@@ -231,7 +234,7 @@ impl App {
             };
             let mut n = notes(account, Backend::Local(local), ctx);
             // Opens the last page, or a blank one on the first start, so typing can begin at once.
-            match first {
+            match first.filter(|_| !opts.new) {
                 Some(id) => open_id(&mut n, &id),
                 None => n.worker.send(Cmd::Create(String::new())),
             }
@@ -576,6 +579,10 @@ impl App {
                     if self.notes.pages.iter().any(|p| p.id == id) {
                         self.open(&id);
                     }
+                    instance::focus(ctx);
+                }
+                Ask::New => {
+                    self.new_page();
                     instance::focus(ctx);
                 }
                 Ask::Done(id, done) => {
