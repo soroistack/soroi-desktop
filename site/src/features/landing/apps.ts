@@ -96,6 +96,8 @@ export type DesktopApp = {
   dir?: string;
   /** Replaces the AUR command while the app has no release. */
   install?: string;
+  /** The Soroi web app that holds the same data after Connect, at <web>.soroi.dev. */
+  web?: string;
 };
 
 export const APPS: DesktopApp[] = [
@@ -484,6 +486,7 @@ export const APPS: DesktopApp[] = [
     systems: "Linux and macOS",
     dir: "soroi-notes",
     install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-notes`,
+    web: "notes",
   },
   {
     id: "sheets",
@@ -508,6 +511,7 @@ export const APPS: DesktopApp[] = [
     systems: "Linux and macOS",
     dir: "soroi-sheets",
     install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-sheets`,
+    web: "sheets",
   },
   {
     id: "docs",
@@ -532,6 +536,7 @@ export const APPS: DesktopApp[] = [
     systems: "Linux and macOS",
     dir: "soroi-docs",
     install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-docs`,
+    web: "docs",
   },
   {
     id: "secrets",
@@ -556,6 +561,7 @@ export const APPS: DesktopApp[] = [
     systems: "Linux and macOS",
     dir: "soroi-secrets",
     install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-secrets`,
+    web: "secrets",
   },
   {
     id: "time",
@@ -580,6 +586,7 @@ export const APPS: DesktopApp[] = [
     systems: "Linux and macOS",
     dir: "soroi-time",
     install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-time`,
+    web: "time",
   },
   {
     id: "burrow",

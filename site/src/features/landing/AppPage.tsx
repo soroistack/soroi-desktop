@@ -3,6 +3,7 @@ import { AppConfig } from "./AppConfig";
 import { AppFacts } from "./AppFacts";
 import { AppInstall } from "./AppInstall";
 import { AppJob } from "./AppJob";
+import { AppWeb } from "./AppWeb";
 import { MORE_SHOTS } from "./more-shots";
 import { Shot } from "./Shot";
 
@@ -28,6 +29,7 @@ export function AppPage({ app }: { app: DesktopApp }) {
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-pretty text-subtle">{app.summary}</p>
             <AppFacts facts={app.facts} />
             <p className="mt-6 text-sm font-medium text-muted">{app.systems}</p>
+            <AppWeb app={app} />
           </div>
           {app.shot && (
             <div className={`min-w-0 lg:col-span-7 ${isTall(app.shot) ? "mx-auto w-full max-w-xs" : ""}`}>

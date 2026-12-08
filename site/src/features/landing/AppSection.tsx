@@ -2,6 +2,7 @@ import { type DesktopApp, appDir, appHasBrew, appVersion } from "./apps";
 import { useAurHelper } from "./aur-helper";
 import { AppFacts } from "./AppFacts";
 import { AppJob } from "./AppJob";
+import { AppWeb } from "./AppWeb";
 import { Command } from "./Command";
 import { Shot } from "./Shot";
 
@@ -35,6 +36,7 @@ export function AppSection({ app, flip }: { app: DesktopApp; flip: boolean }) {
             <Command text={(!appVersion(app) && app.install) || `${helper} -S soroi-${app.id}-bin`} compact />
             {appHasBrew(app) && <Command text={`brew install ${appDir(app)}`} compact />}
           </div>
+          <AppWeb app={app} />
         </div>
         {app.shot && (
           <div className={`lg:col-span-7 ${flip ? "lg:order-1" : ""} ${tall ? "mx-auto w-full max-w-xs" : ""}`}>
