@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Mode {
     pub w: u32,
     pub h: u32,
@@ -38,7 +38,7 @@ pub fn hz_label(hz: f64) -> String {
     s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Monitor {
     pub name: String,
     pub description: String,
@@ -62,6 +62,12 @@ pub struct Monitor {
     pub mirror_of: Option<String>,
     pub format: String,
     pub backend: String,
+    /// The desktop's own mode names. GNOME and KDE set a mode by its name.
+    pub mode_ids: Vec<(Mode, String)>,
+    /// Scales GNOME takes for each mode. Empty means Lineup's own list.
+    pub mode_scales: Vec<(Mode, Vec<f64>)>,
+    /// The screen GNOME and X11 show the top bar and new windows on.
+    pub primary: bool,
 }
 
 impl Monitor {
@@ -105,6 +111,7 @@ impl Monitor {
             mirror_of: (!mirror.is_empty() && mirror != "none").then_some(mirror),
             format: s("currentFormat"),
             backend: hw.and_then(|h| h.get("backend")).and_then(Value::as_str).unwrap_or("drm").to_string(),
+            ..Default::default()
         })
     }
 
@@ -173,6 +180,16 @@ impl Monitor {
     }
 
     /// The largest resolution at its fastest refresh rate.
+    pub fn mode_id(&self, mode: &Mode) -> Option<&str> {
+        let find = |p: &dyn Fn(&Mode) -> bool| self.mode_ids.iter().find(|(m, _)| p(m)).map(|(_, id)| id.as_str());
+        find(&|m| m.same(mode)).or_else(|| find(&|m| m.same_res(mode)))
+    }
+
+    /// Scales this mode takes, when the desktop limits them.
+    pub fn scales_for(&self, mode: &Mode) -> Option<&[f64]> {
+        self.mode_scales.iter().find(|(m, _)| m.same(mode)).map(|(_, s)| s.as_slice())
+    }
+
     pub fn best_mode(&self) -> Mode {
         self.resolutions().first().and_then(|&(w, h)| self.rates(w, h).first().copied()).unwrap_or(self.mode)
     }

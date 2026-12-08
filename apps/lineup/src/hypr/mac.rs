@@ -211,6 +211,8 @@ mod live {
                 mirror_of: (mirror != 0).then(|| name_of(mirror)),
                 format: String::new(),
                 backend: "drm".into(),
+                primary: main,
+                ..Default::default()
             });
         }
         Ok(out)

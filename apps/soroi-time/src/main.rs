@@ -107,6 +107,7 @@ fn main() {
     if let Some(p) = icon::app() {
         viewport = viewport.with_icon(egui::IconData { rgba: p.rgba, width: p.width, height: p.height });
     }
+    let viewport = crate::theme::window::viewport(viewport);
     let native = eframe::NativeOptions { viewport, ..Default::default() };
     let opts = app::Options { demo: has("--demo"), theme, settings: has("--settings") };
     if let Err(e) = eframe::run_native("Time", native, Box::new(move |cc| Ok(Box::new(app::App::new(cc, opts))))) {

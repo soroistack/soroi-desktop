@@ -11,6 +11,7 @@ use crate::hypr::lua;
 use crate::hypr::model::Monitor;
 use crate::hypr::sidecar;
 use crate::layout::{self, R, Setup};
+use crate::screens::{self, Backend, gnome};
 
 pub enum Job {
     /// Sends the setups to Hyprland. `revert` only changes the message.
@@ -70,12 +71,15 @@ fn run(job: Job) -> Outcome {
     match job {
         Job::Apply { setups, revert } => {
             let kind = if revert { Kind::Reverted } else { Kind::Applied };
-            match apply(&setups) {
+            let backend = screens::current();
+            let result = if backend == Backend::Hyprland { apply(&setups) } else { apply_other(backend, &setups) };
+            match result {
                 Ok(warn) if warn.is_empty() => Outcome { kind, ok: true, title: String::new(), detail: String::new() },
-                Ok(warn) => Outcome { kind, ok: false, title: "Hyprland changed the layout".into(), detail: warn },
+                Ok(warn) => Outcome { kind, ok: false, title: format!("{} changed the layout", backend.name()), detail: warn },
                 Err(e) => Outcome { kind, ok: false, title: "Could not apply".into(), detail: e },
             }
         }
+        Job::Save if screens::current() != Backend::Hyprland => save_other(screens::current()),
         Job::Save => {
             if ctl::provider() != Provider::Lua {
                 return Outcome {
@@ -177,7 +181,44 @@ fn apply(setups: &[(String, Setup)]) -> Result<String, String> {
         }
     }
     std::thread::sleep(Duration::from_millis(400));
-    let after = ctl::monitors()?;
+    Ok(differences(setups, &ctl::monitors()?))
+}
+
+/// Sends the whole layout at once, then reads back what the desktop made of it.
+fn apply_other(backend: Backend, setups: &[(String, Setup)]) -> Result<String, String> {
+    if !setups.iter().any(|(_, s)| s.placed()) {
+        return Err("At least one screen must stay on.".into());
+    }
+    let live = backend.monitors()?;
+    for (n, _) in setups {
+        if !live.iter().any(|m| &m.name == n) {
+            return Err(format!("{n} was unplugged. Check the layout again."));
+        }
+    }
+    backend.apply(setups, &live)?;
+    std::thread::sleep(Duration::from_millis(600));
+    Ok(differences(&screens::from_origin(setups), &backend.monitors()?))
+}
+
+fn save_other(backend: Backend) -> Outcome {
+    let saved = |detail: &str| Outcome { kind: Kind::Saved, ok: true, title: "Layout saved".into(), detail: detail.into() };
+    match backend {
+        Backend::Gnome => match gnome::save() {
+            Ok(()) => saved("If GNOME asks, choose Keep Changes"),
+            Err(e) => Outcome { kind: Kind::Saved, ok: false, title: "Could not save".into(), detail: e },
+        },
+        Backend::Kde => saved("KDE keeps it by itself"),
+        _ => Outcome {
+            kind: Kind::Saved,
+            ok: false,
+            title: "Kept until you log out".into(),
+            detail: format!("Lineup cannot save layouts for {} yet. Put them in its config to keep them.", backend.name()),
+        },
+    }
+}
+
+/// Notes where the desktop's layout differs from the one Lineup sent.
+fn differences(setups: &[(String, Setup)], after: &[Monitor]) -> String {
     let mut notes = Vec::new();
     for (n, s) in setups {
         let Some(m) = after.iter().find(|m| &m.name == n) else { continue };
@@ -192,7 +233,7 @@ fn apply(setups: &[(String, Setup)]) -> Result<String, String> {
             notes.push(format!("{n} picked scale {}", layout::scale_label(got.scale)));
         }
     }
-    Ok(notes.join(", "))
+    notes.join(", ")
 }
 
 fn run_demo(d: &demo::Shared, job: Job) -> Outcome {

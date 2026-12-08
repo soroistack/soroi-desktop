@@ -11,6 +11,8 @@ use crate::hypr::model::Monitor;
 use crate::hypr::sidecar::Remembered;
 use crate::layout::{self, Setup};
 use crate::poller::{self, Cmd, Snapshot};
+use crate::screens::brightness::{self, Control};
+use crate::screens::{self, Caps};
 use crate::settings::Settings;
 use crate::theme::parts::{self, Icon};
 use crate::theme::{self, Choice, Palette, Theme, W};
@@ -109,6 +111,34 @@ pub struct App {
     open_modal: Option<String>,
     select_name: Option<String>,
     edit: bool,
+    light_tx: Sender<(String, Control, u32)>,
+    /// Brightness the user just set. It wins over the snapshot until the screen reports it back.
+    light_local: Vec<(String, u32, Instant)>,
+}
+
+/// Sends brightness changes one after another. A slider drag makes many; only the newest per screen runs.
+fn spawn_light(cmd: Sender<Cmd>, demo: Option<demo::Shared>) -> Sender<(String, Control, u32)> {
+    let (tx, rx) = mpsc::channel::<(String, Control, u32)>();
+    std::thread::spawn(move || {
+        while let Ok(first) = rx.recv() {
+            let mut latest = vec![first];
+            std::thread::sleep(Duration::from_millis(60));
+            while let Ok(next) = rx.try_recv() {
+                latest.retain(|(n, _, _)| *n != next.0);
+                latest.push(next);
+            }
+            for (name, control, percent) in latest {
+                match &demo {
+                    Some(d) => demo::set_brightness(&mut d.lock().unwrap_or_else(|e| e.into_inner()), &name, percent),
+                    None => {
+                        let _ = brightness::set(&control, percent);
+                    }
+                }
+            }
+            let _ = cmd.send(Cmd::Light);
+        }
+    });
+    tx
 }
 
 impl App {
@@ -121,6 +151,7 @@ impl App {
         let demo = opts.demo.then(demo::shared);
         let (rx, cmd) = poller::spawn(cc.egui_ctx.clone(), demo.clone());
         let (out_tx, out_rx) = mpsc::channel();
+        let light_tx = spawn_light(cmd.clone(), demo.clone());
         let shot = opts.screenshot.map(|path| Shot {
             path,
             samples: 0,
@@ -153,7 +184,28 @@ impl App {
             open_modal: opts.modal,
             select_name: opts.select,
             edit: opts.edit,
+            light_tx,
+            light_local: Vec::new(),
         }
+    }
+
+    pub fn caps(&self) -> Caps {
+        if self.demo.is_some() { Caps { scale: true, rotate: true, mirror: true } } else { screens::current().caps() }
+    }
+
+    pub fn brightness(&self, name: &str) -> Option<brightness::State> {
+        let snap = self.snap.as_ref()?.brightness.iter().find(|(n, _)| n == name).map(|(_, s)| s.clone())?;
+        let local = self.light_local.iter().find(|(n, _, at)| n == name && at.elapsed() < Duration::from_secs(4));
+        Some(match (snap, local) {
+            (brightness::State::Ready { control, .. }, Some((_, p, _))) => brightness::State::Ready { control, percent: *p },
+            (s, _) => s,
+        })
+    }
+
+    pub fn set_brightness(&mut self, name: &str, control: Control, percent: u32) {
+        self.light_local.retain(|(n, _, _)| n != name);
+        self.light_local.push((name.to_string(), percent, Instant::now()));
+        let _ = self.light_tx.send((name.to_string(), control, percent));
     }
 
     pub fn palette(&self, ctx: &egui::Context) -> Palette {
@@ -531,6 +583,7 @@ impl eframe::App for App {
             ctx.set_visuals_of(egui::Theme::Light, v);
             self.applied = Some(t);
         }
+        theme::window::title_bar(ui, &t, "Lineup");
         self.take_snapshots();
         self.take_outcomes(&ctx);
         self.keys(&ctx);

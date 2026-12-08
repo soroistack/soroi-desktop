@@ -566,6 +566,7 @@ impl eframe::App for App {
             ctx.set_visuals_of(egui::Theme::Light, v);
             self.applied = Some(t);
         }
+        crate::theme::window::title_bar(ui, &t, "Secrets");
         self.poll_work();
         self.poll_link(&ctx);
         if let Some(s) = self.session.as_mut() {

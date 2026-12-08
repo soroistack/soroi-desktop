@@ -125,6 +125,25 @@ pub fn switch(ui: &mut Ui, t: &Theme, on: bool, enabled: bool) -> Response {
     resp
 }
 
+/// A horizontal slider from 0 to 1. Returns the new value while the pointer drags or clicks it.
+pub fn slider(ui: &mut Ui, t: &Theme, value: f32, width: f32) -> (Response, Option<f32>) {
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, 20.0), Sense::click_and_drag());
+    let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+    let track = Rect::from_center_size(rect.center(), vec2(rect.width() - 16.0, 6.0));
+    let new = resp
+        .interact_pointer_pos()
+        .filter(|_| resp.dragged() || resp.clicked() || resp.is_pointer_button_down_on())
+        .map(|p| ((p.x - track.min.x) / track.width()).clamp(0.0, 1.0));
+    let v = new.unwrap_or(value).clamp(0.0, 1.0);
+    let p = ui.painter();
+    p.rect_filled(track, CornerRadius::same(3), t.hl_med);
+    let x = track.min.x + track.width() * v;
+    p.rect_filled(Rect::from_min_max(track.min, pos2(x, track.max.y)), CornerRadius::same(3), t.iris);
+    let hot = resp.hovered() || resp.dragged();
+    p.circle_filled(pos2(x, track.center().y), if hot { 8.0 } else { 7.0 }, t.text);
+    (resp, new)
+}
+
 /// The app mark, like assets/icon.svg: a wide screen and a tall one on stands, on a rose tile.
 pub fn brand(p: &Painter, t: &Theme, rect: Rect) {
     p.rect_filled(rect, CornerRadius::same((rect.width() * 0.24) as u8), t.rose);

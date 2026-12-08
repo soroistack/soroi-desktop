@@ -660,6 +660,7 @@ impl eframe::App for App {
             ctx.set_visuals_of(egui::Theme::Light, v);
             self.applied = Some(t);
         }
+        crate::theme::window::title_bar(ui, &t, "Time");
         self.poll(&ctx);
         egui::CentralPanel::default().frame(Frame::new().fill(t.base).inner_margin(Margin::same(18))).show(ui, |ui| {
             ui.horizontal(|ui| {

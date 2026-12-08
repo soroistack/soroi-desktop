@@ -526,6 +526,7 @@ impl eframe::App for App {
             ctx.set_visuals_of(egui::Theme::Light, v);
             self.applied = Some(t);
         }
+        crate::theme::window::title_bar(ui, &t, "Tailor");
         self.take_messages(&ctx);
         if let Some(i) = &mut self.icons {
             i.poll(&ctx);

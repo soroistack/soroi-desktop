@@ -6,10 +6,12 @@ use crate::hypr::model::{Mode, Monitor};
 use crate::hypr::ports::Port;
 use crate::hypr::sidecar::Remembered;
 use crate::layout::Setup;
+use crate::screens::brightness::{Control, State};
 
 pub struct Demo {
     pub monitors: Vec<Monitor>,
     pub remembered: Vec<Remembered>,
+    pub light: Vec<(String, u32)>,
 }
 
 pub type Shared = Arc<Mutex<Demo>>;
@@ -44,6 +46,7 @@ fn monitor(name: &str, make: &str, model: &str, serial: &str, ms: Vec<Mode>, at:
         mirror_of: None,
         format: "XRGB8888".into(),
         backend: "drm".into(),
+        ..Default::default()
     }
 }
 
@@ -104,7 +107,22 @@ pub fn shared() -> Shared {
         position: Some("0x0".into()),
         disabled: false,
     }];
-    Arc::new(Mutex::new(Demo { monitors: vec![laptop, main, side, tall], remembered }))
+    let light = vec![("eDP-1".into(), 80), ("DP-1".into(), 65), ("DP-3".into(), 40)];
+    Arc::new(Mutex::new(Demo { monitors: vec![laptop, main, side, tall], remembered, light }))
+}
+
+/// The tall screen stands for one that does not answer DDC/CI.
+pub fn brightness(d: &Demo, m: &Monitor) -> State {
+    match d.light.iter().find(|(n, _)| *n == m.name) {
+        Some((_, p)) => State::Ready { control: Control::Demo, percent: *p },
+        None => State::Blocked("This screen does not answer. Turn on DDC/CI in the screen's own menu.".into()),
+    }
+}
+
+pub fn set_brightness(d: &mut Demo, name: &str, percent: u32) {
+    if let Some(l) = d.light.iter_mut().find(|(n, _)| n == name) {
+        l.1 = percent;
+    }
 }
 
 pub fn ports(d: &Demo) -> Vec<Port> {

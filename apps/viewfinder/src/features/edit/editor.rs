@@ -928,6 +928,7 @@ impl eframe::App for Editor {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let t = self.look.apply(&ctx);
+        crate::theme::window::title_bar(ui, &t, "Viewfinder");
         let painter = ui.painter().clone();
         if ctx.input(|i| i.viewport().close_requested()) && !self.saved && self.dirty() {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
@@ -941,7 +942,7 @@ impl eframe::App for Editor {
         }
         self.refresh_texture(&ctx);
 
-        let all = ui.max_rect();
+        let all = ui.available_rect_before_wrap();
         ui.painter().rect_filled(all, CornerRadius::ZERO, t.base);
         let bar = Rect::from_min_max(all.min, pos2(all.right(), all.top() + BAR_H));
         let canvas = Rect::from_min_max(pos2(all.left(), bar.bottom()), all.max);

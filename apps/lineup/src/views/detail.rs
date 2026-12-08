@@ -5,6 +5,7 @@ use super::{LABEL_W, card, clipped, info_row, section};
 use crate::app::App;
 use crate::hypr::model::{Mode, Monitor, hz_label};
 use crate::layout::{self, Setup, scale_label, scales_for};
+use crate::screens::brightness::{Control, State};
 use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Theme, W};
 
@@ -15,6 +16,7 @@ enum Act {
     Transform(u8),
     Mirror(Option<String>),
     Vrr(bool),
+    Light(Control, u32),
     Move(i32),
     Undo,
 }
@@ -38,6 +40,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         .filter_map(|(n, _)| app.monitor(n).map(|m| (n.clone(), m.label())))
         .collect();
     let mirrored_by_others = app.draft.iter().any(|(_, o)| o.on && o.mirror.as_deref() == Some(name.as_str()));
+    let caps = app.caps();
+    let light = app.brightness(&name);
     let mut acts = Vec::new();
 
     let body = rect.shrink2(vec2(20.0, 14.0));
@@ -48,6 +52,26 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             ui.spacing_mut().item_spacing.y = 0.0;
             if s.on {
                 section(ui, t, "Picture", None);
+                match &light {
+                    Some(State::Ready { control, percent }) => field(ui, t, "Brightness", |ui| {
+                        let w = (ui.available_width() - 56.0).clamp(120.0, 320.0);
+                        let (_, new) = parts::slider(ui, t, *percent as f32 / 100.0, w);
+                        let shown = new.map_or(*percent, |v| (v * 100.0).round() as u32);
+                        if let Some(v) = new.map(|v| (v * 100.0).round() as u32).filter(|v| v != percent) {
+                            acts.push(Act::Light(control.clone(), v));
+                        }
+                        ui.add_space(10.0);
+                        let (r, _) = ui.allocate_exact_size(vec2(40.0, 20.0), Sense::hover());
+                        parts::text(ui.painter(), r.left_center(), Align2::LEFT_CENTER, &format!("{shown}%"), W::Mono, 12.0, t.text);
+                    }),
+                    Some(State::Blocked(why)) => {
+                        field(ui, t, "Brightness", |ui| {
+                            parts::chip(ui, t, "Not available", false, false);
+                        });
+                        wrapped_note(ui, t, why);
+                    }
+                    None => {}
+                }
                 field(ui, t, "Resolution", |ui| {
                     for (w, h) in m.resolutions() {
                         let on = s.mode.w == w && s.mode.h == h;
@@ -70,28 +94,32 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                         }
                     }
                 });
-                let scales = scales_for(s.mode);
-                field(ui, t, "Scale", |ui| {
-                    for sc in &scales {
-                        let on = (sc - s.scale).abs() < 0.001;
-                        if parts::chip(ui, t, &scale_label(*sc), on, true).clicked() && !on {
-                            acts.push(Act::Scale(*sc));
+                let scales = scale_options(&m, s.mode);
+                if caps.scale {
+                    field(ui, t, "Scale", |ui| {
+                        for sc in &scales {
+                            let on = (sc - s.scale).abs() < 0.001;
+                            if parts::chip(ui, t, &scale_label(*sc), on, true).clicked() && !on {
+                                acts.push(Act::Scale(*sc));
+                            }
                         }
-                    }
-                    if !scales.iter().any(|sc| (sc - s.scale).abs() < 0.001) {
-                        parts::chip(ui, t, &scale_label(s.scale), true, false).on_hover_text("Set outside Lineup");
-                    }
-                });
+                        if !scales.iter().any(|sc| (sc - s.scale).abs() < 0.001) {
+                            parts::chip(ui, t, &scale_label(s.scale), true, false).on_hover_text("Set outside Lineup");
+                        }
+                    });
+                }
                 let r = s.rect();
                 note(ui, t, &format!("Room like a {}x{} screen", r.w, r.h));
-                field(ui, t, "Rotation", |ui| {
-                    for (v, label) in ROTATIONS {
-                        let on = s.transform & 3 == v && s.transform < 4;
-                        if parts::chip(ui, t, label, on, true).clicked() && !on {
-                            acts.push(Act::Transform(v));
+                if caps.rotate {
+                    field(ui, t, "Rotation", |ui| {
+                        for (v, label) in ROTATIONS {
+                            let on = s.transform & 3 == v && s.transform < 4;
+                            if parts::chip(ui, t, label, on, true).clicked() && !on {
+                                acts.push(Act::Transform(v));
+                            }
                         }
-                    }
-                });
+                    });
+                }
                 if m.vrr_capable {
                     field(ui, t, "Adaptive sync", |ui| {
                         if parts::switch(ui, t, s.vrr, true).on_hover_text("VRR: the screen follows the frame rate of games and video").clicked() {
@@ -99,7 +127,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                         }
                     });
                 }
-                if !mirror_targets.is_empty() && !mirrored_by_others {
+                if caps.mirror && !mirror_targets.is_empty() && !mirrored_by_others {
                     ui.add_space(8.0);
                     section(ui, t, "Mirror", None);
                     field(ui, t, "Show", |ui| {
@@ -152,13 +180,15 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             Act::Toggle => app.toggle_on(&name),
             Act::Mode(mode) => app.change(&name, |s| {
                 s.mode = mode;
-                if !scales_for(mode).iter().any(|sc| (sc - s.scale).abs() < 0.001) {
-                    s.scale = nearest_scale(mode, s.scale);
+                let options = scale_options(&m, mode);
+                if !options.iter().any(|sc| (sc - s.scale).abs() < 0.001) {
+                    s.scale = nearest_scale(&options, s.scale);
                 }
             }),
             Act::Scale(sc) => app.change(&name, |s| s.scale = sc),
             Act::Transform(v) => app.change(&name, |s| s.transform = v),
             Act::Vrr(v) => app.change(&name, |s| s.vrr = v),
+            Act::Light(control, v) => app.set_brightness(&name, control, v),
             Act::Mirror(target) => app.change(&name, |s| {
                 s.mirror = target;
                 if s.mode.w == 0 {
@@ -174,8 +204,16 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     }
 }
 
-fn nearest_scale(mode: Mode, want: f64) -> f64 {
-    scales_for(mode).into_iter().min_by(|a, b| (a - want).abs().total_cmp(&(b - want).abs())).unwrap_or(1.0)
+/// GNOME lists the scales each mode takes. Other desktops take Lineup's own list.
+fn scale_options(m: &Monitor, mode: Mode) -> Vec<f64> {
+    match m.scales_for(&mode) {
+        Some(list) if !list.is_empty() => list.to_vec(),
+        _ => scales_for(mode),
+    }
+}
+
+fn nearest_scale(options: &[f64], want: f64) -> f64 {
+    options.iter().copied().min_by(|a, b| (a - want).abs().total_cmp(&(b - want).abs())).unwrap_or(1.0)
 }
 
 fn header(ui: &mut Ui, t: &Theme, m: &Monitor, s: &Setup, changed: bool, last_on: bool, acts: &mut Vec<Act>) {
@@ -226,6 +264,19 @@ fn note(ui: &mut Ui, t: &Theme, s: &str) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
     parts::text(ui.painter(), pos2(r.min.x + LABEL_W, r.min.y + 4.0), Align2::LEFT_TOP, s, W::Medium, 11.5, t.muted);
     ui.add_space(4.0);
+}
+
+/// A muted note under a field that wraps to the panel width.
+fn wrapped_note(ui: &mut Ui, t: &Theme, s: &str) {
+    ui.horizontal_top(|ui| {
+        ui.add_space(LABEL_W);
+        let w = ui.available_width();
+        ui.vertical(|ui| {
+            ui.set_max_width(w);
+            ui.add(eframe::egui::Label::new(eframe::egui::RichText::new(s).font(crate::theme::font(W::Medium, 11.5)).color(t.muted)).wrap());
+        });
+    });
+    ui.add_space(8.0);
 }
 
 fn facts(ui: &mut Ui, t: &Theme, m: &Monitor) {

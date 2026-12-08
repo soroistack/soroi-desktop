@@ -540,6 +540,29 @@ pub fn install(ctx: &egui::Context) {
     });
 }
 
+/// The shared title bar takes the shared theme type. Notes keeps its own copy for its italics.
+pub fn title_bar(ui: &mut egui::Ui, t: &Theme, title: &str) {
+    let shared = soroi_desktop_theme::Theme {
+        dark: t.dark,
+        base: t.base,
+        surface: t.surface,
+        overlay: t.overlay,
+        muted: t.muted,
+        subtle: t.subtle,
+        text: t.text,
+        love: t.love,
+        gold: t.gold,
+        rose: t.rose,
+        pine: t.pine,
+        foam: t.foam,
+        iris: t.iris,
+        hl_low: t.hl_low,
+        hl_med: t.hl_med,
+        hl_high: t.hl_high,
+    };
+    soroi_desktop_theme::window::title_bar(ui, &shared, title);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

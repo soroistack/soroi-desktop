@@ -599,6 +599,7 @@ impl App {
             ctx.set_visuals_of(egui::Theme::Light, v);
             self.applied = Some(t);
         }
+        crate::theme::window::title_bar(ui, &t, "Mailroom");
         self.take_updates();
         self.keys(&ctx);
         if self.is_armed() {

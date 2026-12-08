@@ -53,7 +53,7 @@ impl Look {
 
 pub fn native_options(viewport: egui::ViewportBuilder, test: bool) -> eframe::NativeOptions {
     let mut native = eframe::NativeOptions {
-        viewport,
+        viewport: crate::theme::window::viewport(viewport),
         ..Default::default()
     };
     if test {

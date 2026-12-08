@@ -4,6 +4,7 @@ mod demo;
 mod hypr;
 mod layout;
 mod poller;
+mod screens;
 mod settings;
 mod theme;
 mod views;
@@ -17,7 +18,11 @@ const USAGE: &str = "usage: lineup [--theme <name>] [--demo]
   --demo    Shows made-up screens instead of this machine's, for screenshots.
 
 Drag screens to arrange them. Keys: arrows select, Ctrl+arrows move, Ctrl+D on or off,
-Enter apply, Esc undo changes, R refresh. Needs Hyprland and hyprctl.";
+Enter apply, Esc undo changes, R refresh.
+
+Works on Hyprland, GNOME, KDE Plasma, Sway, niri, other wlroots desktops (wlr-randr) and X11
+(xrandr). LINEUP_BACKEND=gnome|kde|sway|niri|wlr|x11|hyprland picks one by hand.
+Brightness of external screens needs ddcutil.";
 
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -45,6 +50,7 @@ fn main() -> Result<(), String> {
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);
     }
+    viewport = theme::window::viewport(viewport);
     let mut native = eframe::NativeOptions { viewport, ..Default::default() };
     if opts.screenshot.is_some() {
         // Without vsync the app renders on a hidden workspace too.

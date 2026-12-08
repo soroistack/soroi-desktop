@@ -1252,6 +1252,7 @@ impl eframe::App for App {
             ctx.set_visuals_of(egui::Theme::Light, v);
             self.applied = Some(t);
         }
+        crate::theme::window::title_bar(ui, &t, "Sheets");
         self.poll_files();
         self.poll_connect(&ctx);
         self.drops(&ctx);

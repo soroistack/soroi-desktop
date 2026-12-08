@@ -193,11 +193,11 @@ export const APPS: DesktopApp[] = [
     job: "Display manager",
     group: "system",
     summary:
-      "See which screens are plugged in and which ports are empty, drag screens into place, and set resolution, refresh rate, scale, rotation and mirroring. Changes take effect at once.",
+      "See which screens are plugged in and which ports are empty, drag screens into place, and set resolution, refresh rate, scale, rotation, mirroring and brightness. Changes take effect at once.",
     facts: [
       ["Arrange", "Drag a screen and it snaps flush to its neighbours, with edges and centers in line."],
       ["Safe", "After Apply, the old layout comes back in 15 seconds unless you press Keep."],
-      ["Per desk", "Screens that are not plugged in keep their rules, so each desk gets its own layout back."],
+      ["Brightness", "External screens over DDC/CI, so you never reach for the buttons on the screen."],
     ],
     icon: lineupIcon,
     shot: {
@@ -206,7 +206,7 @@ export const APPS: DesktopApp[] = [
       width: 1600,
       height: 1025,
     },
-    systems: "Linux on Hyprland, and macOS",
+    systems: "Linux on Hyprland, GNOME, KDE Plasma, Sway, niri, wlroots and X11, and macOS",
   },
   {
     id: "tailor",

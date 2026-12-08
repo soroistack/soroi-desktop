@@ -86,7 +86,11 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       {
         paths: ["~/.config/hypr/displays-lineup.lua"],
         holds:
-          "The screen layout, written by Keep and required from `hyprland.lua`. Screens that are not plugged in keep their rules, so each desk gets its own layout back.",
+          "On Hyprland: the screen layout, written by Keep and required from `hyprland.lua`. Screens that are not plugged in keep their rules, so each desk gets its own layout back.",
+      },
+      {
+        paths: ["~/.config/monitors.xml"],
+        holds: "On GNOME: Keep asks GNOME to save the layout here. GNOME writes the file, not Lineup.",
       },
     ],
   },

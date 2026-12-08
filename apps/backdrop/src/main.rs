@@ -70,6 +70,7 @@ fn main() -> Result<(), String> {
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);
     }
+    let viewport = crate::theme::window::viewport(viewport);
     let mut native = eframe::NativeOptions {
         viewport,
         ..Default::default()

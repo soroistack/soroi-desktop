@@ -1,4 +1,5 @@
 Section: x11
 Depends: ${gui:Depends}
-Recommends: hyprland
-Description: display manager for Hyprland: arrange screens and set modes
+Recommends: ddcutil
+Suggests: kscreen, wlr-randr, x11-xserver-utils
+Description: display manager: arrange screens, set modes and brightness

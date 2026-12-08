@@ -22,7 +22,7 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Latch](apps/latch)             | Lock screen: blurred wallpaper, clock and a quote of the day      |
 | [Manifest](apps/manifest)       | Device manager: every device, its driver and its live state       |
 | [Tidings](apps/tidings)         | Notifications: popups, history, do not disturb, app rules         |
-| [Lineup](apps/lineup)           | Display manager for Hyprland: arrange screens, modes and scale    |
+| [Lineup](apps/lineup)           | Display manager: arrange screens, modes, scale and brightness     |
 | [Tailor](apps/tailor)           | Settings: themes, fonts, cursor, keyboard, touchpad, night light  |
 | [Moorings](apps/moorings)       | Dev servers: what runs on which port, from which worktree         |
 | [Gangway](apps/gangway)         | SSH hosts: find one, see if it answers, connect                   |
@@ -89,6 +89,16 @@ Background apps start at every login with `brew services start <app>`: Dayglass 
 bar, the Tidings daemon, the Skyline bar, the Beacon clipboard history and the Backdrop clock.
 `brew install soroistack/soroi-desktop/soroi-setup && soroi-setup` does the same for the apps
 you pick.
+
+On GNOME, KDE, Xfce and other desktops that frame windows, the apps draw their own title bar
+in the app's theme. Right-click it to pick the buttons (circles, colored dots, squares or icons
+only) and their side. The choice is shared by every app, in `~/.config/soroi-desktop/window`:
+
+```
+title_bar = auto     # auto: own bar except on tiling compositors; own; system: the desktop's frame
+buttons = circles    # circles, dots, squares or plain
+side = auto          # auto follows GNOME's button layout; left or right
+```
 
 From source (Rust 1.88 or newer):
 

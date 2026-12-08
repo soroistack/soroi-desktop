@@ -702,11 +702,12 @@ impl eframe::App for Trimmer {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let t = self.look.apply(&ctx);
+        crate::theme::window::title_bar(ui, &t, "Viewfinder");
         self.take_frame(&ctx);
         self.poll_export(&ctx);
         self.keys(&ctx);
 
-        let all = ui.max_rect();
+        let all = ui.available_rect_before_wrap();
         ui.painter().rect_filled(all, CornerRadius::ZERO, t.base);
         let bar = Rect::from_min_max(all.min, pos2(all.right(), all.top() + BAR_H));
         let foot = Rect::from_min_max(pos2(all.left(), all.bottom() - FOOT_H), all.max);

@@ -873,6 +873,7 @@ impl eframe::App for App {
             ctx.set_visuals_of(egui::Theme::Light, v);
             self.applied = Some(t);
         }
+        crate::theme::title_bar(ui, &t, "Notes");
         self.take_sign_in(&ctx);
         if self.take_messages(&ctx).is_some() && self.notes.account.is_some() {
             self.disconnect(Some("Your Soroi sign-in ended. Connect again to keep syncing.".into()));

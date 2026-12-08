@@ -87,6 +87,7 @@ fn main() -> Result<(), String> {
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);
     }
+    let viewport = crate::theme::window::viewport(viewport);
     let native = eframe::NativeOptions { viewport, ..Default::default() };
     eframe::run_native("Dispatch", native, Box::new(move |cc| Ok(Box::new(app::App::new(cc, opts)))))
         .map_err(|e| e.to_string())
