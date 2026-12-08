@@ -3,24 +3,24 @@
 class Backdrop < Formula
   desc "Wallpaper that follows the time of day"
   homepage "https://desktop.soroi.dev/backdrop"
-  version "0.5.1"
+  version "0.6.0"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/backdrop-v0.5.1/backdrop-v0.5.1-aarch64-apple-darwin.tar.gz"
-      sha256 "8ebf0b170e4b56d50a7c3005ac55cc0fffb8772ba6851866ab160c0b36f5ff6f"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/backdrop-v0.6.0/backdrop-v0.6.0-aarch64-apple-darwin.tar.gz"
+      sha256 "008534b55d7596cfc4dbf65c13b9699846cbf4b6e32ae4d60091e1ba7b0115d0"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/backdrop-v0.5.1/backdrop-v0.5.1-x86_64-apple-darwin.tar.gz"
-      sha256 "9f93a9e1f98f3cbd924e0c9f5de973dc6d9f665087b7dc64497870a3a50dae08"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/backdrop-v0.6.0/backdrop-v0.6.0-x86_64-apple-darwin.tar.gz"
+      sha256 "b22b48e99fdc086273a0a95d8f7733385bcf8ae544166f0b5a6b34b12caa9e2a"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/backdrop-v0.5.1/backdrop-v0.5.1-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "51bf2c3b35d7af21f05196d818a5c7eb0fed657c3331a273a840f4d4d143383e"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/backdrop-v0.6.0/backdrop-v0.6.0-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "dc6c2cfef68ffda0835645f8e2796b3eb57391e9c848d63ce9636db0de5e99ea"
     end
   end
 
