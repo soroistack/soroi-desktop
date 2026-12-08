@@ -1,6 +1,6 @@
 [package]
 name = "gangway"
-version = "0.1.1"
+version = "0.1.2"
 edition.workspace = true
 description = "Your SSH hosts in one window: find one, see if it answers, and connect"
 license.workspace = true
