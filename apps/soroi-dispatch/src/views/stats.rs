@@ -38,7 +38,14 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             let title =
                 if app.stats.reading { "Token use per day  \u{00b7}  reading logs" } else { "Token use per day" };
             chart(ui, t, b, title, &legend, &s.days, now, usage, |d| {
-                Source::ALL.iter().zip(d.usage).map(|(x, v)| format!("{}  {}", x.label(), stats::short(v))).collect()
+                Source::ALL
+                    .iter()
+                    .zip(d.usage)
+                    .zip(d.chats)
+                    .map(|((x, v), n)| {
+                        format!("{}  {}  \u{00b7}  {}", x.label(), stats::short(v), crate::format::count(n, "chat"))
+                    })
+                    .collect()
             });
             ui.add_space(GAP);
             lists(ui, t, app, &s, w);
@@ -111,6 +118,11 @@ fn tiles(ui: &mut Ui, t: &Theme, s: &Summary, w: f32, reading: bool) {
     let usage = s.tokens.weighted();
     let dispatch = if usage > 0.0 { s.by_source[0].weighted() / usage * 100.0 } else { 0.0 };
     let tokens = |v: String| if reading { "\u{2026}".to_string() } else { v };
+    let chats: usize = s.chats.iter().sum();
+    let per_chat = |used: f64, n: usize| if n == 0 { "-".to_string() } else { stats::short(used / n as f64) };
+    let sources = |f: &dyn Fn(usize) -> String| {
+        Source::ALL.iter().filter(|x| s.chats[**x as usize] > 0).map(|x| f(*x as usize)).collect::<Vec<_>>().join(", ")
+    };
     let items = [
         ("Tasks done", s.done.to_string(), format!("{} started", s.started)),
         (
@@ -118,7 +130,13 @@ fn tiles(ui: &mut Ui, t: &Theme, s: &Summary, w: f32, reading: bool) {
             s.median_done.map_or("-".to_string(), stats::span_text),
             "middle task, from start to Done".to_string(),
         ),
+        ("Chats", tokens(chats.to_string()), sources(&|i| format!("{} {}", s.chats[i], Source::ALL[i].label()))),
         ("Token use", tokens(stats::short(usage)), "weighted by API price, output 5\u{00d7}".to_string()),
+        (
+            "Tokens per chat",
+            tokens(per_chat(usage, chats)),
+            sources(&|i| format!("{} {}", Source::ALL[i].label(), per_chat(s.by_source[i].weighted(), s.chats[i]))),
+        ),
         (
             "Requests",
             tokens(stats::short(s.tokens.requests as f64)),
@@ -129,7 +147,7 @@ fn tiles(ui: &mut Ui, t: &Theme, s: &Summary, w: f32, reading: bool) {
             },
         ),
     ];
-    let per_row = if w >= 760.0 { 4 } else { 2 };
+    let per_row = if w >= 760.0 { 3 } else { 2 };
     let rows = items.len().div_ceil(per_row);
     let h = 88.0;
     let (r, _) = ui.allocate_exact_size(vec2(w, rows as f32 * h + (rows - 1) as f32 * GAP), Sense::hover());

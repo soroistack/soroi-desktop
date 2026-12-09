@@ -54,6 +54,8 @@ pub struct Day {
     pub started: usize,
     /// Weighted tokens per source, in `Source::ALL` order.
     pub usage: [f64; 3],
+    /// Chats (Claude Code sessions) with token use that day, per source.
+    pub chats: [usize; 3],
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -64,6 +66,8 @@ pub struct Summary {
     pub median_done: Option<i64>,
     pub tokens: Counts,
     pub by_source: [Counts; 3],
+    /// Chats (Claude Code sessions) with token use in the range, per source.
+    pub chats: [usize; 3],
     /// The bars of the charts, oldest first. Today shows the last 7 days.
     pub days: Vec<Day>,
     /// Dispatch tasks by weighted tokens in the range, most first.
@@ -144,13 +148,22 @@ pub fn summary(range: Range, now: i64, records: &[Record], rows: &[Row], default
     let titles: HashMap<&str, &str> =
         records.iter().filter(|r| !r.session.is_empty()).map(|r| (r.session.as_str(), r.title.as_str())).collect();
     let mut tasks: HashMap<&str, f64> = HashMap::new();
+    let mut day_chats: HashSet<(i64, &str)> = HashSet::new();
+    let mut chats: HashSet<&str> = HashSet::new();
     for r in rows {
         let src = source(r) as usize;
+        let new_today = !r.session.is_empty() && day_chats.insert((r.day, r.session.as_str()));
         if let Some(x) = days.get_mut(&r.day) {
             x.usage[src] += r.counts.weighted();
+            if new_today {
+                x.chats[src] += 1;
+            }
         }
         if !inside(r.day) {
             continue;
+        }
+        if !r.session.is_empty() && chats.insert(r.session.as_str()) {
+            s.chats[src] += 1;
         }
         s.tokens.add(&r.counts);
         s.by_source[src].add(&r.counts);
@@ -241,8 +254,13 @@ mod tests {
             rec(2, now - 7200, 0, "s2"),
             rec(3, now - 10 * 86_400, now - 9 * 86_400, ""),
         ];
-        let rows =
-            vec![row(today, "s1", "sdk-cli", 10), row(today, "t", "cli", 20), row(today - 9, "j", "sdk-cli", 30)];
+        // The second s1 row (another model) is still the same chat.
+        let rows = vec![
+            row(today, "s1", "sdk-cli", 10),
+            row(today, "s1", "sdk-cli", 0),
+            row(today, "t", "cli", 20),
+            row(today - 9, "j", "sdk-cli", 30),
+        ];
         let s = summary(Range::Today, now, &records, &rows, "claudep");
         assert_eq!((s.done, s.started), (1, 2));
         assert_eq!(s.median_done, Some(3540));
@@ -253,10 +271,13 @@ mod tests {
         assert_eq!(s.logins, vec![("claudep".to_string(), 1)]);
         assert_eq!(s.models[0].0, "Opus 5.5");
         assert_eq!(s.tasks, vec![("t1".to_string(), 50.0)]);
+        assert_eq!(s.chats, [1, 1, 0]);
+        assert_eq!(s.days.last().map(|d| d.chats), Some([1, 1, 0]));
         let all = summary(Range::All, now, &records, &rows, "claudep");
         assert_eq!((all.done, all.started, all.tokens.output), (2, 3, 60));
         assert_eq!(all.days.len(), 11);
         assert_eq!(all.by_source[2].output, 30);
+        assert_eq!(all.chats, [1, 1, 1]);
     }
 
     #[test]
