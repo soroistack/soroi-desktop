@@ -4,6 +4,7 @@ use crate::app::App;
 use crate::stats::{self, Day, Range, Source, Summary};
 use crate::theme::parts;
 use crate::theme::{Theme, W};
+use crate::tokens::Counts;
 
 const GAP: f32 = 12.0;
 const PAD: f32 = 16.0;
@@ -23,6 +24,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             picked = header(ui, t, app, range, w);
             ui.add_space(14.0);
             tiles(ui, t, &s, w, app.stats.reading);
+            ui.add_space(GAP);
+            kinds(ui, t, &s.tokens, w, app.stats.reading);
             ui.add_space(GAP);
             let wide = w >= 900.0;
             let ch = 240.0;
@@ -161,6 +164,54 @@ fn tiles(ui: &mut Ui, t: &Theme, s: &Summary, w: f32, reading: bool) {
         parts::text(&p, pos2(b.min.x + PAD, b.min.y + 20.0), Align2::LEFT_CENTER, label, W::Medium, 12.0, t.muted);
         parts::text(&p, pos2(b.min.x + PAD, b.min.y + 47.0), Align2::LEFT_CENTER, value, W::Bold, 26.0, t.text);
         parts::text(&p, pos2(b.min.x + PAD, b.max.y - 15.0), Align2::LEFT_CENTER, sub, W::Medium, 11.5, t.subtle);
+    }
+}
+
+/// Token use split into cache hits, cache writes, fresh input and output. The bar shows each
+/// kind's share of the weighted use; the columns show the raw token counts.
+fn kinds(ui: &mut Ui, t: &Theme, c: &Counts, w: f32, reading: bool) {
+    let names = [("Cache hits", t.foam), ("Cache writes", t.rose), ("Input", t.iris), ("Output", t.gold)];
+    let items: Vec<_> = names.iter().zip(c.kinds()).map(|((name, color), (n, v))| (*name, n, v, *color)).collect();
+    let used = c.weighted();
+    let sent = c.read + c.write_5m + c.write_1h + c.input;
+    let (b, _) = ui.allocate_exact_size(vec2(w, 132.0), Sense::hover());
+    let p = ui.painter().with_clip_rect(b);
+    p.rect_filled(b, 10, t.surface);
+    let y = b.min.y + 22.0;
+    let tr = parts::text(&p, pos2(b.min.x + PAD, y), Align2::LEFT_CENTER, "Token types", W::SemiBold, 13.0, t.text);
+    let unit = "bar: share of token use";
+    parts::text(&p, pos2(tr.max.x + 8.0, y), Align2::LEFT_CENTER, unit, W::Medium, 11.5, t.muted);
+    if !reading && sent > 0 {
+        let hit = format!("{:.0} % of input read from cache", c.read as f64 / sent as f64 * 100.0);
+        parts::text(&p, pos2(b.max.x - PAD, y), Align2::RIGHT_CENTER, &hit, W::Medium, 11.5, t.subtle);
+    }
+    let track = Rect::from_min_max(pos2(b.min.x + PAD, b.min.y + 42.0), pos2(b.max.x - PAD, b.min.y + 50.0));
+    p.rect_filled(track, 3, t.base.lerp_to_gamma(t.surface, 0.5));
+    if used > 0.0 && !reading {
+        let shown: Vec<_> = items.iter().filter(|i| i.2 > 0.0).collect();
+        let mut x = track.min.x;
+        for (k, (_, _, v, color)) in shown.iter().enumerate() {
+            let sw = (track.width() * (*v / used) as f32).max(3.0);
+            // A 2 px gap of panel color keeps the segments apart.
+            let right = if k + 1 == shown.len() { track.max.x } else { (x + sw - 2.0).min(track.max.x) };
+            p.rect_filled(Rect::from_min_max(pos2(x, track.min.y), pos2(right, track.max.y)), 2, *color);
+            x += sw;
+        }
+    }
+    let cw = (b.width() - 2.0 * PAD) / items.len() as f32;
+    for (k, (name, n, v, color)) in items.iter().enumerate() {
+        let x = b.min.x + PAD + cw * k as f32;
+        let dot = Rect::from_center_size(pos2(x + 4.0, b.min.y + 72.0), vec2(8.0, 8.0));
+        p.rect_filled(dot, 2, *color);
+        parts::text(&p, pos2(x + 14.0, b.min.y + 72.0), Align2::LEFT_CENTER, name, W::Medium, 12.0, t.muted);
+        let value = if reading { "\u{2026}".to_string() } else { stats::short(*n as f64) };
+        parts::text(&p, pos2(x, b.min.y + 96.0), Align2::LEFT_CENTER, &value, W::Bold, 20.0, t.text);
+        let share = match v / used * 100.0 {
+            _ if used <= 0.0 || reading => String::new(),
+            x if x > 0.0 && x < 1.0 => "under 1 % of use".to_string(),
+            x => format!("{x:.0} % of use"),
+        };
+        parts::text(&p, pos2(x, b.max.y - 14.0), Align2::LEFT_CENTER, &share, W::Medium, 11.5, t.subtle);
     }
 }
 

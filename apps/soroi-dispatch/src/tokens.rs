@@ -31,11 +31,17 @@ impl Counts {
     /// Tokens weighted by their API price relative to fresh input, so one number tracks what
     /// fills the limits. Cache reads are cheap and output is dear.
     pub fn weighted(&self) -> f64 {
-        self.input as f64
-            + 1.25 * self.write_5m as f64
-            + 2.0 * self.write_1h as f64
-            + 0.1 * self.read as f64
-            + 5.0 * self.output as f64
+        self.kinds().iter().map(|k| k.1).sum()
+    }
+
+    /// Raw and weighted tokens for cache reads, cache writes, fresh input and output.
+    pub fn kinds(&self) -> [(u64, f64); 4] {
+        [
+            (self.read, 0.1 * self.read as f64),
+            (self.write_5m + self.write_1h, 1.25 * self.write_5m as f64 + 2.0 * self.write_1h as f64),
+            (self.input, self.input as f64),
+            (self.output, 5.0 * self.output as f64),
+        ]
     }
 }
 
