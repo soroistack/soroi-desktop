@@ -14,6 +14,9 @@ importers:
       '@fontsource/geist-mono':
         specifier: 5.3.0
         version: 5.3.0
+      '@soroi/sdk':
+        specifier: ^0.1.0
+        version: 0.1.0
       '@tanstack/react-router':
         specifier: 1.170.42
         version: 1.170.42(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -469,6 +472,10 @@ packages:
     resolution: {integrity: sha512-/W1LBsMeQAdiCuH3Z2gkRspl3mlxL+butknhq4vXjmxO45vuT08BqhehxDoE4YS+m6s9lhpq6M9/PjTEAg8PYw==}
     cpu: [x64]
     os: [win32]
+
+  '@soroi/sdk@0.1.0':
+    resolution: {integrity: sha512-Pj0s9t/Qxd8SogdGzhxPPUZAtIjdb3jWzn92RXy68EnyvK2totOnyeEn3xiIQPyWATHqH/JETM4/Cf4ddnMObg==}
+    engines: {node: '>=18'}
 
   '@tailwindcss/node@4.3.3':
     resolution: {integrity: sha512-/T8IKEsf9VTU6tLjgC7+sv2mOPtQxzE2jMw7u4Tt40Tx+QSZxpzh95/H6cMKoja9XuW7iMdLJYBB0o9G1CaAgg==}
@@ -1557,6 +1564,8 @@ snapshots:
 
   '@rollup/rollup-win32-x64-msvc@4.68.8':
     optional: true
+
+  '@soroi/sdk@0.1.0': {}
 
   '@tailwindcss/node@4.3.3':
     dependencies:
