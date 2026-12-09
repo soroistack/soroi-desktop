@@ -48,6 +48,9 @@ the page. It is the Lookout site's design, widened to six apps.
   binaries need (`objdump -T`). Check it again when the release runner changes.
 - Pages are pre-rendered, and so is `sitemap.xml`. `sws.toml` sends `no-cache` for HTML and `immutable` for
   `/assets`. A new app goes in the page lists of `sws.toml` and in `install.sh`.
+- Changes (`#changes` on each app page, data in `changelog.json`): every release with its `feat` and `fix`
+  commits that touch `apps/<app>/`, newest four open, the rest behind a `details`. `release.sh` writes the
+  file with `site/scripts/changelog.ts`, so write commit subjects users can read.
 - Page URLs have no trailing slash. `/dayglass` and `/dayglass/` both answer with the page.
 
 Last updated: 2026-12-02, settings on the app pages.

@@ -1,0 +1,2548 @@
+{
+  "backdrop": [
+    {
+      "version": "0.6.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.5.1",
+      "date": "2026-12-09",
+      "changes": []
+    },
+    {
+      "version": "0.5.0",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.4.0",
+      "date": "2026-12-05",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Draw wallpapers and change effects in Backdrop itself instead of Awww"
+        }
+      ]
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-05",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add picture mode with built-in wallpapers and change effects to Backdrop"
+        }
+      ]
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-05",
+      "changes": []
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-04",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Run Headroom, Pinhole, Backdrop and Moorings on macOS"
+        }
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-02",
+      "changes": []
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-01",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add Backdrop wallpaper manager"
+        }
+      ]
+    }
+  ],
+  "beacon": [
+    {
+      "version": "0.5.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.4.0",
+      "date": "2026-12-08",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add Beacon shortcuts API for installed apps"
+        }
+      ]
+    },
+    {
+      "version": "0.3.1",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "List all apps on update in Beacon and open them on the Upkeep updates page"
+        }
+      ]
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add update <app> to Beacon, opened in Upkeep with --update"
+        }
+      ]
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-05",
+      "changes": []
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-04",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Run Beacon on macOS with app bundles, pmset and the pasteboard"
+        }
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-02",
+      "changes": []
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-01",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Declare conflicts with packages that own the same binary"
+        },
+        {
+          "kind": "new",
+          "text": "Add clipboard history to Beacon"
+        }
+      ]
+    }
+  ],
+  "burrow": [
+    {
+      "version": "0.7.1",
+      "date": "2026-12-09",
+      "changes": []
+    },
+    {
+      "version": "0.7.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Extract ZIP, tar and 7z in Rust with progress, stop and passwords in Burrow"
+        }
+      ]
+    },
+    {
+      "version": "0.6.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Extract and compress archives in Burrow"
+        }
+      ]
+    },
+    {
+      "version": "0.5.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.4.0",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.3.2",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.3.1",
+      "date": "2026-12-05",
+      "changes": []
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-04",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add phones and network shares to Burrow"
+        }
+      ]
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-04",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Run Burrow on macOS with Finder trash and the pasteboard"
+        }
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-02",
+      "changes": []
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-01",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Declare conflicts with packages that own the same binary"
+        },
+        {
+          "kind": "new",
+          "text": "Point GTK 3 and Qt apps at the Burrow file chooser"
+        },
+        {
+          "kind": "new",
+          "text": "Copy images as images and serve the file chooser from Burrow"
+        },
+        {
+          "kind": "new",
+          "text": "Search text inside files in Burrow"
+        },
+        {
+          "kind": "new",
+          "text": "Add system-wide file and folder search to Burrow"
+        },
+        {
+          "kind": "new",
+          "text": "Add Burrow file browser"
+        }
+      ]
+    }
+  ],
+  "dayglass": [
+    {
+      "version": "0.3.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.2.6",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.2.5",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show the weekday next to the Dayglass event date"
+        }
+      ]
+    },
+    {
+      "version": "0.2.4",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Drop the workspace from the Dayglass Soroi line"
+        }
+      ]
+    },
+    {
+      "version": "0.2.3",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Tab through Dayglass event fields, align calendar switches, show the calendar of a saved event"
+        }
+      ]
+    },
+    {
+      "version": "0.2.2",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Keep Dayglass iCal links on Soroi so every device sees them"
+        },
+        {
+          "kind": "new",
+          "text": "Add segmented date and time fields, drop place and sync Soroi every minute"
+        }
+      ]
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Call timeless events any time and always show the calendar picker"
+        },
+        {
+          "kind": "fix",
+          "text": "Move Dayglass personal events to Soroi and theme the connected page"
+        }
+      ]
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-06",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Connect Dayglass to Soroi Calendar"
+        }
+      ]
+    },
+    {
+      "version": "0.1.2",
+      "date": "2026-12-05",
+      "changes": []
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-02",
+      "changes": []
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-01",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add dates, tasks and reminders to notes and Dayglass"
+        },
+        {
+          "kind": "new",
+          "text": "Add a full calendar window to Dayglass"
+        },
+        {
+          "kind": "fix",
+          "text": "Save a new Dayglass event with Enter in the title"
+        },
+        {
+          "kind": "new",
+          "text": "Add a local calendar to Dayglass so it works without feeds"
+        },
+        {
+          "kind": "new",
+          "text": "Add macOS menu bar mode to Dayglass"
+        }
+      ]
+    }
+  ],
+  "earshot": [
+    {
+      "version": "0.4.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-05",
+      "changes": []
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-04",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Run Earshot on macOS with Core Audio"
+        }
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-02",
+      "changes": []
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-01",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Declare conflicts for Earshot, Tailor and Upkeep"
+        }
+      ]
+    }
+  ],
+  "gangway": [
+    {
+      "version": "0.3.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.1.2",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-05",
+      "changes": []
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-04",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add Gangway SSH hosts app with a built-in SSH client"
+        }
+      ]
+    }
+  ],
+  "headroom": [
+    {
+      "version": "0.5.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.4.0",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.3.1",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-06",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show free disk space in the Headroom top bar and add a refresh button"
+        }
+      ]
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-05",
+      "changes": []
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-04",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Run Headroom, Pinhole, Backdrop and Moorings on macOS"
+        }
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-02",
+      "changes": []
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-01",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Declare conflicts with packages that own the same binary"
+        },
+        {
+          "kind": "new",
+          "text": "Open saved Headroom scans at once and rescan in the background"
+        },
+        {
+          "kind": "new",
+          "text": "Add Headroom disk usage app"
+        }
+      ]
+    }
+  ],
+  "latch": [
+    {
+      "version": "0.3.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.2.2",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-05",
+      "changes": []
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-04",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Lock macOS screens with Latch in a kiosk window and OpenPAM"
+        }
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-02",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Switch Soroi Desktop apps to the Geist font"
+        }
+      ]
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-01",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Declare conflicts with packages that own the same binary"
+        },
+        {
+          "kind": "fix",
+          "text": "Load PAM at run time in Latch"
+        },
+        {
+          "kind": "new",
+          "text": "Add Latch lock screen"
+        }
+      ]
+    }
+  ],
+  "lineup": [
+    {
+      "version": "0.4.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-08",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Run Lineup on any desktop, add screen brightness and a themed title bar"
+        }
+      ]
+    },
+    {
+      "version": "0.2.2",
+      "date": "2026-12-05",
+      "changes": []
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-04",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Link Lineup on macOS with the right CoreGraphics name"
+        }
+      ]
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-04",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Run Lineup on macOS with CoreGraphics display configuration"
+        }
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-02",
+      "changes": []
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-01",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add Lineup display manager for Hyprland"
+        }
+      ]
+    }
+  ],
+  "lookout": [
+    {
+      "version": "0.5.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.4.0",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.3.2",
+      "date": "2026-12-05",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Use darker nordic surfaces for the Nord theme"
+        },
+        {
+          "kind": "fix",
+          "text": "Keep accent saturation in readable colors and use frost accent for Nord"
+        }
+      ]
+    },
+    {
+      "version": "0.3.1",
+      "date": "2026-12-02",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Switch Soroi Desktop apps to the Geist font"
+        }
+      ]
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-01",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Declare conflicts with packages that own the same binary"
+        },
+        {
+          "kind": "new",
+          "text": "Show the battery charge in Lookout"
+        }
+      ]
+    }
+  ],
+  "mailroom": [
+    {
+      "version": "0.4.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.2.2",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Show table cells with block display in the Mailroom preview"
+        }
+      ]
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show the mail as the reader sees it in a preview tab in Mailroom"
+        }
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Show the mail server URL instead of framework settings in Mailroom"
+        }
+      ]
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-05",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add Mailroom, a mail catcher that replaces Mailpit"
+        }
+      ]
+    }
+  ],
+  "manifest": [
+    {
+      "version": "0.4.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.2.2",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-05",
+      "changes": []
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-04",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Run Manifest on macOS with system_profiler and sysctl"
+        }
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-02",
+      "changes": []
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-01",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Pair new Bluetooth devices in Manifest"
+        },
+        {
+          "kind": "new",
+          "text": "Add Manifest device manager"
+        }
+      ]
+    }
+  ],
+  "moorings": [
+    {
+      "version": "0.4.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-05",
+      "changes": []
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-04",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Run Headroom, Pinhole, Backdrop and Moorings on macOS"
+        }
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-02",
+      "changes": []
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-01",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add Moorings dev servers app"
+        }
+      ]
+    }
+  ],
+  "pinhole": [
+    {
+      "version": "0.4.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.3.1",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-05",
+      "changes": []
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-04",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Run Headroom, Pinhole, Backdrop and Moorings on macOS"
+        }
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-02",
+      "changes": []
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-01",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Copy images from a button and a right-click menu in Pinhole"
+        },
+        {
+          "kind": "new",
+          "text": "Add Pinhole image viewer"
+        }
+      ]
+    }
+  ],
+  "skyline": [
+    {
+      "version": "0.4.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.3.3",
+      "date": "2026-12-05",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Resample Skyline tray icons so they are not grainy"
+        }
+      ]
+    },
+    {
+      "version": "0.3.2",
+      "date": "2026-12-05",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Draw Skyline tray icons in their own colors"
+        }
+      ]
+    },
+    {
+      "version": "0.3.1",
+      "date": "2026-12-05",
+      "changes": []
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-04",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Run Skyline on macOS as an always-on-top bar window"
+        }
+      ]
+    },
+    {
+      "version": "0.2.3",
+      "date": "2026-12-03",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Draw Skyline tray icons as one-color glyphs and shrink the sun"
+        }
+      ]
+    },
+    {
+      "version": "0.2.2",
+      "date": "2026-12-03",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Shrink and dim Skyline tray icons"
+        }
+      ]
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-02",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Switch Soroi Desktop apps to the Geist font"
+        },
+        {
+          "kind": "fix",
+          "text": "Even gaps around Skyline workspace boxes"
+        },
+        {
+          "kind": "new",
+          "text": "Add font setting and live settings reload to Skyline"
+        }
+      ]
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-02",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add font_size setting and Atkinson font to Skyline"
+        },
+        {
+          "kind": "fix",
+          "text": "Drop pacman-only assumptions in Skyline, Standby and Tailor"
+        }
+      ]
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-01",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Open apps with right clicks only in Skyline"
+        },
+        {
+          "kind": "new",
+          "text": "Open Upkeep from both clicks on the Skyline updates"
+        },
+        {
+          "kind": "new",
+          "text": "Add Skyline status bar"
+        }
+      ]
+    }
+  ],
+  "soroi-dispatch": [
+    {
+      "version": "0.15.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show cache hits, input and output on Dispatch stats"
+        }
+      ]
+    },
+    {
+      "version": "0.14.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show chats and tokens per chat on Dispatch stats"
+        }
+      ]
+    },
+    {
+      "version": "0.13.0",
+      "date": "2026-12-09",
+      "changes": []
+    },
+    {
+      "version": "0.12.2",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.12.1",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.12.0",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.11.2",
+      "date": "2026-12-08",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Open CSV and other spreadsheet previews in sheets"
+        }
+      ]
+    },
+    {
+      "version": "0.11.1",
+      "date": "2026-12-08",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Ctrl Enter takes a done card back to needs you"
+        }
+      ]
+    },
+    {
+      "version": "0.11.0",
+      "date": "2026-12-08",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add Ctrl r to continue a turn cut off by an error"
+        }
+      ]
+    },
+    {
+      "version": "0.10.2",
+      "date": "2026-12-08",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Calm Dispatch chat header and sub-agents panel"
+        }
+      ]
+    },
+    {
+      "version": "0.10.1",
+      "date": "2026-12-07",
+      "changes": []
+    },
+    {
+      "version": "0.10.0",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show sub-agents per chat in Dispatch"
+        }
+      ]
+    },
+    {
+      "version": "0.9.1",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "List cleaned up cards in the done column instead of a popup in Dispatch"
+        }
+      ]
+    },
+    {
+      "version": "0.9.0",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add stats screen to Dispatch"
+        }
+      ]
+    },
+    {
+      "version": "0.8.4",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show context length in Dispatch chat and cards"
+        }
+      ]
+    },
+    {
+      "version": "0.8.3",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Pin the message above the view in Dispatch, not only the last one"
+        }
+      ]
+    },
+    {
+      "version": "0.8.2",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Point the limit reset hint at Claude Code in Dispatch"
+        }
+      ]
+    },
+    {
+      "version": "0.8.1",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Shorten the limit reset hint in Dispatch"
+        }
+      ]
+    },
+    {
+      "version": "0.8.0",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Search tasks in Dispatch"
+        }
+      ]
+    },
+    {
+      "version": "0.7.7",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Allow one Dispatch window and never drop tasks another one saved"
+        }
+      ]
+    },
+    {
+      "version": "0.7.6",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Tab-only login switch, short reset hint and red soon-ending resets in Dispatch"
+        }
+      ]
+    },
+    {
+      "version": "0.7.5",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show working tasks next to each login in the Dispatch top bar"
+        },
+        {
+          "kind": "fix",
+          "text": "Keep the board position when the selected card changes column in Dispatch"
+        }
+      ]
+    },
+    {
+      "version": "0.7.3",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show limit reset details and how to use them in Dispatch"
+        }
+      ]
+    },
+    {
+      "version": "0.7.2",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Keep focus in the text box after tab picks a skill"
+        }
+      ]
+    },
+    {
+      "version": "0.7.1",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show each login's limit resets from claude.ai in Dispatch"
+        }
+      ]
+    },
+    {
+      "version": "0.7.0",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show Claude Code updates and saved limit resets in Dispatch"
+        }
+      ]
+    },
+    {
+      "version": "0.6.4",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Keep r focusing the reply box and make the whole box clickable"
+        }
+      ]
+    },
+    {
+      "version": "0.6.3",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Clean up done Dispatch tasks without Claude"
+        },
+        {
+          "kind": "new",
+          "text": "Pick Claude skills with / in Dispatch"
+        }
+      ]
+    },
+    {
+      "version": "0.6.2",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Bring back PgUp and PgDn scrolling in the Dispatch task view"
+        }
+      ]
+    },
+    {
+      "version": "0.6.1",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Stop sending desktop notifications from Dispatch"
+        }
+      ]
+    },
+    {
+      "version": "0.6.0",
+      "date": "2026-12-06",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Let Claude make another chat in Dispatch"
+        }
+      ]
+    },
+    {
+      "version": "0.5.0",
+      "date": "2026-12-06",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add MCP server management to Dispatch"
+        },
+        {
+          "kind": "fix",
+          "text": "Cut Dispatch cache misses and cleanup tokens"
+        }
+      ]
+    },
+    {
+      "version": "0.4.4",
+      "date": "2026-12-06",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Keep board keys working after tab in Dispatch"
+        },
+        {
+          "kind": "fix",
+          "text": "Count backgrounded test runs named with launch or start as waits in Dispatch"
+        }
+      ]
+    },
+    {
+      "version": "0.4.3",
+      "date": "2026-12-06",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show the model's effort level in Dispatch"
+        }
+      ]
+    },
+    {
+      "version": "0.4.2",
+      "date": "2026-12-06",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Split archive from stop and let stop end a lingering Claude in Dispatch"
+        }
+      ]
+    },
+    {
+      "version": "0.4.1",
+      "date": "2026-12-06",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Stop Dispatch turns reliably without archiving and pass --chrome for logins with Claude in Chrome"
+        }
+      ]
+    },
+    {
+      "version": "0.4.0",
+      "date": "2026-12-06",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Paste images into the create task prompt in Dispatch"
+        },
+        {
+          "kind": "fix",
+          "text": "Ignore the empty resume notice result so Dispatch cards stay in working"
+        }
+      ]
+    },
+    {
+      "version": "0.3.3",
+      "date": "2026-12-05",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Keep send now in working when the stop cancels the running message in Dispatch"
+        }
+      ]
+    },
+    {
+      "version": "0.3.2",
+      "date": "2026-12-05",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Select and copy chat text and title, copy button on code blocks in Dispatch"
+        }
+      ]
+    },
+    {
+      "version": "0.3.1",
+      "date": "2026-12-05",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Keep focus in the Dispatch new task box when tab picks the login"
+        }
+      ]
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-05",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Clean up stale done tasks in Dispatch"
+        }
+      ]
+    },
+    {
+      "version": "0.2.3",
+      "date": "2026-12-05",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Use the same card keys on the Dispatch board and in the task view"
+        }
+      ]
+    },
+    {
+      "version": "0.2.2",
+      "date": "2026-12-05",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send queued messages now with Alt+Enter in Dispatch"
+        }
+      ]
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-05",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Copy the task title in Dispatch and free cards stuck in working"
+        }
+      ]
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-05",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Edit Dispatch messages Claude has not read yet with up"
+        }
+      ]
+    },
+    {
+      "version": "0.1.3",
+      "date": "2026-12-05",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Let a stopped Dispatch task go to done when a message was merged into its turn"
+        }
+      ]
+    },
+    {
+      "version": "0.1.2",
+      "date": "2026-12-05",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Keep Dispatch cards in working while a background job runs"
+        }
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-05",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Copy, cut and paste with Ctrl+Shift in Dispatch"
+        },
+        {
+          "kind": "fix",
+          "text": "Let a finished Dispatch task be marked done or archived while its dev server runs"
+        },
+        {
+          "kind": "fix",
+          "text": "Keep one Claude Code process per Dispatch task so cards stay in working"
+        },
+        {
+          "kind": "fix",
+          "text": "Show the working animation only on Dispatch cards in working"
+        }
+      ]
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-05",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Keep Dispatch cards in working while Claude waits on background tasks"
+        },
+        {
+          "kind": "fix",
+          "text": "Go back to the last card of a column when moving left or right in Dispatch"
+        },
+        {
+          "kind": "new",
+          "text": "Create Dispatch tasks with c instead of n"
+        },
+        {
+          "kind": "new",
+          "text": "Pin your last message at the top of a Dispatch chat"
+        },
+        {
+          "kind": "new",
+          "text": "Paste images into Dispatch chats, keep previews and outcomes in place, clickable links"
+        },
+        {
+          "kind": "fix",
+          "text": "Keep Dispatch cards in working while queued messages run, Ctrl+Enter marks done on the board"
+        },
+        {
+          "kind": "fix",
+          "text": "Start Dispatch runners after the app was updated in place"
+        },
+        {
+          "kind": "new",
+          "text": "Left arrow in an empty Dispatch reply goes back to the board"
+        },
+        {
+          "kind": "fix",
+          "text": "Forget the background job once a Dispatch turn starts"
+        },
+        {
+          "kind": "new",
+          "text": "Drop the todo column, box each login in the limits bar, larger reply font"
+        },
+        {
+          "kind": "new",
+          "text": "Take over sessions held by Claude background jobs in Dispatch"
+        },
+        {
+          "kind": "new",
+          "text": "Make done mean ready in Dispatch, add task inbox"
+        },
+        {
+          "kind": "fix",
+          "text": "Fit Dispatch tables to width, larger reply font, full scroll to end"
+        },
+        {
+          "kind": "new",
+          "text": "Show working row in Dispatch task view and keep tab in reply box"
+        },
+        {
+          "kind": "new",
+          "text": "Recall sent messages with up and down in Dispatch"
+        },
+        {
+          "kind": "fix",
+          "text": "Scroll Dispatch transcript half a page per page key"
+        },
+        {
+          "kind": "fix",
+          "text": "Make Dispatch page keys scroll and show 7-day reset day"
+        },
+        {
+          "kind": "new",
+          "text": "Keep Dispatch turns running after close, add ticket tags and stable card order"
+        },
+        {
+          "kind": "new",
+          "text": "Name Claude logins in Dispatch settings"
+        },
+        {
+          "kind": "new",
+          "text": "Add previews, login picker, all-login usage, narrow board and working animation to Dispatch"
+        },
+        {
+          "kind": "new",
+          "text": "Show Dispatch tool calls in code boxes"
+        },
+        {
+          "kind": "new",
+          "text": "Add Claude logins, usage bars, model and effort, markdown transcript to Dispatch"
+        },
+        {
+          "kind": "new",
+          "text": "Add Dispatch settings view, prompt-only new task and rename"
+        },
+        {
+          "kind": "new",
+          "text": "Add the Dispatch desktop app, a kanban board for Claude Code tasks"
+        }
+      ]
+    }
+  ],
+  "soroi-docs": [
+    {
+      "version": "0.3.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-06",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add docs desktop app with DOCX, PDF and Soroi Sync"
+        }
+      ]
+    }
+  ],
+  "soroi-notes": [
+    {
+      "version": "0.5.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.4.1",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.4.0",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-08",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Call timeless events any time and always show the calendar picker"
+        }
+      ]
+    },
+    {
+      "version": "0.2.2",
+      "date": "2026-12-05",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Use darker nordic surfaces for the Nord theme"
+        },
+        {
+          "kind": "fix",
+          "text": "Keep accent saturation in readable colors and use frost accent for Nord"
+        }
+      ]
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-02",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Switch Soroi Desktop apps to the Geist font"
+        }
+      ]
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-02",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Build notes for macOS and add its Homebrew formula"
+        }
+      ]
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-02",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Package notes for the AUR and Debian"
+        },
+        {
+          "kind": "new",
+          "text": "Make notes local-first with optional Soroi Sync"
+        },
+        {
+          "kind": "new",
+          "text": "Add Soroi Notes desktop app"
+        }
+      ]
+    }
+  ],
+  "soroi-photos": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send photos desktop crash and bug reports to Soroi Errors"
+        },
+        {
+          "kind": "new",
+          "text": "Add photos desktop app that backs up folders to Soroi Photos"
+        }
+      ]
+    }
+  ],
+  "soroi-secrets": [
+    {
+      "version": "0.3.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.1.3",
+      "date": "2026-12-08",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Scan and import 2FA codes and copy the code when a page has no field"
+        }
+      ]
+    },
+    {
+      "version": "0.1.2",
+      "date": "2026-12-06",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Ask for the master password after every secrets lock"
+        },
+        {
+          "kind": "new",
+          "text": "Animate the secrets connected page in the app theme"
+        }
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-06",
+      "changes": []
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-06",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add Soroi Sync and MCP relay to secrets desktop"
+        },
+        {
+          "kind": "new",
+          "text": "Add secrets desktop app with fill, run and backups"
+        }
+      ]
+    }
+  ],
+  "soroi-setup": [
+    {
+      "version": "0.5.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.4.2",
+      "date": "2026-12-05",
+      "changes": []
+    },
+    {
+      "version": "0.4.1",
+      "date": "2026-12-05",
+      "changes": []
+    },
+    {
+      "version": "0.4.0",
+      "date": "2026-12-04",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Set up Soroi Desktop on macOS with Homebrew and launch agents"
+        }
+      ]
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-02",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Serve the apt repository at apt.soroi.dev"
+        },
+        {
+          "kind": "new",
+          "text": "Publish a signed apt repository and add it in soroi-setup"
+        },
+        {
+          "kind": "new",
+          "text": "Package notes for the AUR and Debian"
+        }
+      ]
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-02",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Install the apps on Debian and Ubuntu with soroi-setup and install.sh"
+        }
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-01",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Pick apps, versions and the setup command on the desktop site"
+        }
+      ]
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-01",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Detect the desktop in soroi-setup and support Sway, i3, Niri, GNOME and KDE"
+        },
+        {
+          "kind": "fix",
+          "text": "Say when a soroi-setup dry run ends"
+        },
+        {
+          "kind": "new",
+          "text": "Add soroi-setup first-run setup CLI"
+        }
+      ]
+    }
+  ],
+  "soroi-sheets": [
+    {
+      "version": "0.5.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.4.0",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Open and export XLSX, ODS, CSV and TSV in sheets, add Ctrl+t and show in files in list"
+        },
+        {
+          "kind": "new",
+          "text": "Add copy as CSV, copy file path and show in files to sheets"
+        }
+      ]
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-06",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Date pulled sheets by the server's updatedAt"
+        }
+      ]
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-06",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add sharing and cell formats to sheets"
+        }
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-05",
+      "changes": []
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-04",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Pick ranges with drag, Shift and arrow keys in formulas"
+        },
+        {
+          "kind": "new",
+          "text": "Open sheets on the newest sheet, ready to type"
+        },
+        {
+          "kind": "new",
+          "text": "Add the sheets desktop app with formulas, CSV and Soroi Sync"
+        }
+      ]
+    }
+  ],
+  "soroi-time": [
+    {
+      "version": "0.5.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.4.0",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-06",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add billing rule, project multipliers and fix times to time"
+        }
+      ]
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-06",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add time, a timer for your hours in the tray and menu bar"
+        }
+      ]
+    }
+  ],
+  "standby": [
+    {
+      "version": "0.4.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-05",
+      "changes": []
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-04",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Run Standby on macOS with pmset and ioreg"
+        }
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-02",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Drop pacman-only assumptions in Skyline, Standby and Tailor"
+        }
+      ]
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-01",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add Standby power and idle settings app"
+        }
+      ]
+    }
+  ],
+  "tailor": [
+    {
+      "version": "0.5.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add title bar settings to Tailor appearance"
+        }
+      ]
+    },
+    {
+      "version": "0.4.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.3.1",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.2.2",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-05",
+      "changes": []
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-04",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Run Tailor on macOS with appearance, keyboard and pointer settings"
+        }
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-02",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Drop pacman-only assumptions in Skyline, Standby and Tailor"
+        }
+      ]
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-01",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Declare conflicts for Earshot, Tailor and Upkeep"
+        },
+        {
+          "kind": "new",
+          "text": "Add app shortcuts to Tailor on Hyprland"
+        },
+        {
+          "kind": "new",
+          "text": "Add Tailor settings and appearance app"
+        }
+      ]
+    }
+  ],
+  "tidings": [
+    {
+      "version": "0.4.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.3.1",
+      "date": "2026-12-09",
+      "changes": []
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.2.2",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-05",
+      "changes": []
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-04",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Run Tidings on macOS with a socket daemon and notification center"
+        }
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-02",
+      "changes": []
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-01",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Tidings the notification daemon with its own popups"
+        },
+        {
+          "kind": "new",
+          "text": "Add Tidings notification center"
+        }
+      ]
+    }
+  ],
+  "upkeep": [
+    {
+      "version": "0.8.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.7.0",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.6.0",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.5.3",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "List all apps on update in Beacon and open them on the Upkeep updates page"
+        }
+      ]
+    },
+    {
+      "version": "0.5.2",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show download progress, a mark button and keep the selection on space in Upkeep"
+        }
+      ]
+    },
+    {
+      "version": "0.5.1",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add update <app> to Beacon, opened in Upkeep with --update"
+        }
+      ]
+    },
+    {
+      "version": "0.5.0",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Mark packages with space to install or update several at once in Upkeep"
+        }
+      ]
+    },
+    {
+      "version": "0.4.1",
+      "date": "2026-12-07",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Pick search results with arrows, tab between pages and show the last steps of a job in Upkeep"
+        }
+      ]
+    },
+    {
+      "version": "0.4.0",
+      "date": "2026-12-05",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Ask for the password and show progress in Upkeep instead of a terminal"
+        }
+      ]
+    },
+    {
+      "version": "0.3.1",
+      "date": "2026-12-05",
+      "changes": []
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-04",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Run Upkeep on macOS with Homebrew and softwareupdate"
+        }
+      ]
+    },
+    {
+      "version": "0.2.4",
+      "date": "2026-12-03",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Run Upkeep jobs in the terminal when no polkit agent runs"
+        }
+      ]
+    },
+    {
+      "version": "0.2.3",
+      "date": "2026-12-03",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Run Upkeep updates in the background with pkexec"
+        }
+      ]
+    },
+    {
+      "version": "0.2.2",
+      "date": "2026-12-03",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Update one pacman or AUR package at a time in Upkeep"
+        }
+      ]
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-02",
+      "changes": []
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-02",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Make the Upkeep removal test pass on Debian"
+        },
+        {
+          "kind": "new",
+          "text": "Add apt support to Upkeep for Debian and Ubuntu"
+        }
+      ]
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-01",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Declare conflicts for Earshot, Tailor and Upkeep"
+        },
+        {
+          "kind": "fix",
+          "text": "Keep package tags inside the description column"
+        },
+        {
+          "kind": "new",
+          "text": "Add package search, install and remove to Upkeep"
+        }
+      ]
+    }
+  ],
+  "uplink": [
+    {
+      "version": "0.5.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.4.1",
+      "date": "2026-12-09",
+      "changes": []
+    },
+    {
+      "version": "0.4.0",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-05",
+      "changes": []
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-04",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Run Uplink on macOS with networksetup, scutil and system_profiler"
+        }
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-02",
+      "changes": []
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-01",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Declare conflicts with packages that own the same binary"
+        },
+        {
+          "kind": "fix",
+          "text": "Keep network row text clear of the connected tag in Uplink"
+        }
+      ]
+    }
+  ],
+  "viewfinder": [
+    {
+      "version": "0.4.0",
+      "date": "2026-12-09",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and bug reports to Soroi Errors from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.2.2",
+      "date": "2026-12-08",
+      "changes": []
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-05",
+      "changes": []
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-04",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Run Viewfinder on macOS with screencapture"
+        }
+      ]
+    },
+    {
+      "version": "0.1.2",
+      "date": "2026-12-03",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Float the Viewfinder overlay so tiled windows do not jump"
+        }
+      ]
+    },
+    {
+      "version": "0.1.1",
+      "date": "2026-12-02",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Switch Soroi Desktop apps to the Geist font"
+        },
+        {
+          "kind": "fix",
+          "text": "Stop the Viewfinder overlay from flashing on open"
+        }
+      ]
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-01",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Open the trimmer after a recording and the files app after the trimmer in Viewfinder"
+        },
+        {
+          "kind": "new",
+          "text": "Stop recordings from a bar next to the area in Viewfinder"
+        },
+        {
+          "kind": "fix",
+          "text": "Select the clicked window and save videos that play in Viewfinder"
+        },
+        {
+          "kind": "new",
+          "text": "Give the Viewfinder editor a cleaner tool bar and marks"
+        },
+        {
+          "kind": "fix",
+          "text": "Wait for the launcher to close before freezing the screen"
+        },
+        {
+          "kind": "new",
+          "text": "Add Viewfinder screenshot and recording app"
+        }
+      ]
+    }
+  ]
+}

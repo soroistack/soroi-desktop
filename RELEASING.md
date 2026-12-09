@@ -7,7 +7,8 @@ repository root:
 scripts/release.sh lookout 0.2.2
 ```
 
-It bumps the version in `apps/lookout/Cargo.toml`, commits `chore: release lookout-v0.2.2`,
+It bumps the version in `apps/lookout/Cargo.toml`, writes the release's `feat` and `fix` commits to
+`site/src/features/landing/changelog.json` (the app page and the GitHub release show them), commits `chore: release lookout-v0.2.2`,
 tags `lookout-v0.2.2` and pushes. CI skips that commit; the release workflow tests it instead.
 The tag starts `.github/workflows/release.yml`, which checks that the tag names an app in
 `apps/` and matches its `Cargo.toml`, and then runs two independent tracks:

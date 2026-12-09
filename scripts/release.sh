@@ -26,6 +26,8 @@ rm "$manifest.bak"
 cargo update --workspace --offline
 # The website shows the versions and which apps have a .deb. It changes there with its next deploy.
 scripts/site-versions.sh "$app"
+# The app pages list the changes of each release, from the feat and fix commits since the last tag.
+node site/scripts/changelog.ts "$app" "$v"
 
 # A first release can already have this version. Then there is nothing to commit.
 git diff --quiet || git commit -am "chore: release $tag"

@@ -90,14 +90,28 @@ jobs:
     needs: [check, build-linux]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: linux
           path: dist
+      # release.sh wrote this release's changes into the site's changelog.json.
+      - name: Write the release notes
+        env:
+          APP: ${{ needs.check.outputs.app }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          jq -r --arg app "$APP" --arg v "$VERSION" '
+            [.[$app][]? | select(.version == $v) | .changes[]] as $changes
+            | if ($changes | length) == 0 then "Build and packaging changes only."
+              else ($changes | map("- " + (if .kind == "fix" then "Fix: " else "" end) + .text) | join("\n")) end
+          ' site/src/features/landing/changelog.json > release-notes.md
+          cat release-notes.md
       - name: Create the release with the Linux archive
         uses: softprops/action-gh-release@v3.0.4
         with:
           name: ${{ needs.check.outputs.app }} ${{ needs.check.outputs.version }}
+          body_path: release-notes.md
           files: dist/*
 
   aur:
