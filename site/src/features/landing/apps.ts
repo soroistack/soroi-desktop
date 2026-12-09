@@ -14,6 +14,7 @@ import mailroomIcon from "~/assets/icons/mailroom.svg";
 import manifestIcon from "~/assets/icons/manifest.svg";
 import mooringsIcon from "~/assets/icons/moorings.svg";
 import notesIcon from "~/assets/icons/notes.svg";
+import photosIcon from "~/assets/icons/photos.svg";
 import secretsIcon from "~/assets/icons/secrets.svg";
 import sheetsIcon from "~/assets/icons/sheets.svg";
 import pinholeIcon from "~/assets/icons/pinhole.svg";
@@ -40,6 +41,7 @@ import mailroomShot from "~/assets/screenshots/mailroom.png";
 import manifestShot from "~/assets/screenshots/manifest.png";
 import mooringsShot from "~/assets/screenshots/moorings.png";
 import notesShot from "~/assets/screenshots/notes.png";
+import photosShot from "~/assets/screenshots/photos.png";
 import secretsShot from "~/assets/screenshots/secrets.png";
 import sheetsShot from "~/assets/screenshots/sheets.png";
 import pinholeShot from "~/assets/screenshots/pinhole.png";
@@ -64,7 +66,7 @@ export const GROUPS: { id: GroupId; title: string; platforms: string; note: stri
     id: "both",
     title: "Everyday",
     platforms: "Linux and macOS",
-    note: "The calendar and your notes hold your data, and a system monitor is useful on any computer.",
+    note: "The calendar, your notes and your photo backup hold your data, and a system monitor is useful on any computer.",
   },
   {
     id: "system",
@@ -587,6 +589,31 @@ export const APPS: DesktopApp[] = [
     dir: "soroi-time",
     install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-time`,
     web: "time",
+  },
+  {
+    id: "photos",
+    name: "Photos",
+    job: "Photo backup",
+    group: "both",
+    summary:
+      "Backs up the photo folders on your computer to Soroi Photos. Pick Pictures, your camera imports or a NAS folder, and new photos and videos upload by themselves, as they are. It runs in the tray and never deletes anything.",
+    facts: [
+      ["Originals", "RAW and video included, up to 8 GB per file. The library dates photos without EXIF in your computer's time zone."],
+      ["Once per file", "Each file is hashed and checked first, so photos already in the library, trashed ones too, are not sent again."],
+      ["Tray", "The tray or menu bar shows the file going up, pause, Sync now and when the last backup finished."],
+      ["Shell", "--sync-once runs one backup for scripts and cron, and --status prints the state for a status bar."],
+    ],
+    icon: photosIcon,
+    shot: {
+      src: photosShot,
+      alt: "Photos in light and dark: a backup uploading 4 of 141 files with a progress bar, two folders to back up, and the files sent lately",
+      width: 1600,
+      height: 1000,
+    },
+    systems: "Linux and macOS",
+    dir: "soroi-photos",
+    install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-photos`,
+    web: "photos",
   },
   {
     id: "burrow",

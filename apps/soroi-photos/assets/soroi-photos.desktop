@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Photos
+GenericName=Photo backup
+Comment=Backs up photo folders on this computer to Soroi Photos
+Exec=soroi-photos
+Icon=soroi-photos
+Terminal=false
+Categories=Graphics;Photography;Utility;
+Keywords=photos;backup;sync;upload;pictures;camera;soroi;
+StartupWMClass=soroi-photos
+Actions=Tray;
+
+[Desktop Action Tray]
+Name=Back up in the tray
+Exec=soroi-photos --tray

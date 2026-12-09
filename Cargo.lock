@@ -5445,6 +5445,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "soroi-photos"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "dirs",
+ "eframe",
+ "libc",
+ "png",
+ "serde_json",
+ "sha2",
+ "soroi-desktop-report",
+ "soroi-desktop-theme",
+ "tray-icon",
+ "ureq",
+ "winit",
+ "zbus",
+]
+
+[[package]]
 name = "soroi-secrets"
 version = "0.3.0"
 dependencies = [

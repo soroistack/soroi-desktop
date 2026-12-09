@@ -1,0 +1,4 @@
+Section: graphics
+Depends: ${gui:Depends}
+Recommends: xdg-utils, zenity
+Description: backs up photo folders on this computer to Soroi Photos, from the tray

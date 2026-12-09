@@ -515,6 +515,44 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       },
     ],
   },
+  photos: {
+    file: "~/.config/soroi-photos/settings",
+    writes: true,
+    keys: [
+      {
+        key: "folder",
+        default: "none",
+        meaning: "A folder to back up, with its subfolders. One line per folder. Add and remove them in the window.",
+      },
+      { key: "paused", default: "false", meaning: "true stops the backup until you resume it in the window or the tray." },
+      { key: "scan_minutes", default: "5", meaning: "How often the folders are looked through for new and changed files. 1 to 1440." },
+      { key: "theme", default: "system" },
+      CRASH_REPORTS,
+      {
+        key: "server",
+        default: "https://photos.soroi.dev",
+        meaning: "The Soroi Photos server that Connect uses. Set it in Settings before you connect.",
+      },
+    ],
+    files: [
+      {
+        paths: ["~/.config/soroi-photos/account"],
+        holds: "The Soroi server and API token, after you connect. Only you can read it.",
+      },
+      {
+        paths: ["~/.local/share/soroi-photos/index.json"],
+        holds: "Each backed-up file's size, modified time and SHA-256, so unchanged files are not read again.",
+      },
+      {
+        paths: ["~/.local/state/soroi-photos/status.json"],
+        holds: "What the backup in the tray does now, for the window and --status.",
+      },
+      {
+        paths: ["~/.config/autostart/soroi-photos-tray.desktop"],
+        holds: "Starts the backup in the tray at login. Connect turns it on; turn it off in Settings. Linux only.",
+      },
+    ],
+  },
   time: {
     file: "~/.config/soroi-time/settings",
     writes: true,
