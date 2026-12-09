@@ -5,6 +5,7 @@ use crate::app::App;
 use crate::sys::gtk::{self, Scheme, Swatch};
 use crate::sys::qt::{self, Style};
 use crate::theme::parts;
+use crate::theme::window::{self, Bar, Buttons, Side};
 use crate::theme::{Theme, W, motion};
 use crate::worker::Change;
 
@@ -23,6 +24,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             }
         }
     });
+
+    title_bar(ui, t);
 
     section(ui, t, "GTK theme", Some(&format!("{} installed", s.gtk_themes.len())));
     grid(ui, s.gtk_themes.len(), 180.0, 126.0, |ui, i, r| {
@@ -89,6 +92,55 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                 app.change(|x| x.qt.kvantum = name.clone(), Change::Qt(qt::Set::Kvantum(name.clone())));
             }
         });
+    }
+}
+
+/// The title bar of every Soroi Desktop app. Saved in ~/.config/soroi-desktop/window, not in a draft.
+fn title_bar(ui: &mut Ui, t: &Theme) {
+    let ctx = ui.ctx().clone();
+    let mut p = window::prefs(&ctx);
+    let before = p;
+    section(ui, t, "Title bar", Some("All Soroi apps"));
+    row(ui, t, "Who draws it", "Automatic draws the Soroi bar on GNOME, KDE and X11 desktops, and none on tiling compositors.", |ui| {
+        for (bar, label) in [(Bar::Auto, "Automatic"), (Bar::Own, "Soroi"), (Bar::System, "Desktop")] {
+            if parts::chip(ui, t, label, p.bar == bar).clicked() {
+                p.bar = bar;
+            }
+        }
+    });
+    if !window::own_bar(&p) {
+        let s = if p.bar == Bar::System {
+            "The desktop draws the title bar, so the button style below does not show."
+        } else {
+            "This desktop gives windows no title bar, so the button style below does not show. Pick Soroi to draw one anyway."
+        };
+        notice(ui, t, t.foam, s, None);
+    }
+    let left = p.side == Side::Left;
+    grid(ui, Buttons::ALL.len(), 170.0, 84.0, |ui, i, r| {
+        let b = Buttons::ALL[i];
+        let on = p.buttons == b;
+        let (resp, hover) = tile_resp(ui, r, "buttons", b.key());
+        let pa = ui.painter().clone();
+        pa.rect_filled(r, CornerRadius::same(10), t.overlay);
+        let bar = Rect::from_min_size(r.min + vec2(10.0, 10.0), vec2(r.width() - 20.0, 34.0));
+        pa.rect_filled(bar, CornerRadius::same(6), t.base);
+        window::sample(&pa, t, b, bar, left);
+        parts::text(&pa, pos2(r.min.x + 14.0, r.max.y - 20.0), Align2::LEFT_CENTER, b.label(), W::SemiBold, 12.5, t.text);
+        chosen(ui, t, r, on, hover);
+        if resp.clicked() {
+            p.buttons = b;
+        }
+    });
+    row(ui, t, "Buttons on the", "Same as GNOME follows the GNOME button layout setting, else right.", |ui| {
+        for (side, label) in [(Side::Auto, "Same as GNOME"), (Side::Left, "Left"), (Side::Right, "Right")] {
+            if parts::chip(ui, t, label, p.side == side).clicked() {
+                p.side = side;
+            }
+        }
+    });
+    if p != before {
+        window::set(&ctx, p);
     }
 }
 

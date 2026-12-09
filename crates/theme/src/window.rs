@@ -2,7 +2,7 @@
 //! draw their own title bar, which ignores the theme. Tiling compositors and macOS get none.
 //!
 //! The choice is shared by every Soroi Desktop app in `~/.config/soroi-desktop/window`.
-//! A right click on the bar changes it, and the other apps pick it up within seconds.
+//! A right click on the bar or Tailor's Appearance page changes it. The other apps pick it up within seconds.
 
 use std::path::PathBuf;
 use std::time::SystemTime;
@@ -387,6 +387,43 @@ fn glyph(p: &Painter, b: Btn, c: Pos2, s: f32, ink: Color32, maximized: bool) {
     }
 }
 
+/// The prefs the bar uses now. Reads the shared file at most every few seconds.
+pub fn prefs(ctx: &Context) -> Prefs {
+    state(ctx).prefs
+}
+
+/// Saves the prefs. This app and the other open apps pick them up within seconds.
+pub fn set(ctx: &Context, p: Prefs) {
+    save(&p);
+    // Marks the state old but keeps it, so state() sees a frame change and sends the command.
+    let id = Id::unique("soroi-window-prefs");
+    ctx.data_mut(|d| {
+        if let Some(st) = d.get_temp::<State>(id) {
+            d.insert_temp(id, State { checked: f64::NEG_INFINITY, stamp: None, ..st });
+        }
+    });
+    ctx.request_repaint();
+}
+
+/// A sample of the window buttons in one style, for a settings page.
+pub fn sample(p: &Painter, t: &Theme, style: Buttons, rect: Rect, left: bool) {
+    let (w, gap) = match style {
+        Buttons::Circles => (20.0, 8.0),
+        Buttons::Dots => (12.0, 8.0),
+        Buttons::Squares => (28.0, 2.0),
+        Buttons::Plain => (22.0, 4.0),
+    };
+    let order = if left { [Btn::Close, Btn::Min, Btn::Max] } else { [Btn::Min, Btn::Max, Btn::Close] };
+    let total = 3.0 * w + 2.0 * gap;
+    let mut x = if left { rect.min.x + 10.0 } else { rect.max.x - 10.0 - total };
+    for b in order {
+        let h = if style == Buttons::Squares { rect.height() - 8.0 } else { w };
+        let r = Rect::from_center_size(pos2(x + w / 2.0, rect.center().y), vec2(w, h));
+        paint_button(p, t, style, b, r, false, false, false, true, false);
+        x += w + gap;
+    }
+}
+
 fn menu(ui: &mut Ui, st: &State) {
     let mut p = st.prefs;
     ui.set_min_width(190.0);
@@ -408,12 +445,7 @@ fn menu(ui: &mut Ui, st: &State) {
         p.bar = Bar::System;
     }
     if p != st.prefs {
-        save(&p);
-        // Reads the file again on the next frame, here and in the other apps.
-        ui.ctx().data_mut(|d| d.remove::<State>(Id::unique("soroi-window-prefs")));
-        if p.bar == Bar::System {
-            ui.ctx().send_viewport_cmd(ViewportCommand::Decorations(true));
-        }
+        set(ui.ctx(), p);
         ui.close();
     }
 }

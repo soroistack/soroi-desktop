@@ -92,8 +92,8 @@ bar, the Tidings daemon, the Skyline bar, the Beacon clipboard history and the B
 you pick.
 
 On GNOME, KDE, Xfce and other desktops that frame windows, the apps draw their own title bar
-in the app's theme. Right-click it to pick the buttons (circles, colored dots, squares or icons
-only) and their side. The choice is shared by every app, in `~/.config/soroi-desktop/window`:
+in the app's theme. Pick the buttons (circles, colored dots, squares or icons only) and their side
+in Tailor under Appearance, or right-click the bar. The choice is shared by every app, in `~/.config/soroi-desktop/window`:
 
 ```
 title_bar = auto     # auto: own bar except on tiling compositors; own; system: the desktop's frame

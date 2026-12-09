@@ -4,7 +4,7 @@ Settings and appearance for a Hyprland desktop, in one window. On a fresh instal
 you otherwise set up by hand with nwg-look, qt6ct, Kvantum Manager and a few `gsettings` calls.
 Every change applies at once. There is no Apply button.
 
-- **Appearance**: light or dark preference, GTK theme, icon theme, Qt style and Kvantum theme.
+- **Appearance**: light or dark preference, the title bar of Soroi apps (who draws it, button style, side), GTK theme, icon theme, Qt style and Kvantum theme.
   Each theme shows as a small window drawn in its own colors, and each icon theme with its real icons.
 - **Fonts**: interface and monospace family and size, with a preview in the font itself, plus
   smoothing and hinting.
