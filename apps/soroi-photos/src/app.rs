@@ -485,10 +485,6 @@ impl App {
                 self.save();
             }
         });
-        // Reports need the app's Soroi Errors project.
-        if crate::ERRORS_DSN.is_empty() {
-            return;
-        }
         ui.add_space(8.0);
         card(t).show(ui, |ui| {
             ui.set_width(ui.available_width());

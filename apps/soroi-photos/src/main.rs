@@ -42,8 +42,7 @@ fn fail(e: impl std::fmt::Display) -> ! {
 }
 
 /// Where crash and bug reports go. A DSN is public: it can only send reports.
-/// Empty until the desktop-photos project exists in Soroi Errors.
-pub const ERRORS_DSN: &str = "";
+const ERRORS_DSN: &str = "https://de8578247db47c7661384a20cc393370@errors.soroi.dev/desktop-photos";
 
 pub fn now_ms() -> i64 {
     scan::millis(std::time::SystemTime::now())
@@ -55,10 +54,8 @@ pub fn web_url() -> String {
 }
 
 fn main() {
-    if !ERRORS_DSN.is_empty() {
-        let crash_reports = settings::Settings::load().crash_reports;
-        soroi_desktop_report::init("soroi-photos", ERRORS_DSN, env!("CARGO_PKG_VERSION"), crash_reports);
-    }
+    let crash_reports = settings::Settings::load().crash_reports;
+    soroi_desktop_report::init("soroi-photos", ERRORS_DSN, env!("CARGO_PKG_VERSION"), crash_reports);
     let args: Vec<String> = std::env::args().skip(1).collect();
     let has = |a: &str| args.iter().any(|x| x == a);
     if has("-h") || has("--help") {
