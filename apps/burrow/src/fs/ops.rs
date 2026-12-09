@@ -5,6 +5,8 @@ use std::io::{Read, Write};
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
@@ -14,6 +16,8 @@ pub enum JobMsg {
     Progress { done: u64, total: u64, name: String },
     /// The paths the job made, so the view can select them.
     Done(Result<Vec<PathBuf>, String>),
+    /// The first archive in `rest` is locked. The job ends after this, so the view can ask and start again.
+    Password { rest: Vec<PathBuf>, wrong: bool },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +47,7 @@ pub(super) struct Progress {
     done: u64,
     pub(super) total: u64,
     last: Instant,
+    pub(super) stop: Arc<AtomicBool>,
 }
 
 impl Progress {
@@ -55,12 +60,30 @@ impl Progress {
             self.ctx.request_repaint();
         }
     }
+
+    /// True after the user clicked Stop.
+    pub(super) fn stopped(&self) -> bool {
+        self.stop.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn send(&self, m: JobMsg) {
+        let _ = self.tx.send(m);
+    }
 }
 
 pub(super) fn spawn(ctx: egui::Context, work: impl FnOnce(&mut Progress) -> Result<Vec<PathBuf>, String> + Send + 'static) -> Receiver<JobMsg> {
+    spawn_stoppable(ctx, Arc::default(), work)
+}
+
+/// Like `spawn`. Setting `stop` asks the work to end early.
+pub(super) fn spawn_stoppable(
+    ctx: egui::Context,
+    stop: Arc<AtomicBool>,
+    work: impl FnOnce(&mut Progress) -> Result<Vec<PathBuf>, String> + Send + 'static,
+) -> Receiver<JobMsg> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let mut p = Progress { tx: tx.clone(), ctx: ctx.clone(), done: 0, total: 0, last: Instant::now() };
+        let mut p = Progress { tx: tx.clone(), ctx: ctx.clone(), done: 0, total: 0, last: Instant::now(), stop };
         let r = work(&mut p);
         let _ = tx.send(JobMsg::Done(r));
         ctx.request_repaint();

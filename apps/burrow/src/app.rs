@@ -1,6 +1,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -186,7 +187,26 @@ pub struct Job {
     pub name: String,
     clears_clip: bool,
     /// The archive name, or how many, for the toast when an archive job ends.
-    what: String,
+    pub what: String,
+    /// Set by the Stop button. Only archive jobs look at it.
+    stop: Arc<AtomicBool>,
+    /// Where an extract job puts the files and whether in a new folder, to start again after a password.
+    extract: Option<(PathBuf, bool)>,
+}
+
+impl Job {
+    pub fn stoppable(&self) -> bool {
+        matches!(self.kind, JobKind::Extract | JobKind::Compress)
+    }
+}
+
+/// A locked archive waits for its password. `wrong` says the last one did not fit.
+pub struct PasswordAsk {
+    pub archives: Vec<PathBuf>,
+    pub dest: PathBuf,
+    pub own_folder: bool,
+    pub wrong: bool,
+    pub text: String,
 }
 
 pub enum Confirm {
@@ -219,6 +239,7 @@ pub struct App {
     pub confirm: Option<Confirm>,
     /// Archives that wait for the user to open the folder to extract them into.
     pub extract_to: Option<Vec<PathBuf>>,
+    pub password: Option<PasswordAsk>,
     last_trash: Vec<Trashed>,
     select_after: Vec<String>,
     rename_after: Option<String>,
@@ -319,6 +340,7 @@ impl App {
             job: None,
             confirm: None,
             extract_to: None,
+            password: None,
             last_trash: Vec::new(),
             select_after: opts.select.or(select).into_iter().collect(),
             rename_after: None,
@@ -943,7 +965,8 @@ impl App {
             JobKind::Delete => ops::spawn_delete(ctx.clone(), paths),
             _ => ops::spawn_paste(ctx.clone(), paths, self.dir.clone(), kind == JobKind::Move),
         };
-        self.job = Some(Job { kind, count, rx, done: 0, total: 0, name: String::new(), clears_clip, what: String::new() });
+        let stop = Arc::default();
+        self.job = Some(Job { kind, count, rx, done: 0, total: 0, name: String::new(), clears_clip, what: String::new(), stop, extract: None });
     }
 
     /// The selected archives Burrow can open.
@@ -955,8 +978,19 @@ impl App {
         !self.in_trash() && self.job.is_none() && self.search.is_none() && !self.picking()
     }
 
-    fn start_archive_job(&mut self, kind: JobKind, count: usize, what: String, rx: Receiver<JobMsg>) {
-        self.job = Some(Job { kind, count, rx, done: 0, total: 0, name: String::new(), clears_clip: false, what });
+    /// Starts extracting `paths` into `dest`. `password` is for the first archive.
+    pub fn start_extract(&mut self, ctx: &egui::Context, paths: Vec<PathBuf>, dest: PathBuf, own_folder: bool, password: Option<String>) {
+        let stop: Arc<AtomicBool> = Arc::default();
+        let (count, what) = (paths.len(), Self::archives_label(&paths));
+        let rx = archive::spawn_extract(ctx.clone(), stop.clone(), paths, dest.clone(), own_folder, password);
+        let extract = Some((dest, own_folder));
+        self.job = Some(Job { kind: JobKind::Extract, count, rx, done: 0, total: 0, name: String::new(), clears_clip: false, what, stop, extract });
+    }
+
+    pub fn stop_job(&mut self) {
+        if let Some(j) = &self.job {
+            j.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 
     fn archives_label(paths: &[PathBuf]) -> String {
@@ -969,9 +1003,7 @@ impl App {
         if paths.is_empty() || !self.can_change_here() {
             return;
         }
-        let what = Self::archives_label(&paths);
-        let rx = archive::spawn_extract(ctx.clone(), paths.clone(), self.dir.clone(), own_folder);
-        self.start_archive_job(JobKind::Extract, paths.len(), what, rx);
+        self.start_extract(ctx, paths, self.dir.clone(), own_folder, None);
     }
 
     /// Starts "Extract to": the user opens a folder, then the bar at the bottom extracts there.
@@ -989,9 +1021,7 @@ impl App {
             return;
         }
         let Some(paths) = self.extract_to.take() else { return };
-        let what = Self::archives_label(&paths);
-        let rx = archive::spawn_extract(ctx.clone(), paths.clone(), self.dir.clone(), false);
-        self.start_archive_job(JobKind::Extract, paths.len(), what, rx);
+        self.start_extract(ctx, paths, self.dir.clone(), false, None);
     }
 
     /// Packs the selected items into a new zip file in this folder.
@@ -1000,8 +1030,10 @@ impl App {
         if paths.is_empty() || !self.can_change_here() {
             return;
         }
-        let what = archive::zip_name(&paths);
-        self.start_archive_job(JobKind::Compress, paths.len(), what, archive::spawn_compress(ctx.clone(), paths));
+        let (count, what) = (paths.len(), archive::zip_name(&paths));
+        let stop: Arc<AtomicBool> = Arc::default();
+        let rx = archive::spawn_compress(ctx.clone(), stop.clone(), paths);
+        self.job = Some(Job { kind: JobKind::Compress, count, rx, done: 0, total: 0, name: String::new(), clears_clip: false, what, stop, extract: None });
     }
 
     pub fn copy_path(&mut self, ctx: &egui::Context) {
@@ -1164,6 +1196,7 @@ impl App {
         }
 
         let mut finished = None;
+        let mut locked = None;
         if let Some(job) = &mut self.job {
             while let Ok(m) = job.rx.try_recv() {
                 match m {
@@ -1173,12 +1206,19 @@ impl App {
                         job.name = name;
                     }
                     JobMsg::Done(r) => finished = Some(r),
+                    JobMsg::Password { rest, wrong } => locked = Some((rest, wrong)),
                 }
             }
         }
         if let Some(r) = finished {
             let job = self.job.take().expect("job is running");
+            let asked = locked.is_some();
+            if let (Some((archives, wrong)), Some((dest, own_folder))) = (locked, job.extract.clone()) {
+                self.password = Some(PasswordAsk { archives, dest, own_folder, wrong, text: String::new() });
+            }
             match r {
+                // The archives before a locked one are done. The toast waits for the rest.
+                Ok(_) if asked => {}
                 Ok(made) => {
                     let what = format::count(job.count, "item", "items");
                     let title = match job.kind {
@@ -1290,7 +1330,7 @@ impl App {
         if self.bug.is_open() {
             return;
         }
-        if self.confirm.is_some() || self.net.dialog.is_some() {
+        if self.confirm.is_some() || self.net.dialog.is_some() || self.password.is_some() {
             return;
         }
         let find = Id::unique(FIND_ID);
@@ -1688,6 +1728,20 @@ impl App {
 }
 
 impl eframe::App for App {
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        // A running archive job would leave its hidden work folder. Stop it and wait a moment for its clean-up.
+        if let Some(job) = self.job.as_ref().filter(|j| j.stoppable()) {
+            job.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+            let until = Instant::now() + Duration::from_secs(3);
+            while let Some(left) = until.checked_duration_since(Instant::now()) {
+                match job.rx.recv_timeout(left) {
+                    Ok(JobMsg::Done(_)) | Err(_) => break,
+                    Ok(_) => {}
+                }
+            }
+        }
+    }
+
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         let in_path = ctx.memory(|m| m.has_focus(Id::unique(PATH_ID)));
         self.paste_key.watch(&raw_input.events, ctx.input(|i| i.modifiers.command));
@@ -1727,6 +1781,7 @@ impl eframe::App for App {
         self.bug.show(&ctx, &t);
         self.show_confirm(&ctx, &t);
         views::connect::show(&ctx, &t, self);
+        views::password::show(&ctx, &t, self);
         self.show_toast(&ctx, &t);
         self.screenshot(&ctx);
     }

@@ -10,7 +10,7 @@ url="https://github.com/soroistack/soroi-desktop"
 license=('MIT')
 depends=('gcc-libs' 'glibc' 'libglvnd' 'libxkbcommon' 'wayland' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'xdg-utils')
 optdepends=('glib2: move files on other drives to their trash'
-            'libarchive: extract and compress archives (bsdtar)'
+            'libarchive: extract rar, iso, deb and rpm files (bsdtar)'
             'gvfs: network shares and phones in the sidebar'
             'gvfs-mtp: Android phones'
             'gvfs-smb: Windows and NAS shares')

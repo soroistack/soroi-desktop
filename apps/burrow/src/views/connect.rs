@@ -72,7 +72,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
 }
 
 /// A labelled one-line text field in the style of the picker's name field.
-fn field(ui: &mut Ui, t: &Theme, label: &str, text: &mut String, password: bool, hint: &str) -> egui::Response {
+pub(super) fn field(ui: &mut Ui, t: &Theme, label: &str, text: &mut String, password: bool, hint: &str) -> egui::Response {
     let id = Id::unique(("burrow-connect-field", label));
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
     let focused = ui.ctx().memory(|m| m.has_focus(id));

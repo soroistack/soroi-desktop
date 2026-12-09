@@ -24,6 +24,17 @@ memmap2 = "0.9.12"
 rustc-hash = "2.1.3"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
 raw-window-handle = "0.6.2"
+zip = { version = "9.9.0", default-features = false, features = ["aes-crypto", "bzip2", "deflate-flate2-zlib-rs", "deflate64", "lzma", "xz"] }
+tar = "0.4.46"
+flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
+bzip2 = "0.6.1"
+lzma-rust2 = "0.26.0"
+ruzstd = "0.9.1"
+sevenz-rust2 = { version = "0.27.0", default-features = false, features = ["aes256", "bzip2", "deflate"] }
+
+[dev-dependencies]
+# Tests write 7z files to read back.
+sevenz-rust2 = { version = "0.27.0", default-features = false, features = ["aes256", "compress", "util"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 wayland-client = { version = "0.31.15", features = ["system"] }

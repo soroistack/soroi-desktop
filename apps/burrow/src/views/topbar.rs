@@ -60,6 +60,9 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                     app.open_search(&ctx);
                 }
             }
+            if app.job.as_ref().is_some_and(|j| j.stoppable()) && parts::icon_button(ui, t, Icon::X, false).on_hover_text("Stop").clicked() {
+                app.stop_job();
+            }
             status(ui, t, app);
             let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), H), Sense::hover());
             crumbs = r;
@@ -261,7 +264,8 @@ fn status(ui: &mut Ui, t: &Theme, app: &App) {
     let busy = app.job.is_some() || app.listing.loading || indexing;
     let label = if let Some(j) = &app.job {
         let pct = (j.done.saturating_mul(100)).checked_div(j.total).map(|p| format!(" {}%", p.min(100))).unwrap_or_default();
-        format!("{} {}{pct}", j.kind.verb(), format::count(j.count, "item", "items"))
+        let what = if j.stoppable() { j.what.clone() } else { format::count(j.count, "item", "items") };
+        format!("{} {what}{pct}", j.kind.verb())
     } else if app.search.is_some() {
         found
     } else {

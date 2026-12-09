@@ -16,9 +16,10 @@ left, the folder in the middle, a preview and the details of what you select on 
   and `Ctrl+Z` puts it back. Copies never overwrite: a taken name gets ` (copy)`.
 - **Archives.** Right-click a zip, tar, 7z, rar or iso to extract it here, into its own folder, or to a
   folder you open. An archive with one folder inside lands as that folder, a loose pile gets a folder
-  named after the archive. "Compress to zip" packs the selection. The side panel lists what an archive
-  holds. This uses `bsdtar` (Debian and Ubuntu: `sudo apt install libarchive-tools`), or tar, unzip, 7z
-  and unrar when it is missing.
+  named after the archive. "Compress to zip" packs the selection. Zip, tar (gz, xz, zst, bz2, lz) and 7z
+  are read by Burrow itself: they show progress, stop with the button next to it, and ask for the password
+  of a locked zip or 7z. Rar, iso, deb and rpm use `bsdtar` (Debian and Ubuntu: `sudo apt install
+  libarchive-tools`). The side panel lists what an archive holds.
 - **Kind tabs.** All, Folders, Images, Documents, Media and Code, with counts. `Tab` steps through them.
 - **Drives.** Mounted drives with free space, and GTK bookmarks from Nautilus and the file chooser.
 - **Phones and network shares.** The Network part of the sidebar lists plugged-in phones and mounted

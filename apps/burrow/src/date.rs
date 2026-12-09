@@ -19,6 +19,22 @@ pub fn local(t: i64) -> Option<(i32, u32, u32, u32, u32, u32)> {
     Some((tm.tm_year + 1900, tm.tm_mon as u32 + 1, tm.tm_mday as u32, tm.tm_hour as u32, tm.tm_min as u32, tm.tm_sec as u32))
 }
 
+/// Unix seconds for a local date and time, the reverse of `local`.
+pub fn from_local(y: i32, mo: u32, d: u32, h: u32, mi: u32, s: u32) -> Option<i64> {
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    tm.tm_year = y - 1900;
+    tm.tm_mon = mo as i32 - 1;
+    tm.tm_mday = d as i32;
+    tm.tm_hour = h as i32;
+    tm.tm_min = mi as i32;
+    tm.tm_sec = s as i32;
+    // Lets mktime find out whether summer time applies.
+    tm.tm_isdst = -1;
+    // SAFETY: mktime reads and normalizes our own tm.
+    let t = unsafe { libc::mktime(&mut tm) };
+    (t != -1).then_some(t as i64)
+}
+
 /// Table cell: `14:32` today, `Yesterday`, `3 Nov` this year, `3 Nov 2024` before.
 pub fn short(t: i64, now: i64) -> String {
     let (Some(a), Some(b)) = (local(t), local(now)) else { return String::new() };
