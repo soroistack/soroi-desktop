@@ -1,5 +1,6 @@
 pub mod connect;
 pub mod details;
+pub mod extract;
 pub mod files;
 pub mod pick;
 pub mod search;
@@ -24,6 +25,11 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         let bar = Rect::from_min_max(pos2(rect.min.x, rect.max.y - pick::H), rect.max);
         rect.max.y = bar.min.y - 12.0;
         pick::show(ui, t, app, bar);
+    }
+    if app.extract_to.is_some() && !picking {
+        let bar = Rect::from_min_max(pos2(rect.min.x, rect.max.y - extract::H), rect.max);
+        rect.max.y = bar.min.y - 12.0;
+        extract::show(ui, t, app, bar);
     }
     let side_r = Rect::from_min_size(rect.min, vec2(212.0, rect.height()));
     let main = Rect::from_min_max(pos2(side_r.max.x + 14.0, rect.min.y), rect.max);
@@ -85,7 +91,8 @@ pub fn kind_icon(k: Kind) -> Icon {
         Kind::Audio => Icon::Music,
         Kind::Document | Kind::Text => Icon::Doc,
         Kind::Program => Icon::Terminal,
-        Kind::Code | Kind::Archive | Kind::Other => Icon::File,
+        Kind::Archive => Icon::Archive,
+        Kind::Code | Kind::Other => Icon::File,
     }
 }
 

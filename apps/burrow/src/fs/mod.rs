@@ -1,3 +1,4 @@
+pub mod archive;
 pub mod ops;
 pub mod trash;
 
@@ -40,7 +41,8 @@ impl Kind {
             "rs" | "js" | "ts" | "tsx" | "jsx" | "py" | "go" | "c" | "h" | "cpp" | "hpp" | "java" | "kt" | "rb" | "php"
             | "lua" | "sh" | "bash" | "zsh" | "fish" | "json" | "toml" | "yaml" | "yml" | "xml" | "html" | "css" | "scss"
             | "sql" | "nix" | "vue" | "svelte" | "swift" | "zig" | "conf" | "ini" | "lock" => Kind::Code,
-            "zip" | "tar" | "gz" | "tgz" | "xz" | "zst" | "bz2" | "7z" | "rar" | "deb" | "rpm" | "iso" | "img" => Kind::Archive,
+            "zip" | "tar" | "gz" | "tgz" | "txz" | "tzst" | "tbz" | "tbz2" | "xz" | "zst" | "bz2" | "lz" | "lzma" | "7z" | "rar" | "deb" | "rpm" | "iso"
+            | "cpio" | "img" => Kind::Archive,
             "appimage" | "exe" | "bin" | "run" => Kind::Program,
             _ if exec => Kind::Program,
             _ => Kind::Other,

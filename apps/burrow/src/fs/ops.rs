@@ -21,6 +21,8 @@ pub enum JobKind {
     Copy,
     Move,
     Delete,
+    Extract,
+    Compress,
 }
 
 impl JobKind {
@@ -29,20 +31,22 @@ impl JobKind {
             JobKind::Copy => "Copying",
             JobKind::Move => "Moving",
             JobKind::Delete => "Deleting",
+            JobKind::Extract => "Extracting",
+            JobKind::Compress => "Compressing",
         }
     }
 }
 
-struct Progress {
+pub(super) struct Progress {
     tx: Sender<JobMsg>,
     ctx: egui::Context,
     done: u64,
-    total: u64,
+    pub(super) total: u64,
     last: Instant,
 }
 
 impl Progress {
-    fn add(&mut self, n: u64, name: &str) {
+    pub(super) fn add(&mut self, n: u64, name: &str) {
         self.done += n;
         // A message per chunk would flood the channel. Ten updates a second is smooth enough.
         if self.last.elapsed() > Duration::from_millis(100) {
@@ -53,7 +57,7 @@ impl Progress {
     }
 }
 
-fn spawn(ctx: egui::Context, work: impl FnOnce(&mut Progress) -> Result<Vec<PathBuf>, String> + Send + 'static) -> Receiver<JobMsg> {
+pub(super) fn spawn(ctx: egui::Context, work: impl FnOnce(&mut Progress) -> Result<Vec<PathBuf>, String> + Send + 'static) -> Receiver<JobMsg> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let mut p = Progress { tx: tx.clone(), ctx: ctx.clone(), done: 0, total: 0, last: Instant::now() };
@@ -114,7 +118,7 @@ pub fn spawn_delete(ctx: egui::Context, paths: Vec<PathBuf>) -> Receiver<JobMsg>
     })
 }
 
-fn remove(p: &Path) -> std::io::Result<()> {
+pub(super) fn remove(p: &Path) -> std::io::Result<()> {
     let m = fs::symlink_metadata(p)?;
     if m.is_dir() { fs::remove_dir_all(p) } else { fs::remove_file(p) }
 }
@@ -153,7 +157,7 @@ pub fn free_name(dir: &Path, name: &str, force_copy: bool) -> PathBuf {
 }
 
 /// `photo.tar.gz` splits as `photo` and `.tar.gz`, `.bashrc` keeps its dot.
-fn split_ext(name: &str) -> (&str, &str) {
+pub(super) fn split_ext(name: &str) -> (&str, &str) {
     let cut = if let Some(i) = name.find(".tar.") {
         Some(i)
     } else {

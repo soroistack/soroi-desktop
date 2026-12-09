@@ -9,7 +9,7 @@ use super::glyph;
 use crate::app::{App, RENAME_ID, SEARCH_ID};
 use crate::date;
 use crate::format;
-use crate::fs::{Entry, SortKey, Tab};
+use crate::fs::{Entry, SortKey, Tab, archive};
 use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Theme, W, font};
 
@@ -162,6 +162,9 @@ enum Act {
     Restore,
     EmptyTrash,
     Sort(SortKey),
+    Extract { own_folder: bool },
+    ExtractTo,
+    Compress,
 }
 
 pub fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
@@ -310,6 +313,9 @@ fn apply(ui: &Ui, app: &mut App, acts: Vec<Act>) {
             Act::Restore => app.restore_selected(&ctx),
             Act::EmptyTrash => app.ask_empty_trash(),
             Act::Sort(k) => app.sort_by(k),
+            Act::Extract { own_folder } => app.extract_selected(&ctx, own_folder),
+            Act::ExtractTo => app.ask_extract_to(),
+            Act::Compress => app.compress_selected(&ctx),
         }
     }
 }
@@ -346,6 +352,14 @@ fn item_menu(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, e: &Entry, in_trash: b
     item(ui, Icon::Copy, "Copy path", Some("Ctrl Shift C"), false, Act::CopyPath);
     item(ui, Icon::Pencil, "Rename", Some("F2"), false, Act::Rename);
     separator(ui, t);
+    if let Some((_, stem)) = archive::format(&e.name) {
+        item(ui, Icon::Download, "Extract here", None, false, Act::Extract { own_folder: false });
+        let folder = format!("Extract to \u{201c}{}\u{201d}", short(&stem));
+        item(ui, Icon::Folder, &folder, None, false, Act::Extract { own_folder: true });
+        item(ui, Icon::Forward, "Extract to...", None, false, Act::ExtractTo);
+    }
+    item(ui, Icon::Archive, "Compress to zip", None, false, Act::Compress);
+    separator(ui, t);
     item(ui, Icon::Trash, "Move to trash", Some("Del"), true, Act::Trash);
 }
 
@@ -371,6 +385,11 @@ fn folder_menu(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, in_trash: bool, has_
     item(ui, Icon::Copy, "Copy folder path", Some("Ctrl Shift C"), false, Act::CopyPath);
     let label = if hidden_on { "Hide hidden files" } else { "Show hidden files" };
     item(ui, if hidden_on { Icon::EyeOff } else { Icon::Eye }, label, Some("Ctrl H"), false, Act::Hidden);
+}
+
+/// A folder name short enough for a menu row.
+fn short(s: &str) -> String {
+    if s.chars().count() > 18 { s.chars().take(17).chain(['\u{2026}']).collect() } else { s.into() }
 }
 
 fn separator(ui: &mut Ui, t: &Theme) {

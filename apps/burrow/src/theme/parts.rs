@@ -51,6 +51,7 @@ pub enum Icon {
     Phone,
     Network,
     Eject,
+    Archive,
 }
 
 /// Paints an icon in a 16 px box scaled to `size`.
@@ -138,6 +139,11 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
             p.circle_filled(pt(3.0, 13.2), 1.2 * k, c);
             p.circle_filled(pt(13.0, 13.2), 1.2 * k, c);
             p.circle_filled(pt(8.0, 11.5), 1.2 * k, c);
+        }
+        Icon::Archive => {
+            closed(&[(2.0, 2.5), (14.0, 2.5), (14.0, 5.5), (2.0, 5.5)]);
+            line(&[(3.0, 5.5), (3.0, 13.5), (13.0, 13.5), (13.0, 5.5)]);
+            line(&[(6.5, 8.5), (9.5, 8.5)]);
         }
         Icon::Eject => {
             closed(&[(8.0, 3.0), (13.0, 9.0), (3.0, 9.0)]);

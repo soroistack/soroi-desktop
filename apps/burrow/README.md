@@ -10,10 +10,15 @@ left, the folder in the middle, a preview and the details of what you select on 
 - **Search everything.** `Ctrl+F` finds files and folders by name on the whole system as you type,
   with the best match first. It works from an index, so 15 million entries take about 10 ms. `Ctrl+Shift+F` looks at
   the text in files too.
-- **See before you open.** Images and text files preview in the side panel. Folders show how many
+- **See before you open.** Images, text files and archive contents preview in the side panel. Folders show how many
   items they hold.
 - **Safe changes.** Delete moves to the freedesktop trash, the same one your other file managers use,
   and `Ctrl+Z` puts it back. Copies never overwrite: a taken name gets ` (copy)`.
+- **Archives.** Right-click a zip, tar, 7z, rar or iso to extract it here, into its own folder, or to a
+  folder you open. An archive with one folder inside lands as that folder, a loose pile gets a folder
+  named after the archive. "Compress to zip" packs the selection. The side panel lists what an archive
+  holds. This uses `bsdtar` (Debian and Ubuntu: `sudo apt install libarchive-tools`), or tar, unzip, 7z
+  and unrar when it is missing.
 - **Kind tabs.** All, Folders, Images, Documents, Media and Code, with counts. `Tab` steps through them.
 - **Drives.** Mounted drives with free space, and GTK bookmarks from Nautilus and the file chooser.
 - **Phones and network shares.** The Network part of the sidebar lists plugged-in phones and mounted

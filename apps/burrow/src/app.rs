@@ -9,6 +9,7 @@ use eframe::egui::{
     PointerButton, Rect, Sense, Stroke, StrokeKind, Ui, ViewportCommand, pos2, vec2,
 };
 
+use crate::fs::archive;
 use crate::fs::ops::{self, JobKind, JobMsg};
 use crate::fs::trash::{Trash, Trashed};
 use crate::fs::{self, Entry, SortKey, Tab};
@@ -184,6 +185,8 @@ pub struct Job {
     pub total: u64,
     pub name: String,
     clears_clip: bool,
+    /// The archive name, or how many, for the toast when an archive job ends.
+    what: String,
 }
 
 pub enum Confirm {
@@ -214,6 +217,8 @@ pub struct App {
     pub clip: Option<Clip>,
     pub job: Option<Job>,
     pub confirm: Option<Confirm>,
+    /// Archives that wait for the user to open the folder to extract them into.
+    pub extract_to: Option<Vec<PathBuf>>,
     last_trash: Vec<Trashed>,
     select_after: Vec<String>,
     rename_after: Option<String>,
@@ -313,6 +318,7 @@ impl App {
             clip: None,
             job: None,
             confirm: None,
+            extract_to: None,
             last_trash: Vec::new(),
             select_after: opts.select.or(select).into_iter().collect(),
             rename_after: None,
@@ -937,7 +943,65 @@ impl App {
             JobKind::Delete => ops::spawn_delete(ctx.clone(), paths),
             _ => ops::spawn_paste(ctx.clone(), paths, self.dir.clone(), kind == JobKind::Move),
         };
-        self.job = Some(Job { kind, count, rx, done: 0, total: 0, name: String::new(), clears_clip });
+        self.job = Some(Job { kind, count, rx, done: 0, total: 0, name: String::new(), clears_clip, what: String::new() });
+    }
+
+    /// The selected archives Burrow can open.
+    pub fn selected_archives(&self) -> Vec<PathBuf> {
+        self.selected().iter().filter(|e| !e.dir && archive::is_archive(&e.name)).map(|e| e.path.clone()).collect()
+    }
+
+    fn can_change_here(&self) -> bool {
+        !self.in_trash() && self.job.is_none() && self.search.is_none() && !self.picking()
+    }
+
+    fn start_archive_job(&mut self, kind: JobKind, count: usize, what: String, rx: Receiver<JobMsg>) {
+        self.job = Some(Job { kind, count, rx, done: 0, total: 0, name: String::new(), clears_clip: false, what });
+    }
+
+    fn archives_label(paths: &[PathBuf]) -> String {
+        if paths.len() == 1 { ops::name_of(&paths[0]) } else { format::count(paths.len(), "archive", "archives") }
+    }
+
+    /// Extracts the selected archives into this folder. `own_folder` keeps even a single top item in a new folder.
+    pub fn extract_selected(&mut self, ctx: &egui::Context, own_folder: bool) {
+        let paths = self.selected_archives();
+        if paths.is_empty() || !self.can_change_here() {
+            return;
+        }
+        let what = Self::archives_label(&paths);
+        let rx = archive::spawn_extract(ctx.clone(), paths.clone(), self.dir.clone(), own_folder);
+        self.start_archive_job(JobKind::Extract, paths.len(), what, rx);
+    }
+
+    /// Starts "Extract to": the user opens a folder, then the bar at the bottom extracts there.
+    pub fn ask_extract_to(&mut self) {
+        let paths = self.selected_archives();
+        if !paths.is_empty() && !self.picking() {
+            self.extract_to = Some(paths);
+        }
+    }
+
+    pub fn extract_to_here(&mut self, ctx: &egui::Context) {
+        if !self.can_change_here() {
+            let why = if self.in_trash() { "Not into the trash" } else { "Open a folder first" };
+            self.toast(false, "Cannot extract here", why);
+            return;
+        }
+        let Some(paths) = self.extract_to.take() else { return };
+        let what = Self::archives_label(&paths);
+        let rx = archive::spawn_extract(ctx.clone(), paths.clone(), self.dir.clone(), false);
+        self.start_archive_job(JobKind::Extract, paths.len(), what, rx);
+    }
+
+    /// Packs the selected items into a new zip file in this folder.
+    pub fn compress_selected(&mut self, ctx: &egui::Context) {
+        let paths: Vec<PathBuf> = self.selected().iter().map(|e| e.path.clone()).collect();
+        if paths.is_empty() || !self.can_change_here() {
+            return;
+        }
+        let what = archive::zip_name(&paths);
+        self.start_archive_job(JobKind::Compress, paths.len(), what, archive::spawn_compress(ctx.clone(), paths));
     }
 
     pub fn copy_path(&mut self, ctx: &egui::Context) {
@@ -1121,8 +1185,15 @@ impl App {
                         JobKind::Copy => format!("Copied {what}"),
                         JobKind::Move => format!("Moved {what}"),
                         JobKind::Delete => format!("Deleted {what} for good"),
+                        JobKind::Extract => format!("Extracted {}", job.what),
+                        JobKind::Compress => format!("Made {}", made.first().map(|p| ops::name_of(p)).unwrap_or(job.what.clone())),
                     };
-                    self.toast(true, &title, &fs::tilde(&self.dir, &self.home));
+                    let detail = match (job.kind, made.as_slice()) {
+                        (JobKind::Extract, [one]) if one.parent() == Some(self.dir.as_path()) => format!("Made {}", ops::name_of(one)),
+                        (JobKind::Extract, [one]) => format!("Made {}", fs::tilde(one, &self.home)),
+                        _ => fs::tilde(&self.dir, &self.home),
+                    };
+                    self.toast(true, &title, &detail);
                     let here: Vec<String> = made.iter().filter(|p| p.parent() == Some(self.dir.as_path())).map(|p| ops::name_of(p)).collect();
                     if !here.is_empty() {
                         self.select_after = here;
@@ -1347,6 +1418,8 @@ impl App {
                 self.table.dirty = true;
             } else if self.picking() {
                 self.pick_cancel(ctx);
+            } else if self.extract_to.is_some() {
+                self.extract_to = None;
             } else {
                 self.sel.clear();
             }
@@ -1359,6 +1432,9 @@ impl App {
         }
         if self.picking() && press(Key::Enter, Modifiers::COMMAND) {
             self.pick_accept(ctx);
+        }
+        if self.extract_to.is_some() && self.search.is_none() && press(Key::Enter, Modifiers::COMMAND) {
+            self.extract_to_here(ctx);
         }
         if press(Key::Enter, Modifiers::NONE) {
             self.open_selected(ctx);

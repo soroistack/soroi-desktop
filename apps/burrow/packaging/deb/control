@@ -1,5 +1,5 @@
 Section: utils
 Depends: ${gui:Depends}, xdg-utils
-Recommends: libglib2.0-bin
+Recommends: libglib2.0-bin, libarchive-tools
 Suggests: gvfs-backends, gvfs-fuse
 Description: fast, keyboard-friendly file browser with previews and a trash

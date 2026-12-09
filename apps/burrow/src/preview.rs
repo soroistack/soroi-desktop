@@ -6,7 +6,7 @@ use std::sync::mpsc::{self, Receiver};
 
 use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
 
-use crate::fs::{Entry, Kind};
+use crate::fs::{Entry, Kind, archive};
 use crate::search::text::MAX_BYTES;
 
 const MAX_IMAGE_BYTES: u64 = 80 << 20;
@@ -63,12 +63,16 @@ impl Previewer {
         }
         self.current = Some(Preview::Loading);
         let (tx, rx) = mpsc::channel();
-        let path = e.path.clone();
+        let (path, size) = (e.path.clone(), e.size);
         let ctx2 = ctx.clone();
         std::thread::spawn(move || {
             let out = match kind {
                 What::Image => image(&path),
                 What::Text => text(&path, line),
+                What::Archive => match archive::contents(&path, size, TEXT_LINES) {
+                    Some((lines, more)) => Loaded::Text(lines, more, None),
+                    None => Loaded::None,
+                },
                 What::Nothing => Loaded::None,
             };
             let _ = tx.send(out);
@@ -97,6 +101,8 @@ enum What {
     Nothing,
     Image,
     Text,
+    /// The list of files inside.
+    Archive,
 }
 
 fn kind_of(e: &Entry) -> What {
@@ -107,6 +113,7 @@ fn kind_of(e: &Entry) -> What {
     match e.kind {
         Kind::Image if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp") && e.size <= MAX_IMAGE_BYTES => What::Image,
         Kind::Text | Kind::Code => What::Text,
+        Kind::Archive if archive::is_archive(&e.name) => What::Archive,
         // Files without an extension are often text: READMEs, configs, scripts.
         Kind::Other | Kind::Program if e.size < 1 << 20 => What::Text,
         _ => What::Nothing,
