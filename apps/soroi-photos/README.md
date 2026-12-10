@@ -30,8 +30,26 @@ soroi-photos --status     # prints "Up to date. Last synced 5 min ago." For stat
 soroi-photos --demo       # made-up folders and progress, for screenshots
 ```
 
-Connecting turns on "Back up in the tray at login" (Linux: `~/.config/autostart/soroi-photos-tray.desktop`).
-Turn it off in Settings. On macOS, `brew services start soroi-photos` keeps the menu bar item running.
+`scripts/shot.sh <out.png> --demo [--settings]` saves a screenshot from a hidden Hyprland output.
+
+## Runs in the background
+
+The backup runs in the tray process, not in the window. Closing the window does not stop it. "Quit" in
+the tray menu stops it until the next login. Settings shows whether it runs now, with "Start backup"
+when it does not.
+
+Connecting turns on "Start at login". On Linux with systemd, this is the user service
+`~/.config/systemd/user/soroi-photos.service`. It starts with the graphical session and starts again
+10 seconds after a crash. Hyprland and Sway start it too: they do not read `~/.config/autostart`.
+Without systemd, Photos writes `~/.config/autostart/soroi-photos-tray.desktop` instead. Version 0.1.0
+wrote only that file. The next start moves it to the service.
+
+```
+systemctl --user status soroi-photos   # runs?
+journalctl --user -u soroi-photos      # its log
+```
+
+On macOS, `brew services start soroi-photos` keeps the menu bar item running.
 
 ## Files
 

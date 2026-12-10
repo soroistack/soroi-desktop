@@ -18,18 +18,21 @@ mod theme;
 #[cfg(target_os = "linux")]
 mod tray;
 mod tray_menu;
+mod ui;
 
 use eframe::egui;
 
-const USAGE: &str = "usage: soroi-photos [--tray | --sync-once | --status] [--demo] [--settings] [--theme <name>]
+const USAGE: &str = "usage: soroi-photos [--tray | --sync-once | --status] [--demo] [--settings] [--theme <name>] [--screenshot <png>]
 
   (none)       Opens the window: the folders to back up, progress and Settings.
   --tray       Runs the backup in the tray (Linux) or the menu bar (macOS). Its menu shows progress,
                pause and \"last synced\". The backup keeps running when the window closes.
+               \"Start at login\" in Settings runs it as the systemd user service soroi-photos.service.
   --sync-once  Backs the folders up once in the foreground, then exits. For scripts and cron.
   --status     Prints what the backup does now and when it last finished. For status bars.
   --demo       Shows made-up folders and progress, for screenshots. Nothing is saved or sent.
   --settings   Opens on Settings.
+  --screenshot Saves the window as a PNG and exits. Use it with --demo.
   --theme      system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
                catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
 
@@ -67,6 +70,7 @@ fn main() {
         return;
     }
     let mut theme = None;
+    let mut screenshot = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -74,6 +78,11 @@ fn main() {
                 i += 1;
                 let key = args.get(i).map(String::as_str).unwrap_or_default();
                 theme = Some(theme::Choice::from_key(key).unwrap_or_else(|| fail(format!("unknown theme {key}\n\n{USAGE}"))));
+            }
+            "--screenshot" => {
+                i += 1;
+                let path = args.get(i).unwrap_or_else(|| fail(format!("--screenshot needs a file\n\n{USAGE}")));
+                screenshot = Some(std::path::PathBuf::from(path));
             }
             "--tray" | "--sync-once" | "--status" | "--demo" | "--settings" => {}
             other => fail(format!("unknown argument {other}\n\n{USAGE}")),
@@ -99,8 +108,11 @@ fn main() {
     }
     if has("--tray") {
         if instance::is_running(instance::Kind::Tray) {
-            fail("the backup runs in the tray already.");
+            eprintln!("soroi-photos: the backup runs in the tray already.");
+            // 2 tells systemd not to start it again. See autostart::unit_text.
+            std::process::exit(2);
         }
+        autostart::migrate();
         let _claim = instance::claim(instance::Kind::Tray);
         #[cfg(target_os = "linux")]
         let res = tray::run();
@@ -124,8 +136,12 @@ fn main() {
         viewport = viewport.with_icon(egui::IconData { rgba: p.rgba, width: p.width, height: p.height });
     }
     let viewport = crate::theme::window::viewport(viewport);
-    let native = eframe::NativeOptions { viewport, ..Default::default() };
-    let opts = app::Options { demo: has("--demo"), theme, settings: has("--settings") };
+    let mut native = eframe::NativeOptions { viewport, ..Default::default() };
+    if screenshot.is_some() {
+        // Without vsync the app renders on a hidden workspace too.
+        native.glow_options.vsync = false;
+    }
+    let opts = app::Options { demo: has("--demo"), theme, settings: has("--settings"), screenshot };
     if let Err(e) = eframe::run_native("Photos", native, Box::new(move |cc| Ok(Box::new(app::App::new(cc, opts))))) {
         fail(e);
     }

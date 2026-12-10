@@ -45,8 +45,10 @@ pub fn claim(kind: Kind) -> Claim {
 }
 
 fn spawn(args: &[&str]) {
+    use std::os::unix::process::CommandExt;
+    // Its own process group: a terminal that closes does not take the tray with it.
     if let Ok(exe) = std::env::current_exe()
-        && let Err(e) = std::process::Command::new(exe).args(args).spawn()
+        && let Err(e) = std::process::Command::new(exe).args(args).process_group(0).spawn()
     {
         eprintln!("soroi-photos: cannot start {}: {e}", exe_label(args));
     }
@@ -63,9 +65,9 @@ pub fn open_window() {
     }
 }
 
-/// Starts the tray, which runs the sync, unless it runs already.
+/// Starts the tray, which runs the sync, unless it runs already. Through systemd when it keeps the tray running.
 pub fn start_tray() {
-    if !is_running(Kind::Tray) {
+    if !is_running(Kind::Tray) && !crate::autostart::start_service() {
         spawn(&["--tray"]);
     }
 }

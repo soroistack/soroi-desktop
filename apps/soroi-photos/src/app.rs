@@ -4,16 +4,18 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{
-    self, Align, Color32, CornerRadius, Frame, Layout, Margin, ProgressBar, RichText, Sense, Stroke, TextEdit, Ui, vec2,
+    self, Align, Color32, ColorImage, CornerRadius, Frame, Layout, Margin, ProgressBar, RichText, Sense, Ui, vec2,
 };
 
 use crate::account::Account;
 use crate::settings::Settings;
 use crate::status::{Phase, Status};
 use crate::theme::{Choice, Palette, Theme, W, font};
+use crate::ui::{self, Btn, Icon};
 use crate::{engine, instance, pick, signin, tray_menu};
 
 const POLL: Duration = Duration::from_secs(1);
@@ -22,6 +24,15 @@ pub struct Options {
     pub demo: bool,
     pub theme: Option<Choice>,
     pub settings: bool,
+    pub screenshot: Option<PathBuf>,
+}
+
+struct Shot {
+    path: PathBuf,
+    frames: usize,
+    requested: bool,
+    image: Arc<Mutex<Option<Arc<ColorImage>>>>,
+    started: Instant,
 }
 
 pub struct App {
@@ -43,6 +54,7 @@ pub struct App {
     typed: Option<String>,
     error: Option<String>,
     demo: bool,
+    shot: Option<Shot>,
 }
 
 impl App {
@@ -74,7 +86,17 @@ impl App {
             typed: None,
             error: None,
             demo: opts.demo,
+            shot: opts.screenshot.map(|path| Shot {
+                path,
+                frames: 0,
+                requested: false,
+                image: Arc::new(Mutex::new(None)),
+                started: Instant::now(),
+            }),
         };
+        if !opts.demo {
+            crate::autostart::migrate();
+        }
         app.refresh();
         app
     }
@@ -177,31 +199,20 @@ impl App {
 }
 
 fn accent(t: &Theme) -> Color32 {
-    t.foam
+    t.iris
 }
 
 /// Cards stand apart by their tone, not by a border.
 fn card(t: &Theme) -> Frame {
-    Frame::new().fill(t.surface).corner_radius(CornerRadius::same(12)).inner_margin(Margin::same(14))
+    Frame::new().fill(t.surface).corner_radius(CornerRadius::same(12)).inner_margin(Margin::same(16))
 }
 
-fn button(ui: &mut Ui, label: &str, fill: Color32, text: Color32) -> egui::Response {
-    ui.add(
-        egui::Button::new(RichText::new(label).font(font(W::SemiBold, 14.0)).color(text))
-            .fill(fill)
-            .stroke(Stroke::NONE)
-            .corner_radius(CornerRadius::same(8))
-            .min_size(vec2(88.0, 34.0)),
-    )
-    .on_hover_cursor(egui::CursorIcon::PointingHand)
+fn primary(ui: &mut Ui, t: &Theme, label: &str) -> egui::Response {
+    ui::button(ui, t, label, Btn::Primary, None)
 }
 
 fn quiet_button(ui: &mut Ui, t: &Theme, label: &str) -> egui::Response {
-    button(ui, label, t.overlay, t.text)
-}
-
-fn label(text: &str, t: &Theme) -> RichText {
-    RichText::new(text).font(font(W::Medium, 12.0)).color(t.subtle)
+    ui::button(ui, t, label, Btn::Secondary, None)
 }
 
 /// 4812 as "4,812".
@@ -258,11 +269,11 @@ impl App {
                     let url = p.url.clone();
                     ui.horizontal(|ui| {
                         ui.hyperlink_to(RichText::new("Open the page again").color(a), url);
-                        if ui.button("Cancel").clicked() {
+                        if ui::button(ui, t, "Cancel", Btn::Ghost, None).clicked() {
                             self.connect = None;
                         }
                     });
-                } else if button(ui, "Connect to Soroi", a, t.on_accent(a)).clicked() {
+                } else if primary(ui, t, "Connect to Soroi").clicked() {
                     self.start_connect(ui.ctx());
                 }
                 return;
@@ -272,11 +283,11 @@ impl App {
                 let text = if self.settings.folders.is_empty() { "Add a folder to start" } else { "The backup is not running" };
                 ui.label(RichText::new(text).font(font(W::SemiBold, 18.0)));
                 ui.label(
-                    RichText::new(format!("Connected as {}. The backup runs in the tray.", account.email)).color(t.subtle),
+                    RichText::new(format!("Connected as {}. New photos are backed up while the backup runs.", account.email)).color(t.subtle),
                 );
                 if !self.settings.folders.is_empty() {
                     ui.add_space(10.0);
-                    if button(ui, "Start backup", a, t.on_accent(a)).clicked() && !self.demo {
+                    if primary(ui, t, "Start backup").clicked() && !self.demo {
                         instance::start_tray();
                     }
                 }
@@ -312,7 +323,7 @@ impl App {
             ui.add_space(10.0);
             ui.horizontal(|ui| {
                 let (text, next) = if paused { ("Resume", false) } else { ("Pause", true) };
-                if button(ui, text, a, t.on_accent(a)).clicked() {
+                if primary(ui, t, text).clicked() {
                     self.set_paused(next);
                 }
                 if quiet_button(ui, t, "Sync now").clicked() && !self.demo {
@@ -328,28 +339,33 @@ impl App {
     fn folders_card(&mut self, ui: &mut Ui, t: &Theme) {
         card(t).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(label("Folders to back up", t));
+            ui.label(ui::heading("Folders to back up", t));
             ui.add_space(4.0);
             if self.settings.folders.is_empty() {
                 ui.label(RichText::new("No folders yet. Subfolders are backed up too.").color(t.subtle));
             }
             let mut remove = None;
             for (i, f) in self.settings.folders.iter().enumerate() {
-                ui.horizontal(|ui| {
-                    let missing = !self.demo && !f.is_dir();
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.small_button("Remove").on_hover_text("Stops backing it up. The library keeps its photos.").clicked() {
-                            remove = Some(i);
-                        }
-                        if missing {
-                            ui.label(RichText::new("not found").color(t.love).font(font(W::Regular, 12.0)));
-                        }
-                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                            ui.add(egui::Label::new(RichText::new(short(f)).font(font(W::Mono, 13.0))).truncate())
-                                .on_hover_text(f.display().to_string());
+                let missing = !self.demo && !f.is_dir();
+                Frame::new().fill(t.base).corner_radius(CornerRadius::same(8)).inner_margin(Margin::symmetric(12, 4)).show(
+                    ui,
+                    |ui| {
+                        let size = vec2(ui.available_width(), 30.0);
+                        ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
+                            if ui::icon_button(ui, t, Icon::Trash, "Stop backing it up. The library keeps its photos.").clicked()
+                            {
+                                remove = Some(i);
+                            }
+                            if missing {
+                                ui.label(RichText::new("not found").color(t.love).font(font(W::Medium, 12.0)));
+                            }
+                            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                                ui.add(egui::Label::new(RichText::new(short(f)).font(font(W::Mono, 13.0))).truncate())
+                                    .on_hover_text(f.display().to_string());
+                            });
                         });
-                    });
-                });
+                    },
+                );
             }
             if let Some(i) = remove {
                 self.settings.folders.remove(i);
@@ -357,7 +373,7 @@ impl App {
             }
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                if quiet_button(ui, t, "Add folder…").clicked() && !self.demo {
+                if ui::button(ui, t, "Add folder…", Btn::Secondary, Some(Icon::Plus)).clicked() && !self.demo {
                     pick::folder(self.pick_tx.clone(), ui.ctx().clone());
                 }
                 let pictures = dirs::picture_dir().filter(|p| p.is_dir());
@@ -372,9 +388,10 @@ impl App {
                 let mut add = None;
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    let edit = ui.add(TextEdit::singleline(typed).hint_text("/home/you/Pictures").desired_width(ui.available_width() - 70.0));
+                    let w = ui.available_width() - 88.0;
+                    let edit = ui::field(ui, t, egui::Id::unique("photos-typed-folder"), typed, "/home/you/Pictures", w);
                     let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                    if ui.button("Add").clicked() || enter {
+                    if quiet_button(ui, t, "Add").clicked() || enter {
                         add = Some(PathBuf::from(typed.trim()));
                     }
                 });
@@ -397,7 +414,7 @@ impl App {
         card(t).show(ui, |ui| {
             ui.set_width(ui.available_width());
             if !s.recent.is_empty() {
-                ui.label(label("Sent lately", t));
+                ui.label(ui::heading("Sent lately", t));
                 for f in &s.recent {
                     ui.add(egui::Label::new(RichText::new(short(Path::new(f))).font(font(W::Mono, 12.0))).truncate());
                 }
@@ -406,7 +423,7 @@ impl App {
                 if !s.recent.is_empty() {
                     ui.add_space(8.0);
                 }
-                ui.label(label("Not backed up", t));
+                ui.label(ui::heading("Not backed up", t));
                 for (f, why) in &s.refused {
                     ui.add(
                         egui::Label::new(
@@ -421,17 +438,17 @@ impl App {
 
     fn settings_view(&mut self, ui: &mut Ui, t: &Theme) {
         ui.label(RichText::new("Settings").font(font(W::SemiBold, 20.0)));
-        ui.add_space(8.0);
+        ui.add_space(4.0);
         card(t).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(label("Soroi Photos", t));
+            ui.label(ui::heading("Soroi Photos", t));
             if let Some(a) = self.account.clone() {
                 ui.label(format!("Connected to {} as {}.", a.server, a.email));
                 ui.label(
-                    RichText::new("Disconnect stops the backup on this computer. The library keeps every photo.")
-                        .color(t.subtle),
+                    RichText::new("Disconnect stops the backup on this computer. The library keeps every photo.").color(t.subtle),
                 );
-                if ui.button("Disconnect").clicked() && !self.demo {
+                ui.add_space(4.0);
+                if quiet_button(ui, t, "Disconnect").clicked() && !self.demo {
                     Account::forget();
                     self.account = None;
                 }
@@ -439,14 +456,16 @@ impl App {
                 ui.label("Finish in the browser. It asks you to confirm.");
                 let url = p.url.clone();
                 ui.hyperlink_to(RichText::new("Open the page again").color(accent(t)), url);
-                if ui.button("Cancel").clicked() {
+                if ui::button(ui, t, "Cancel", Btn::Ghost, None).clicked() {
                     self.connect = None;
                 }
             } else {
                 ui.label(RichText::new("The server to back up to.").color(t.subtle));
-                ui.add(TextEdit::singleline(&mut self.settings.server).desired_width(f32::INFINITY));
-                let a = accent(t);
-                if button(ui, "Connect to Soroi", a, t.on_accent(a)).clicked() {
+                let w = ui.available_width();
+                let id = egui::Id::unique("photos-server");
+                ui::field(ui, t, id, &mut self.settings.server, "https://photos.soroi.dev", w);
+                ui.add_space(4.0);
+                if primary(ui, t, "Connect to Soroi").clicked() {
                     self.start_connect(ui.ctx());
                 }
             }
@@ -454,41 +473,30 @@ impl App {
         ui.add_space(8.0);
         card(t).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(label(if cfg!(target_os = "macos") { "Menu bar" } else { "Tray" }, t));
-            crate::autostart::settings(ui, t, self.demo);
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ui.label("Look for new photos every");
-                let before = self.settings.scan_minutes;
-                ui.add(egui::DragValue::new(&mut self.settings.scan_minutes).range(1..=1440).suffix(" min"));
-                if before != self.settings.scan_minutes {
-                    self.save();
+            self.background(ui, t);
+        });
+        ui.add_space(8.0);
+        card(t).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(ui::heading("Theme", t));
+            let system = self.system_palette.unwrap_or(Palette::RosePine).theme();
+            let mut choices = vec![(Choice::System, "System".to_string(), system)];
+            choices.extend(Palette::ALL.map(|p| (Choice::Fixed(p), p.label().to_string(), p.theme())));
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                for (choice, name, look) in choices {
+                    let on = self.settings.theme == choice;
+                    if ui::swatch(ui, t, &name, [look.rose, look.foam, look.iris], on).clicked() && !on {
+                        self.settings.theme = choice;
+                        self.save();
+                    }
                 }
             });
         });
         ui.add_space(8.0);
         card(t).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(label("Theme", t));
-            let current = match self.settings.theme {
-                Choice::System => "System".to_string(),
-                Choice::Fixed(p) => p.label().to_string(),
-            };
-            let before = self.settings.theme;
-            egui::ComboBox::from_id_salt("theme").selected_text(current).width(ui.available_width()).show_ui(ui, |ui| {
-                ui.selectable_value(&mut self.settings.theme, Choice::System, "System");
-                for p in Palette::ALL {
-                    ui.selectable_value(&mut self.settings.theme, Choice::Fixed(p), p.label());
-                }
-            });
-            if before != self.settings.theme {
-                self.save();
-            }
-        });
-        ui.add_space(8.0);
-        card(t).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(label("Reports", t));
+            ui.label(ui::heading("Reports", t));
             let w = ui.available_width();
             let r = soroi_desktop_report::rows(ui, t, &mut self.settings.crash_reports, w);
             if r.toggled {
@@ -499,6 +507,110 @@ impl App {
             }
         });
     }
+
+    /// Whether the backup runs now, the start at login and how often it looks for new photos.
+    fn background(&mut self, ui: &mut Ui, t: &Theme) {
+        let mac = cfg!(target_os = "macos");
+        ui.label(ui::heading("Background backup", t));
+        let runs = self.status.is_some();
+        let state = match (runs, mac) {
+            (true, false) => "Runs now. Its icon is in the tray of the top bar.",
+            (true, true) => "Runs now. Its icon is in the menu bar.",
+            (false, _) => "Does not run now. New photos are not backed up.",
+        };
+        ui::state_line(ui, t, runs, state);
+        if !runs && self.account.is_some() && !self.settings.folders.is_empty() {
+            ui.add_space(2.0);
+            if ui::button(ui, t, "Start backup", Btn::Primary, Some(Icon::Play)).clicked() && !self.demo {
+                instance::start_tray();
+            }
+        }
+        ui.add_space(4.0);
+        if mac {
+            ui.label(
+                RichText::new(
+                    "The backup keeps running when this window closes. Keep it running at login with `brew services start soroi-photos`.",
+                )
+                .color(t.subtle),
+            );
+        } else {
+            let mut on = crate::autostart::is_on() || self.demo;
+            let note = if on {
+                "Starts with the desktop, and again after a crash"
+            } else {
+                "Start it from this window after each login"
+            };
+            if ui::switch_row(ui, t, &mut on, "Start at login", note)
+                && !self.demo
+                && let Err(e) = crate::autostart::set(on)
+            {
+                self.error = Some(e);
+            }
+            ui.label(
+                RichText::new(
+                    "The backup keeps running when this window closes. Quit in its tray menu stops it until the next login.",
+                )
+                .color(t.subtle),
+            );
+        }
+        ui.add_space(6.0);
+        ui.label(RichText::new("Look for new photos every").font(font(W::Medium, 13.0)));
+        let mut minutes = vec![5, 15, 30, 60];
+        if !minutes.contains(&self.settings.scan_minutes) {
+            minutes.push(self.settings.scan_minutes);
+            minutes.sort_unstable();
+        }
+        let labels: Vec<String> = minutes.iter().map(|m| if *m == 60 { "1 h".into() } else { format!("{m} min") }).collect();
+        let active = minutes.iter().position(|m| *m == self.settings.scan_minutes);
+        if let Some(i) = ui::segmented(ui, t, "scan", &labels, active) {
+            self.settings.scan_minutes = minutes[i];
+            self.save();
+        }
+    }
+}
+
+impl App {
+    /// `--screenshot`: renders a few frames, saves the window as a PNG and closes.
+    fn screenshot(&mut self, ctx: &egui::Context) {
+        let Some(shot) = &mut self.shot else { return };
+        ctx.request_repaint();
+        ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaintWhileHidden);
+        shot.frames += 1;
+        if !shot.requested && shot.frames >= 30 {
+            let slot = shot.image.clone();
+            ctx.request_screenshot(move |img| {
+                if let Ok(mut s) = slot.lock() {
+                    *s = Some(img);
+                }
+            });
+            shot.requested = true;
+        }
+        let image = shot.image.lock().ok().and_then(|mut s| s.take());
+        if let Some(img) = image {
+            match save_png(&shot.path, &img) {
+                Ok(()) => eprintln!("saved {}", shot.path.display()),
+                Err(e) => eprintln!("screenshot failed: {e}"),
+            }
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        } else if shot.started.elapsed() > Duration::from_secs(40) {
+            eprintln!("screenshot timed out");
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+}
+
+fn save_png(path: &Path, img: &ColorImage) -> Result<(), String> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let [w, h] = img.size;
+    let bytes: Vec<u8> = img.pixels.iter().flat_map(|c| c.to_srgba_unmultiplied()).collect();
+    let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
+    let mut enc = png::Encoder::new(std::io::BufWriter::new(file), w as u32, h as u32);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    let mut writer = enc.write_header().map_err(|e| e.to_string())?;
+    writer.write_image_data(&bytes).map_err(|e| e.to_string())
 }
 
 impl eframe::App for App {
@@ -521,8 +633,12 @@ impl eframe::App for App {
                 let mode = self.account.as_ref().map_or("Not connected".to_string(), |a| format!("Soroi · {}", a.email));
                 ui.label(RichText::new(mode).color(t.muted).font(font(W::Regular, 12.0)));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let text = if self.settings_open { "Done" } else { "Settings" };
-                    if ui.button(text).clicked() {
+                    let clicked = if self.settings_open {
+                        ui::button(ui, &t, "Done", Btn::Primary, Some(Icon::Check)).clicked()
+                    } else {
+                        ui::button(ui, &t, "Settings", Btn::Secondary, Some(Icon::Gear)).clicked()
+                    };
+                    if clicked {
                         self.settings_open = !self.settings_open;
                     }
                 });
@@ -544,6 +660,7 @@ impl eframe::App for App {
             });
         });
         self.bug.show(&ctx, &t);
+        self.screenshot(&ctx);
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
