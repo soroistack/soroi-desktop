@@ -84,6 +84,14 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     }
     if has {
         let r = slot(&mut x, cy, 30.0);
+        let open = app.export.is_some();
+        if parts::icon_button(ui, t, Id::unique("export"), r, Icon::Export, open)
+            .on_hover_text("Optimize or convert (E)")
+            .clicked()
+        {
+            app.open_export();
+        }
+        let r = slot(&mut x, cy, 30.0);
         if parts::icon_button(ui, t, Id::unique("copy"), r, Icon::Copy, false)
             .on_hover_text("Copy image (Ctrl+C)")
             .clicked()

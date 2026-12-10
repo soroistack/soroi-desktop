@@ -1036,6 +1036,21 @@ impl App {
         self.job = Some(Job { kind: JobKind::Compress, count, rx, done: 0, total: 0, name: String::new(), clears_clip: false, what, stop, extract: None });
     }
 
+    /// Opens the selected images in Pinhole's optimize dialog.
+    pub fn optimize_selected(&mut self) {
+        let paths: Vec<PathBuf> = self.selected().iter().filter(|e| !e.dir && ops::convertible(&e.name)).map(|e| e.path.clone()).collect();
+        if paths.is_empty() || self.shot.is_some() {
+            return;
+        }
+        let Some(bin) = ops::pinhole() else {
+            self.toast(false, "Pinhole is not installed", "Install soroi-pinhole to optimize images.");
+            return;
+        };
+        if let Err(e) = ops::optimize_images(&bin, &paths) {
+            self.toast(false, "Cannot open Pinhole", &e);
+        }
+    }
+
     pub fn copy_path(&mut self, ctx: &egui::Context) {
         let paths: Vec<String> = self.selected().iter().map(|e| e.path.display().to_string()).collect();
         if paths.is_empty() && self.search.is_some() {

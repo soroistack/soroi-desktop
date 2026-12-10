@@ -647,6 +647,7 @@ export const APPS: DesktopApp[] = [
       ["Copy", "Ctrl+C, the button or a right click. It copies what you see, turned upright, as a PNG."],
       ["Formats", "PNG, JPEG, GIF, WebP, BMP, TIFF and ICO, with moving GIF and WebP images."],
       ["Details", "Camera, lens, exposure and size in a side panel. Move to the trash, full screen and a slideshow."],
+      ["Optimize", "Save a smaller copy as JPEG, WebP or PNG, for one image or the whole folder. The originals stay."],
     ],
     icon: pinholeIcon,
     shot: {

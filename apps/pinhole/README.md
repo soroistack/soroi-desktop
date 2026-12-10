@@ -17,8 +17,14 @@ below it. The next and previous images load in the background, so arrow keys fee
 - **Copy the image**: Ctrl+C, the copy button in the top bar, or a right click on the image. It
   copies a PNG, upright and turned like the view, so it pastes into any app. On Wayland `wl-copy`
   holds it, so it stays on the clipboard after Pinhole closes.
-- **Right-click menu**: copy the image or its path, turn it, show it in its folder, move it to
-  the trash.
+- **Optimize or convert**: E, the save button in the top bar, or the right-click menu. Pick
+  JPEG, WebP or PNG (or the same type), the quality and the longest side. The dialog shows the new
+  size before you save. It works on the shown image or on every image in the folder. One image is
+  saved next to the original, many go to an `Optimized` folder next to them. Originals are never
+  replaced. Camera data and the location are removed. PNG stays lossless (oxipng), WebP at
+  quality 100 too. Burrow opens the same dialog for the images you select there.
+- **Right-click menu**: copy the image or its path, turn it, show it in its folder, optimize it,
+  move it to the trash.
 - **Slideshow**, **fullscreen** and **move to trash** (`gio trash`).
 - **Follows the folder**: new, renamed and removed files show up within two seconds.
 - **Themes**: Rosé Pine (main, moon, dawn), Catppuccin Mocha and Latte, Tokyo Night,
@@ -55,8 +61,13 @@ pinhole                 # your Pictures folder
 pinhole photo.jpg       # the photo, with the rest of its folder
 pinhole ~/Screenshots   # the first image of a folder
 pinhole --info photo.jpg
+pinhole --export a.jpg b.png                  # the optimize dialog for these images
+pinhole --convert --to webp --max 1920 *.jpg  # the same without a window
 pinhole --demo          # sample images in a temp folder
 ```
+
+`--convert` takes `--to keep|jpeg|webp|png` (default `keep`), `--quality 1-100` (default 80) and
+`--max <px>` for the longest side.
 
 You can also drop an image or a folder on the window.
 
@@ -73,13 +84,14 @@ You can also drop an image or a folder on the window.
 | I                              | Details                                 |
 | T                              | Filmstrip                               |
 | S, F5                          | Slideshow. Click its tag to change time |
+| E                              | Optimize or convert                     |
 | Delete                         | Move to the trash                       |
 | Ctrl+C                         | Copy the image as PNG                   |
 | Esc                            | Close the menu, leave fullscreen        |
 | Ctrl+Q, Ctrl+W                 | Quit                                    |
 
-Settings live in `~/.config/pinhole/settings`: the theme, the filmstrip, the details panel and the
-slide time.
+Settings live in `~/.config/pinhole/settings`: the theme, the filmstrip, the details panel, the
+slide time and the last choices in the optimize dialog.
 
 ## Screenshots for this README
 

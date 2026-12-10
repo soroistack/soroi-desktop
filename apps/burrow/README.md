@@ -20,6 +20,9 @@ left, the folder in the middle, a preview and the details of what you select on 
   are read by Burrow itself: they show progress, stop with the button next to it, and ask for the password
   of a locked zip or 7z. Rar, iso, deb and rpm use `bsdtar` (Debian and Ubuntu: `sudo apt install
   libarchive-tools`). The side panel lists what an archive holds.
+- **Optimize images.** Right-click images and pick "Optimize or convert" to make smaller JPEG, WebP or
+  PNG copies of the selection. It opens the dialog of [Pinhole](../pinhole), so it shows only when
+  Pinhole is installed.
 - **Kind tabs.** All, Folders, Images, Documents, Media and Code, with counts. `Tab` steps through them.
 - **Drives.** Mounted drives with free space, and GTK bookmarks from Nautilus and the file chooser.
 - **Phones and network shares.** The Network part of the sidebar lists plugged-in phones and mounted

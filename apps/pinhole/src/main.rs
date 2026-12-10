@@ -1,6 +1,7 @@
 mod app;
 mod clip;
 mod demo;
+mod export;
 mod folder;
 mod info;
 mod keys;
@@ -18,17 +19,23 @@ use eframe::egui;
 
 const USAGE: &str = "usage: pinhole [<image or folder>] [--theme <name>]
        pinhole --info <image>
+       pinhole --export <image>...
+       pinhole --convert [--to keep|jpeg|webp|png] [--quality 1-100] [--max <px>] <image>...
        pinhole --demo
 
   (none)    Opens your Pictures folder.
   <path>    Opens the image with the other images of its folder, or the first image of a folder.
   --info    Prints the size, type and photo details of an image, then exits.
+  --export  Opens the optimize dialog for these images.
+  --convert Optimizes or converts images without a window. One image is saved next to the
+            original, many go to an Optimized folder next to them. Originals are never replaced.
+            Default: the same type, quality 80, the same size. --max sets the longest side.
   --demo    Writes sample images to a temp folder and opens them.
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
 
 Keys: arrows, Space and Backspace move. + - 0 1 2 zoom. R turns. F fullscreen. I details.
-T filmstrip. S slideshow. Delete moves to the trash. Ctrl+C copies the image.
+T filmstrip. E optimizes or converts. S slideshow. Delete moves to the trash. Ctrl+C copies the image.
 
 Settings: ~/.config/pinhole/settings";
 
@@ -55,6 +62,7 @@ fn main() -> Result<(), String> {
             print_info(Path::new(p));
             return Ok(());
         }
+        Some("--convert") => std::process::exit(convert(&args[1..])),
         Some("--demo") => {
             let dir = demo::write().map_err(|e| format!("cannot write the demo images: {e}"))?;
             args[0] = dir.join("01-dawn.png").display().to_string();
@@ -92,6 +100,62 @@ fn main() -> Result<(), String> {
 fn fail(e: &str) -> ! {
     eprintln!("pinhole: {e}\n\n{USAGE}");
     std::process::exit(2);
+}
+
+/// Runs `--convert`. Returns the exit code: 1 when an image failed.
+fn convert(args: &[String]) -> i32 {
+    let mut r = export::Recipe::default();
+    let mut files = Vec::new();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let mut value = || {
+            it.next()
+                .cloned()
+                .unwrap_or_else(|| fail(&format!("{a} needs a value")))
+        };
+        match a.as_str() {
+            "--to" => {
+                r.format = export::Format::from_key(&value())
+                    .unwrap_or_else(|| fail("--to takes keep, jpeg, webp or png"))
+            }
+            "--quality" => {
+                r.quality = value()
+                    .parse()
+                    .ok()
+                    .filter(|q| (1..=100).contains(q))
+                    .unwrap_or_else(|| fail("--quality takes 1 to 100"))
+            }
+            "--max" => {
+                r.max_side = value()
+                    .parse()
+                    .unwrap_or_else(|_| fail("--max takes a number of pixels"))
+            }
+            s if s.starts_with("--") => fail(&format!("unknown argument {a}")),
+            _ => files.push(std::path::PathBuf::from(a)),
+        }
+    }
+    if files.is_empty() {
+        fail("--convert needs an image");
+    }
+    let many = files.len() > 1;
+    let mut code = 0;
+    for src in &files {
+        match export::convert(src, &r, &export::out_dir(src, many)) {
+            Ok(s) => println!(
+                "{} -> {}  {} -> {} ({})",
+                src.display(),
+                s.path.display(),
+                info::bytes(s.before),
+                info::bytes(s.after),
+                export::change(s.before, s.after)
+            ),
+            Err(e) => {
+                eprintln!("pinhole: {}: {e}", src.display());
+                code = 1;
+            }
+        }
+    }
+    code
 }
 
 fn print_info(path: &Path) {

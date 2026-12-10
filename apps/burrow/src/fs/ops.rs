@@ -276,6 +276,28 @@ fn detach(mut cmd: Command) -> Result<(), String> {
     Ok(())
 }
 
+/// Image types that Pinhole can optimize or convert.
+const CONVERTIBLE: [&str; 10] = ["jpg", "jpeg", "jfif", "png", "gif", "webp", "bmp", "tif", "tiff", "ico"];
+
+pub fn convertible(name: &str) -> bool {
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    CONVERTIBLE.contains(&ext.as_str())
+}
+
+/// Pinhole, the Soroi image viewer, if it is installed. Apps started from the macOS Dock do not get Homebrew's PATH.
+pub fn pinhole() -> Option<PathBuf> {
+    let paths = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect::<Vec<_>>()).unwrap_or_default();
+    let brew = [PathBuf::from("/opt/homebrew/bin"), PathBuf::from("/usr/local/bin")];
+    paths.into_iter().chain(brew).map(|d| d.join("pinhole")).find(|p| p.is_file())
+}
+
+/// Opens Pinhole's optimize dialog for the images. Pinhole writes the new files.
+pub fn optimize_images(bin: &Path, paths: &[PathBuf]) -> Result<(), String> {
+    let mut cmd = Command::new(bin);
+    cmd.arg("--export").args(paths);
+    detach(cmd)
+}
+
 /// Opens a file in its default app.
 pub fn open(path: &Path) -> Result<(), String> {
     let mut cmd = Command::new(if cfg!(target_os = "macos") { "open" } else { "xdg-open" });
@@ -326,6 +348,14 @@ pub fn open_terminal(dir: &Path) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn convertible_images() {
+        assert!(convertible("Photo.JPG"));
+        assert!(convertible("a.webp"));
+        assert!(!convertible("a.heic"));
+        assert!(!convertible("README"));
+    }
 
     #[test]
     fn names() {

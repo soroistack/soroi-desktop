@@ -1,5 +1,6 @@
 pub mod canvas;
 pub mod details;
+pub mod export;
 pub mod strip;
 pub mod topbar;
 

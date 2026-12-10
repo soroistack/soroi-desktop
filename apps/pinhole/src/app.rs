@@ -26,6 +26,8 @@ pub struct Options {
     pub details: bool,
     /// Screenshots only: starts at this zoom, like 1 for 100 %.
     pub zoom: Option<f32>,
+    /// Opens the optimize dialog for these images.
+    pub export: Option<Vec<PathBuf>>,
 }
 
 impl Options {
@@ -39,6 +41,15 @@ impl Options {
                 "--theme" => o.theme = Some(Choice::from_key(&value()?).ok_or("unknown theme")?),
                 "--menu" => o.menu = Some(value()?),
                 "--details" => o.details = true,
+                "--export" => {
+                    let files: Vec<PathBuf> = it.by_ref().map(PathBuf::from).collect();
+                    if files.is_empty() {
+                        return Err("--export needs an image".into());
+                    }
+                    o.path = Some(files[0].clone());
+                    o.export = Some(files);
+                    break;
+                }
                 "--zoom" => {
                     o.zoom = Some(
                         value()?
@@ -93,6 +104,7 @@ pub struct App {
     pub toast: Option<Toast>,
     pub theme_menu: bool,
     pub bug: soroi_desktop_report::BugDialog,
+    pub export: Option<crate::export::Dialog>,
     /// Screenshots only: 1 asks for a right click in the image, 2 has pressed the button.
     pub image_menu: u8,
     pub theme_button: Rect,
@@ -146,6 +158,10 @@ impl App {
             toast: None,
             theme_menu: false,
             bug: Default::default(),
+            export: opts.export.map(|files| crate::export::Dialog {
+                files: Some(files),
+                ..Default::default()
+            }),
             image_menu: 0,
             theme_button: Rect::NOTHING,
             shot,
@@ -319,13 +335,24 @@ impl App {
     /// Opens the folder in the file manager.
     pub fn show_in_folder(&mut self) {
         let dir = self.folder.dir.clone();
+        self.open_folder(&dir);
+    }
+
+    pub fn open_folder(&mut self, dir: &Path) {
         let opener = if cfg!(target_os = "macos") {
             "open"
         } else {
             "xdg-open"
         };
-        if let Err(e) = std::process::Command::new(opener).arg(&dir).spawn() {
+        if let Err(e) = std::process::Command::new(opener).arg(dir).spawn() {
             self.say(&format!("Cannot open {}: {e}", dir.display()), true);
+        }
+    }
+
+    /// Opens the optimize dialog for the shown image.
+    pub fn open_export(&mut self) {
+        if self.export.is_none() && self.current().is_some() {
+            self.export = Some(Default::default());
         }
     }
 
@@ -482,6 +509,7 @@ impl eframe::App for App {
         if self.theme_menu {
             overlay::theme_menu(self, &ctx, &t);
         }
+        views::export::show(self, &ctx, &t);
         self.bug.show(&ctx, &t);
         overlay::drop_hint(&ctx, &t);
         overlay::toast(self, &ctx, &t);

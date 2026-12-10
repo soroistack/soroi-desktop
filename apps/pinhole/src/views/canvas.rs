@@ -197,6 +197,7 @@ enum Act {
     CopyPath,
     Turn(bool),
     Folder,
+    Export,
     Trash,
 }
 
@@ -224,6 +225,7 @@ fn menu(t: &Theme, app: &mut App, resp: &Response) {
             Act::Turn(false),
         );
         item(ui, Icon::Folder, "Show in folder", "", false, Act::Folder);
+        item(ui, Icon::Export, "Optimize or convert", "E", false, Act::Export);
         parts::menu_separator(ui, t);
         item(ui, Icon::Trash, "Move to trash", "Del", true, Act::Trash);
     });
@@ -232,6 +234,7 @@ fn menu(t: &Theme, app: &mut App, resp: &Response) {
         Some(Act::CopyPath) => app.copy_path(&resp.ctx),
         Some(Act::Turn(right)) => app.view.turn(right),
         Some(Act::Folder) => app.show_in_folder(),
+        Some(Act::Export) => app.open_export(),
         Some(Act::Trash) => app.trash(),
         None => {}
     }

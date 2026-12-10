@@ -9,7 +9,7 @@ use super::glyph;
 use crate::app::{App, RENAME_ID, SEARCH_ID};
 use crate::date;
 use crate::format;
-use crate::fs::{Entry, SortKey, Tab, archive};
+use crate::fs::{Entry, SortKey, Tab, archive, ops};
 use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Theme, W, font};
 
@@ -165,6 +165,7 @@ enum Act {
     Extract { own_folder: bool },
     ExtractTo,
     Compress,
+    Optimize,
 }
 
 pub fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
@@ -316,6 +317,7 @@ fn apply(ui: &Ui, app: &mut App, acts: Vec<Act>) {
             Act::Extract { own_folder } => app.extract_selected(&ctx, own_folder),
             Act::ExtractTo => app.ask_extract_to(),
             Act::Compress => app.compress_selected(&ctx),
+            Act::Optimize => app.optimize_selected(),
         }
     }
 }
@@ -359,6 +361,9 @@ fn item_menu(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, e: &Entry, in_trash: b
         item(ui, Icon::Forward, "Extract to...", None, false, Act::ExtractTo);
     }
     item(ui, Icon::Archive, "Compress to zip", None, false, Act::Compress);
+    if !e.dir && ops::convertible(&e.name) && ops::pinhole().is_some() {
+        item(ui, Icon::Picture, "Optimize or convert", None, false, Act::Optimize);
+    }
     separator(ui, t);
     item(ui, Icon::Trash, "Move to trash", Some("Del"), true, Act::Trash);
 }

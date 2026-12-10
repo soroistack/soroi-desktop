@@ -13,7 +13,7 @@ fn any(ctx: &Context, keys: &[Key]) -> bool {
 }
 
 pub fn handle(app: &mut App, ctx: &Context) {
-    if app.bug.is_open() {
+    if app.bug.is_open() || app.export.is_some() {
         return;
     }
     // egui turns Ctrl+C into a copy event, not a key press.
@@ -91,6 +91,9 @@ pub fn handle(app: &mut App, ctx: &Context) {
     }
     if any(ctx, &[Key::S, Key::F5]) {
         app.toggle_slideshow();
+    }
+    if pressed(ctx, Modifiers::NONE, Key::E) {
+        app.open_export();
     }
     if pressed(ctx, Modifiers::NONE, Key::Delete) {
         app.trash();

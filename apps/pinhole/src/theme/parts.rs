@@ -57,6 +57,7 @@ pub enum Icon {
     Strip,
     Image,
     Copy,
+    Export,
 }
 
 fn arc(center: Pos2, r: f32, from: f32, to: f32) -> Vec<Pos2> {
@@ -111,6 +112,11 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
                 st,
             ));
             line(&[(5.5, 1.5), (8.0, 3.5), (5.5, 5.5)]);
+        }
+        Icon::Export => {
+            line(&[(2.5, 10.0), (2.5, 13.5), (13.5, 13.5), (13.5, 10.0)]);
+            line(&[(8.0, 2.5), (8.0, 10.5)]);
+            line(&[(5.0, 7.5), (8.0, 10.5), (11.0, 7.5)]);
         }
         Icon::Info => {
             p.circle_stroke(pt(8.0, 8.0), 6.0 * k, st);
