@@ -2,7 +2,7 @@
 # Builds soroi-photos from the Soroi Desktop monorepo. Updated by .github/workflows/release.yml.
 pkgname=soroi-photos
 _app=soroi-photos
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc="Photos: backs up photo folders on this computer to Soroi Photos, from the tray or menu bar"
 arch=('x86_64' 'aarch64')
