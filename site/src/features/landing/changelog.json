@@ -873,6 +873,16 @@
   ],
   "pinhole": [
     {
+      "version": "0.5.0",
+      "date": "2026-12-10",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Optimize or convert images in Pinhole and Burrow"
+        }
+      ]
+    },
+    {
       "version": "0.4.0",
       "date": "2026-12-09",
       "changes": [
