@@ -1932,6 +1932,16 @@
   ],
   "soroi-sheets": [
     {
+      "version": "0.5.1",
+      "date": "2026-12-10",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add spreadsheets and documents to default apps"
+        }
+      ]
+    },
+    {
       "version": "0.5.0",
       "date": "2026-12-09",
       "changes": [
