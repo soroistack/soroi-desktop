@@ -2291,6 +2291,16 @@
   ],
   "upkeep": [
     {
+      "version": "0.9.0",
+      "date": "2026-12-10",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Mark all search matches in Upkeep"
+        }
+      ]
+    },
+    {
       "version": "0.8.0",
       "date": "2026-12-09",
       "changes": [
