@@ -16,10 +16,13 @@ pub enum Cat {
     Video,
     Music,
     Pdf,
+    Sheets,
+    Docs,
 }
 
 impl Cat {
-    pub const ALL: [Cat; 9] = [Cat::Browser, Cat::Files, Cat::Terminal, Cat::Text, Cat::Images, Cat::Video, Cat::Music, Cat::Pdf, Cat::Mail];
+    pub const ALL: [Cat; 11] =
+        [Cat::Browser, Cat::Files, Cat::Terminal, Cat::Text, Cat::Images, Cat::Video, Cat::Music, Cat::Pdf, Cat::Sheets, Cat::Docs, Cat::Mail];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -32,6 +35,8 @@ impl Cat {
             Cat::Video => "Video",
             Cat::Music => "Music",
             Cat::Pdf => "PDF",
+            Cat::Sheets => "Spreadsheets",
+            Cat::Docs => "Documents",
         }
     }
 
@@ -46,6 +51,8 @@ impl Cat {
             Cat::Video => "MP4, MKV, WebM",
             Cat::Music => "MP3, FLAC, Ogg, WAV",
             Cat::Pdf => "PDF documents",
+            Cat::Sheets => "XLSX, ODS, CSV, TSV",
+            Cat::Docs => "Word files (.docx)",
         }
     }
 
@@ -61,6 +68,14 @@ impl Cat {
             Cat::Video => &["video/mp4", "video/x-matroska", "video/webm", "video/quicktime"],
             Cat::Music => &["audio/mpeg", "audio/flac", "audio/ogg", "audio/x-wav", "audio/mp4"],
             Cat::Pdf => &["application/pdf"],
+            Cat::Sheets => &[
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "application/vnd.oasis.opendocument.spreadsheet",
+                "text/csv",
+                "text/tab-separated-values",
+                "application/vnd.ms-excel.sheet.macroEnabled.12",
+            ],
+            Cat::Docs => &["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
         }
     }
 }
@@ -211,6 +226,10 @@ mod tests {
         let kitty = parse("kitty.desktop", t).unwrap();
         assert!(fits(&kitty, Cat::Terminal) && !fits(&kitty, Cat::Text));
         assert!(parse("x.desktop", "[Desktop Entry]\nType=Link\nName=X\n").is_none());
+        let sheets = parse("soroi-sheets.desktop", include_str!("../../../soroi-sheets/assets/soroi-sheets.desktop")).unwrap();
+        let docs = parse("soroi-docs.desktop", include_str!("../../../soroi-docs/assets/soroi-docs.desktop")).unwrap();
+        assert!(fits(&sheets, Cat::Sheets) && !fits(&sheets, Cat::Docs));
+        assert!(fits(&docs, Cat::Docs) && !fits(&docs, Cat::Sheets));
 
         let dir = std::env::temp_dir().join(format!("tailor-apps-{}", std::process::id()));
         let paths = Paths { config: dir.clone(), home: dir.clone(), live: false };
