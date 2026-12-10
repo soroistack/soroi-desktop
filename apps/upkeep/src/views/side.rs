@@ -21,6 +21,7 @@ enum Act {
     Close,
     Update,
     Mark(String),
+    MarkAll,
 }
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
@@ -28,13 +29,14 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     let inner = rect.shrink2(vec2(6.0, 6.0));
     let mut acts = Vec::new();
     let pkg = app.selected_pkg().cloned();
+    let all = (!app.filter.trim().is_empty()).then(|| app.match_marks());
     ui.scope_builder(UiBuilder::new().max_rect(inner).layout(Layout::top_down(Align::Min)), |ui| {
         ScrollArea::vertical().id_salt(("side", pkg.as_ref().map(|p| p.name.clone()))).auto_shrink([false, false]).show(ui, |ui| {
             egui::Frame::NONE.inner_margin(egui::Margin::same(12)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 8.0;
                 match &pkg {
-                    Some(p) => detail(ui, t, p, app.marked.contains(&p.name), &mut acts),
+                    Some(p) => detail(ui, t, p, app.marked.contains(&p.name), all, &mut acts),
                     None => overview(ui, t, app, &mut acts),
                 }
             });
@@ -47,6 +49,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
             Act::Close => app.table.selected = None,
             Act::Update => app.ask_update_selected(),
             Act::Mark(n) => app.toggle_update(&n),
+            Act::MarkAll => app.toggle_matches(),
         }
     }
 }
@@ -124,6 +127,13 @@ pub(super) fn mark_button(ui: &mut Ui, t: &Theme, marked: bool) -> egui::Respons
     parts::button(ui, t, label, Btn::Secondary, Some(Icon::Check), Some("Space")).on_hover_text("Mark several, then install or update them at once")
 }
 
+/// Marks every package the search shows. `all` is the count that can be marked and how many are marked.
+pub(super) fn mark_all_button(ui: &mut Ui, t: &Theme, all: Option<(usize, usize)>) -> bool {
+    let Some((n, on)) = all.filter(|a| a.0 > 1) else { return false };
+    let label = if on == n { format!("Unmark all {n}") } else { format!("Mark all {n}") };
+    parts::button(ui, t, &label, Btn::Secondary, Some(Icon::Check), Some(&parts::key_hint("Ctrl A"))).on_hover_text("Every package the search shows").clicked()
+}
+
 pub(super) fn fact(ui: &mut Ui, t: &Theme, key: &str, value: &str) {
     let w = ui.available_width();
     let p = ui.painter().clone();
@@ -134,7 +144,7 @@ pub(super) fn fact(ui: &mut Ui, t: &Theme, key: &str, value: &str) {
     p.galley(pos2(r.min.x + 110.0, r.min.y), g, t.text);
 }
 
-fn detail(ui: &mut Ui, t: &Theme, pkg: &Pkg, marked: bool, acts: &mut Vec<Act>) {
+fn detail(ui: &mut Ui, t: &Theme, pkg: &Pkg, marked: bool, all: Option<(usize, usize)>, acts: &mut Vec<Act>) {
     ui.horizontal(|ui| {
         let w = ui.available_width() - 40.0;
         let mut job = egui::text::LayoutJob::single_section(
@@ -221,6 +231,9 @@ fn detail(ui: &mut Ui, t: &Theme, pkg: &Pkg, marked: bool, acts: &mut Vec<Act>) 
         }
         if pkg.old.is_some() && mark_button(ui, t, marked).clicked() {
             acts.push(Act::Mark(pkg.name.clone()));
+        }
+        if mark_all_button(ui, t, all) {
+            acts.push(Act::MarkAll);
         }
         if parts::button(ui, t, "Package page", Btn::Secondary, Some(Icon::Link), Some("Enter")).clicked() {
             acts.push(Act::Open(pkg.page()));

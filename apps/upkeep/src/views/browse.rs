@@ -29,6 +29,7 @@ enum Act {
     Run(Job),
     Update(Found),
     Mark(Found),
+    MarkAll,
 }
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
@@ -50,6 +51,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             Act::Copy(s) => app.copied(ui.ctx(), &s),
             Act::Close => app.browse.table.selected = None,
             Act::Mark(f) => app.toggle_found(&f),
+            Act::MarkAll => app.toggle_matches(),
             Act::Run(job) => app.ask(job),
             Act::Update(f) => app.ask_update_found(&f),
         }
@@ -402,6 +404,7 @@ fn overview(ui: &mut Ui, t: &Theme, app: &App) {
     for (k, v) in [
         ("/", "Search. Arrows pick a row while you type"),
         ("Space", "Mark for one install or update"),
+        ("Ctrl A", "Mark every package the search shows"),
         ("Ctrl I", "Install the selected package"),
         ("Ctrl Shift U", "Update the selected package"),
         ("Del", "Remove the selected package"),
@@ -486,9 +489,12 @@ fn detail(ui: &mut Ui, t: &Theme, app: &App, f: &Found, acts: &mut Vec<Act>) {
                 acts.push(Act::Run(Job::Remove(f.clone())));
             }
         }
-        let can_mark = f.repo != "local" && (f.installed.is_none() || f.outdated());
-        if can_mark && super::side::mark_button(ui, t, app.browse.marked.contains_key(&f.key())).clicked() {
+        if crate::app::can_mark(f) && super::side::mark_button(ui, t, app.browse.marked.contains_key(&f.key())).clicked() {
             acts.push(Act::Mark(f.clone()));
+        }
+        let all = (!app.browse.query.trim().is_empty()).then(|| app.match_marks());
+        if super::side::mark_all_button(ui, t, all) {
+            acts.push(Act::MarkAll);
         }
         if let Some(url) = f.page()
             && parts::button(ui, t, "Package page", Btn::Secondary, Some(Icon::Link), Some("Enter")).clicked()
