@@ -274,6 +274,11 @@ const FINISH_STEP: Duration = Duration::from_millis(220);
 const FINISH_HOLD: Duration = Duration::from_millis(700);
 
 pub const SEARCH_ID: &str = "upkeep-search";
+
+/// A package on the Packages page that can join a marked install or update.
+pub fn can_mark(f: &Found) -> bool {
+    f.repo != "local" && (f.installed.is_none() || f.outdated())
+}
 pub const FIND_ID: &str = "upkeep-find";
 
 /// Arrow, page and end keys with the rows each one moves. The first four also work while the search field
@@ -677,7 +682,7 @@ impl App {
         if self.browse.marked.remove(&k).is_some() {
             return;
         }
-        if f.repo == "local" || (f.installed.is_some() && !f.outdated()) {
+        if !can_mark(f) {
             self.toast(false, "Nothing to do", "This package is installed and up to date");
         } else {
             self.browse.marked.insert(k, f.clone());
@@ -694,6 +699,54 @@ impl App {
             Page::Packages => {
                 if let Some(f) = self.browse.selected().cloned() {
                     self.toggle_found(&f);
+                }
+            }
+        }
+    }
+
+    /// The rows the search shows that Space could mark, and how many of them are marked.
+    pub fn match_marks(&self) -> (usize, usize) {
+        match self.page {
+            Page::Updates => {
+                let Some(r) = &self.report else { return (0, 0) };
+                let names: Vec<&String> = self.table.rows.iter().map(|&i| &r.pkgs[i]).filter(|p| p.old.is_some()).map(|p| &p.name).collect();
+                (names.len(), names.iter().filter(|n| self.marked.contains(**n)).count())
+            }
+            Page::Packages => {
+                let list = self.browse.list();
+                let keys: Vec<String> = self.browse.table.rows.iter().map(|&i| &list[i]).filter(|f| can_mark(f)).map(Found::key).collect();
+                (keys.len(), keys.iter().filter(|k| self.browse.marked.contains_key(*k)).count())
+            }
+        }
+    }
+
+    /// Ctrl+A and the Mark all button. Marks every row the search shows, or unmarks them when all are marked.
+    pub fn toggle_matches(&mut self) {
+        let (n, on) = self.match_marks();
+        if n == 0 {
+            return self.toast(false, "Nothing to mark", "No package in the list can install or update");
+        }
+        let unmark = on == n;
+        match self.page {
+            Page::Updates => {
+                let Some(r) = &self.report else { return };
+                for p in self.table.rows.iter().map(|&i| &r.pkgs[i]).filter(|p| p.old.is_some()) {
+                    if unmark {
+                        self.marked.remove(&p.name);
+                    } else {
+                        self.marked.insert(p.name.clone());
+                    }
+                }
+            }
+            Page::Packages => {
+                let list = self.browse.list();
+                let fs: Vec<Found> = self.browse.table.rows.iter().map(|&i| &list[i]).filter(|f| can_mark(f)).cloned().collect();
+                for f in fs {
+                    if unmark {
+                        self.browse.marked.remove(&f.key());
+                    } else {
+                        self.browse.marked.insert(f.key(), f);
+                    }
                 }
             }
         }
@@ -765,6 +818,13 @@ impl App {
         true
     }
 
+    /// Ctrl+A marks every match. In a search field it selects the text until the arrows moved the selection.
+    fn select_all_marks(&mut self, ctx: &egui::Context, typing: bool) {
+        if (!typing || self.navigated) && ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::A)) {
+            self.toggle_matches();
+        }
+    }
+
     fn keys(&mut self, ctx: &egui::Context) {
         if self.bug.is_open() {
             return;
@@ -818,6 +878,7 @@ impl App {
     fn update_keys(&mut self, ctx: &egui::Context) {
         let page = ((self.table.view_h / views::packages::ROW_H) as isize - 1).max(1);
         let typing = ctx.memory(|m| m.has_focus(Id::unique(SEARCH_ID)));
+        self.select_all_marks(ctx, typing);
         let press = |k: Key, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
         if typing {
             if press(Key::Escape, Modifiers::NONE) {
@@ -875,6 +936,7 @@ impl App {
         let page = ((self.browse.table.view_h / views::packages::ROW_H) as isize - 1).max(1);
         let id = Id::unique(FIND_ID);
         let typing = ctx.memory(|m| m.has_focus(id));
+        self.select_all_marks(ctx, typing);
         let press = |k: Key, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
         if press(Key::I, Modifiers::COMMAND) {
             if !self.browse.marked.is_empty() {
