@@ -311,6 +311,9 @@ impl Painter {
                 Some(self.text_item(m, line, c.text))
             }
             Module::Calendar => {
+                if model.notify.as_ref().is_some_and(|n| n.paused) {
+                    return None;
+                }
                 let a = model.agenda.as_ref()?;
                 let color = match a.urgency {
                     Urgency::Later => c.subtle,
