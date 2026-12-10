@@ -5691,7 +5691,7 @@ dependencies = [
 
 [[package]]
 name = "soroi-time"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "chrono",
  "dirs",
