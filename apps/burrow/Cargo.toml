@@ -1,6 +1,6 @@
 [package]
 name = "burrow"
-version = "0.7.1"
+version = "0.8.0"
 edition.workspace = true
 description = "A fast, keyboard-friendly file browser for Linux, with previews, a trash and Rosé Pine themes"
 license.workspace = true
