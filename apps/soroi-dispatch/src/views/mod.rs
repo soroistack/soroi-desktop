@@ -92,15 +92,7 @@ const DOT_W: f32 = 7.0;
 fn usage(p: &eframe::egui::Painter, t: &Theme, app: &App, r: Rect, left: f32, time: f32) -> Vec<(Rect, String)> {
     let now = crate::format::now();
     let several = app.accounts.len() > 1;
-    let color = |v: f32| {
-        if v >= 0.9 {
-            t.love
-        } else if v >= 0.7 {
-            t.gold
-        } else {
-            t.foam
-        }
-    };
+    let color = |v: f32| limit_color(t, v);
     for detail in [2, 1, 0] {
         let mut pieces = Vec::new();
         if app.updating {
@@ -343,6 +335,16 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
 
 /// The color of a card's state: its status dot and status line.
 /// The context gauge's color. Claude gets worse as its context fills, and compacts when it is full.
+pub fn limit_color(t: &Theme, used: f32) -> Color32 {
+    if used >= 0.9 {
+        t.love
+    } else if used >= 0.7 {
+        t.gold
+    } else {
+        t.foam
+    }
+}
+
 pub fn context_color(t: &Theme, share: f32) -> Color32 {
     if share >= 0.8 {
         t.love

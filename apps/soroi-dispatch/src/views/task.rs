@@ -9,6 +9,7 @@ use std::sync::Arc;
 use crate::app::App;
 use crate::format;
 use crate::model::{Column, Kind, Task};
+use crate::store::Usage;
 use crate::theme::parts;
 use crate::theme::{Theme, W, font};
 
@@ -47,7 +48,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, id: u64) {
                 ask_panel(ui, t, &task);
             }
             let r = reply_box(ui, t, app, &task);
-            status(ui, t, &task);
+            let usage = app.usage(&app.account_of(&task).name);
+            status(ui, t, &task, usage);
             r
         })
         .inner;
@@ -100,12 +102,17 @@ fn header(
     (r.min, title)
 }
 
-/// The line under the reply box: sub-agents on the left, context on the right.
-fn status(ui: &mut Ui, t: &Theme, task: &Task) {
+/// The line under the reply box: sub-agents on the left, the login's limits and context on the right.
+fn status(ui: &mut Ui, t: &Theme, task: &Task, usage: Option<Usage>) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 12.0), Sense::hover());
     let p = ui.painter();
     let y = r.center().y;
-    context(p, t, task, pos2(r.max.x - 2.0, y));
+    let x = context(p, t, task, pos2(r.max.x - 2.0, y));
+    let gap = if x < r.max.x - 2.0 { 24.0 } else { 0.0 };
+    let left = if task.agents.is_empty() { r.min.x } else { r.min.x + 260.0 };
+    if let Some(u) = usage {
+        limits(p, t, u, pos2(x - gap, y), left);
+    }
     if task.agents.is_empty() {
         return;
     }
@@ -118,6 +125,60 @@ fn status(ui: &mut Ui, t: &Theme, task: &Task) {
         b => (format!("{b} of {n} sub-agents working  Ctrl G"), t.readable(t.iris, t.base)),
     };
     parts::text(p, pos2(r.min.x + 6.0, y), Align2::LEFT_CENTER, &label, W::MonoMedium, 11.0, c);
+}
+
+/// The task login's limits, ending at `right_center`: `5h ▬▬▬ 16% 1h 30m  7d ▬▬▬ 45% Thu 10:00`.
+/// Drops reset times, then bars, when it would reach past `left`.
+fn limits(p: &eframe::egui::Painter, t: &Theme, u: Usage, right_center: egui::Pos2, left: f32) {
+    let now = format::now();
+    let (five, seven) = u.now(now);
+    let windows = [("5h", five, format::until(u.five_reset, now)), ("7d", seven, format::day_time(u.seven_reset, now))];
+    let y = right_center.y;
+    for detail in [2, 1, 0] {
+        let mut pieces: Vec<(String, W, egui::Color32, Option<f32>)> = Vec::new();
+        let mut split = 0;
+        for (label, v, reset) in &windows {
+            split = pieces.len();
+            let c = super::limit_color(t, *v);
+            pieces.push((label.to_string(), W::MonoMedium, t.muted, None));
+            if detail >= 1 {
+                pieces.push((String::new(), W::MonoMedium, c, Some(*v)));
+            }
+            let pct = format!("{}%", (v * 100.0).round() as i32);
+            pieces.push((pct, W::MonoMedium, t.readable(c, t.base), None));
+            if detail >= 2 && !reset.is_empty() {
+                pieces.push((reset.clone(), W::MonoMedium, t.muted, None));
+            }
+        }
+        let width = |(s, w, _, bar): &(String, W, egui::Color32, Option<f32>)| match bar {
+            Some(_) => 36.0,
+            None => parts::text_size(p, s, *w, 11.0).x,
+        };
+        // 6 px between the parts of one window, 16 px between the two windows.
+        let total: f32 = pieces.iter().map(width).sum::<f32>() + 6.0 * (pieces.len() - 2) as f32 + 16.0;
+        if right_center.x - total < left && detail > 0 {
+            continue;
+        }
+        let mut x = right_center.x - total;
+        for (i, pc) in pieces.iter().enumerate() {
+            if i > 0 {
+                x += if i == split { 16.0 } else { 6.0 };
+            }
+            let w = width(pc);
+            match pc.3 {
+                Some(v) => {
+                    let bar = Rect::from_min_size(pos2(x, y - 2.5), vec2(36.0, 5.0));
+                    p.rect_filled(bar, 3, t.hl_med);
+                    p.rect_filled(Rect::from_min_size(bar.min, vec2(36.0 * v.clamp(0.0, 1.0), 5.0)), 3, pc.2);
+                }
+                None => {
+                    parts::text(p, pos2(x, y), Align2::LEFT_CENTER, &pc.0, pc.1, 11.0, pc.2);
+                }
+            }
+            x += w;
+        }
+        return;
+    }
 }
 
 /// How full Claude's context is, at the right end of the status line: `context 312k / 1M ▬▬▬ 31%`.
