@@ -1,6 +1,6 @@
 [package]
 name = "soroi-photos"
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 description = "Photos: backs up photo folders on this computer to Soroi Photos, from the tray or menu bar"
 license.workspace = true
