@@ -571,17 +571,18 @@ export const APPS: DesktopApp[] = [
     job: "Time tracker",
     group: "both",
     summary:
-      "A timer for your hours, in a small window and in the tray or menu bar. Start it when you start working, with a description and a project. The hours stay on your computer with no account. Connect Soroi in Settings to use the same timer as Soroi Time on the web and in the browser.",
+      "A timer for your hours, in a popover under the bar and in the tray or menu bar. Start it when you start working, with a description and a project. The hours stay on your computer with no account. Connect Soroi in Settings to use the same timer as Soroi Time on the web and in the browser.",
     facts: [
       ["Tray", "A stopwatch in the tray or the menu bar. Its menu stops the timer or starts your last work again, and on macOS the running time shows next to it."],
-      ["Start again", "The last things you worked on are one click away, in the window and in the tray menu."],
+      ["Popover", "On Linux it opens under the bar like a calendar: type, press Enter, and it closes when you click elsewhere."],
+      ["Start again", "The last things you worked on are one click or Ctrl and a number away, in the popover and in the tray menu."],
       ["Today", "Today's entries with their times, and the week's total."],
       ["Shell", "--status prints the running timer for a status bar, and --toggle starts or stops it from a keyboard shortcut."],
     ],
     icon: timeIcon,
     shot: {
       src: timeShot,
-      alt: "Time in light and dark: a running timer on Offline mode, recent work to start again, and today's entries with the week's total",
+      alt: "Time in light and dark: a running timer on Offline mode with Stop, a field to start something else, recent work to start again, and today's entries",
       width: 1600,
       height: 1000,
     },

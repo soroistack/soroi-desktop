@@ -15,6 +15,7 @@ mod theme;
 #[cfg(target_os = "linux")]
 mod tray;
 mod tray_menu;
+mod views;
 mod window;
 
 use chrono::Utc;
@@ -22,10 +23,12 @@ use eframe::egui;
 
 use crate::backend::{Backend, Cmd, Failure};
 
-const USAGE: &str = "usage: soroi-time [--tray | --status | --toggle | --start <project or text> | --projects]
-                  [--demo] [--settings] [--theme <name>]
+const USAGE: &str = "usage: soroi-time [--popover | --window | --tray | --status | --toggle | --start <project or text>]
+                  [--projects | --hyprland] [--demo] [--settings] [--theme <name>]
 
-  (none)    Opens the timer window.
+  (none)    Opens the timer. On Linux it is a popover: Esc or a click elsewhere closes it.
+  --popover Opens the timer as a popover, or closes it when it is open. Bind it to a key or a bar click.
+  --window  Opens the timer as a normal window that stays open.
   --tray    Shows the timer in the tray (Linux) or the menu bar (macOS), with start and stop in its menu.
   --status  Prints the running timer, like `1:23:45 Code review · Website`, or nothing. For status bars.
   --toggle  Stops the running timer, or starts the last one again. For a keyboard shortcut.
@@ -33,6 +36,7 @@ const USAGE: &str = "usage: soroi-time [--tray | --status | --toggle | --start <
             Other text starts a timer with that description.
   --projects
             Prints the projects, one per line: id, name and client, split by tabs. For Beacon.
+  --hyprland Prints the Hyprland window rule that puts the popover under the bar, at the top right.
   --demo    Shows made-up hours kept in memory, for screenshots. Nothing is saved.
   --settings Opens on Settings.
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
@@ -40,6 +44,19 @@ const USAGE: &str = "usage: soroi-time [--tray | --status | --toggle | --start <
 
 Hours are saved in ~/.local/share/soroi-time/time.json. Connect Soroi in Settings to use the timer of
 your Soroi Time workspace at time.soroi.dev instead.";
+
+const POPOVER_W: f32 = 380.0;
+const POPOVER_H: f32 = 660.0;
+
+const HYPRLAND: &str = r#"-- ~/.config/hypr/hyprland.lua: show the Time popover under the bar, at the top right.
+hl.window_rule({
+  name = "soroi-time-popover",
+  match = { class = "^(soroi-time)$" },
+  float = true,
+  pin = true,
+  size = "380 660",
+  move = "(monitor_w-window_w-5) 43",
+})"#;
 
 fn fail(e: impl std::fmt::Display) -> ! {
     eprintln!("soroi-time: {e}");
@@ -76,13 +93,18 @@ fn main() {
                 i += 1;
                 start = Some(args.get(i).cloned().unwrap_or_else(|| fail(format!("--start needs a value\n\n{USAGE}"))));
             }
-            "--tray" | "--status" | "--toggle" | "--projects" | "--demo" | "--settings" => {}
+            "--tray" | "--status" | "--toggle" | "--projects" | "--demo" | "--settings" | "--popover" | "--window"
+            | "--hyprland" => {}
             other => fail(format!("unknown argument {other}\n\n{USAGE}")),
         }
         i += 1;
     }
     if let Some(text) = start {
         return once(Once::Start(text));
+    }
+    if has("--hyprland") {
+        println!("{HYPRLAND}");
+        return;
     }
     if has("--projects") {
         return once(Once::Projects);
@@ -102,19 +124,27 @@ fn main() {
         }
         return;
     }
+    // On Linux the timer opens as a popover, for a quick start or stop. macOS opens a window from the menu bar.
+    let popover = if has("--window") { false } else { has("--popover") || cfg!(target_os = "linux") };
+    if has("--popover") && window::close() {
+        return;
+    }
     let _guard = window::claim();
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Time")
-        .with_app_id("soroi-time")
-        .with_inner_size([440.0, 640.0])
-        .with_min_inner_size([360.0, 420.0]);
+        // The popover's window rule matches its app ID, so the window needs its own.
+        .with_app_id(if popover { "soroi-time" } else { "soroi-time-window" })
+        .with_inner_size([POPOVER_W, POPOVER_H])
+        .with_min_inner_size([340.0, 440.0]);
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(p) = icon::app() {
         viewport = viewport.with_icon(egui::IconData { rgba: p.rgba, width: p.width, height: p.height });
     }
-    let viewport = crate::theme::window::viewport(viewport);
+    let viewport = if popover { viewport.with_decorations(false) } else { crate::theme::window::viewport(viewport) };
+    #[cfg(target_os = "macos")]
+    let viewport = if popover { viewport.with_window_level(egui::WindowLevel::AlwaysOnTop) } else { viewport };
     let native = eframe::NativeOptions { viewport, ..Default::default() };
-    let opts = app::Options { demo: has("--demo"), theme, settings: has("--settings") };
+    let opts = app::Options { demo: has("--demo"), theme, settings: has("--settings"), popover };
     if let Err(e) = eframe::run_native("Time", native, Box::new(move |cc| Ok(Box::new(app::App::new(cc, opts))))) {
         fail(e);
     }

@@ -9,7 +9,11 @@ Terminal=false
 Categories=Office;ProjectManagement;
 Keywords=timer;time;tracking;hours;timesheet;toggl;soroi;
 StartupWMClass=soroi-time
-Actions=Tray;
+Actions=Window;Tray;
+
+[Desktop Action Window]
+Name=Open as a window
+Exec=soroi-time --window
 
 [Desktop Action Tray]
 Name=Show in the tray

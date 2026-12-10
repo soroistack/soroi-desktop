@@ -1,5 +1,5 @@
 //! The Linux tray item: a StatusNotifierItem with a com.canonical.dbusmenu menu, over the session bus.
-//! Skyline, Waybar, KDE and GNOME's AppIndicator extension show it. A left click opens the window, a
+//! Skyline, Waybar, KDE and GNOME's AppIndicator extension show it. A left click opens or closes the popover, a
 //! middle click starts or stops the timer, and the menu holds start, stop and the latest work.
 
 use std::collections::HashMap;
@@ -125,7 +125,7 @@ impl TrayItem {
     }
 
     fn activate(&self, _x: i32, _y: i32) {
-        crate::window::open();
+        crate::window::toggle();
     }
 
     fn secondary_activate(&self, _x: i32, _y: i32) {
