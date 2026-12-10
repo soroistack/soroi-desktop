@@ -1,6 +1,6 @@
 [package]
 name = "skyline"
-version = "0.4.0"
+version = "0.4.1"
 edition.workspace = true
 description = "A Wayland status bar for Hyprland with workspaces, a tray, network, sound, battery and a calendar, in the Soroi look"
 license.workspace = true

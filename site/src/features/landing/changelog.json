@@ -929,6 +929,16 @@
   ],
   "skyline": [
     {
+      "version": "0.4.1",
+      "date": "2026-12-10",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Hide next calendar event in Skyline while notifications are paused"
+        }
+      ]
+    },
+    {
       "version": "0.4.0",
       "date": "2026-12-09",
       "changes": [
