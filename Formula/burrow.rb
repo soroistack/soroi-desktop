@@ -3,24 +3,24 @@
 class Burrow < Formula
   desc "Keyboard-friendly file browser with previews and a trash"
   homepage "https://desktop.soroi.dev/burrow"
-  version "0.7.1"
+  version "0.8.0"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/burrow-v0.7.1/burrow-v0.7.1-aarch64-apple-darwin.tar.gz"
-      sha256 "c08e26f44c0094c18aa6d1bb5fde494e2c03f1fac09d5e3031dceb12e8662441"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/burrow-v0.8.0/burrow-v0.8.0-aarch64-apple-darwin.tar.gz"
+      sha256 "6ae1f250e51f552850d03be6e2010bd127887174430e3d51bcc62b7d5279ccd1"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/burrow-v0.7.1/burrow-v0.7.1-x86_64-apple-darwin.tar.gz"
-      sha256 "576f0afaf3310a1ab47c4d9ec5997cd13444c277720cf4b9b1ae42dfa60fa97c"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/burrow-v0.8.0/burrow-v0.8.0-x86_64-apple-darwin.tar.gz"
+      sha256 "14d542b40dcf2a08b69f02cabc12811eb2257da1ececd484397c141557c740ae"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/burrow-v0.7.1/burrow-v0.7.1-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "77777c97ee28798e295fec2a9f3295f4138a9d60cd75c7ec9427d6c7ae54cba9"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/burrow-v0.8.0/burrow-v0.8.0-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "b5ea60fad71140451c83cc658b0394f862069cc7bcf931e83ff23e52d3828c98"
     end
   end
 
