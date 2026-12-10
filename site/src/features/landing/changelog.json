@@ -1056,6 +1056,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.16.0",
+      "date": "2026-12-10",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show login limits in the chat status line"
+        }
+      ]
+    },
+    {
       "version": "0.15.0",
       "date": "2026-12-09",
       "changes": [
