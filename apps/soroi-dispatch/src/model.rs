@@ -208,7 +208,7 @@ pub struct Task {
     pub cleanup: bool,
     /// The cleanup turn's own short session. The task's `session` stays as it was.
     pub cleanup_session: Option<String>,
-    /// What the last cleanup kept because it could not decide alone. Empty: nothing.
+    /// This task's unpushed work the last cleanup asked you about. Empty: nothing.
     pub left: Vec<String>,
     /// What the last cleanup removed, for Claude when you reply to what it kept.
     pub swept: Vec<String>,

@@ -47,9 +47,11 @@ and says in one line what it needs from you. Keyboard only.
   after `nohup` or `setsid`. It stops the ones that serve a port or run in the task's folders,
   removes the worktrees and branches the task made when origin's default
   branch has their work (also after a squash merge; uncommitted changes go to `git stash`), and
-  deletes the /tmp files the task made. Then the card is deleted for good. What it cannot decide
-  alone (unmerged work, a process it did not start) stays, and the card moves to Needs you with
-  the list. Reply to let Claude handle it in a new short session, or archive the card to keep it.
+  deletes the /tmp files the task made. Then the card is deleted for good, without a question.
+  What it cannot remove safely (unmerged work, a process it did not start) stays where it is and
+  goes to the log. Only this task's own work that is on no remote, and that no other card names,
+  moves the card to Needs you: `Ctrl+Enter` leaves the work and removes the card, a reply lets
+  Claude handle it in a new short session.
   Each cleanup is logged in `~/.local/share/soroi-dispatch/cleanup.log`. `Shift+X` cleans up a
   card now.
 

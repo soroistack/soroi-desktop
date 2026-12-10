@@ -1507,7 +1507,17 @@ impl App {
             self.say("Back in Needs you");
             return;
         }
-        // Done by hand ends a cleanup that asked you something. The card waits for the next one.
+        // Done by hand on a cleanup that asked you means: leave that work where it is. The card goes
+        // at once, so the next sweep never asks again.
+        if t.cleanup && !t.left.is_empty() {
+            let left = std::mem::take(&mut t.left);
+            if let Some(t) = self.task(id) {
+                log_cleanup(t, &crate::sweep::Report { kept: left, ..Default::default() });
+            }
+            self.remove(id);
+            self.say("Cleaned up");
+            return;
+        }
         t.cleanup = false;
         t.cleanup_session = None;
         t.left.clear();
@@ -1564,6 +1574,13 @@ impl App {
             .filter(|o| o.id != id && !o.archived && o.column != Column::Done)
             .map(|o| o.cwd.clone())
             .collect();
+        let others = self
+            .board
+            .tasks
+            .iter()
+            .filter(|o| o.id != id && !o.archived)
+            .filter_map(|o| o.session.as_deref().and_then(|s| self.account_of(o).session_file(s, &self.home)))
+            .collect();
         let job = crate::sweep::Job {
             id,
             cwd: t.cwd.clone(),
@@ -1573,6 +1590,7 @@ impl App {
                 std::fs::read_to_string(r.dir.join("claude.pid")).ok().and_then(|s| s.trim().parse().ok())
             }),
             busy,
+            others,
         };
         // Ends the Claude Code process that lingers after the last turn, and the commands in its group.
         if let Some(run) = self.runs.get(&id) {
@@ -1591,12 +1609,14 @@ impl App {
         });
     }
 
-    /// Deletes a cleaned card. When the cleanup kept something, the card asks you instead.
+    /// Deletes a cleaned card. What the cleanup kept stays where it is and goes to cleanup.log.
+    /// Only this task's own work that is on no remote and that no other card names makes the card
+    /// ask you, because nothing else would remind you of it.
     fn swept(&mut self, id: u64, r: crate::sweep::Report) {
         self.sweeping = None;
         let Some(t) = self.task(id) else { return };
         log_cleanup(t, &r);
-        if r.kept.is_empty() {
+        if r.ask.is_empty() {
             self.remove(id);
             return;
         }
@@ -1606,19 +1626,19 @@ impl App {
             note.push_str(&format!("Cleanup removed:\n{}\n\n", bullets(&r.done)));
         }
         note.push_str(&format!(
-            "Cleanup kept these, because it cannot decide alone:\n{}\n\nReply to let Claude look at them, \
-             or archive the card to keep them.",
-            bullets(&r.kept)
+            "This task left work that is on no remote:\n{}\n\nMark done (Ctrl+Enter) to leave it where it is \
+             and remove the card, or reply to let Claude handle it.",
+            bullets(&r.ask)
         ));
         t.push(Kind::Note, &note);
-        let first = format::line(&r.kept[0], 200);
-        let status = match r.kept.len() {
-            1 => format!("Cleanup kept {first}"),
-            n => format!("Cleanup kept {n} things: {first}"),
+        let first = format::line(&r.ask[0], 200);
+        let status = match r.ask.len() {
+            1 => format!("Cleanup left {first}"),
+            n => format!("Cleanup left {n} things: {first}"),
         };
         t.cleanup_session = None;
         t.swept = r.done;
-        t.left = r.kept;
+        t.left = r.ask;
         t.set(Column::NeedsYou, Need::Question, &status);
         self.dirty = true;
     }

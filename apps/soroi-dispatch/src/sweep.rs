@@ -1,6 +1,7 @@
 //! Cleanup without Claude. Dispatch removes what a done task left behind by itself: the
 //! processes its turns left running, its merged worktrees and branches, and its /tmp files.
-//! What it cannot decide safely stays, and the card then asks you.
+//! What it cannot remove safely stays where it is. Only unpushed work of this task alone makes the
+//! card ask you.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -18,6 +19,7 @@ struct Proc {
 }
 
 /// What one cleanup gets to work with.
+#[derive(Clone)]
 pub struct Job {
     pub id: u64,
     pub cwd: PathBuf,
@@ -28,12 +30,17 @@ pub struct Job {
     pub claude: Option<i32>,
     /// Folders other tasks still work in.
     pub busy: Vec<PathBuf>,
+    /// The transcripts of the other cards. Work one of them names belongs to that card.
+    pub others: Vec<PathBuf>,
 }
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Report {
     pub done: Vec<String>,
     pub kept: Vec<String>,
+    /// The part of `kept` worth a question: this task's own work that is on no remote and that no
+    /// other card names. The rest stays where it is without a word.
+    pub ask: Vec<String>,
 }
 
 /// /tmp entries of Claude Code and the desktop session. A task can name them but never owns them.
@@ -104,11 +111,15 @@ pub fn run(job: &Job) -> Report {
                 continue;
             };
             if !merged(repo, &head, &base) {
-                r.kept.push(format!("worktree {shown}: {head} has work that is not on {base}"));
+                let msg = format!("worktree {shown}: {head} has work that is not on {base}");
+                if (!clean(&w.path) || !on_remote(repo, &head)) && !claimed(job, &[place_key(&w.path), head.clone()]) {
+                    r.ask.push(format!("{msg}, and it is not pushed"));
+                }
+                r.kept.push(msg);
                 held.extend(w.branch.clone());
                 continue;
             }
-            if !git(&w.path, &["status", "--porcelain"]).is_some_and(|s| s.trim().is_empty()) {
+            if !clean(&w.path) {
                 let msg = format!("Dispatch cleanup of #{}: {head}", job.id);
                 if git(&w.path, &["stash", "push", "-u", "-m", &msg]).is_none() {
                     r.kept.push(format!("worktree {shown}: cannot stash its uncommitted changes"));
@@ -150,7 +161,11 @@ pub fn run(job: &Job) -> Report {
                 continue;
             }
             if !merged(&repo, &b, &base) {
-                r.kept.push(format!("branch {b}: has work that is not on {base}"));
+                let msg = format!("branch {b}: has work that is not on {base}");
+                if !on_remote(&repo, &b) && !claimed(job, std::slice::from_ref(&b)) {
+                    r.ask.push(format!("{msg}, and it is not pushed"));
+                }
+                r.kept.push(msg);
                 continue;
             }
             git(&repo, &["branch", "-D", &b]);
@@ -521,6 +536,28 @@ fn pushed(repo: &Path) -> bool {
         && git(repo, &["log", "--oneline", "--branches", "--not", "--remotes"]).is_some_and(|s| s.trim().is_empty())
 }
 
+fn clean(dir: &Path) -> bool {
+    git(dir, &["status", "--porcelain"]).is_some_and(|s| s.trim().is_empty())
+}
+
+/// True when every commit of `rev` is on some remote branch, so leaving it loses nothing.
+fn on_remote(repo: &Path, rev: &str) -> bool {
+    git(repo, &["log", "--oneline", rev, "--not", "--remotes"]).is_some_and(|s| s.trim().is_empty())
+}
+
+fn place_key(p: &Path) -> String {
+    p.to_string_lossy().into_owned()
+}
+
+/// True when another card's transcript names one of these, like a worktree path or a branch.
+/// That card works on it, so this cleanup leaves it to that card.
+fn claimed(job: &Job, needles: &[String]) -> bool {
+    job.others
+        .iter()
+        .filter_map(|f| std::fs::read_to_string(f).ok())
+        .any(|t| needles.iter().any(|n| t.contains(n.as_str())))
+}
+
 fn has_ref(repo: &Path, r: &str) -> bool {
     git(repo, &["rev-parse", "--verify", "-q", r]).is_some()
 }
@@ -780,6 +817,7 @@ mod tests {
             transcript: Some(transcript),
             claude: None,
             busy: vec![],
+            others: vec![],
         };
         let r = run(&job);
         let _ = server.wait();
@@ -795,6 +833,19 @@ mod tests {
         assert!(r.done.iter().any(|d| d.starts_with("stashed uncommitted changes of done")), "{r:?}");
         assert!(r.kept.iter().any(|k| k.starts_with("worktree open in ") && k.ends_with("wt: open has work that is not on origin/main")), "{r:?}");
         assert!(!r.kept.iter().any(|k| k.starts_with("branch open")), "{r:?}");
+        assert_eq!(r.ask.len(), 1, "{r:?}");
+        assert!(r.ask[0].starts_with("worktree open in ") && r.ask[0].ends_with(", and it is not pushed"), "{r:?}");
+
+        // Another card that names the worktree owns it, so this cleanup asks nothing.
+        let other = root.join("other.jsonl");
+        std::fs::write(&other, format!("cd {}", app.join("wt/open").display())).unwrap();
+        let r = run(&Job { others: vec![other], ..job.clone() });
+        assert!(r.ask.is_empty() && r.kept.iter().any(|k| k.starts_with("worktree open in ")), "{r:?}");
+
+        // Pushed work is safe on origin, so it stays without a question.
+        sh(&app.join("wt/open"), "git push -q origin open");
+        let r = run(&job);
+        assert!(r.ask.is_empty() && app.join("wt/open").exists(), "{r:?}");
         let _ = std::fs::remove_dir_all(&root);
     }
 }

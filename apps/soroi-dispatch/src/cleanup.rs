@@ -21,7 +21,7 @@ pub fn kept(title: &str, cwd: &Path, done: &[String], kept: &[String], reply: &s
         m.push_str(&format!(":\n{}\n", list(done)));
     }
     m.push_str(&format!(
-        "\nIt kept these, because it could not decide alone:\n{}\n\nThe user's answer about them:\n{reply}\n\n\
+        "\nIt kept this work of the task, which is on no remote:\n{}\n\nThe user's answer about them:\n{reply}\n\n\
          Do what the user says about these, and only that. Check the current state first. Follow the cleanup \
          rules in CLAUDE.md and in your memory. Never lose unmerged commits or uncommitted changes unless the \
          user says so. Do not commit, push, release or deploy.\n\
