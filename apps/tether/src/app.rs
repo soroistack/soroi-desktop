@@ -1894,9 +1894,15 @@ impl eframe::App for App {
             if let Some(p) = self.panes.get_mut(id) {
                 p.resize(size, cell);
             }
+            // The grid sits in the middle of the pane, like Kitty's placement_strategy center.
+            let free_x = ((inner_w - (size.cols * cell.0 as usize) as f32) / 2.0).floor();
+            let free_y = ((inner_h - (size.rows * cell.1 as usize) as f32) / 2.0).floor();
             placed.push((
                 *id,
-                [(r.min.x * ppp + pad).round(), (r.min.y * ppp + pad).round()],
+                [
+                    (r.min.x * ppp + pad + free_x).round(),
+                    (r.min.y * ppp + pad + free_y).round(),
+                ],
                 *r,
             ));
         }
