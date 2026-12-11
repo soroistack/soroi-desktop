@@ -104,7 +104,7 @@ pub fn topbar(ui: &mut Ui, t: &Theme, app: &mut App) {
         parts::kbd(&p, t, r.left_center(), "Tab");
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
-            let theme = parts::icon_button(ui, t, Icon::Palette, app.theme_menu).on_hover_text("Theme");
+            let theme = parts::icon_button(ui, t, Icon::Gear, app.theme_menu).on_hover_text("Settings");
             app.theme_button = theme.rect;
             if theme.clicked() {
                 app.theme_menu = !app.theme_menu;
@@ -361,6 +361,9 @@ pub fn empty(ui: &mut Ui, t: &Theme, body: Rect, head: &str, sub: &str) {
 }
 
 fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
+    if app.report.is_none() && app.error.is_none() && app.checking() && app.browse.installed.is_some() {
+        return super::browse::installed_preview(ui, t, app, rect);
+    }
     let p = ui.painter().clone();
     p.rect_filled(rect, CornerRadius::same(10), t.surface);
     let head = Rect::from_min_size(rect.min, vec2(rect.width(), HEAD_H));

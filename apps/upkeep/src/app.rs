@@ -245,6 +245,8 @@ pub struct App {
     pub log: Option<JobLog>,
     run_at_once: bool,
     pub terminal: Option<upgrade::Terminal>,
+    /// The terminal that runs pacdiff. Upkeep checks again when it closes.
+    pacdiff: Option<std::sync::mpsc::Receiver<Option<i32>>>,
     pub root: Option<auth::Root>,
     auth: Option<auth::Auth>,
     pub password: Option<PasswordAsk>,
@@ -341,6 +343,7 @@ impl App {
             log: None,
             run_at_once: opts.run && opts.demo,
             terminal: upgrade::find(),
+            pacdiff: None,
             root: auth::Root::detect(matches!(Helper::detect(), Helper::Apt { sudo: false })),
             auth: None,
             password: opts.password.then(|| PasswordAsk { ask: auth::Ask::demo(), text: String::new() }).filter(|_| opts.demo),
@@ -355,6 +358,7 @@ impl App {
             app.confirm = Some(Job::Upgrade);
         }
         app.check(&cc.egui_ctx);
+        app.browse.preload(&cc.egui_ctx);
         app
     }
 
@@ -1177,6 +1181,19 @@ impl App {
         }
     }
 
+    /// Opens pacdiff in the terminal. It installs pacman-contrib first when pacdiff is missing.
+    pub fn merge_pacnew(&mut self, ctx: &egui::Context) {
+        let cmd = "command -v pacdiff >/dev/null || sudo pacman -S --needed pacman-contrib && pacdiff --sudo";
+        let Some(term) = &self.terminal else {
+            self.copied(ctx, cmd);
+            return;
+        };
+        match upgrade::run(term, cmd, "Merge", ctx.clone()) {
+            Ok(rx) => self.pacdiff = Some(rx),
+            Err(e) => self.toast(false, "Cannot open a terminal", &e),
+        }
+    }
+
     fn start_job(&mut self, ctx: &egui::Context, job: Job) {
         self.confirm = None;
         self.clear_marks();
@@ -1588,6 +1605,10 @@ impl eframe::App for App {
         }
         crate::theme::window::title_bar(ui, &t, "Upkeep");
         self.poll(&ctx);
+        if self.pacdiff.as_ref().is_some_and(|rx| rx.try_recv().is_ok()) {
+            self.pacdiff = None;
+            self.check(&ctx);
+        }
         self.keys(&ctx);
 
         Frame::NONE.fill(t.base).inner_margin(Margin { left: 24, right: 24, top: 18, bottom: 18 }).show(ui, |ui| {

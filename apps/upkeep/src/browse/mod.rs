@@ -294,6 +294,13 @@ impl Browse {
         });
     }
 
+    /// Reads the installed list once. The Updates page shows it while the first check runs.
+    pub fn preload(&mut self, ctx: &egui::Context) {
+        if self.installed.is_none() && !self.loading_installed && self.installed_error.is_none() {
+            self.load_installed(ctx);
+        }
+    }
+
     fn load_installed(&mut self, ctx: &egui::Context) {
         self.loading_installed = true;
         let (tx, ctx) = (self.tx.clone(), ctx.clone());
@@ -381,9 +388,7 @@ impl Browse {
         if !active {
             return;
         }
-        if self.installed.is_none() && !self.loading_installed && self.installed_error.is_none() {
-            self.load_installed(ctx);
-        }
+        self.preload(ctx);
         let q = self.query.trim();
         if self.scope != Scope::Installed && (q != self.searched || (self.stale && !q.is_empty())) {
             match self.edited {

@@ -235,6 +235,35 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect, acts: &mut Vec<Act>)
     }
 }
 
+/// The installed packages, read only. The Updates page shows them until the first check ends.
+pub fn installed_preview(ui: &mut Ui, t: &Theme, app: &App, rect: Rect) {
+    let p = ui.painter().clone();
+    p.rect_filled(rect, CornerRadius::same(10), t.surface);
+    let head = Rect::from_min_size(rect.min, vec2(rect.width(), HEAD_H));
+    let (xs, ws) = layout(rect);
+    let titles = ["", "Installed", "Repo", "Version", "Size", "Description"];
+    for (i, title) in titles.iter().enumerate() {
+        let y = head.center().y;
+        if i == 4 {
+            parts::text(&p, pos2(xs[i] + ws[i], y), Align2::RIGHT_CENTER, title, W::Medium, 12.0, t.subtle);
+        } else {
+            parts::text(&p, pos2(xs[i], y), Align2::LEFT_CENTER, title, W::Medium, 12.0, t.subtle);
+        }
+    }
+    p.hline(rect.x_range().shrink(8.0), head.max.y, Stroke::new(1.0, t.hl_low.lerp_to_gamma(t.hl_med, 0.5)));
+    let body = Rect::from_min_max(pos2(rect.min.x, head.max.y + 4.0), pos2(rect.max.x, rect.max.y - 6.0));
+    let list = app.browse.installed.as_deref().unwrap_or_default();
+    ui.scope_builder(UiBuilder::new().max_rect(body), |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        ScrollArea::vertical().id_salt("installed-preview").auto_shrink([false, false]).show_rows(ui, ROW_H, list.len(), |ui, range| {
+            for f in &list[range] {
+                let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::hover());
+                paint_row(ui, t, r, f, false, false, resp.hovered(), true);
+            }
+        });
+    });
+}
+
 fn status_color(t: &Theme, f: &Found) -> Option<Color32> {
     match (&f.installed, f.outdated()) {
         (Some(_), true) => Some(t.gold),

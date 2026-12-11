@@ -328,12 +328,21 @@ fn run(send: &impl Fn(Msg)) -> Result<Report, String> {
         return Err("Neither pacman nor apt is installed. Upkeep checks Arch Linux, Debian and Ubuntu systems.".into());
     }
     let mut r = Report::empty(Helper::detect());
+    let local = pacman::installed()?;
+    let foreign: HashSet<String> = pacman::foreign()?.into_iter().collect();
+    // The AUR and the news are other servers, so they load while pacman syncs.
+    let foreign_versions: HashMap<String, String> =
+        foreign.iter().filter_map(|n| Some((n.clone(), local.get(n)?.clone()))).collect();
+    let aur_job = std::thread::spawn(move || {
+        let versions: HashMap<&str, &str> = foreign_versions.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
+        aur::check(&versions)
+    });
+    let news_job = std::thread::spawn(news::fetch);
+
     step(send, "Syncing a temporary package database");
     let db = pacman::sync_temp_db(&mut r.problems)?;
 
     step(send, "Planning the upgrade");
-    let local = pacman::installed()?;
-    let foreign: HashSet<String> = pacman::foreign()?.into_iter().collect();
     let plan = pacman::plan(&db, &local);
     r.held = plan.held;
     r.plan_error = plan.error;
@@ -376,9 +385,7 @@ fn run(send: &impl Fn(Msg)) -> Result<Report, String> {
     r.other_libs = pacman::library_provides().into_iter().filter(|(_, n)| !in_plan.contains(n.as_str())).collect();
 
     step(send, "Checking the AUR");
-    let foreign_versions: HashMap<&str, &str> =
-        foreign.iter().filter_map(|n| Some((n.as_str(), local.get(n)?.as_str()))).collect();
-    match aur::check(&foreign_versions) {
+    match aur_job.join().unwrap_or_else(|_| Err("the AUR check crashed".into())) {
         Ok(found) => {
             r.foreign_missing = found.missing;
             pkgs.extend(found.updates);
@@ -388,7 +395,7 @@ fn run(send: &impl Fn(Msg)) -> Result<Report, String> {
 
     step(send, "Reading Arch news");
     r.last_upgrade = system::last_upgrade();
-    match news::fetch() {
+    match news_job.join().unwrap_or_else(|_| Err("the news fetch crashed".into())) {
         Ok(items) => r.news = items,
         Err(e) => r.problems.push(format!("Arch news failed: {e}")),
     }
