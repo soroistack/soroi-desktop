@@ -1098,6 +1098,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.18.1",
+      "date": "2026-12-11",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Show worktree names on Dispatch cards and keep header info in place"
+        }
+      ]
+    },
+    {
       "version": "0.18.0",
       "date": "2026-12-11",
       "changes": [
