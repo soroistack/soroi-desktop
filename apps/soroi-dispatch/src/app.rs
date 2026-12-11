@@ -1926,8 +1926,8 @@ impl App {
         });
     }
 
-    /// Reads the worktrees of the chat on screen from its transcript: once, after each turn, and
-    /// every 15 seconds while Claude works.
+    /// Reads the worktrees of a chat on the board or on screen from its transcript: once, after
+    /// each turn, and every 15 seconds while Claude works.
     pub fn read_worktrees(&mut self, id: u64) {
         while let Ok((id, w)) = self.worktrees_rx.try_recv() {
             if let Some(t) = self.task_mut(id).filter(|t| t.worktrees != w) {

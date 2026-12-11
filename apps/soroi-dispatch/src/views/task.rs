@@ -14,6 +14,8 @@ use crate::theme::parts;
 use crate::theme::{Theme, W, font};
 
 const MAX_W: f32 = 860.0;
+/// The height of one worktree row in the header.
+const ROW: f32 = 18.0;
 
 pub fn reply_id(id: u64) -> Id {
     Id::unique(("dispatch-reply", id))
@@ -27,7 +29,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, id: u64) {
     let w = full.width().min(MAX_W);
     let rect = Rect::from_min_size(pos2(full.center().x - w / 2.0, full.min.y), vec2(w, full.height()));
 
-    let head = Rect::from_min_size(rect.min, vec2(w, 58.0));
+    // Each worktree path gets its own row under the info line.
+    let head = Rect::from_min_size(rect.min, vec2(w, 58.0 + ROW * task.worktrees.len() as f32));
     let login = app.account_of(&task).shown().to_string();
     let (at, title) = header(ui, t, &task, app.working(id), &login, head);
     ui.scope_builder(UiBuilder::new().max_rect(Rect::from_min_size(at, title.size())), |ui| {
@@ -79,15 +82,22 @@ fn header(
         super::board::working(p, ui.input(|i| i.time) as f32, dot, Rect::NOTHING, state_color(t, task));
     }
     let y = r.min.y + title.size().y + 14.0;
-    parts::folder(p, pos2(r.min.x + 6.0, y), 12.0, t.muted);
-    // The worktrees the chat works in. The folder it started in matters only without one.
-    let folder = match task.worktrees.as_slice() {
-        [] => format::tilde(&task.cwd),
-        w => w.iter().map(|w| format::tilde(std::path::Path::new(w))).collect::<Vec<_>>().join("  \u{00b7}  "),
-    };
-    let p = &p.with_clip_rect(Rect::from_min_max(pos2(r.min.x, y - 10.0), pos2(r.max.x, y + 10.0)));
-    let fr = parts::text(p, pos2(r.min.x + 18.0, y), Align2::LEFT_CENTER, &folder, W::MonoMedium, 11.0, t.muted);
-    let mut x = fr.max.x + 14.0;
+    let p = &p.with_clip_rect(Rect::from_min_max(pos2(r.min.x, y - 10.0), r.max));
+    // The folder the chat started in matters only when it has no worktree.
+    let mut x = r.min.x;
+    if task.worktrees.is_empty() {
+        parts::folder(p, pos2(r.min.x + 6.0, y), 12.0, t.muted);
+        let cwd = format::tilde(&task.cwd);
+        let fr = parts::text(p, pos2(r.min.x + 18.0, y), Align2::LEFT_CENTER, &cwd, W::MonoMedium, 11.0, t.muted);
+        x = fr.max.x + 14.0;
+    }
+    for (i, w) in task.worktrees.iter().enumerate() {
+        let wy = y + ROW * (i + 1) as f32;
+        parts::folder(p, pos2(r.min.x + 6.0, wy), 12.0, t.muted);
+        let path = format::tilde(std::path::Path::new(w));
+        let g = parts::cut(p, &path, W::MonoMedium, 11.0, t.muted, r.width() - 18.0);
+        p.galley(pos2(r.min.x + 18.0, wy - g.size().y / 2.0), g, t.muted);
+    }
     if !task.ticket.is_empty() {
         let tr = parts::text(p, pos2(x, y), Align2::LEFT_CENTER, &task.ticket, W::MonoMedium, 11.0, t.foam);
         x = tr.max.x + 14.0;

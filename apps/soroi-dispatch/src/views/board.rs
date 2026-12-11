@@ -17,6 +17,10 @@ const STACKED: &str = "stacked";
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let rect = ui.available_rect_before_wrap();
     ui.allocate_rect(rect, Sense::hover());
+    let ids: Vec<u64> = app.visible().iter().map(|t| t.id).collect();
+    for id in ids {
+        app.read_worktrees(id);
+    }
     if app.visible().is_empty() {
         empty(ui, t, rect);
         return;
@@ -392,10 +396,19 @@ fn card(
         right = fr.min.x - 8.0;
     }
     // The ticket id Claude found for the task, like KAA-50. Only a hint: it may live in any tracker.
+    let mut left = x;
     if !task.ticket.is_empty() {
         let c = t.readable(t.foam, fill);
-        let pc = p.with_clip_rect(Rect::from_min_max(pos2(x, r.min.y), pos2(right, r.max.y)));
-        parts::text(&pc, pos2(x, y + 7.0), Align2::LEFT_CENTER, &task.ticket, W::MonoMedium, 11.0, c);
+        let g = parts::cut(&p, &task.ticket, W::MonoMedium, 11.0, c, (right - left).max(0.0));
+        p.galley(pos2(left, y + 7.0 - g.size().y / 2.0), g.clone(), c);
+        left += g.size().x + 10.0;
+    }
+    // Only the worktree names. They get the space the labels on the right leave and are cut with "…".
+    if !task.worktrees.is_empty() && left < right - 30.0 {
+        parts::folder(&p, pos2(left + 6.0, y + 7.0), 12.0, t.muted);
+        let names: Vec<String> = task.worktrees.iter().map(|w| format::folder_name(std::path::Path::new(w))).collect();
+        let g = parts::cut(&p, &names.join("  \u{00b7}  "), W::MonoMedium, 11.0, t.muted, right - left - 17.0);
+        p.galley(pos2(left + 17.0, y + 7.0 - g.size().y / 2.0), g, t.muted);
     }
     y += 14.0 + 8.0;
     p.galley(pos2(x, y), title.clone(), t.text);

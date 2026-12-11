@@ -31,6 +31,13 @@ pub fn wrapped(
     p.layout_job(job)
 }
 
+/// One line of text cut with "…" at `width`. Returns the galley to paint.
+pub fn cut(p: &Painter, s: &str, w: W, size: f32, c: Color32, width: f32) -> std::sync::Arc<eframe::egui::Galley> {
+    let mut job = LayoutJob::simple(s.to_string(), font(w, size), c, width);
+    job.wrap = TextWrapping { max_width: width, max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+    p.layout_job(job)
+}
+
 /// A folder outline in a 16 px box scaled to `size`.
 pub fn folder(p: &Painter, center: Pos2, size: f32, c: Color32) {
     let k = size / 16.0;
