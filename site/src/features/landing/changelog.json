@@ -2366,6 +2366,20 @@
   ],
   "tether": [
     {
+      "version": "0.1.2",
+      "date": "2026-12-11",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Build Tether 256-color palette from the theme"
+        },
+        {
+          "kind": "fix",
+          "text": "Make kitty-terminfo a Tether dependency"
+        }
+      ]
+    },
+    {
       "version": "0.1.1",
       "date": "2026-12-11",
       "changes": [
