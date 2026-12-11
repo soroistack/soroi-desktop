@@ -2692,6 +2692,16 @@
   ],
   "viewfinder": [
     {
+      "version": "0.5.2",
+      "date": "2026-12-11",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Use the Soroi rose pine colors for Viewfinder marks, iris first"
+        }
+      ]
+    },
+    {
       "version": "0.5.1",
       "date": "2026-12-11",
       "changes": [
