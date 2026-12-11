@@ -159,6 +159,16 @@
   ],
   "burrow": [
     {
+      "version": "0.8.1",
+      "date": "2026-12-11",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Settings gear instead of the theme icon in all apps"
+        }
+      ]
+    },
+    {
       "version": "0.8.0",
       "date": "2026-12-10",
       "changes": [
