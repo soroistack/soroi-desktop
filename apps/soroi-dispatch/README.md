@@ -89,7 +89,8 @@ In the task view, `Ctrl+C` and `Ctrl+X` copy and cut as usual when text is selec
 box; with no selection they act on the card. A click on the title also copies it.
 While Claude works, `Enter` queues your message for the next pause and `Alt+Enter` sends it now: it stops the turn,
 and Claude reads every waiting message at once, like `Esc` with queued messages in Claude Code. `PgUp` and `PgDn` scroll the
-transcript half a page, `Ctrl+PgUp` and `Ctrl+PgDn` go to its top and end. In an empty reply box, `Up` shows the messages you sent
+transcript half a page, `Ctrl+PgUp` and `Ctrl+PgDn` go to its top and end. On the board they scroll the column of the
+selected card the same way. In an empty reply box, `Up` shows the messages you sent
 before, like in Claude Code; `Down` goes forward again and empties the box after the newest. `Esc`, or `Left` in an empty box, goes back to the board.
 While Claude works, the end of the transcript shows what it does now and for how long.
 

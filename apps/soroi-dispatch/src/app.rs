@@ -46,6 +46,43 @@ impl Options {
     }
 }
 
+/// A page key in the chat or on the board.
+#[derive(Clone, Copy)]
+pub enum Page {
+    Up,
+    Down,
+    Top,
+    End,
+}
+
+/// PgUp and PgDn step half a page. With Ctrl they go to the top and the end.
+fn page_key(ctx: &egui::Context) -> Option<Page> {
+    [
+        (K::PageUp, Modifiers::NONE, Page::Up),
+        (K::PageDown, Modifiers::NONE, Page::Down),
+        (K::PageUp, Modifiers::COMMAND, Page::Top),
+        (K::PageDown, Modifiers::COMMAND, Page::End),
+    ]
+    .into_iter()
+    .find(|(k, m, _)| take(ctx, *k, *m))
+    .map(|(_, _, p)| p)
+}
+
+impl Page {
+    /// The new scroll offset, from the old offset, the view height and the content height.
+    /// A step is half a page, like in the chat, so the line you read stays in view.
+    pub fn offset(self, (offset, view, content): (f32, f32, f32)) -> f32 {
+        let page = (view / 2.0).max(60.0);
+        let to = match self {
+            Page::Up => offset - page,
+            Page::Down => offset + page,
+            Page::Top => 0.0,
+            Page::End => content,
+        };
+        to.clamp(0.0, (content - view).max(0.0))
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
     Board,
@@ -234,6 +271,10 @@ pub struct App {
     pub per_row: usize,
     /// A scroll position for the transcript to jump to on the next frame.
     pub log_scroll: Option<f32>,
+    /// A PgUp or PgDn on the board, for the next frame. It scrolls the selected card's column.
+    pub board_page: Option<Page>,
+    /// Each board scroll area's position, view height and content height, from the last frame.
+    pub board_views: HashMap<&'static str, (f32, f32, f32)>,
     /// The transcript follows new text, because you are at its end.
     pub log_follow: bool,
     /// Which sent message the reply box shows while you go through them with Up and Down.
@@ -407,6 +448,8 @@ impl App {
             log_view: (0.0, 0.0, 0.0),
             per_row: Column::ALL.len(),
             log_scroll: None,
+            board_page: None,
+            board_views: HashMap::new(),
             log_follow: true,
             history_at: None,
             last_in: HashMap::new(),
@@ -607,7 +650,7 @@ impl App {
         self.column(Column::NeedsYou).first().map(|t| t.id)
     }
 
-    fn place(&self, id: u64) -> Option<(usize, usize)> {
+    pub fn place(&self, id: u64) -> Option<(usize, usize)> {
         Column::ALL
             .iter()
             .enumerate()
@@ -2238,18 +2281,8 @@ impl App {
                 ctx.memory_mut(|m| m.stop_text_input());
             }
             self.history_keys(ctx, id);
-            let (offset, view, content) = self.log_view;
-            // Half a page, so the line you read stays in view.
-            let page = (view / 2.0).max(60.0);
-            for (k, m, to) in [
-                (K::PageUp, Modifiers::NONE, offset - page),
-                (K::PageDown, Modifiers::NONE, offset + page),
-                (K::PageUp, Modifiers::COMMAND, 0.0),
-                (K::PageDown, Modifiers::COMMAND, content),
-            ] {
-                if take(ctx, k, m) {
-                    self.log_scroll = Some(to.clamp(0.0, (content - view).max(0.0)));
-                }
+            if let Some(p) = page_key(ctx) {
+                self.log_scroll = Some(p.offset(self.log_view));
             }
             if take(ctx, K::Enter, Modifiers::ALT) {
                 self.send_now(id);
@@ -2307,6 +2340,9 @@ impl App {
         }
         if take(ctx, K::M, Modifiers::NONE) || take(ctx, K::M, Modifiers::COMMAND) {
             self.open_mcp(None);
+        }
+        if let Some(p) = page_key(ctx) {
+            self.board_page = Some(p);
         }
         if take(ctx, K::Tab, Modifiers::NONE) {
             match self.next_needing_you() {

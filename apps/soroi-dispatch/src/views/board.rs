@@ -11,6 +11,8 @@ const GAP: f32 = 14.0;
 const PAD: f32 = 14.0;
 /// The narrowest a column gets before the board wraps.
 const MIN_COL: f32 = 250.0;
+/// The key of the one scroll area in a narrow window.
+const STACKED: &str = "stacked";
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let rect = ui.available_rect_before_wrap();
@@ -28,17 +30,27 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let h = (rect.height() - GAP * (rows - 1) as f32) / rows as f32;
     let mut clicked = None;
     let mut opened = None;
+    let page = app.board_page.take();
+    // Without a selected card, PgDn scrolls every column.
+    let paged = app.selected.and_then(|id| app.place(id)).map(|(ci, _)| Column::ALL[ci]);
+    let jump = move |app: &App, key: &str| page.and_then(|p| app.board_views.get(key).map(|v| p.offset(*v)));
     if per_row == 1 {
-        (clicked, opened) = stacked(ui, t, app, rect);
+        let view;
+        (clicked, opened, view) = stacked(ui, t, app, rect, jump(app, STACKED));
+        app.board_views.insert(STACKED, view);
     }
     for (i, c) in Column::ALL.into_iter().enumerate().filter(|_| per_row > 1) {
         let (cx, cy) = ((i % per_row) as f32, (i / per_row) as f32);
         let col = Rect::from_min_size(pos2(rect.min.x + cx * (w + GAP), rect.min.y + cy * (h + GAP)), vec2(w, h));
-        ui.scope_builder(UiBuilder::new().max_rect(col), |ui| {
-            let (c1, o1) = column(ui, t, app, c, col);
-            clicked = clicked.or(c1);
-            opened = opened.or(o1);
-        });
+        let to = if paged.is_none_or(|p| p == c) { jump(app, c.key()) } else { None };
+        let (c1, o1, view) =
+            ui.scope_builder(UiBuilder::new().max_rect(col), |ui| column(ui, t, app, c, col, to)).inner;
+        clicked = clicked.or(c1);
+        opened = opened.or(o1);
+        match view {
+            Some(v) => app.board_views.insert(c.key(), v),
+            None => app.board_views.remove(c.key()),
+        };
     }
     app.scroll_to_selected = false;
     if let Some(id) = clicked {
@@ -59,8 +71,18 @@ fn empty(ui: &mut Ui, t: &Theme, r: Rect) {
     parts::kbd(p, t, c + vec2(-k.x / 2.0, 52.0), "c");
 }
 
-/// One column. Returns a clicked and a double-clicked card.
-fn column(ui: &mut Ui, t: &Theme, app: &App, c: Column, rect: Rect) -> (Option<u64>, Option<u64>) {
+/// The scroll position, view height and content height of a scroll area.
+type View = (f32, f32, f32);
+
+/// One column, scrolled to `to` when it is set. Returns a clicked and a double-clicked card, and the scroll view.
+fn column(
+    ui: &mut Ui,
+    t: &Theme,
+    app: &App,
+    c: Column,
+    rect: Rect,
+    to: Option<f32>,
+) -> (Option<u64>, Option<u64>, Option<View>) {
     let cards = app.column(c);
     let cleaned = cleaned(app, c);
     let p = ui.painter().clone();
@@ -71,23 +93,39 @@ fn column(ui: &mut Ui, t: &Theme, app: &App, c: Column, rect: Rect) -> (Option<u
     if cards.is_empty() && cleaned.is_empty() {
         let at = pos2(body.center().x, body.min.y + 34.0);
         parts::text(&p, at, Align2::CENTER_CENTER, empty_note(c), W::Medium, 12.0, t.muted);
-        return (None, None);
+        return (None, None, None);
     }
     let mut out = (None, None);
-    ui.scope_builder(UiBuilder::new().max_rect(body.shrink(8.0)), |ui| {
-        ScrollArea::vertical().id_salt(("col", c.key())).auto_shrink([false, false]).show(ui, |ui| {
-            out = card_list(ui, t, app, &cards);
-            cleaned_box(ui, t, &cleaned);
-        });
-    });
-    out
+    let view = ui
+        .scope_builder(UiBuilder::new().max_rect(body.shrink(8.0)), |ui| {
+            let area = ScrollArea::vertical().id_salt(("col", c.key())).auto_shrink([false, false]);
+            let o = scrolled(area, to).show(ui, |ui| {
+                out = card_list(ui, t, app, &cards);
+                cleaned_box(ui, t, &cleaned);
+            });
+            view_of(&o)
+        })
+        .inner;
+    (out.0, out.1, Some(view))
+}
+
+fn scrolled(area: ScrollArea, to: Option<f32>) -> ScrollArea {
+    match to {
+        Some(y) => area.vertical_scroll_offset(y),
+        None => area,
+    }
+}
+
+fn view_of<R>(o: &eframe::egui::scroll_area::ScrollAreaOutput<R>) -> View {
+    (o.state.clamped_offset().y, o.inner_rect.height(), o.content_size.y)
 }
 
 /// All four columns one under the other in one scroll area, each as tall as its cards.
-fn stacked(ui: &mut Ui, t: &Theme, app: &App, rect: Rect) -> (Option<u64>, Option<u64>) {
+fn stacked(ui: &mut Ui, t: &Theme, app: &App, rect: Rect, to: Option<f32>) -> (Option<u64>, Option<u64>, View) {
     let mut out = (None, None);
-    ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| {
-        ScrollArea::vertical().id_salt("stacked").auto_shrink([false, false]).show(ui, |ui| {
+    let view = ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| {
+        let area = ScrollArea::vertical().id_salt(STACKED).auto_shrink([false, false]);
+        let o = scrolled(area, to).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let w = ui.available_width();
             for c in Column::ALL {
@@ -126,8 +164,9 @@ fn stacked(ui: &mut Ui, t: &Theme, app: &App, rect: Rect) -> (Option<u64>, Optio
                 ui.add_space(GAP + 4.0);
             }
         });
+        view_of(&o)
     });
-    out
+    (out.0, out.1, view.inner)
 }
 
 fn column_fill(t: &Theme) -> eframe::egui::Color32 {
