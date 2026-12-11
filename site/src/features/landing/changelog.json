@@ -434,6 +434,16 @@
   ],
   "gangway": [
     {
+      "version": "0.3.1",
+      "date": "2026-12-11",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Settings gear instead of the theme icon in all apps"
+        }
+      ]
+    },
+    {
       "version": "0.3.0",
       "date": "2026-12-09",
       "changes": [
