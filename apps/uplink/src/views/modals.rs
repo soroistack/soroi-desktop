@@ -4,6 +4,7 @@ use super::field;
 use crate::actions::Action;
 use crate::app::{App, Modal, hidden_security};
 use crate::model::Security;
+use crate::share::{self, Auth};
 use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Theme, W, font};
 
@@ -27,6 +28,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
                 Modal::Password { action, title, password, show, error } => password_body(ui, t, action, title, password, show, error.as_deref(), enter),
                 Modal::JoinHidden { ssid, password, show, open } => hidden_body(ui, t, ssid, password, show, open, enter),
                 Modal::Forget { uuid, name } => forget_body(ui, t, uuid, name, enter),
+                Modal::Share { ssid, auth, hidden, password, .. } => share_body(ui, t, ssid, *auth, *hidden, password.as_deref(), enter),
             };
         });
     if shown.should_close() {
@@ -172,4 +174,58 @@ fn forget_body(ui: &mut Ui, t: &Theme, uuid: &str, name: &str, enter: bool) -> R
         return Res::Run(Action::Forget { uuid: uuid.to_string(), name: name.to_string() });
     }
     Res::Keep
+}
+
+fn share_body(ui: &mut Ui, t: &Theme, ssid: &str, auth: Auth, hidden: bool, password: Option<&str>, enter: bool) -> Res {
+    heading(ui, t, &format!("Share {ssid}"), "Point the phone camera at the code. The phone offers to join the network.");
+    let side = 232.0;
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), side), Sense::hover());
+    let tile = egui::Rect::from_center_size(r.center(), vec2(side, side));
+    let p = ui.painter();
+    match password {
+        None => {
+            parts::spinner(p, tile.center(), 10.0, t.iris, ui.input(|i| i.time));
+            ui.ctx().request_repaint();
+        }
+        Some("") if auth.needs_password() => {
+            p.rect_filled(tile, egui::CornerRadius::same(10), t.overlay);
+            let msg = "No password is saved for this network,\nso a code cannot hold it.";
+            parts::text(p, tile.center(), egui::Align2::CENTER_CENTER, msg, W::Medium, 12.0, t.subtle);
+        }
+        Some(pw) => qr(p, tile, &share::payload(ssid, auth, pw, hidden)),
+    }
+    ui.add_space(6.0);
+    if let Some(pw) = password.filter(|p| !p.is_empty()) {
+        ui.vertical_centered(|ui| {
+            ui.label(egui::RichText::new(pw).font(font(W::MonoMedium, 13.0)).color(t.text));
+        });
+    }
+    if hidden {
+        ui.vertical_centered(|ui| {
+            ui.label(egui::RichText::new("Hidden network: the phone looks for it by name.").font(font(W::Medium, 12.0)).color(t.muted));
+        });
+    }
+    ui.add_space(12.0);
+    let mut close = false;
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), 32.0), Layout::right_to_left(Align::Center), |ui| {
+        if parts::button(ui, t, "Done", Btn::Secondary, None, Some("Esc")).clicked() {
+            close = true;
+        }
+    });
+    if close || enter { Res::Close } else { Res::Keep }
+}
+
+/// Black modules on white with a quiet zone, whatever the theme. Cameras read dark on light best.
+fn qr(p: &egui::Painter, tile: egui::Rect, text: &str) {
+    let Some((n, dark)) = share::modules(text) else { return };
+    let quiet = 3;
+    let cell = (tile.width() / (n + 2 * quiet) as f32).floor();
+    let size = cell * (n + 2 * quiet) as f32;
+    let area = egui::Rect::from_center_size(tile.center(), vec2(size, size));
+    p.rect_filled(area, egui::CornerRadius::same(10), egui::Color32::WHITE);
+    let origin = area.min + vec2(cell, cell) * quiet as f32;
+    for (i, _) in dark.iter().enumerate().filter(|(_, d)| **d) {
+        let at = origin + vec2((i % n) as f32, (i / n) as f32) * cell;
+        p.rect_filled(egui::Rect::from_min_size(at, vec2(cell, cell)), 0.0, egui::Color32::BLACK);
+    }
 }

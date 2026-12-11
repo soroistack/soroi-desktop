@@ -7,6 +7,7 @@ mod model;
 mod nm;
 mod poller;
 mod settings;
+mod share;
 mod theme;
 mod views;
 
@@ -23,7 +24,8 @@ const USAGE: &str = "usage: uplink [--theme <name>] [--connect <ssid>] [--demo]
             tabs. For Beacon. It does not scan, so it is fast.
   --demo    Shows made-up networks instead of this machine's, for screenshots.
 
-Keys: / filter, arrows select, Enter connect or disconnect, Del forget, R scan.
+Keys: / filter, arrows select, Enter connect or disconnect, Del forget, S share as a QR code,
+R scan.
 Needs NetworkManager and nmcli.";
 
 /// Where crash and bug reports go. A DSN is public: it can only send reports.

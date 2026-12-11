@@ -10,6 +10,7 @@ use crate::actions::{self, Action, Outcome};
 use crate::model::{self, Entry, Key, Security, Snapshot, State};
 use crate::poller::{self, Cmd};
 use crate::settings::Settings;
+use crate::share::Auth;
 use crate::theme::parts::{self, Icon};
 use crate::theme::{self, Choice, Palette, Theme, W};
 use crate::views;
@@ -72,6 +73,8 @@ pub enum Modal {
     Password { action: Action, title: String, password: String, show: bool, error: Option<String> },
     JoinHidden { ssid: String, password: String, show: bool, open: bool },
     Forget { uuid: String, name: String },
+    /// A QR code a phone camera reads to join. `password` is `None` while it loads.
+    Share { uuid: String, ssid: String, auth: Auth, hidden: bool, password: Option<String> },
 }
 
 struct Toast {
@@ -277,6 +280,25 @@ impl App {
         }
     }
 
+    /// Opens the QR dialog for a saved Wi-Fi profile and reads its password when it needs one.
+    pub fn share(&mut self, ctx: &egui::Context, e: &Entry) {
+        let Some(modal) = self.share_modal(e) else { return };
+        if let Modal::Share { uuid, password: None, .. } = &modal {
+            self.act(ctx, Action::RevealPassword { uuid: uuid.clone() });
+        }
+        self.modal = Some(modal);
+    }
+
+    fn share_modal(&self, e: &Entry) -> Option<Modal> {
+        let uuid = e.uuid.clone()?;
+        let settings = self.snap.as_ref().and_then(|s| s.settings.get(&uuid)).cloned().unwrap_or_default();
+        let auth = share_auth(e, &settings)?;
+        let ssid = settings.ssid.clone().or_else(|| e.network.as_ref().map(|n| n.ssid.clone())).unwrap_or_else(|| e.title.clone());
+        let known = self.secret.as_ref().filter(|(u, _)| *u == uuid).map(|(_, s)| s.clone());
+        let password = if auth.needs_password() { known } else { Some(String::new()) };
+        Some(Modal::Share { uuid, ssid, auth, hidden: settings.hidden, password })
+    }
+
     pub fn copied(&mut self, ctx: &egui::Context, what: &str) {
         ctx.copy_text(what.to_string());
         self.toast = Some(Toast { ok: true, title: "Copied".into(), detail: what.to_string(), at: Instant::now() });
@@ -359,9 +381,16 @@ impl App {
                 self.busy.remove(k);
             }
             let _ = self.cmd.send(Cmd::Refresh);
-            if let Some(secret) = o.secret {
-                self.secret = Some(secret);
+            if let Some((uuid, pw)) = o.secret {
+                match &mut self.modal {
+                    Some(Modal::Share { uuid: u, password, .. }) if *u == uuid => *password = Some(pw),
+                    _ => self.secret = Some((uuid, pw)),
+                }
                 continue;
+            }
+            // A failed password read leaves nothing to show in the QR dialog.
+            if !o.ok && matches!(self.modal, Some(Modal::Share { password: None, .. })) {
+                self.modal = None;
             }
             if let Some(again) = o.ask_password {
                 self.ask_password(again, Some(o.detail));
@@ -418,6 +447,11 @@ impl App {
         {
             self.toggle(ctx, &e);
         }
+        if press(K::S, Modifiers::NONE)
+            && let Some(e) = self.selected_entry().cloned()
+        {
+            self.share(ctx, &e);
+        }
         if (press(K::Delete, Modifiers::NONE) || press(K::Backspace, Modifiers::NONE))
             && let Some(e) = self.selected_entry().cloned()
         {
@@ -458,6 +492,16 @@ impl App {
                 }
             }
             "join" => self.modal = Some(Modal::JoinHidden { ssid: String::new(), password: String::new(), show: false, open: false }),
+            "share" => {
+                let e = self.entries.iter().find(|e| e.kind == model::Kind::Wifi && e.uuid.is_some()).cloned();
+                if let Some(e) = e {
+                    self.selected = Some(e.key.clone());
+                    self.modal = self.share_modal(&e);
+                    if let Some(Modal::Share { password: p @ None, .. }) = &mut self.modal {
+                        *p = Some("correct-horse-battery".into());
+                    }
+                }
+            }
             "forget" => {
                 if let Some(e) = self.selected_entry().cloned() {
                     self.ask_forget(&e);
@@ -567,6 +611,23 @@ impl eframe::App for App {
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         self.applied.unwrap_or(Theme::MAIN).base.to_normalized_gamma_f32()
+    }
+}
+
+/// How a phone signs in to a saved Wi-Fi profile. `None` for other kinds and for 802.1X.
+/// NetworkManager names the key management. macOS does not, so the scan result tells, else WPA.
+pub fn share_auth(e: &Entry, settings: &model::ProfileSettings) -> Option<Auth> {
+    if e.kind != model::Kind::Wifi || e.uuid.is_none() {
+        return None;
+    }
+    if !cfg!(target_os = "macos") {
+        return Auth::of(settings.key_mgmt.as_deref());
+    }
+    match e.network.as_ref().map(|n| n.security) {
+        Some(Security::Enterprise) => None,
+        Some(Security::Open | Security::Enhanced) => Some(Auth::Open),
+        Some(Security::Wep) => Some(Auth::Wep),
+        _ => Some(Auth::Wpa),
     }
 }
 

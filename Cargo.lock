@@ -8753,6 +8753,8 @@ dependencies = [
  "dirs",
  "eframe",
  "png",
+ "qrcode",
+ "rqrr",
  "serde_json",
  "soroi-desktop-mac",
  "soroi-desktop-report",

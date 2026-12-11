@@ -15,5 +15,9 @@ soroi-desktop-theme.workspace = true
 dirs.workspace = true
 eframe.workspace = true
 png.workspace = true
+qrcode = { version = "0.14", default-features = false }
 serde_json.workspace = true
 soroi-desktop-mac.workspace = true
+
+[dev-dependencies]
+rqrr = "0.10"

@@ -20,6 +20,7 @@ const ROW_H: f32 = 32.0;
 enum Act {
     Toggle,
     Forget,
+    Share,
     Copy(String),
     Run(Action),
     Reveal(bool),
@@ -46,7 +47,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
 
     let inner = rect.shrink2(vec2(22.0, 18.0));
     ui.scope_builder(UiBuilder::new().max_rect(inner), |ui| {
-        header(ui, t, &e, device, busy, last_used, &mut acts);
+        let share = crate::app::share_auth(&e, &settings).is_some();
+        header(ui, t, &e, device, busy, last_used, share, &mut acts);
         ui.add_space(14.0);
         ScrollArea::vertical().id_salt("detail").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -110,6 +112,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         match a {
             Act::Toggle => app.toggle(ui.ctx(), &e),
             Act::Forget => app.ask_forget(&e),
+            Act::Share => app.share(ui.ctx(), &e),
             Act::Copy(s) => app.copied(ui.ctx(), &s),
             Act::Run(action) => app.act(ui.ctx(), action),
             Act::Reveal(show) => {
@@ -134,7 +137,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     }
 }
 
-fn header(ui: &mut Ui, t: &Theme, e: &Entry, device: Option<&Device>, busy: Option<&str>, last_used: u64, acts: &mut Vec<Act>) {
+#[allow(clippy::too_many_arguments)]
+fn header(ui: &mut Ui, t: &Theme, e: &Entry, device: Option<&Device>, busy: Option<&str>, last_used: u64, share: bool, acts: &mut Vec<Act>) {
     let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::hover());
     let p = ui.painter().clone();
     let (dot, status) = status(e, device, busy, last_used);
@@ -170,6 +174,16 @@ fn header(ui: &mut Ui, t: &Theme, e: &Entry, device: Option<&Device>, busy: Opti
                     };
                     if forget.on_hover_text("Forget: delete the saved profile (Del)").clicked() {
                         acts.push(Act::Forget);
+                    }
+                }
+                if share {
+                    let b = if narrow {
+                        parts::icon_button(ui, t, Icon::Qr, false)
+                    } else {
+                        parts::button(ui, t, "Share", Btn::Ghost, Some(Icon::Qr), None)
+                    };
+                    if b.on_hover_text("Share: a QR code that a phone camera reads to join (S)").clicked() {
+                        acts.push(Act::Share);
                     }
                 }
                 ui.min_rect().min.x

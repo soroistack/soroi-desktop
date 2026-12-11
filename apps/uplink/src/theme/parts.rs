@@ -35,6 +35,7 @@ pub enum Icon {
     Down,
     Up,
     Wifi,
+    Qr,
 }
 
 /// Paints an icon in a 16 px box scaled to `size`.
@@ -124,6 +125,14 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
             line(&[(3.5, 7.5), (8.0, 3.0), (12.5, 7.5)]);
         }
         Icon::Wifi => wifi(p, pt(8.0, 8.0), size, 4, c, c),
+        Icon::Qr => {
+            for (x, y) in [(2.5, 2.5), (9.5, 2.5), (2.5, 9.5)] {
+                closed(&[(x, y), (x + 4.0, y), (x + 4.0, y + 4.0), (x, y + 4.0)]);
+            }
+            for (x, y) in [(9.5, 9.5), (12.0, 12.0), (12.0, 9.5), (9.5, 12.0)] {
+                p.rect_filled(eframe::egui::Rect::from_min_size(pt(x, y), vec2(2.0 * k, 2.0 * k)), 0.0, c);
+            }
+        }
     }
 }
 
