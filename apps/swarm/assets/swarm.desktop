@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Swarm
+GenericName=Torrent Client
+Comment=Download torrents, search, and stream videos while they download
+Exec=swarm %U
+Icon=swarm
+Terminal=false
+Categories=Network;FileTransfer;P2P;
+MimeType=x-scheme-handler/magnet;application/x-bittorrent;
+Keywords=torrent;bittorrent;magnet;download;p2p;stream;qbittorrent;
+StartupWMClass=swarm

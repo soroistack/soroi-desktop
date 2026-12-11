@@ -1,0 +1,4 @@
+Section: net
+Depends: ${gui:Depends}
+Recommends: xdg-utils
+Description: torrent client with search and streaming into the video player

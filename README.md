@@ -26,6 +26,7 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Lineup](apps/lineup)           | Display manager: arrange screens, modes, scale and brightness     |
 | [Tailor](apps/tailor)           | Settings: themes, fonts, cursor, keyboard, touchpad, night light  |
 | [Moorings](apps/moorings)       | Dev servers: what runs on which port, from which worktree         |
+| [Swarm](apps/swarm)             | Torrents: magnet links, search, play videos while they download   |
 | [Gangway](apps/gangway)         | SSH hosts: find one, see if it answers, connect                   |
 | [Mailroom](apps/mailroom)       | Mail catcher: read the mail local apps send, Mailpit API          |
 | [Dispatch](apps/soroi-dispatch) | Claude Code tasks on a kanban board: what each one needs from you |

@@ -1,0 +1,24 @@
+[package]
+name = "swarm"
+version = "0.1.0"
+edition.workspace = true
+description = "A torrent client: magnet links, search, and streaming into the video player while it downloads"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["torrent", "bittorrent", "magnet", "egui", "streaming"]
+categories = ["gui", "network-programming"]
+
+[dependencies]
+soroi-desktop-report = { workspace = true, features = ["ui"] }
+soroi-desktop-theme.workspace = true
+dirs.workspace = true
+eframe.workspace = true
+libc.workspace = true
+png.workspace = true
+serde_json.workspace = true
+librqbit = { version = "9.1.0", default-features = false, features = ["rust-tls"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "time", "sync"] }
+ureq = { version = "3.5.2", default-features = false, features = ["rustls", "gzip"] }
+quick-xml = "0.41.0"
+anyhow = "1"

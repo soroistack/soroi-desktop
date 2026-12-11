@@ -631,7 +631,27 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       { paths: ["~/Pictures/"], holds: "Frames saved with S, named by the time, the file and the position." },
     ],
   },
-  pinhole: {
+  swarm: {
+    file: "~/.config/swarm/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      CRASH_REPORTS,
+      { key: "folder", default: "~/Downloads", meaning: "The folder for new torrents. A change restarts the torrents." },
+      { key: "down_limit", default: "0", meaning: "Download limit in KB/s. `0` is no limit." },
+      { key: "up_limit", default: "0", meaning: "Upload limit in KB/s. `0` is no limit." },
+      { key: "port", default: "6881", meaning: "The port other peers connect to. A taken port falls back to a free one." },
+      { key: "seed_ratio", default: "0", meaning: "Pauses a torrent when uploaded / size reaches this. `0` seeds until you pause." },
+      { key: "player", default: "auto", meaning: "Where Play opens: `auto` (Matinee when installed), `matinee` or `system`." },
+      { key: "archive", default: "true", meaning: "`false` stops searching the Internet Archive." },
+      { key: "source", default: "", meaning: "A Torznab source as `name|url|api key`, one line per source. Jackett and Prowlarr show the URL." },
+    ],
+    files: [
+      { paths: ["~/.local/share/swarm/session/"], holds: "The torrents and their progress, so they resume after a restart." },
+      { paths: ["~/.local/share/swarm/dht.json"], holds: "Known DHT nodes, for a fast start." },
+      { paths: ["~/.local/share/swarm/stream-token"], holds: "The secret part of the local stream links." },
+    ],
+  },  pinhole: {
     file: "~/.config/pinhole/settings",
     writes: true,
     keys: [

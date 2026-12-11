@@ -21,6 +21,7 @@ import matineeIcon from "~/assets/icons/matinee.svg";
 import pinholeIcon from "~/assets/icons/pinhole.svg";
 import skylineIcon from "~/assets/icons/skyline.svg";
 import standbyIcon from "~/assets/icons/standby.svg";
+import swarmIcon from "~/assets/icons/swarm.svg";
 import tailorIcon from "~/assets/icons/tailor.svg";
 import tidingsIcon from "~/assets/icons/tidings.svg";
 import timeIcon from "~/assets/icons/time.svg";
@@ -49,6 +50,7 @@ import matineeShot from "~/assets/screenshots/matinee.png";
 import pinholeShot from "~/assets/screenshots/pinhole.png";
 import skylineShot from "~/assets/screenshots/skyline.png";
 import standbyShot from "~/assets/screenshots/standby.png";
+import swarmShot from "~/assets/screenshots/swarm.png";
 import tailorShot from "~/assets/screenshots/tailor.png";
 import tidingsShot from "~/assets/screenshots/tidings.png";
 import timeShot from "~/assets/screenshots/time.png";
@@ -80,7 +82,7 @@ export const GROUPS: { id: GroupId; title: string; platforms: string; note: stri
     id: "desktop",
     title: "Desktop",
     platforms: "Linux and macOS",
-    note: "The pieces around your windows: a status bar, a launcher, notes, files, images, videos, screenshots, the lock screen and the wallpaper.",
+    note: "The pieces around your windows: a status bar, a launcher, notes, files, images, videos, torrents, screenshots, the lock screen and the wallpaper.",
   },
 ];
 
@@ -683,6 +685,25 @@ export const APPS: DesktopApp[] = [
     },
     systems: "Linux and macOS",
   },
+  {
+    id: "swarm",
+    name: "Swarm",
+    job: "Torrents",
+    group: "desktop",
+    summary:
+      "A torrent client with the basics and none of the clutter. Paste a magnet link, search, and play a video while it still downloads.",
+    facts: [
+      ["Stream", "Play downloads the video in order and Matinee plays it at once, with seeking. Matinee resumes where you stopped."],
+      ["Search", "The Internet Archive is built in. Add Jackett or Prowlarr to search more places."],
+      ["Add", "Magnet links from the browser, pasted links and dropped .torrent files. Pick the files you want."],
+    ],
+    icon: swarmIcon,
+    shot: {
+      src: swarmShot,
+      alt: "Swarm: a list of torrents with progress bars and speeds, and the selected series with its files, peers and a Play button",
+      width: 1600,
+      height: 1058,
+    },
   {
     id: "viewfinder",
     name: "Viewfinder",
