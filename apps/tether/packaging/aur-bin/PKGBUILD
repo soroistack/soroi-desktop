@@ -8,8 +8,8 @@ pkgdesc="A fast GPU terminal: tabs, splits, Kitty keyboard and graphics, Kitty-s
 arch=('x86_64')
 url="https://github.com/soroistack/soroi-desktop"
 license=('MIT')
-depends=('gcc-libs' 'glibc' 'libglvnd' 'libxkbcommon' 'wayland' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'vulkan-icd-loader')
-optdepends=('kitty-terminfo: TERM=xterm-kitty, so programs know every Kitty feature' 'xdg-utils: open links and files' 'less: open the last output in a pager')
+depends=('gcc-libs' 'glibc' 'libglvnd' 'libxkbcommon' 'wayland' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'vulkan-icd-loader' 'kitty-terminfo')
+optdepends=('xdg-utils: open links and files' 'less: open the last output in a pager')
 provides=('soroi-tether')
 conflicts=('soroi-tether')
 options=('!debug')

@@ -26,8 +26,8 @@ yay -S soroi-tether-bin    # prebuilt
 yay -S soroi-tether        # builds from source
 ```
 
-Install `kitty-terminfo` too: then Tether sets `TERM=xterm-kitty` and programs know every
-feature. Without it Tether uses `xterm-256color`.
+The packages bring `kitty-terminfo`, so Tether sets `TERM=xterm-kitty` like Kitty and programs
+know every feature. Without it (a build from source) Tether uses `xterm-256color`.
 
 From source (Rust 1.88 or newer), in the repository root:
 
