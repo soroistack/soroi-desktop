@@ -191,6 +191,18 @@ pub const APPS: &[App] = &[
         )),
     },
     App {
+        name: "swarm",
+        label: "Swarm",
+        about: "Torrents, with search and streaming into Matinee",
+        packaged: true,
+        runs: Runs::Anywhere,
+        wire: &[],
+        note: Some((
+            Runs::Anywhere,
+            "Swarm: run `xdg-mime default swarm.desktop x-scheme-handler/magnet application/x-bittorrent` to open magnet links and .torrent files with it.",
+        )),
+    },
+    App {
         name: "latch",
         label: "Latch",
         about: "Lock screen",
