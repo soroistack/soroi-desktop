@@ -10,6 +10,12 @@ dir="apps/$app"
 
 cargo build --release -p "$app"
 install -Dm755 "target/release/$app" "$HOME/.local/bin/$app"
+# PDF loads PDFium from ../lib/soroi-pdf next to its binary.
+if [ -x "$dir/scripts/fetch-pdfium.sh" ]; then
+  host=$(rustc -vV | sed -n 's/host: //p')
+  "$dir/scripts/fetch-pdfium.sh" "$host" target/pdfium
+  for f in target/pdfium/lib/libpdfium.*; do install -Dm644 "$f" "$HOME/.local/lib/$app/$(basename "$f")"; done
+fi
 # Command-line apps like soroi-setup have no desktop file and no icons.
 if [ -f "$dir/assets/$app.desktop" ]; then
   install -Dm644 "$dir/assets/$app.desktop" "$HOME/.local/share/applications/$app.desktop"

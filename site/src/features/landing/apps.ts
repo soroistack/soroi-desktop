@@ -15,6 +15,7 @@ import mailroomIcon from "~/assets/icons/mailroom.svg";
 import manifestIcon from "~/assets/icons/manifest.svg";
 import mooringsIcon from "~/assets/icons/moorings.svg";
 import notesIcon from "~/assets/icons/notes.svg";
+import pdfIcon from "~/assets/icons/pdf.svg";
 import photosIcon from "~/assets/icons/photos.svg";
 import secretsIcon from "~/assets/icons/secrets.svg";
 import sheetsIcon from "~/assets/icons/sheets.svg";
@@ -45,6 +46,7 @@ import mailroomShot from "~/assets/screenshots/mailroom.png";
 import manifestShot from "~/assets/screenshots/manifest.png";
 import mooringsShot from "~/assets/screenshots/moorings.png";
 import notesShot from "~/assets/screenshots/notes.png";
+import pdfShot from "~/assets/screenshots/pdf.png";
 import photosShot from "~/assets/screenshots/photos.png";
 import secretsShot from "~/assets/screenshots/secrets.png";
 import sheetsShot from "~/assets/screenshots/sheets.png";
@@ -545,6 +547,31 @@ export const APPS: DesktopApp[] = [
     dir: "soroi-docs",
     install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-docs`,
     web: "docs",
+  },
+  {
+    id: "pdf",
+    name: "PDF",
+    job: "PDF viewer",
+    group: "both",
+    summary:
+      "Opens any PDF, ready to read, search and mark up. Fill in forms, turn, delete and reorder pages, and save over the file or as a new one. Connect Soroi in Settings if you want your PDFs on the web and on your other computers.",
+    facts: [
+      ["Read", "Thumbnails, zoom, fit the width, go to a page, search with every match marked, and copy text."],
+      ["Mark up", "Highlight, draw, add text and notes. Notes stay real PDF notes, so other readers show them."],
+      ["Pages and forms", "Drag thumbnails to reorder pages, add pages from another PDF, save chosen pages as a new PDF, and fill in form fields."],
+      ["Sync", "Off until you connect. A PDF changed in two places keeps both copies, so nothing is lost."],
+    ],
+    icon: pdfIcon,
+    shot: {
+      src: pdfShot,
+      alt: "PDF: a lease with a highlighted sentence, an underline, an open note, added text and a filled form, next to the page thumbnails",
+      width: 1600,
+      height: 1058,
+    },
+    systems: "Linux and macOS",
+    dir: "soroi-pdf",
+    install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-pdf`,
+    web: "pdf",
   },
   {
     id: "secrets",

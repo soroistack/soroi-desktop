@@ -1,0 +1,4 @@
+Section: graphics
+Depends: ${gui:Depends}
+Recommends: xdg-utils, zenity, cups-client
+Description: read, mark up, fill in and rearrange PDFs on this computer, with optional Soroi sync

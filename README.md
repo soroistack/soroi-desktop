@@ -37,6 +37,7 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Notes](apps/soroi-notes)       | Notes on this computer: pages, page links and images, Soroi sync  |
 | [Sheets](apps/soroi-sheets)     | Spreadsheets on this computer: tabs, formulas, CSV, Soroi sync    |
 | [Docs](apps/soroi-docs)         | Documents on real pages: .docx and PDF in and out, Soroi sync     |
+| [PDF](apps/soroi-pdf)           | PDFs: read, mark up, fill in forms, rearrange pages, Soroi sync   |
 | [Time](apps/soroi-time)         | A timer for your hours in the tray or menu bar, Soroi Time sync   |
 | [Photos](apps/soroi-photos)     | Backs up photo folders to Soroi Photos from the tray, upload only |
 | [Secrets](apps/soroi-secrets)   | Passwords and API keys, end-to-end encrypted, fill on request     |

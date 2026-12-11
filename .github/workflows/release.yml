@@ -72,6 +72,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           key: linux-bookworm
+      # PDF's engine tests need PDFium in target/pdfium.
+      - name: Fetch libraries the tests load
+        run: |
+          if [ -x "apps/$APP/scripts/fetch-pdfium.sh" ]; then "apps/$APP/scripts/fetch-pdfium.sh" x86_64-unknown-linux-gnu target/pdfium; fi
       # CI skips the release commit, so the tests run here.
       - run: cargo test -p "$APP" -p soroi-desktop-theme --locked
       - name: Build and package

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=PDF
+GenericName=PDF Viewer
+Comment=Read, mark up, fill in and rearrange PDFs on this computer. Syncs with Soroi if you connect it
+Exec=soroi-pdf %f
+Icon=soroi-pdf
+Terminal=false
+Categories=Office;Viewer;Graphics;
+MimeType=application/pdf;
+Keywords=pdf;viewer;reader;annotate;highlight;forms;merge;split;soroi;
+StartupWMClass=soroi-pdf

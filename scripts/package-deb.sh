@@ -44,6 +44,13 @@ done
 for f in "$from"/*.service; do
   if [ -f "$f" ]; then install -Dm644 "$f" "$root/usr/share/dbus-1/services/$(basename "$f")"; fi
 done
+# Shared libraries the app loads itself, like PDF's PDFium. The app finds them in ../lib/<app>.
+if [ -d "$from/lib" ]; then
+  for f in "$from"/lib/*.so; do install -Dm644 "$f" "$root/usr/lib/$app/$(basename "$f")"; done
+  for f in "$from"/lib/LICENSE.*; do
+    if [ -f "$f" ]; then install -Dm644 "$f" "$root/usr/share/doc/$pkg/$(basename "$f")"; fi
+  done
+fi
 if [ -d "$from/extension" ]; then
   mkdir -p "$root/usr/share/$app"
   cp -r "$from/extension" "$root/usr/share/$app/extension"

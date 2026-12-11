@@ -454,6 +454,37 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       },
     ],
   },
+  pdf: {
+    file: "~/.config/soroi-pdf/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      CRASH_REPORTS,
+      {
+        key: "server",
+        default: "https://pdf.soroi.dev",
+        meaning: "The Soroi server that Connect uses. Set it in Settings before you connect.",
+      },
+    ],
+    files: [
+      {
+        paths: ["~/.local/share/soroi-pdf/pdfs/", "~/.local/share/soroi-pdf/index.json"],
+        holds: "The PDFs in your list, and their names and page counts. Files you open from a folder stay in that folder.",
+      },
+      {
+        paths: ["~/.local/share/soroi-pdf/recent.json"],
+        holds: "The files you opened from folders lately.",
+      },
+      {
+        paths: ["~/.local/share/soroi-pdf/deleted.json", "~/.local/share/soroi-pdf/synced-with"],
+        holds: "The sync state: synced PDFs you deleted here, and the server they synced with. Empty until you connect Soroi.",
+      },
+      {
+        paths: ["~/.config/soroi-pdf/account"],
+        holds: "The Soroi server and API token, after you connect. Only you can read it.",
+      },
+    ],
+  },
   docs: {
     file: "~/.config/soroi-docs/settings",
     writes: true,

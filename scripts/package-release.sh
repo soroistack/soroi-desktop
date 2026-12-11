@@ -17,6 +17,11 @@ if [ -f "$dir/assets/$app.desktop" ]; then
   cp "$dir/assets/$app.desktop" "$dir/assets/icon.svg" "$name/"
   cp -r "$dir/assets/icons" "$name/icons"
 fi
+# PDF loads PDFium from lib/ next to its binary. Packages install it to lib/<app>.
+if [ -x "$dir/scripts/fetch-pdfium.sh" ]; then
+  "$dir/scripts/fetch-pdfium.sh" "$target" "$name"
+  rm -f "$name/lib/.pdfium-sum"
+fi
 # Beacon shortcuts. Packages install them to share/beacon/shortcuts.
 if [ -f "$dir/assets/$app.shortcuts" ]; then cp "$dir/assets/$app.shortcuts" "$name/"; fi
 # Apps with a root helper, like Standby, ship a polkit policy. Tidings ships a D-Bus service file.
