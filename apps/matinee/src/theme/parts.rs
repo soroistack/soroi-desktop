@@ -50,6 +50,7 @@ pub enum Icon {
     Music,
     Link,
     Close,
+    Back,
     Minus,
     Plus,
 }
@@ -160,6 +161,10 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
             p.add(Shape::line(arc(pt(5.5, 10.5), 3.0 * k, PI * 0.25, PI * 1.25), st));
             p.add(Shape::line(arc(pt(10.5, 5.5), 3.0 * k, -PI * 0.75, PI * 0.25), st));
             line(&[(6.0, 10.0), (10.0, 6.0)]);
+        }
+        Icon::Back => {
+            line(&[(13.0, 8.0), (3.5, 8.0)]);
+            line(&[(7.5, 4.0), (3.5, 8.0), (7.5, 12.0)]);
         }
         Icon::Close => {
             line(&[(4.0, 4.0), (12.0, 12.0)]);

@@ -11,7 +11,7 @@ use crate::theme::{self, Theme, W};
 pub fn toast(app: &mut App, ctx: &egui::Context, t: &Theme) {
     drop_hint(app, ctx, t);
     let Some(toast) = &app.toast else { return };
-    let life = if toast.error { 6 } else { 2 };
+    let life = if toast.error { 6 + toast.text.len() as u64 / 25 } else { 2 };
     if toast.at.elapsed() > Duration::from_secs(life) {
         app.toast = None;
         return;

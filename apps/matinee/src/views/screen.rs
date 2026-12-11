@@ -146,10 +146,16 @@ fn bar(ui: &mut Ui, t: &Theme, app: &mut App, area: Rect, k: f32) {
     let s = p.status.clone();
     let title =
         if s.title.is_empty() { app.loaded.as_deref().map(fmt::name).unwrap_or_default() } else { s.title.clone() };
-    let title = parts::fit(&pt, &title, W::SemiBold, 15.0, area.width() - 48.0);
+    let title = parts::fit(&pt, &title, W::SemiBold, 15.0, area.width() - 84.0);
+    let back = Rect::from_center_size(pos2(area.left() + 32.0, area.top() + 26.0), vec2(32.0, 32.0));
+    if parts::round_button(ui, t, Id::unique("back"), back, Icon::Back, false, k).on_hover_text("Back (Esc)").clicked()
+    {
+        app.close_file(&ctx);
+        return;
+    }
     parts::text(
         &pt,
-        pos2(area.left() + 24.0, area.top() + 26.0),
+        pos2(area.left() + 58.0, area.top() + 26.0),
         Align2::LEFT_CENTER,
         &title,
         W::SemiBold,
@@ -158,7 +164,7 @@ fn bar(ui: &mut Ui, t: &Theme, app: &mut App, area: Rect, k: f32) {
     );
     if app.playlist.items.len() > 1 {
         let n = format!("{} of {}", app.playlist.index + 1, app.playlist.items.len());
-        parts::text(&pt, pos2(area.left() + 24.0, area.top() + 46.0), Align2::LEFT_CENTER, &n, W::Medium, 12.0, soft);
+        parts::text(&pt, pos2(area.left() + 58.0, area.top() + 46.0), Align2::LEFT_CENTER, &n, W::Medium, 12.0, soft);
     }
 
     seek(ui, t, app, area, k);

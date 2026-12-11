@@ -372,6 +372,25 @@ impl Player {
     }
 }
 
+/// Tells whether mpv can find yt-dlp, which web pages like YouTube need.
+pub fn has_ytdl() -> bool {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path).any(|d| d.join("yt-dlp").is_file() || d.join("youtube-dl").is_file())
+}
+
+/// The command that installs yt-dlp on this system.
+pub fn ytdl_install() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "brew install yt-dlp"
+    } else if std::path::Path::new("/usr/bin/pacman").exists() {
+        "sudo pacman -S yt-dlp"
+    } else if std::path::Path::new("/usr/bin/apt").exists() {
+        "sudo apt install yt-dlp"
+    } else {
+        "install yt-dlp"
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

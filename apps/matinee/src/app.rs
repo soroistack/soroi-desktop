@@ -562,8 +562,25 @@ impl App {
             p.set_pause(true);
         }
         if let Some(err) = failed {
-            let name = self.loaded.as_deref().map(fmt::name).unwrap_or_default();
-            self.say(&format!("Cannot play {name}: {err}"), true);
+            let src = self.loaded.clone().unwrap_or_default();
+            let page =
+                fmt::is_url(&src) && !crate::playlist::is_media(Path::new(src.split(['?', '#']).next().unwrap_or("")));
+            let text = if page && !crate::player::has_ytdl() {
+                format!("Web videos need yt-dlp. Install it with: {}", crate::player::ytdl_install())
+            } else {
+                format!("Cannot play {}: {err}", fmt::name(&src))
+            };
+            // A source that never played stays out of the recent list.
+            if self.shot.is_none() && self.history.get(&src).is_some_and(|e| e.dur <= 0.0) {
+                self.history.remove(&src);
+                self.history.save();
+            }
+            if self.playlist.has_next() {
+                self.next();
+            } else {
+                self.close_file(ctx);
+            }
+            self.say(&text, true);
         }
         #[cfg(not(target_os = "macos"))]
         if seeked && let (Some(m), Some(p)) = (&self.mpris, &self.player) {

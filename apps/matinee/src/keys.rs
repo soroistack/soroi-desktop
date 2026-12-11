@@ -24,7 +24,7 @@ pub const HELP: &[(&str, &str)] = &[
     ("S", "Save the frame to Pictures"),
     ("T, P, I", "Tracks, playlist, info"),
     ("O, Ctrl+V", "Open a file, play a copied link"),
-    ("Ctrl+W", "Close the file"),
+    ("Esc, Ctrl+W", "Back to the start screen"),
     ("Q", "Quit"),
 ];
 
@@ -76,6 +76,8 @@ fn press(app: &mut App, ctx: &egui::Context, key: Key, m: Modifiers) {
                 app.panel = None;
             } else if app.fullscreen {
                 app.toggle_fullscreen(ctx);
+            } else {
+                app.close_file(ctx);
             }
         }
         (Key::OpenBracket, ..) => {

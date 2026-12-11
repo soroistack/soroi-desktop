@@ -6,10 +6,10 @@ set -euo pipefail
 bin="${MATINEE_BIN:-$(cd "$(dirname "$0")/../../.." && pwd)/target/release/matinee}"
 out=$(realpath -m "$1")
 shift
-# The args go through Hyprland's exec rule unquoted. A space would split them and break the rule
-# that keeps the window on the hidden output, so such args are refused.
+# The args go through Hyprland's exec rule unquoted. A space or a shell character would split them
+# and break the rule that keeps the window on the hidden output, so such args are refused.
 for a in "$out" "$@"; do
-  case "$a" in *[[:space:]]*) echo "no spaces in args or paths, use a symlink: $a"; exit 2 ;; esac
+  case "$a" in *[[:space:]\&\;\|\<\>\$\`\(\)]*) echo "no spaces or shell characters in args or paths, use a symlink: $a"; exit 2 ;; esac
 done
 mkdir -p "$(dirname "$out")"
 rm -f "$out"

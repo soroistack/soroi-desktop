@@ -30,8 +30,8 @@ yay -S soroi-matinee        # builds from source
 ```
 
 Matinee needs libmpv at run time: the `mpv` package on Arch and Homebrew, `libmpv2` on Debian
-and Ubuntu. `ffmpeg` makes the seek bar previews, `yt-dlp` plays YouTube, and `zenity` shows the
-open dialog on Linux.
+and Ubuntu. `yt-dlp` plays YouTube and other web pages; the Arch and Homebrew packages install it.
+`ffmpeg` makes the seek bar previews, and `zenity` shows the open dialog on Linux.
 
 From source (Rust 1.88 or newer), in the repository root:
 
@@ -76,8 +76,8 @@ Drop files, folders or subtitle files on the window, or press Ctrl+V to play a c
 | S                   | Save the frame to Pictures                      |
 | T, P, I             | Tracks, playlist and info panels                |
 | O                   | Open a file                                     |
-| Ctrl+W              | Close the file                                  |
-| Esc                 | Close the panel, leave fullscreen               |
+| Ctrl+W              | Back to the start screen                        |
+| Esc                 | Close the panel, leave fullscreen, then back    |
 | Q                   | Quit                                            |
 
 In a panel, Up and Down move, Enter picks and Left and Right change a value.
