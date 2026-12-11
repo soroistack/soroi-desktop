@@ -2506,6 +2506,16 @@
   ],
   "tether": [
     {
+      "version": "0.1.3",
+      "date": "2026-12-11",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Start Tether's shell before the window and skip opengl init"
+        }
+      ]
+    },
+    {
       "version": "0.1.2",
       "date": "2026-12-11",
       "changes": [
