@@ -1098,6 +1098,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.17.0",
+      "date": "2026-12-11",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Scroll the Dispatch board with PgUp and PgDn"
+        }
+      ]
+    },
+    {
       "version": "0.16.1",
       "date": "2026-12-10",
       "changes": [
