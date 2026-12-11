@@ -13,6 +13,7 @@ pub enum Tool {
     Box,
     Ellipse,
     Pen,
+    Marker,
     Highlight,
     Text,
     Step,
@@ -53,6 +54,15 @@ impl Size {
     pub fn block(self) -> f32 {
         self.pick([8.0, 14.0, 22.0])
     }
+
+    /// How strongly a highlight lightens or darkens, as the alpha of white or black.
+    pub fn shade(self, dark: bool) -> f32 {
+        if dark {
+            self.pick([0.16, 0.26, 0.4])
+        } else {
+            self.pick([0.1, 0.18, 0.28])
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -65,7 +75,12 @@ pub enum Shape {
     Ellipse(Rect),
     Pen(Vec<Pos2>),
     /// A translucent band over text, like a highlighter pen.
-    Highlight(Rect),
+    Marker(Rect),
+    /// An area made lighter or darker, so it stands out without a frame.
+    Highlight {
+        rect: Rect,
+        dark: bool,
+    },
     Text {
         at: Pos2,
         text: String,
@@ -177,7 +192,7 @@ impl Mark {
                 d(rx, ry) <= 1.0 && d(ix, iy) >= 1.0
             }
             Shape::Pen(pts) => poly_dist(p, pts) <= reach,
-            Shape::Highlight(r) => r.expand(slack).contains(p),
+            Shape::Marker(r) | Shape::Highlight { rect: r, .. } => r.expand(slack).contains(p),
             Shape::Text { at, text } => label(*at, text, self.size, measure)
                 .rect
                 .expand(slack)
@@ -193,11 +208,25 @@ impl Mark {
                 *from += d;
                 *to += d;
             }
-            Shape::Box(r) | Shape::Ellipse(r) | Shape::Pixelate(r) | Shape::Highlight(r) => {
-                *r = r.translate(d)
-            }
+            Shape::Box(r)
+            | Shape::Ellipse(r)
+            | Shape::Pixelate(r)
+            | Shape::Marker(r)
+            | Shape::Highlight { rect: r, .. } => *r = r.translate(d),
             Shape::Pen(pts) => pts.iter_mut().for_each(|p| *p += d),
             Shape::Text { at, .. } | Shape::Step { at, .. } => *at += d,
+        }
+    }
+
+    /// The area of a mark drawn as a rectangle: box, ellipse, marker, highlight or pixelation.
+    pub fn area_mut(&mut self) -> Option<&mut Rect> {
+        match &mut self.shape {
+            Shape::Box(r)
+            | Shape::Ellipse(r)
+            | Shape::Pixelate(r)
+            | Shape::Marker(r)
+            | Shape::Highlight { rect: r, .. } => Some(r),
+            _ => None,
         }
     }
 
@@ -205,9 +234,11 @@ impl Mark {
     pub fn is_empty(&self) -> bool {
         match &self.shape {
             Shape::Arrow { from, to } => from.distance(*to) < 4.0,
-            Shape::Box(r) | Shape::Ellipse(r) | Shape::Pixelate(r) | Shape::Highlight(r) => {
-                r.width() < 3.0 || r.height() < 3.0
-            }
+            Shape::Box(r)
+            | Shape::Ellipse(r)
+            | Shape::Pixelate(r)
+            | Shape::Marker(r)
+            | Shape::Highlight { rect: r, .. } => r.width() < 3.0 || r.height() < 3.0,
             Shape::Pen(pts) => pts.len() < 2,
             Shape::Text { text, .. } => text.trim().is_empty(),
             Shape::Step { .. } => false,

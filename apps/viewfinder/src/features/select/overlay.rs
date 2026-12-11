@@ -80,6 +80,8 @@ impl Handle {
 #[derive(Clone, Copy, Debug)]
 enum Drag {
     None,
+    /// Pressed on free space. It becomes a new area at the first move, or a click on release.
+    Press(Pos2),
     New(Pos2),
     Move(Vec2),
     Resize(Handle, Rect),
@@ -105,6 +107,9 @@ pub struct Overlay {
 /// The dim fades in, so the overlay does not darken the screen in one frame.
 /// A launcher that dims the screen fades that dim out just before, and a hard cut then looks like a blink.
 const FADE_IN: f64 = 0.16;
+
+/// A press that moves less than this, in points, is a click.
+const SLOP: f32 = 2.0;
 
 fn fade_in(since: f64) -> f32 {
     let x = (since / FADE_IN).clamp(0.0, 1.0) as f32;
@@ -195,22 +200,28 @@ impl Overlay {
     fn pointer(&mut self, ui: &mut Ui, screen: Rect) {
         let resp = ui.interact(screen, egui::Id::unique("canvas"), Sense::click_and_drag());
         let hover = ui.ctx().pointer_hover_pos();
-        let origin = ui.input(|i| i.pointer.press_origin());
+        let (origin, down) = ui.input(|i| (i.pointer.press_origin(), i.pointer.primary_down()));
         let pos = ui
             .ctx()
             .pointer_latest_pos()
             .map(|p| p.clamp(screen.min, screen.max));
 
-        if resp.drag_started() {
+        // egui starts a drag only after 6 points or a long hold, so the area would jump into view.
+        // Track the press here instead: the area follows the pointer from the first move.
+        if down && matches!(self.drag, Drag::None) && resp.is_pointer_button_down_on() {
             let o = origin.unwrap_or_default();
             self.drag = match (self.handle_at(o), self.sel) {
                 (Some(h), Some(s)) => Drag::Resize(h, s),
                 (None, Some(s)) if s.contains(o) => Drag::Move(o - s.min),
-                _ => Drag::New(o),
+                _ => Drag::Press(o),
             };
         }
-        if let Some(p) = pos.filter(|_| resp.dragged()) {
+        if let Some(p) = pos.filter(|_| down) {
             match self.drag {
+                Drag::Press(o) if p.distance(o) >= SLOP => {
+                    self.drag = Drag::New(o);
+                    self.sel = Some(Rect::from_two_pos(o, p));
+                }
                 Drag::New(o) => self.sel = Some(Rect::from_two_pos(o, p)),
                 Drag::Move(grab) => {
                     if let Some(s) = self.sel {
@@ -220,25 +231,33 @@ impl Overlay {
                     }
                 }
                 Drag::Resize(h, start) => self.sel = Some(h.apply(start, p).intersect(screen)),
-                Drag::None => {}
+                Drag::Press(_) | Drag::None => {}
             }
         }
-        if resp.drag_stopped() {
+        if !down {
+            let p = pos.or(hover).unwrap_or_default();
+            match self.drag {
+                // A tiny area is a slip of the hand during a click.
+                Drag::New(o)
+                    if self
+                        .sel
+                        .is_some_and(|s| s.width() < 4.0 || s.height() < 4.0) =>
+                {
+                    self.sel = Some(self.window_at(screen, o));
+                }
+                Drag::Press(_) if !self.sel.is_some_and(|s| s.contains(p)) => {
+                    self.sel = Some(self.window_at(screen, p));
+                }
+                Drag::Resize(..)
+                    if self
+                        .sel
+                        .is_some_and(|s| s.width() < 4.0 || s.height() < 4.0) =>
+                {
+                    self.sel = None;
+                }
+                _ => {}
+            }
             self.drag = Drag::None;
-            // A tiny drag is a slip of the hand. Treat it as no selection.
-            if self
-                .sel
-                .is_some_and(|s| s.width() < 4.0 || s.height() < 4.0)
-            {
-                self.sel = None;
-            }
-        }
-        if resp.clicked() {
-            // The press origin is already gone in the frame of the release.
-            let p = resp.interact_pointer_pos().or(hover).unwrap_or_default();
-            if !self.sel.is_some_and(|s| s.contains(p)) {
-                self.sel = Some(self.window_at(screen, p));
-            }
         }
         if resp.double_clicked() && self.sel.is_some() {
             self.finish(ui.ctx(), screen, Some(Action::Edit));
@@ -251,12 +270,12 @@ impl Overlay {
             (Drag::Move(_), _) => CursorIcon::Grabbing,
             (Drag::Resize(h, _), _) => h.cursor(),
             (Drag::New(_), _) => CursorIcon::Crosshair,
-            (Drag::None, Some(p)) => match (self.handle_at(p), self.sel) {
+            (Drag::None | Drag::Press(_), Some(p)) => match (self.handle_at(p), self.sel) {
                 (Some(h), _) => h.cursor(),
                 (None, Some(s)) if s.contains(p) => CursorIcon::Grab,
                 _ => CursorIcon::Crosshair,
             },
-            (Drag::None, None) => CursorIcon::Crosshair,
+            (Drag::None | Drag::Press(_), None) => CursorIcon::Crosshair,
         };
         ui.ctx().set_cursor_icon(cursor);
     }
@@ -305,7 +324,7 @@ impl Overlay {
         let hover = ui.ctx().pointer_hover_pos();
         let focus = match (self.sel, self.drag, hover) {
             (Some(s), _, _) => Some(s),
-            (None, Drag::None, Some(h)) if !self.windows.is_empty() => {
+            (None, Drag::None | Drag::Press(_), Some(h)) if !self.windows.is_empty() => {
                 Some(self.window_at(screen, h))
             }
             _ => None,
@@ -348,7 +367,7 @@ impl Overlay {
             Stroke::new(1.5, Color32::WHITE),
             StrokeKind::Inside,
         );
-        if matches!(self.drag, Drag::None) {
+        if matches!(self.drag, Drag::None | Drag::Press(_)) {
             for h in Handle::ALL {
                 let c = h.pos(s);
                 p.circle_filled(c, 5.0, Color32::WHITE);
@@ -401,7 +420,7 @@ impl Overlay {
 
     fn bar(&mut self, ctx: &egui::Context, t: &Theme, screen: Rect) -> Option<Option<Action>> {
         let s = self.sel?;
-        if !matches!(self.drag, Drag::None) {
+        if !matches!(self.drag, Drag::None | Drag::Press(_)) {
             return None;
         }
         let gap = 12.0;
@@ -469,7 +488,11 @@ impl eframe::App for Overlay {
         let screen = ui.max_rect();
         let now = ctx.input(|i| i.time);
         let since = now - *self.opened.get_or_insert(now);
-        self.shown = if self.shot.is_some() { 1.0 } else { fade_in(since) };
+        self.shown = if self.shot.is_some() {
+            1.0
+        } else {
+            fade_in(since)
+        };
         if self.shown < 1.0 {
             ctx.request_repaint();
         }
@@ -509,9 +532,7 @@ mod tests {
         out.textures_delta.clear();
     }
 
-    /// Presses at `from` and releases at `to`, one frame each, as a real pointer does.
-    fn press(from: Pos2, to: Pos2) -> Option<Rect> {
-        let ctx = egui::Context::default();
+    fn overlay(ctx: &egui::Context) -> Overlay {
         let windows = [
             WindowRect {
                 x: 10.0,
@@ -532,13 +553,22 @@ mod tests {
             h: 1,
             rgba: vec![0; 4],
         });
-        let mut o = Overlay::new(&ctx, opts, image, windows.to_vec(), Arc::default());
-        let button = |pos, pressed| Event::PointerButton {
+        Overlay::new(ctx, opts, image, windows.to_vec(), Arc::default())
+    }
+
+    fn button(pos: Pos2, pressed: bool) -> Event {
+        Event::PointerButton {
             pos,
             button: PointerButton::Primary,
             pressed,
             modifiers: Modifiers::NONE,
-        };
+        }
+    }
+
+    /// Presses at `from` and releases at `to`, one frame each, as a real pointer does.
+    fn press(from: Pos2, to: Pos2) -> Option<Rect> {
+        let ctx = egui::Context::default();
+        let mut o = overlay(&ctx);
         frame(&ctx, &mut o, 0.0, vec![Event::PointerMoved(from)]);
         frame(&ctx, &mut o, 0.02, vec![button(from, true)]);
         frame(&ctx, &mut o, 0.04, vec![Event::PointerMoved(to)]);
@@ -558,6 +588,51 @@ mod tests {
         assert_eq!(
             press(bar, bar),
             Some(Rect::from_min_size(Pos2::ZERO, vec2(1920.0, 1080.0)))
+        );
+    }
+
+    #[test]
+    fn the_area_follows_the_pointer_from_the_first_move() {
+        let ctx = egui::Context::default();
+        let mut o = overlay(&ctx);
+        let from = pos2(100.0, 100.0);
+        frame(&ctx, &mut o, 0.0, vec![Event::PointerMoved(from)]);
+        frame(&ctx, &mut o, 0.02, vec![button(from, true)]);
+        assert_eq!(o.sel, None, "a press alone selects nothing yet");
+        frame(
+            &ctx,
+            &mut o,
+            0.04,
+            vec![Event::PointerMoved(pos2(103.0, 104.0))],
+        );
+        assert_eq!(
+            o.sel,
+            Some(Rect::from_min_max(from, pos2(103.0, 104.0))),
+            "no egui drag threshold"
+        );
+        frame(
+            &ctx,
+            &mut o,
+            0.06,
+            vec![Event::PointerMoved(pos2(300.0, 200.0))],
+        );
+        frame(&ctx, &mut o, 0.08, vec![button(pos2(300.0, 200.0), false)]);
+        assert_eq!(o.sel, Some(Rect::from_min_max(from, pos2(300.0, 200.0))));
+    }
+
+    #[test]
+    fn a_long_hold_without_moving_is_a_click() {
+        let ctx = egui::Context::default();
+        let mut o = overlay(&ctx);
+        let at = pos2(1400.0, 500.0);
+        frame(&ctx, &mut o, 0.0, vec![Event::PointerMoved(at)]);
+        frame(&ctx, &mut o, 0.02, vec![button(at, true)]);
+        frame(&ctx, &mut o, 1.5, vec![]);
+        assert_eq!(o.sel, None, "holding still does not start an area");
+        frame(&ctx, &mut o, 1.6, vec![button(at, false)]);
+        assert_eq!(
+            o.sel,
+            Some(Rect::from_min_size(pos2(930.0, 40.0), vec2(980.0, 1000.0)))
         );
     }
 

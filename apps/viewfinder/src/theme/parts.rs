@@ -17,6 +17,7 @@ pub enum Icon {
     Ellipse,
     Pen,
     Marker,
+    Highlight,
     Text,
     Step,
     Pixelate,
@@ -120,6 +121,20 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
                 [pt(2.5, 14.0), pt(13.5, 14.0)],
                 Stroke::new(2.0 * k, c.gamma_multiply(0.55)),
             ));
+        }
+        Icon::Highlight => {
+            rect(2.5, 3.5, 13.5, 12.5, 2.0);
+            let r = (2.0 * k) as u8;
+            p.rect_filled(
+                Rect::from_min_max(pt(2.5, 3.5), pt(8.0, 12.5)),
+                CornerRadius {
+                    nw: r,
+                    sw: r,
+                    ne: 0,
+                    se: 0,
+                },
+                c,
+            );
         }
         Icon::Text => {
             line(&[(3.5, 4.5), (3.5, 3.0), (12.5, 3.0), (12.5, 4.5)]);
@@ -319,6 +334,68 @@ pub fn color_button(
     p.circle_stroke(rect.center(), r, Stroke::new(1.0, t.hl_high));
     resp.on_hover_cursor(CursorIcon::PointingHand)
         .on_hover_text("Color and size (1 to 8)")
+}
+
+/// The fill of a lighter or a darker highlight, for its buttons.
+fn shade_color(dark: bool) -> Color32 {
+    if dark {
+        Color32::from_rgb(0x1d, 0x1d, 0x22)
+    } else {
+        Color32::WHITE
+    }
+}
+
+/// The tool bar button for the highlight tool: lighter or darker, and the strength.
+pub fn shade_button(
+    ui: &mut Ui,
+    t: &Theme,
+    dark: bool,
+    size: crate::features::edit::marks::Size,
+    open: bool,
+) -> Response {
+    use crate::features::edit::marks::Size;
+    let (rect, resp) = ui.allocate_exact_size(vec2(34.0, 34.0), Sense::click());
+    let hover = motion::toggle(ui.ctx(), resp.id.with("h"), resp.hovered() || open);
+    let p = ui.painter();
+    p.rect_filled(rect, CornerRadius::same(8), t.overlay.gamma_multiply(hover));
+    let r = match size {
+        Size::S => 6.0,
+        Size::M => 7.5,
+        Size::L => 9.0,
+    };
+    p.circle_filled(rect.center(), r, shade_color(dark));
+    p.circle_stroke(rect.center(), r, Stroke::new(1.0, t.hl_high));
+    resp.on_hover_cursor(CursorIcon::PointingHand)
+        .on_hover_text("Lighter or darker (1, 2), and strength")
+}
+
+/// A choice between a lighter and a darker highlight, with its name.
+pub fn shade_swatch(ui: &mut Ui, t: &Theme, dark: bool, selected: bool) -> Response {
+    let label = if dark { "Darker" } else { "Lighter" };
+    let w = text_size(ui.painter(), label, W::Medium, 13.0).x + 40.0;
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, 34.0), Sense::click());
+    let hover = motion::toggle(ui.ctx(), resp.id.with("h"), resp.hovered());
+    let on = motion::toggle(ui.ctx(), resp.id.with("s"), selected);
+    let p = ui.painter();
+    p.rect_filled(
+        rect.shrink2(vec2(1.0, 3.0)),
+        CornerRadius::same(8),
+        t.overlay.gamma_multiply(hover.max(on)),
+    );
+    let dot = pos2(rect.left() + 17.0, rect.center().y);
+    p.circle_filled(dot, 7.0, shade_color(dark));
+    p.circle_stroke(dot, 7.0, Stroke::new(1.0, t.hl_high));
+    let c = t.subtle.lerp_to_gamma(t.text, hover.max(on));
+    text(
+        p,
+        pos2(rect.left() + 30.0, rect.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        W::Medium,
+        13.0,
+        c,
+    );
+    resp.on_hover_cursor(CursorIcon::PointingHand)
 }
 
 /// A dot that shows a stroke width.

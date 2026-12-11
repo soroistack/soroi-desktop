@@ -1,7 +1,8 @@
 //! Draws marks on screen from the shapes in `prims.rs`. `render.rs` draws the same shapes into the file.
 
 use eframe::egui::{
-    Align2, Color32, CornerRadius, Painter, Pos2, Rect, Shape as EShape, Stroke, StrokeKind, vec2,
+    Align2, Color32, CornerRadius, Mesh, Painter, Pos2, Rect, Shape as EShape, Stroke, StrokeKind,
+    vec2,
 };
 
 use super::marks::{self, Mark, Shape};
@@ -78,11 +79,8 @@ fn draw(p: &Painter, v: View, prim: &Prim) {
             }
         }
         Prim::Fill { pts, color } => {
-            p.add(EShape::convex_polygon(
-                pts.iter().map(|q| v.to_screen(*q)).collect(),
-                *color,
-                Stroke::NONE,
-            ));
+            let pts: Vec<Pos2> = pts.iter().map(|q| v.to_screen(*q)).collect();
+            p.add(EShape::mesh(fill_mesh(&pts, *color)));
         }
         Prim::Rect {
             rect,
@@ -141,6 +139,48 @@ fn draw(p: &Painter, v: View, prim: &Prim) {
             );
         }
     }
+}
+
+/// A filled polygon of any simple shape. egui fills only convex paths, so this builds the
+/// triangles itself, plus a one point fringe that fades out, for the same smooth edge.
+fn fill_mesh(pts: &[Pos2], color: Color32) -> Mesh {
+    let mut mesh = Mesh::default();
+    let n = pts.len();
+    if n < 3 {
+        return mesh;
+    }
+    for q in pts {
+        mesh.colored_vertex(*q, color);
+    }
+    for [a, b, c] in prims::triangulate(pts) {
+        mesh.add_triangle(a as u32, b as u32, c as u32);
+    }
+    let area: f32 = (0..n)
+        .map(|i| pts[i].x * pts[(i + 1) % n].y - pts[(i + 1) % n].x * pts[i].y)
+        .sum();
+    let out = if area > 0.0 { 1.0 } else { -1.0 };
+    let normal = |a: Pos2, b: Pos2| {
+        let d = (b - a).normalized();
+        vec2(d.y, -d.x) * out
+    };
+    for i in 0..n {
+        let (prev, cur, next) = (pts[(i + n - 1) % n], pts[i], pts[(i + 1) % n]);
+        let m = normal(prev, cur) + normal(cur, next);
+        // Sharp corners like the arrow tip get a long miter. Capped, so the fringe stays thin.
+        let m = m * (2.0 / m.length_sq().max(0.25));
+        mesh.colored_vertex(
+            cur + m.normalized() * m.length().min(3.0),
+            Color32::TRANSPARENT,
+        );
+    }
+    for i in 0..n {
+        let j = (i + 1) % n;
+        let (a, b) = (i as u32, j as u32);
+        let (oa, ob) = ((n + i) as u32, (n + j) as u32);
+        mesh.add_triangle(a, b, ob);
+        mesh.add_triangle(a, ob, oa);
+    }
+    mesh
 }
 
 /// A dashed frame, for areas the user is still dragging out.

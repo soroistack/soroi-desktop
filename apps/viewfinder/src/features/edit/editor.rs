@@ -38,13 +38,19 @@ const COLOR_KEYS: [Key; 8] = [
     Key::Num8,
 ];
 
-const TOOLS: [(Tool, Icon, &str, Key); 10] = [
+const TOOLS: [(Tool, Icon, &str, Key); 11] = [
     (Tool::Pointer, Icon::Pointer, "Select and move (V)", Key::V),
     (Tool::Arrow, Icon::Arrow, "Arrow (A)", Key::A),
     (Tool::Box, Icon::Box, "Box (R)", Key::R),
     (Tool::Ellipse, Icon::Ellipse, "Ellipse (E)", Key::E),
     (Tool::Pen, Icon::Pen, "Pen (P)", Key::P),
-    (Tool::Highlight, Icon::Marker, "Highlighter (H)", Key::H),
+    (Tool::Marker, Icon::Marker, "Marker (M)", Key::M),
+    (
+        Tool::Highlight,
+        Icon::Highlight,
+        "Highlight: lighter or darker (H)",
+        Key::H,
+    ),
     (Tool::Text, Icon::Text, "Text (T)", Key::T),
     (Tool::Step, Icon::Step, "Numbered step (N)", Key::N),
     (Tool::Pixelate, Icon::Pixelate, "Pixelate (X)", Key::X),
@@ -98,8 +104,16 @@ pub fn sample_marks(w: f32, h: f32) -> Vec<Mark> {
             Size::M,
         ),
         m(
-            Shape::Highlight(Rect::from_min_max(p(0.205, 0.075), p(0.305, 0.125))),
+            Shape::Marker(Rect::from_min_max(p(0.205, 0.075), p(0.305, 0.125))),
             COLORS[2],
+            Size::M,
+        ),
+        m(
+            Shape::Highlight {
+                rect: Rect::from_min_max(p(0.06, 0.285), p(0.35, 0.42)),
+                dark: false,
+            },
+            COLORS[0],
             Size::M,
         ),
     ]
@@ -137,6 +151,8 @@ pub struct Editor {
     tool: Tool,
     before_crop: Tool,
     color: Color32,
+    /// New highlights darken instead of lighten.
+    dark: bool,
     size: Size,
     selected: Option<usize>,
     drawing: Option<Mark>,
@@ -176,6 +192,7 @@ impl Editor {
             tool: Tool::Arrow,
             before_crop: Tool::Arrow,
             color: COLORS[0],
+            dark: false,
             size: Size::M,
             selected: None,
             drawing: None,
@@ -442,9 +459,17 @@ impl Editor {
                 self.commit();
             }
         } else if !cmd && let Some(&(tool, ..)) = TOOLS.iter().find(|(.., k)| pressed(*k)) {
+            // H on the highlight tool switches between lighter and darker.
+            if tool == Tool::Highlight && self.tool == Tool::Highlight {
+                self.set_dark(!self.dark);
+            }
             self.set_tool(tool);
         } else if !cmd && let Some(i) = COLOR_KEYS.iter().position(|k| pressed(*k)) {
-            self.set_color(COLORS[i]);
+            if !self.shading() {
+                self.set_color(COLORS[i]);
+            } else if i < 2 {
+                self.set_dark(i == 1);
+            }
         }
     }
 
@@ -507,6 +532,7 @@ impl Editor {
                 | Tool::Box
                 | Tool::Ellipse
                 | Tool::Pen
+                | Tool::Marker
                 | Tool::Highlight
                 | Tool::Pixelate => {
                     let shape = match self.tool {
@@ -514,7 +540,11 @@ impl Editor {
                         Tool::Box => Shape::Box(Rect::from_two_pos(o, o)),
                         Tool::Ellipse => Shape::Ellipse(Rect::from_two_pos(o, o)),
                         Tool::Pen => Shape::Pen(vec![o]),
-                        Tool::Highlight => Shape::Highlight(Rect::from_two_pos(o, o)),
+                        Tool::Marker => Shape::Marker(Rect::from_two_pos(o, o)),
+                        Tool::Highlight => Shape::Highlight {
+                            rect: Rect::from_two_pos(o, o),
+                            dark: self.dark,
+                        },
                         _ => Shape::Pixelate(Rect::from_two_pos(o, o)),
                     };
                     self.drawing = Some(Mark {
@@ -538,6 +568,14 @@ impl Editor {
                 Some(Drag::Crop(o)) => self.crop_draft = Some(Rect::from_two_pos(o, p)),
                 Some(Drag::Draw) => {
                     if let Some(m) = &mut self.drawing {
+                        if let Some(r) = m.area_mut() {
+                            let o = origin.unwrap_or(p);
+                            *r = if shift {
+                                marks::square(o, p)
+                            } else {
+                                Rect::from_two_pos(o, p)
+                            };
+                        }
                         match &mut m.shape {
                             Shape::Arrow { from, to } => {
                                 *to = if shift {
@@ -545,17 +583,6 @@ impl Editor {
                                 } else {
                                     p
                                 }
-                            }
-                            Shape::Box(r)
-                            | Shape::Ellipse(r)
-                            | Shape::Pixelate(r)
-                            | Shape::Highlight(r) => {
-                                let o = origin.unwrap_or(p);
-                                *r = if shift {
-                                    marks::square(o, p)
-                                } else {
-                                    Rect::from_two_pos(o, p)
-                                };
                             }
                             Shape::Pen(pts)
                                 if pts.last().is_none_or(|l| l.distance(p) * v.zoom > 1.5) =>
@@ -729,6 +756,26 @@ impl Editor {
         }
     }
 
+    /// True when the color slot picks lighter or darker: for the highlight tool or a selected highlight.
+    fn shading(&self) -> bool {
+        match self.target().and_then(|i| self.marks.get(i)) {
+            Some(m) => matches!(m.shape, Shape::Highlight { .. }),
+            None => self.tool == Tool::Highlight,
+        }
+    }
+
+    fn set_dark(&mut self, d: bool) {
+        self.dark = d;
+        if let Some(Mark {
+            shape: Shape::Highlight { dark, .. },
+            ..
+        }) = self.target().and_then(|i| self.marks.get_mut(i))
+        {
+            *dark = d;
+            self.commit();
+        }
+    }
+
     fn set_size(&mut self, s: Size) {
         self.size = s;
         if let Some(m) = self.target().and_then(|i| self.marks.get_mut(i)) {
@@ -745,6 +792,10 @@ impl Editor {
         let (cur_color, cur_size) = cur
             .map(|m| (m.color, m.size))
             .unwrap_or((self.color, self.size));
+        let shade = self.shading().then(|| match cur.map(|m| &m.shape) {
+            Some(Shape::Highlight { dark, .. }) => *dark,
+            _ => self.dark,
+        });
         let pill = Rect::from_center_size(bar.center(), vec2(self.pill_w, 46.0));
         let mut swatch_btn = Rect::NOTHING;
         let resp = ui.scope_builder(
@@ -766,7 +817,10 @@ impl Editor {
                             }
                         }
                         parts::divider(ui, t);
-                        let r = parts::color_button(ui, t, cur_color, cur_size, self.palette);
+                        let r = match shade {
+                            Some(dark) => parts::shade_button(ui, t, dark, cur_size, self.palette),
+                            None => parts::color_button(ui, t, cur_color, cur_size, self.palette),
+                        };
                         swatch_btn = r.rect;
                         if r.clicked() {
                             self.palette = !self.palette;
@@ -829,7 +883,7 @@ impl Editor {
         );
 
         if self.palette {
-            self.palette_popover(ui.ctx(), t, swatch_btn, cur_color, cur_size);
+            self.palette_popover(ui.ctx(), t, swatch_btn, cur_color, cur_size, shade);
         }
     }
 
@@ -840,6 +894,7 @@ impl Editor {
         below: Rect,
         cur_color: Color32,
         cur_size: Size,
+        shade: Option<bool>,
     ) {
         let at = pos2(below.center().x, below.bottom() + 12.0);
         let area = egui::Area::new(egui::Id::unique("palette"))
@@ -856,20 +911,36 @@ impl Editor {
                     .show(ui, |ui| {
                         ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
                         ui.horizontal(|ui| {
-                            for (i, c) in COLORS.into_iter().enumerate() {
-                                let tip = format!("Color {} ({})", i + 1, i + 1);
-                                if parts::swatch(ui, t, c, cur_color == c)
-                                    .on_hover_text(tip)
-                                    .clicked()
-                                {
-                                    self.set_color(c);
+                            if let Some(dark) = shade {
+                                for (d, tip) in [(false, "Lighter (1)"), (true, "Darker (2)")] {
+                                    if parts::shade_swatch(ui, t, d, dark == d)
+                                        .on_hover_text(tip)
+                                        .clicked()
+                                    {
+                                        self.set_dark(d);
+                                    }
+                                }
+                            } else {
+                                for (i, c) in COLORS.into_iter().enumerate() {
+                                    let tip = format!("Color {} ({})", i + 1, i + 1);
+                                    if parts::swatch(ui, t, c, cur_color == c)
+                                        .on_hover_text(tip)
+                                        .clicked()
+                                    {
+                                        self.set_color(c);
+                                    }
                                 }
                             }
                             parts::divider(ui, t);
+                            let tips = if shade.is_some() {
+                                ["Soft", "Medium", "Strong"]
+                            } else {
+                                ["Thin", "Medium", "Thick"]
+                            };
                             for (s, r, tip) in [
-                                (Size::S, 2.0, "Thin"),
-                                (Size::M, 3.5, "Medium"),
-                                (Size::L, 5.5, "Thick"),
+                                (Size::S, 2.0, tips[0]),
+                                (Size::M, 3.5, tips[1]),
+                                (Size::L, 5.5, tips[2]),
                             ] {
                                 if parts::width_button(ui, t, r, cur_size == s, tip).clicked() {
                                     self.set_size(s);

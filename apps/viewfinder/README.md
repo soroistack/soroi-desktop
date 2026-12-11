@@ -9,8 +9,8 @@ one tool.
 - **Select**: the screen freezes, so menus and tooltips stay put. Drag an area, click a window
   to take that window, or press A for the whole screen. Drag the handles to adjust it.
 - **Copy** (C): saves the picture to `~/Pictures` and copies it at once.
-- **Mark up** (Enter): opens the editor with arrows, boxes, ellipses, a pen, a highlighter,
-  text labels, numbered steps, pixelation for secrets, and crop. Enter saves to `~/Pictures`
+- **Mark up** (Enter): opens the editor with arrows, boxes, ellipses, a pen, a marker,
+  highlights that make an area lighter or darker, text labels, numbered steps, pixelation for secrets, and crop. Enter saves to `~/Pictures`
   and copies the result. Every mark stays editable until you save: select it to move it,
   recolor it or delete it.
 - **Record** (R): records the area to `~/Videos` at 30 frames per second, with VAAPI when the
@@ -76,8 +76,8 @@ viewfinder stop          stop the recording and open the trimmer
 | -------- | --------------------------------------------------------------------------------------- |
 | Select   | Enter mark up, C copy, R record, A whole screen, Esc cancel                             |
 | Record   | Super+Esc stop                                                                          |
-| Editor   | V select, A arrow, R box, E ellipse, P pen, H highlighter, T text, N step, X pixelate, C crop |
-| Editor   | 1 to 8 pick a color, Shift draws straight lines and squares, Ctrl+Z undo, Ctrl+C copy, Enter save, Esc close |
+| Editor   | V select, A arrow, R box, E ellipse, P pen, M marker, H highlight (H again: lighter or darker), T text, N step, X pixelate, C crop |
+| Editor   | 1 to 8 pick a color (highlight: 1 lighter, 2 darker), Shift draws straight lines and squares, Ctrl+Z undo, Ctrl+C copy, Enter save, Esc close |
 | Trimmer  | Space play, I and O set the cut, arrows step one frame (Shift: one second), C crop       |
 
 ## Develop
