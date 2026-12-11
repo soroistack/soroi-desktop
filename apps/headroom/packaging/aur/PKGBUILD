@@ -2,7 +2,7 @@
 # Builds headroom from the Soroi Desktop monorepo. Updated by .github/workflows/release.yml.
 pkgname=soroi-headroom
 _app=headroom
-pkgver=0.5.0
+pkgver=0.5.1
 pkgrel=1
 pkgdesc="See what fills your disks: a sunburst of folders and files, like Filelight"
 arch=('x86_64' 'aarch64')
