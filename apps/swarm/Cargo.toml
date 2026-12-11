@@ -1,6 +1,6 @@
 [package]
 name = "swarm"
-version = "0.2.0"
+version = "0.3.0"
 edition.workspace = true
 description = "A torrent client: magnet links, search, and streaming into the video player while it downloads"
 license.workspace = true
