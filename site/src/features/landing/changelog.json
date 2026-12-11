@@ -2682,6 +2682,16 @@
   ],
   "viewfinder": [
     {
+      "version": "0.5.0",
+      "date": "2026-12-11",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add a lighter or darker highlight, nicer marks and a steady area select to Viewfinder"
+        }
+      ]
+    },
+    {
       "version": "0.4.0",
       "date": "2026-12-09",
       "changes": [
