@@ -833,6 +833,19 @@ impl App {
         if self.confirm.is_some() || self.password.is_some() {
             return;
         }
+        // An open job dialog takes the keys, so Esc closes it instead of acting on the page behind.
+        if let Some(log) = &mut self.log
+            && !(log.hidden && log.ok.is_none())
+        {
+            if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
+                if log.ok.is_none() {
+                    log.hidden = true;
+                } else {
+                    self.log = None;
+                }
+            }
+            return;
+        }
         let press = |k: Key, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
         if press(Key::Num1, Modifiers::COMMAND) {
             self.set_page(Page::Updates);

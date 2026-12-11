@@ -282,11 +282,6 @@ impl Progress {
         }
     }
 
-    /// The files that download now, at most `max`.
-    pub fn active(&self, max: usize) -> impl Iterator<Item = &Bar> {
-        self.downloads.iter().filter(|d| d.pct < 100).take(max)
-    }
-
     pub fn feed(&mut self, line: &str) {
         let l = line.trim();
         if self.pkg_list {
@@ -583,12 +578,12 @@ mod tests {
         p.bar(parse_bar(" Total ( 1/3)  90.0 MiB  12.3 MiB/s 00:20 [##----]  40%").unwrap());
         assert_eq!(p.items[0].state, State::Active);
         assert_eq!(p.now, "linux");
-        assert_eq!(p.active(5).count(), 1);
+        assert_eq!(p.downloads.iter().filter(|d| d.pct < 100).count(), 1);
         let f = p.fraction();
         assert!(f > 1.0 / 5.0 && f < 2.0 / 5.0, "{f}");
         p.bar(parse_bar(" linux-7.3.6.arch1-1-x86_64  145.0 MiB  12.3 MiB/s 00:00 [######] 100%").unwrap());
         assert_eq!(p.items[0].state, State::Waiting);
-        assert_eq!(p.active(5).count(), 0);
+        assert_eq!(p.downloads.iter().filter(|d| d.pct < 100).count(), 0);
     }
 
     #[test]

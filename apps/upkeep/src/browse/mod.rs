@@ -512,7 +512,9 @@ pub fn install_command(fs: &[Found], helper: Helper) -> Option<String> {
     let (aur, repo): (Vec<&Found>, Vec<&Found>) = fs.iter().partition(|f| f.is_aur());
     let mut parts = Vec::new();
     if !repo.is_empty() {
-        parts.push(format!("sudo pacman -S {}", join(repo.iter().map(|f| format!("{}/{}", f.repo, f.name)))));
+        parts.push(format!("sudo pacman -Sy {}", join(repo.iter().map(|f| format!("{}/{}", f.repo, f.name)))));
+    } else {
+        parts.push(SYNC.into());
     }
     if !aur.is_empty() {
         let names = join(aur.iter().map(|f| f.name.as_str()));
@@ -543,6 +545,11 @@ fn brew<'a>(verb: &str, pkgs: impl Iterator<Item = (&'a str, &'a str)>) -> Strin
 }
 
 /// Builds AUR packages without a helper, one after the other. Each one gets its own temp folder.
+/// Gets new package lists before an AUR build. The check syncs only a temporary database, so the system
+/// lists can be days old, and the build then asks the mirrors for dependency versions they deleted.
+const SYNC: &str = "sudo pacman -Sy";
+const SYNC_QUIET: &str = "sudo pacman -Sy --noconfirm --color never";
+
 fn makepkg<'a>(bases: impl Iterator<Item = &'a str>, flags: &str) -> Option<String> {
     let steps: Vec<String> = bases
         .map(|b| safe_name(b).then(|| format!("cd \"$(mktemp -d)\" && git clone https://aur.archlinux.org/{b}.git && cd {b} && makepkg -si{flags}")))
@@ -638,6 +645,8 @@ pub fn update_command(us: &[Update], helper: Helper) -> Option<String> {
     if !repo.is_empty() {
         // The check syncs a temporary database, so the system one can lack the new version: -y syncs it first.
         parts.push(format!("sudo pacman -Sy --needed {}", join(repo.iter().map(|u| format!("{}/{}", u.repo, u.name)))));
+    } else {
+        parts.push(SYNC.into());
     }
     if !aur.is_empty() {
         let names = join(aur.iter().map(|u| u.name.as_str()));
@@ -663,6 +672,8 @@ pub fn update_background(us: &[Update], helper: Helper) -> Option<String> {
             if !repo.is_empty() {
                 let names = join(repo.iter().map(|u| format!("{}/{}", u.repo, u.name)));
                 parts.push(format!("sudo pacman -Sy --needed --noconfirm --color never {names}"));
+            } else {
+                parts.push(SYNC_QUIET.into());
             }
             if !aur.is_empty() {
                 parts.push(aur_background("-S --aur --needed", aur.iter().map(|u| (u.name.as_str(), u.base.as_str())), helper)?);
@@ -684,7 +695,9 @@ pub fn install_background(fs: &[Found], helper: Helper) -> Option<String> {
             let mut parts = Vec::new();
             if !repo.is_empty() {
                 let names = join(repo.iter().map(|f| format!("{}/{}", f.repo, f.name)));
-                parts.push(format!("sudo pacman -S --noconfirm --color never {names}"));
+                parts.push(format!("sudo pacman -Sy --noconfirm --color never {names}"));
+            } else {
+                parts.push(SYNC_QUIET.into());
             }
             if !aur.is_empty() {
                 parts.push(aur_background("-S --aur", aur.iter().map(|f| (f.name.as_str(), f.base())), helper)?);
@@ -793,7 +806,7 @@ pub fn install_notes(fs: &[Found], pending: usize) -> Vec<Note> {
             Level::Caution,
             "updates wait",
             format!(
-                "{} wait for an upgrade. Arch supports full upgrades only: if pacman cannot download a file, upgrade first.",
+                "{} wait for an upgrade. Arch supports full upgrades only, so run the upgrade after this.",
                 crate::format::count(pending, "package", "packages")
             ),
         ));
@@ -862,13 +875,13 @@ mod tests {
     #[test]
     fn many_packages_in_one_command() {
         let v = [Found::new("vim", "extra", "9-1"), Found::new("yay", "aur", "12-1"), Found::new("git", "extra", "2-1"), Found::new("paru", "aur", "2-1")];
-        assert_eq!(install_command(&v, Helper::Yay).as_deref(), Some("sudo pacman -S extra/vim extra/git && yay -S --aur yay paru"));
+        assert_eq!(install_command(&v, Helper::Yay).as_deref(), Some("sudo pacman -Sy extra/vim extra/git && yay -S --aur yay paru"));
         let built = install_command(&v[1..2], Helper::Pacman).unwrap();
         assert!(!built.starts_with('('));
         let built = install_command(&[v[1].clone(), v[3].clone()], Helper::Pacman).unwrap();
-        assert!(built.starts_with("(cd ") && built.contains("makepkg -si) && (cd "));
+        assert!(built.starts_with("sudo pacman -Sy && (cd ") && built.contains("makepkg -si) && (cd "));
         let bg = install_background(&v, Helper::Yay).unwrap();
-        assert!(bg.starts_with("sudo pacman -S --noconfirm --color never extra/vim extra/git && yay -S --aur "));
+        assert!(bg.starts_with("sudo pacman -Sy --noconfirm --color never extra/vim extra/git && yay -S --aur "));
         assert!(bg.ends_with(" yay paru"));
         let mut odd = v.to_vec();
         odd.push(Found::new("x; rm -rf ~", "aur", "1"));
@@ -883,9 +896,9 @@ mod tests {
     #[test]
     fn commands_refuse_odd_names() {
         let f = Found::new("yay", "aur", "12-1");
-        assert_eq!(install_command(std::slice::from_ref(&f), Helper::Yay).as_deref(), Some("yay -S --aur yay"));
+        assert_eq!(install_command(std::slice::from_ref(&f), Helper::Yay).as_deref(), Some("sudo pacman -Sy && yay -S --aur yay"));
         assert!(install_command(std::slice::from_ref(&f), Helper::Pacman).unwrap().ends_with("cd yay && makepkg -si"));
-        assert_eq!(install_command(&[Found::new("vim", "extra", "9-1")], Helper::Yay).as_deref(), Some("sudo pacman -S extra/vim"));
+        assert_eq!(install_command(&[Found::new("vim", "extra", "9-1")], Helper::Yay).as_deref(), Some("sudo pacman -Sy extra/vim"));
         assert_eq!(remove_command(&Found::new("libc++", "extra", "1-1"), Helper::Yay).as_deref(), Some("sudo pacman -Rs libc++"));
         assert!(install_command(&[Found::new("x; rm -rf ~", "aur", "1")], Helper::Yay).is_none());
         assert!(remove_command(&Found::new("--noconfirm", "extra", "1"), Helper::Yay).is_none());
@@ -907,7 +920,7 @@ mod tests {
         vim.repo = "aur".into();
         vim.aur = Some(AurInfo { base: "vim-git".into(), maintainer: None, out_of_date: None, last_modified: 0, votes: 0, popularity: 0.0 });
         let u = Update::from_pkg(&vim).unwrap();
-        assert_eq!(update_command(std::slice::from_ref(&u), Helper::Paru).as_deref(), Some("paru -S --aur --needed vim"));
+        assert_eq!(update_command(std::slice::from_ref(&u), Helper::Paru).as_deref(), Some("sudo pacman -Sy && paru -S --aur --needed vim"));
         assert!(update_command(std::slice::from_ref(&u), Helper::Pacman).unwrap().ends_with("aur.archlinux.org/vim-git.git && cd vim-git && makepkg -si"));
         assert_eq!(u.pkgbuild_log().as_deref(), Some("https://aur.archlinux.org/cgit/aur.git/log/?h=vim-git"));
         let apt = Update::from_pkg(&Pkg::new("curl", "bookworm-security", Some("7.88-1"), "7.88-2")).unwrap();
@@ -922,12 +935,12 @@ mod tests {
         let u = Update::from_pkg(&Pkg::new("vim", "extra", Some("9.1-1"), "9.1-2")).unwrap();
         assert_eq!(update_background(std::slice::from_ref(&u), Helper::Yay).as_deref(), Some("sudo pacman -Sy --needed --noconfirm --color never extra/vim"));
         let aur = Update { aur: true, base: "vim-git".into(), ..u };
-        assert!(update_background(std::slice::from_ref(&aur), Helper::Yay).unwrap().starts_with("yay -S --aur --needed --noconfirm --color never --sudo sudo"));
+        assert!(update_background(std::slice::from_ref(&aur), Helper::Yay).unwrap().starts_with("sudo pacman -Sy --noconfirm --color never && yay -S --aur --needed --noconfirm --color never --sudo sudo"));
         assert!(update_background(std::slice::from_ref(&aur), Helper::Pacman).unwrap().ends_with("cd vim-git && makepkg -si --noconfirm"));
         let deb = Update::from_pkg(&Pkg::new("curl", "bookworm", Some("1"), "2")).unwrap();
         assert!(update_background(std::slice::from_ref(&deb), Helper::Apt { sudo: false }).unwrap().ends_with("install --only-upgrade curl'"));
         let vim = Found::new("vim", "extra", "9.1-2");
-        assert_eq!(install_background(std::slice::from_ref(&vim), Helper::Pacman).as_deref(), Some("sudo pacman -S --noconfirm --color never extra/vim"));
+        assert_eq!(install_background(std::slice::from_ref(&vim), Helper::Pacman).as_deref(), Some("sudo pacman -Sy --noconfirm --color never extra/vim"));
         assert_eq!(remove_background(&vim, Helper::Yay).as_deref(), Some("sudo pacman -Rs --noconfirm --color never vim"));
         assert!(install_background(&[Found::new("x'; rm -rf ~", "extra", "1")], Helper::Pacman).is_none());
         let deb = Found::new("vim", "bookworm", "2:9.0-1");

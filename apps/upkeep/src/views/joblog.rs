@@ -33,7 +33,11 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         corner(ctx, t, log, elapsed.as_deref());
         return;
     }
-    let modal = egui::Modal::new(Id::unique("upkeep-progress"))
+    // The top stays put while parts below come and go, so the dialog grows down instead of jumping.
+    let top = (ctx.content_rect().height() * 0.5 - 240.0).max(24.0);
+    let id = Id::unique("upkeep-progress");
+    let modal = egui::Modal::new(id)
+        .area(egui::Modal::default_area(id).anchor(Align2::CENTER_TOP, vec2(0.0, top)))
         .backdrop_color(t.shade(110))
         .frame(Frame::NONE.fill(t.surface).corner_radius(14).inner_margin(Margin::same(24)).shadow(t.shadow()))
         .show(ctx, |ui| {
@@ -44,14 +48,16 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
             stepper(ui, t, &log.progress, log.ok == Some(false));
             ui.add_space(22.0);
             count(ui, t, &log.progress, log.ok == Some(false));
-            if !log.progress.items.is_empty() {
-                ui.add_space(16.0);
-                tiles(ui, t, &log.progress);
-            }
-            if log.progress.stage == Stage::Download && log.ok.is_none() && log.progress.active(1).next().is_some() {
-                ui.add_space(14.0);
-                downloads(ui, t, &log.progress);
-            }
+            smooth(ui, id.with("body"), |ui| {
+                if !log.progress.items.is_empty() {
+                    ui.add_space(16.0);
+                    tiles(ui, t, &log.progress);
+                }
+                if log.progress.stage == Stage::Download && log.ok.is_none() {
+                    ui.add_space(14.0);
+                    downloads(ui, t, &log.progress);
+                }
+            });
             ui.add_space(16.0);
             let failed = log.ok == Some(false);
             ui.horizontal(|ui| {
@@ -69,10 +75,12 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
                     });
                 }
             });
-            if log.details || failed {
-                ui.add_space(10.0);
-                output(ui, t, &log.lines);
-            }
+            smooth(ui, id.with("output"), |ui| {
+                if log.details || failed {
+                    ui.add_space(10.0);
+                    output(ui, t, &log.lines);
+                }
+            });
         });
     if modal.should_close() {
         if log.ok.is_none() {
@@ -222,10 +230,36 @@ fn count(ui: &mut Ui, t: &Theme, p: &Progress, failed: bool) {
     }
 }
 
-/// The files that download now, like pacman's bars: name, a bar, the size done and the percent.
+/// Shows `add` in a box whose height eases to the height of its content, so parts slide and fade in and out.
+fn smooth(ui: &mut Ui, id: Id, add: impl FnOnce(&mut Ui)) {
+    let ctx = ui.ctx().clone();
+    let target: f32 = ctx.data(|d| d.get_temp(id)).unwrap_or(0.0);
+    let h = ctx.animate_value_with_time(id.with("h"), target, 0.22);
+    let w = ui.available_width();
+    let min = ui.cursor().min;
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(min, vec2(w, 4000.0))).layout(Layout::top_down(Align::Min)));
+    child.set_clip_rect(Rect::from_min_size(min, vec2(w, h)).intersect(ui.clip_rect()));
+    child.spacing_mut().item_spacing.y = 0.0;
+    if target > 0.0 {
+        child.multiply_opacity((h / target).clamp(0.0, 1.0));
+    }
+    add(&mut child);
+    let content = child.min_rect().height();
+    if (content - target).abs() > 0.5 {
+        ctx.data_mut(|d| d.insert_temp(id, content));
+        ctx.request_repaint();
+    }
+    ui.allocate_exact_size(vec2(w, h), Sense::hover());
+}
+
+/// The latest files, like pacman's bars: name, a bar, the size done and the percent. Finished ones stay at
+/// 100% until newer ones push them out, so the rows do not blink between files.
 fn downloads(ui: &mut Ui, t: &Theme, p: &Progress) {
-    for b in p.active(5) {
+    let slots = p.items.len().clamp(1, 5);
+    let latest = &p.downloads[p.downloads.len().saturating_sub(slots)..];
+    for i in 0..slots {
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
+        let Some(b) = latest.get(i) else { continue };
         let painter = ui.painter();
         let mid = rect.center().y;
         let name = b.name.trim_end_matches("-x86_64").trim_end_matches("-any");
@@ -314,7 +348,7 @@ fn hit(pos: Pos2, rect: Rect, size: f32, gap: f32, per: usize) -> Option<usize> 
 
 fn legend(ui: &mut Ui, t: &Theme, p: &Progress) {
     let mut keys = vec![(t.foam, "Done"), (t.iris, "Now"), (t.hl_med, "Waiting")];
-    if p.items.iter().any(|i| i.state == State::Built) {
+    if p.stages.contains(&Stage::Build) {
         keys.insert(1, (t.gold, "Built"));
     }
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 14.0), Sense::hover());
