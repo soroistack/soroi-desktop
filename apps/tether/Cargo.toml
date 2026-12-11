@@ -1,6 +1,6 @@
 [package]
 name = "tether"
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 description = "A fast GPU terminal: tabs, splits, Kitty protocols, keyboard first"
 license.workspace = true
