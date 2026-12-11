@@ -116,14 +116,6 @@ pub fn draw(
 ) {
     let cell = fonts.cell;
     let (cw, ch) = (cell.w as f32, cell.h as f32);
-    b.rect(
-        area[0],
-        area[1],
-        area[2] - area[0],
-        area[3] - area[1],
-        look.bg,
-        look.opacity,
-    );
 
     let t = pane.term.lock();
     let content = t.renderable_content();
@@ -134,6 +126,20 @@ pub fn draw(
     let sel = content.selection;
     let cur = content.cursor;
     let default_bg = look.pal.at(NamedColor::Background as usize, over);
+    // The margin follows a background that the program sets with OSC 11, like Kitty.
+    let margin = if look.bg == look.pal.bg() {
+        default_bg
+    } else {
+        look.bg
+    };
+    b.rect(
+        area[0],
+        area[1],
+        area[2] - area[0],
+        area[3] - area[1],
+        margin,
+        look.opacity,
+    );
     let mut cells: Vec<SCell> = vec![
         SCell {
             c: ' ',

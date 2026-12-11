@@ -55,7 +55,7 @@ impl Default for Config {
             blink: 0.5,
             stop_blink_after: 15.0,
             copy_on_select: true,
-            padding: 4.0,
+            padding: 0.0,
             shell: None,
             shell_integration: true,
             tab_bar_min_tabs: 2,
