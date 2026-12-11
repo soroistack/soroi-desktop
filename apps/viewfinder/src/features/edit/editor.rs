@@ -15,16 +15,16 @@ use crate::shell::{self, Look, Shot};
 use crate::theme::parts::{self, Icon};
 use crate::theme::{Theme, W};
 
-/// Mark colors. Keys 1 to 8 pick them.
+/// Mark colors from the Rosé Pine palette of the Soroi apps, iris first. Keys 1 to 8 pick them.
 pub const COLORS: [Color32; 8] = [
-    Color32::from_rgb(0xf2, 0x3f, 0x43),
-    Color32::from_rgb(0xff, 0x8a, 0x1f),
-    Color32::from_rgb(0xff, 0xd2, 0x3f),
-    Color32::from_rgb(0x2f, 0xbf, 0x71),
-    Color32::from_rgb(0x2f, 0x7c, 0xf6),
-    Color32::from_rgb(0x9b, 0x5c, 0xf6),
-    Color32::from_rgb(0x1d, 0x1d, 0x22),
-    Color32::WHITE,
+    Color32::from_rgb(0xc4, 0xa7, 0xe7),
+    Color32::from_rgb(0xeb, 0x6f, 0x92),
+    Color32::from_rgb(0xf6, 0xc1, 0x77),
+    Color32::from_rgb(0x9c, 0xcf, 0xd8),
+    Color32::from_rgb(0x3e, 0x8f, 0xb0),
+    Color32::from_rgb(0xeb, 0xbc, 0xba),
+    Color32::from_rgb(0x19, 0x17, 0x24),
+    Color32::from_rgb(0xe0, 0xde, 0xf4),
 ];
 
 const COLOR_KEYS: [Key; 8] = [
