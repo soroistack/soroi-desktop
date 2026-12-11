@@ -3,24 +3,24 @@
 class SoroiSetup < Formula
   desc "First-run setup for the Soroi Desktop apps"
   homepage "https://github.com/soroistack/soroi-desktop"
-  version "0.5.0"
+  version "0.5.1"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-setup-v0.5.0/soroi-setup-v0.5.0-aarch64-apple-darwin.tar.gz"
-      sha256 "2336feccdaa62efea9602e7dbfbc5ff6dcaa2dbbfc2be9fb55f2ddb968274a3b"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-setup-v0.5.1/soroi-setup-v0.5.1-aarch64-apple-darwin.tar.gz"
+      sha256 "a6233c86a3090e822bd29a62a91e09a6cdf4f6786250c1f42dd4853e5ed48ee3"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-setup-v0.5.0/soroi-setup-v0.5.0-x86_64-apple-darwin.tar.gz"
-      sha256 "835dd564abbca5295501736a9600e259b232c3d3f74ce60315f0e91765f17082"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-setup-v0.5.1/soroi-setup-v0.5.1-x86_64-apple-darwin.tar.gz"
+      sha256 "ac85b9ee1f236fbfb900a779b8249edcd33c7d467df1f3f8f17eb33251f0537a"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-setup-v0.5.0/soroi-setup-v0.5.0-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "7b6fc00b9e6c518ab87e6c7b2caa9c57a6b408d6c81ba9202b38005846954060"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-setup-v0.5.1/soroi-setup-v0.5.1-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "2e71cc0f86a397f60b5e9ad78ce292cd391ce229e2d5484d08d421ad70734083"
     end
   end
 
