@@ -140,7 +140,7 @@ pub fn hits() -> Vec<Hit> {
         seeds,
         peers: seeds.map(|s| s + 7),
         source: source.into(),
-        link: "magnet:?xt=urn:btih:0000000000000000000000000000000000000000".into(),
+        link: format!("magnet:?xt=urn:btih:0000000000000000000000000000000000000000&dn={}", crate::fmt::encode(title)),
         note: note.into(),
     };
     vec![

@@ -1,5 +1,6 @@
 mod detail;
 mod downloads;
+mod keys;
 mod search;
 mod settings;
 
@@ -28,6 +29,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         Page::Search => search::show(ui, t, app),
         Page::Settings => settings::show(ui, t, app),
     });
+    keys::overlay(ui.ctx(), t, app);
 }
 
 fn rail_ui(ui: &mut Ui, t: &Theme, app: &mut App) {
@@ -51,9 +53,17 @@ fn rail_ui(ui: &mut Ui, t: &Theme, app: &mut App) {
     }
     let bottom = ui.max_rect().max.y;
     let x = ui.max_rect().min.x + 8.0;
+    let kr = Rect::from_min_max(pos2(x - 8.0, bottom - 92.0), pos2(ui.max_rect().max.x, bottom - 60.0));
+    let kresp = ui.interact(kr, ui.scope_id().with("keys"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+    let kc = if kresp.hovered() { t.text } else { t.muted };
+    parts::text(&p, pos2(x, kr.center().y), Align2::LEFT_CENTER, "Shortcuts", W::Medium, 12.0, kc);
+    parts::text(&p, pos2(kr.max.x - 8.0, kr.center().y), Align2::RIGHT_CENTER, "?", W::MonoMedium, 11.5, t.muted);
+    if kresp.clicked() {
+        app.show_keys = true;
+    }
     let s = &app.snap;
     if let Some(e) = &s.error {
-        let r = Rect::from_min_max(pos2(x, bottom - 120.0), pos2(ui.max_rect().max.x, bottom - 60.0));
+        let r = Rect::from_min_max(pos2(x, bottom - 152.0), pos2(ui.max_rect().max.x, bottom - 96.0));
         ui.scope_builder(UiBuilder::new().max_rect(r), |ui| {
             ui.label(
                 eframe::egui::RichText::new(format!("Torrents are off: {e}")).font(font(W::Medium, 11.0)).color(t.love),

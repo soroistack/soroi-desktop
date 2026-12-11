@@ -26,6 +26,13 @@ pub struct Hit {
     pub note: String,
 }
 
+impl Hit {
+    /// Tells hits apart. Two sources can send the same link.
+    pub fn key(&self) -> String {
+        format!("{}\n{}", self.source, self.link)
+    }
+}
+
 pub enum Reply {
     Hits { search: u64, source: String, hits: Vec<Hit> },
     Failed { search: u64, source: String, error: String },

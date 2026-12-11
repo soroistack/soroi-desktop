@@ -36,7 +36,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             app.play(x.id, None);
         }
         let (label, ic) = if x.state.running() { ("Pause", Icon::Pause) } else { ("Resume", Icon::Down) };
-        if parts::button(ui, t, label, Btn::Secondary, Some(ic), None).clicked() {
+        if parts::button(ui, t, label, Btn::Secondary, Some(ic), Some("Space")).clicked() {
             app.toggle_pause(x.id);
         }
         if parts::icon_button(ui, t, Icon::Folder, None).on_hover_text("Open the folder (O)").clicked() {

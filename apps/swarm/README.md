@@ -33,17 +33,26 @@ Debian and Ubuntu: `sudo apt install soroi-swarm` from the Soroi apt repository.
 
 ## Keys
 
-| Key            | Does                                 |
-| -------------- | ------------------------------------ |
-| Ctrl V         | Adds a copied magnet link or URL     |
-| N              | Focuses the link field               |
-| Space          | Pauses or resumes                    |
-| Enter          | Plays the main video                 |
-| O              | Opens the folder                     |
-| Delete         | Removes, asks about the files        |
-| Up, Down       | Selects                              |
-| Ctrl F, /      | Search                               |
-| Ctrl 1, 2, 3   | Downloads, Search, Settings          |
+? or F1 shows all shortcuts in the app.
+
+| Key                | Does                                              |
+| ------------------ | ------------------------------------------------- |
+| Ctrl 1, 2, 3       | Downloads, Search, Settings                       |
+| Ctrl Tab           | Next page                                         |
+| Ctrl F, /          | Search                                            |
+| Ctrl L             | Focuses the link field                            |
+| Ctrl V             | Adds a copied magnet link or URL                  |
+| Up, Down, J, K     | Selects a torrent or a search result              |
+| Home, End          | First, last                                       |
+| Enter, P           | Downloads: plays. Search: Enter downloads, P plays |
+| Space              | Pauses or resumes                                 |
+| Shift Space        | Pauses all, or resumes all                        |
+| O                  | Opens the folder                                  |
+| C                  | Copies the magnet link                            |
+| Delete             | Removes: Enter keeps the files, D deletes them    |
+| F                  | Next filter: All, Downloading, Done               |
+| Down in the search field | Moves to the results                        |
+| Esc                | Clears the selection, or goes back to the search field |
 
 ## Files
 

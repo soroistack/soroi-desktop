@@ -91,7 +91,7 @@ fn add_bar(ui: &mut Ui, t: &Theme, app: &mut App) {
     let fr = Rect::from_min_max(bar.min, pos2(btn.min.x - 8.0, bar.max.y));
     let mut link = std::mem::take(&mut app.link);
     let resp =
-        field(ui, t, fr, id, &mut link, "Paste a magnet link or a torrent URL  (N)", Some(Icon::Link), t.surface);
+        field(ui, t, fr, id, &mut link, "Paste a magnet link or a torrent URL  (Ctrl L)", Some(Icon::Link), t.surface);
     let layout = Layout::right_to_left(Align::Center);
     let add = super::at(ui, btn, "add", layout, |ui| parts::button(ui, t, "Add", Btn::Primary, Some(Icon::Plus), None));
     let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
@@ -158,6 +158,9 @@ fn row(ui: &mut Ui, t: &Theme, app: &mut App, x: &Torrent) {
     p.rect_filled(rect, CornerRadius::same(10), fill);
     if resp.clicked() {
         app.selected = Some(x.id);
+    }
+    if on && std::mem::take(&mut app.reveal) {
+        ui.scroll_to_rect(rect, None);
     }
     if resp.double_clicked() {
         app.play(x.id, None);
@@ -289,12 +292,10 @@ fn confirm(ctx: &egui::Context, t: &Theme, app: &mut App) {
                 ui.add_space(14.0);
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
-                    if parts::button(ui, t, "Keep files", Btn::Secondary, None, Some("Enter")).clicked()
-                        || ui.input(|i| i.key_pressed(Key::Enter))
-                    {
+                    if parts::button(ui, t, "Keep files", Btn::Secondary, None, Some("Enter")).clicked() {
                         app.remove(id, false);
                     }
-                    if parts::button(ui, t, "Delete files", Btn::Danger, Some(Icon::Trash), None).clicked() {
+                    if parts::button(ui, t, "Delete files", Btn::Danger, Some(Icon::Trash), Some("D")).clicked() {
                         app.remove(id, true);
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

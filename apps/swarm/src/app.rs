@@ -132,6 +132,8 @@ pub struct Search {
     pub errors: Vec<(String, String)>,
     /// When the typed query runs. Each key press moves it.
     due: Option<Instant>,
+    /// The picked result, by `Hit::key`. A key stays right when new hits sort in.
+    pub pick: Option<String>,
     id: u64,
     tx: Sender<Reply>,
     rx: Receiver<Reply>,
@@ -161,6 +163,9 @@ pub struct App {
     toast: Option<Toast>,
     /// Installed video apps for the player choice. Read when Settings first opens.
     pub players: Option<Vec<VideoApp>>,
+    pub show_keys: bool,
+    /// Scrolls the picked torrent or result into view once, after a key moved it.
+    pub reveal: bool,
 }
 
 pub const LINK_ID: &str = "swarm-link";
@@ -197,6 +202,7 @@ impl App {
                 waiting: BTreeSet::new(),
                 errors: Vec::new(),
                 due: None,
+                pick: None,
                 id: 0,
                 tx: search_tx,
                 rx: search_rx,
@@ -208,6 +214,8 @@ impl App {
             bug: Default::default(),
             toast: None,
             players: None,
+            show_keys: false,
+            reveal: false,
         };
         if opts.demo {
             app.snap = demo::snapshot();
@@ -372,6 +380,7 @@ impl App {
             let s = &mut self.search;
             s.id += 1;
             s.ran.clear();
+            s.pick = None;
             s.hits.clear();
             s.errors.clear();
             s.waiting.clear();
@@ -389,6 +398,7 @@ impl App {
         let s = &mut self.search;
         s.id += 1;
         s.ran = q.clone();
+        s.pick = None;
         s.hits.clear();
         s.errors.clear();
         s.waiting = engines.iter().map(|e| e.label().to_string()).collect();
@@ -558,16 +568,48 @@ impl App {
             return;
         }
         let press = |k: K, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
+        if self.show_keys {
+            if press(K::Escape, Modifiers::NONE)
+                || press(K::F1, Modifiers::NONE)
+                || press(K::Questionmark, Modifiers::NONE)
+            {
+                self.show_keys = false;
+            }
+            return;
+        }
+        if press(K::F1, Modifiers::NONE) {
+            self.show_keys = true;
+        }
         for (k, page) in [(K::Num1, Page::Downloads), (K::Num2, Page::Search), (K::Num3, Page::Settings)] {
             if press(k, Modifiers::COMMAND) {
                 self.page = page;
             }
         }
+        let pages = [Page::Downloads, Page::Search, Page::Settings];
+        let at = pages.iter().position(|p| *p == self.page).unwrap_or(0);
+        if press(K::Tab, Modifiers::COMMAND | Modifiers::SHIFT) {
+            self.page = pages[(at + pages.len() - 1) % pages.len()];
+        } else if press(K::Tab, Modifiers::COMMAND) {
+            self.page = pages[(at + 1) % pages.len()];
+        }
         if press(K::F, Modifiers::COMMAND) {
             self.page = Page::Search;
             self.focus_query = true;
         }
-        if ctx.memory(|m| m.focused().is_some()) {
+        if press(K::L, Modifiers::COMMAND) {
+            self.page = Page::Downloads;
+            self.focus_link = true;
+        }
+        let focused = ctx.memory(|m| m.focused());
+        if focused == Some(Id::unique(QUERY_ID)) && self.page == Page::Search && !self.search.hits.is_empty() {
+            if press(K::ArrowDown, Modifiers::NONE) {
+                self.search.pick = self.search.hits.first().map(|h| h.key());
+                self.reveal = true;
+                ctx.memory_mut(|m| m.surrender_focus(Id::unique(QUERY_ID)));
+            }
+            return;
+        }
+        if focused.is_some() {
             return;
         }
         let pasted = ctx.input(|i| {
@@ -579,39 +621,151 @@ impl App {
         if let Some(text) = pasted.filter(|t| fmt::is_addable(t)) {
             self.add(&text, false);
         }
-        if self.confirm_remove.is_some() {
+        if let Some(id) = self.confirm_remove {
             if press(K::Escape, Modifiers::NONE) {
                 self.confirm_remove = None;
             }
+            if press(K::Enter, Modifiers::NONE) || press(K::K, Modifiers::NONE) {
+                self.remove(id, false);
+            }
+            if press(K::D, Modifiers::NONE) {
+                self.remove(id, true);
+            }
             return;
         }
-        if self.page != Page::Downloads {
+        if press(K::Questionmark, Modifiers::SHIFT) || press(K::Questionmark, Modifiers::NONE) {
+            self.show_keys = true;
             return;
         }
         if press(K::Slash, Modifiers::NONE) {
             self.page = Page::Search;
             self.focus_query = true;
+            return;
         }
+        match self.page {
+            Page::Downloads => self.download_keys(ctx),
+            Page::Search => self.search_keys(ctx),
+            Page::Settings => {}
+        }
+    }
+
+    fn download_keys(&mut self, ctx: &egui::Context) {
+        let press = |k: K, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
         if press(K::N, Modifiers::NONE) {
             self.focus_link = true;
         }
+        if press(K::F, Modifiers::NONE) {
+            let at = Filter::ALL.iter().position(|f| *f == self.filter).unwrap_or(0);
+            self.filter = Filter::ALL[(at + 1) % Filter::ALL.len()];
+        }
+        if press(K::Space, Modifiers::SHIFT) {
+            self.toggle_all();
+        }
+        for (k, step) in [
+            (K::ArrowDown, 1),
+            (K::J, 1),
+            (K::ArrowUp, -1),
+            (K::K, -1),
+            (K::Home, -10_000),
+            (K::End, 10_000),
+            (K::PageDown, 8),
+            (K::PageUp, -8),
+        ] {
+            if press(k, Modifiers::NONE) {
+                self.move_selection(step);
+                self.reveal = true;
+            }
+        }
         let Some(id) = self.selected else { return };
+        if press(K::Escape, Modifiers::NONE) {
+            self.selected = None;
+            return;
+        }
         if press(K::Space, Modifiers::NONE) {
             self.toggle_pause(id);
         }
-        if press(K::Enter, Modifiers::NONE) {
+        if press(K::Enter, Modifiers::NONE) || press(K::P, Modifiers::NONE) {
             self.play(id, None);
         }
-        if press(K::Delete, Modifiers::NONE) {
+        if press(K::Delete, Modifiers::NONE) || press(K::Backspace, Modifiers::NONE) {
             self.confirm_remove = Some(id);
         }
         if press(K::O, Modifiers::NONE) {
             self.open_folder(id);
         }
-        for (k, step) in [(K::ArrowDown, 1), (K::ArrowUp, -1), (K::Home, -10_000), (K::End, 10_000)] {
-            if press(k, Modifiers::NONE) {
-                self.move_selection(step);
+        let copy =
+            press(K::C, Modifiers::NONE) || ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Copy)));
+        if copy && let Some(x) = self.selected_torrent() {
+            ctx.copy_text(format!("magnet:?xt=urn:btih:{}&dn={}", x.hash, fmt::encode(&x.name)));
+            self.toast(true, "Copied the magnet link", "");
+        }
+    }
+
+    fn search_keys(&mut self, ctx: &egui::Context) {
+        let press = |k: K, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
+        let s = &self.search;
+        if s.hits.is_empty() {
+            if press(K::Escape, Modifiers::NONE) {
+                self.focus_query = true;
             }
+            return;
+        }
+        let cur = s.pick.as_ref().and_then(|k| s.hits.iter().position(|h| &h.key() == k));
+        for (k, step) in [
+            (K::ArrowDown, 1),
+            (K::J, 1),
+            (K::ArrowUp, -1),
+            (K::K, -1),
+            (K::Home, -10_000),
+            (K::End, 10_000),
+            (K::PageDown, 8),
+            (K::PageUp, -8),
+        ] {
+            if !press(k, Modifiers::NONE) {
+                continue;
+            }
+            let last = self.search.hits.len() as isize - 1;
+            let next = match cur {
+                None => 0,
+                // Up from the first result goes back to typing.
+                Some(0) if step < 0 && k != K::Home => {
+                    self.search.pick = None;
+                    self.focus_query = true;
+                    return;
+                }
+                Some(i) => (i as isize + step).clamp(0, last),
+            };
+            self.search.pick = Some(self.search.hits[next as usize].key());
+            self.reveal = true;
+            return;
+        }
+        if press(K::Escape, Modifiers::NONE) {
+            self.search.pick = None;
+            self.focus_query = true;
+            return;
+        }
+        let Some(link) = cur.map(|i| self.search.hits[i].link.clone()) else { return };
+        if press(K::Enter, Modifiers::SHIFT) || press(K::P, Modifiers::NONE) {
+            self.add(&link, true);
+        } else if press(K::Enter, Modifiers::NONE) || press(K::D, Modifiers::NONE) {
+            self.add(&link, false);
+        }
+    }
+
+    /// Pauses every running torrent, or resumes all when none runs.
+    fn toggle_all(&mut self) {
+        let running: Vec<usize> = self.snap.torrents.iter().filter(|t| t.state.running()).map(|t| t.id).collect();
+        if running.is_empty() {
+            let ids: Vec<usize> = self.snap.torrents.iter().map(|t| t.id).collect();
+            for id in ids {
+                self.send(Cmd::Resume(id));
+            }
+            self.toast(true, "Resumed all torrents", "");
+        } else {
+            for id in running {
+                self.send(Cmd::Pause(id));
+            }
+            self.toast(true, "Paused all torrents", "");
         }
     }
 

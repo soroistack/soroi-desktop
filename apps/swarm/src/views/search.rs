@@ -79,6 +79,7 @@ fn hint(ui: &mut Ui, t: &Theme, app: &mut App) {
     let lines = [
         ("Results come in as you type, from every source that is on.", t.subtle),
         ("Turn sources on or off, or add Jackett or Prowlarr, in Settings.", t.muted),
+        ("\u{2193} picks a result, Enter downloads it, P plays it. ? shows all shortcuts.", t.muted),
         ("A magnet link pasted here adds the torrent.", t.muted),
     ];
     for (l, c) in lines {
@@ -98,9 +99,17 @@ fn hint(ui: &mut Ui, t: &Theme, app: &mut App) {
 
 fn row(ui: &mut Ui, t: &Theme, app: &mut App, i: usize, h: &Hit) {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 58.0), Sense::click());
-    let hover = motion::toggle(ui.ctx(), resp.id.with("hover"), resp.hovered() || resp.contains_pointer());
+    let picked = app.search.pick.as_ref() == Some(&h.key());
+    if picked && std::mem::take(&mut app.reveal) {
+        ui.scroll_to_rect(rect, None);
+    }
+    if resp.clicked() {
+        app.search.pick = Some(h.key());
+    }
+    let hover = motion::toggle(ui.ctx(), resp.id.with("hover"), resp.hovered() || resp.contains_pointer() || picked);
+    let sel = motion::toggle(ui.ctx(), resp.id.with("sel"), picked);
     let p = ui.painter().clone();
-    let fill = t.base.lerp_to_gamma(t.surface, 0.55 + 0.45 * hover);
+    let fill = t.base.lerp_to_gamma(t.surface, 0.55 + 0.45 * hover).lerp_to_gamma(t.overlay, sel);
     p.rect_filled(rect, CornerRadius::same(10), fill);
     let btn_w = 196.0;
     let stats_w = 170.0;
@@ -134,11 +143,11 @@ fn row(ui: &mut Ui, t: &Theme, app: &mut App, i: usize, h: &Hit) {
     super::at(ui, br, ("hit", i), layout, |ui| {
         ui.set_opacity(hover);
         ui.spacing_mut().item_spacing.x = 6.0;
-        if parts::button(ui, t, "Download", Btn::Primary, Some(Icon::Down), None).clicked() {
+        if parts::button(ui, t, "Download", Btn::Primary, Some(Icon::Down), None).on_hover_text("Enter").clicked() {
             app.add(&h.link, false);
         }
         if parts::button(ui, t, "Play", Btn::Secondary, Some(Icon::Play), None)
-            .on_hover_text("Adds it and streams the video while it downloads")
+            .on_hover_text("Adds it and streams the video while it downloads (P)")
             .clicked()
         {
             app.add(&h.link, true);
