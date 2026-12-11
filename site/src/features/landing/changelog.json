@@ -1928,6 +1928,16 @@
   ],
   "soroi-setup": [
     {
+      "version": "0.6.0",
+      "date": "2026-12-11",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Offer the torrent client in the app list"
+        }
+      ]
+    },
+    {
       "version": "0.5.1",
       "date": "2026-12-11",
       "changes": []
