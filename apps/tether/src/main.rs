@@ -113,6 +113,7 @@ fn main() -> Result<(), String> {
     } else {
         config::Config::load()
     };
+    let early = app::start_early(&opts, &cfg);
 
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Tether")
@@ -124,6 +125,7 @@ fn main() -> Result<(), String> {
     }
     let viewport = theme::window::viewport(viewport);
     let mut wgpu_options = WgpuConfiguration::default();
+    let mut vulkan_only = false;
     // One frame in flight keeps the time from key press to pixels short.
     wgpu_options.surface.desired_maximum_frame_latency = Some(1);
     if opts.screenshot.is_some() {
@@ -133,6 +135,11 @@ fn main() -> Result<(), String> {
     if let WgpuSetup::CreateNew(c) = &mut wgpu_options.wgpu_setup {
         // The integrated GPU wakes faster and draws a terminal easily.
         c.power_preference = wgpu::PowerPreference::LowPower;
+        // Starting OpenGL next to Vulkan adds 40-90 ms. OpenGL stays only for machines without Vulkan.
+        if std::env::var_os("WGPU_BACKEND").is_none() && has_vulkan() {
+            c.instance_descriptor.backends = wgpu::Backends::PRIMARY;
+            vulkan_only = true;
+        }
     }
     let native = eframe::NativeOptions {
         viewport,
@@ -141,12 +148,50 @@ fn main() -> Result<(), String> {
         multisampling: 0,
         ..Default::default()
     };
-    eframe::run_native(
+    let result = eframe::run_native(
         "Tether",
         native,
-        Box::new(move |cc| Ok(Box::new(app::App::new(cc, opts, cfg, db)))),
-    )
-    .map_err(|e| e.to_string())
+        Box::new(move |cc| Ok(Box::new(app::App::new(cc, opts, cfg, db, early)))),
+    );
+    #[cfg(unix)]
+    if cfg!(target_os = "linux")
+        && vulkan_only
+        && let Err(e @ eframe::Error::Wgpu(_)) = &result
+    {
+        // A Vulkan driver file can exist without a GPU that runs it. Start again with OpenGL.
+        use std::os::unix::process::CommandExt;
+        eprintln!("tether: {e}. Trying OpenGL.");
+        let err = std::process::Command::new("/proc/self/exe")
+            .args(&args)
+            .env("WGPU_BACKEND", "gl")
+            .exec();
+        eprintln!("tether: {err}");
+    }
+    result.map_err(|e| e.to_string())
+}
+
+/// True when a Vulkan driver is installed. On macOS and Windows the primary backends always work.
+fn has_vulkan() -> bool {
+    if !cfg!(target_os = "linux") {
+        return true;
+    }
+    let mut dirs: Vec<PathBuf> = [
+        "/usr/share/vulkan/icd.d",
+        "/usr/local/share/vulkan/icd.d",
+        "/etc/vulkan/icd.d",
+    ]
+    .map(PathBuf::from)
+    .to_vec();
+    if let Some(d) = dirs::data_dir() {
+        dirs.push(d.join("vulkan/icd.d"));
+    }
+    std::env::var_os("VK_ICD_FILENAMES").is_some()
+        || std::env::var_os("VK_DRIVER_FILES").is_some()
+        || dirs.iter().any(|d| {
+            std::fs::read_dir(d).is_ok_and(|mut r| {
+                r.any(|e| e.is_ok_and(|e| e.path().extension().is_some_and(|x| x == "json")))
+            })
+        })
 }
 
 #[cfg(test)]

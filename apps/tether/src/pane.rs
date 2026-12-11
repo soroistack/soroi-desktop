@@ -126,6 +126,42 @@ pub fn term_config(scrollback: usize) -> TermConfig {
     }
 }
 
+/// Starts the shell in a new PTY. Its output waits in the PTY until `Pane::attach` reads it.
+pub fn start(id: u64, s: &Spawn) -> std::io::Result<Pty> {
+    let mut env = std::collections::HashMap::new();
+    env.insert("TERM".into(), terminfo().into());
+    env.insert("COLORTERM".into(), "truecolor".into());
+    env.insert("TERM_PROGRAM".into(), "tether".into());
+    env.insert(
+        "TERM_PROGRAM_VERSION".into(),
+        env!("CARGO_PKG_VERSION").into(),
+    );
+    let login_shell = s
+        .shell
+        .clone()
+        .or_else(|| std::env::var("SHELL").ok())
+        .unwrap_or_else(|| "/bin/sh".into());
+    let (program, args) = match &s.command {
+        Some(cmd) if !cmd.is_empty() => (cmd[0].clone(), cmd[1..].to_vec()),
+        _ => {
+            let mut words = login_shell.split_whitespace().map(String::from);
+            let program = words.next().unwrap_or_else(|| "/bin/sh".into());
+            let mut args: Vec<String> = words.collect();
+            if s.integration && args.is_empty() {
+                shell::inject(&program, &mut args, &mut env);
+            }
+            (program, args)
+        }
+    };
+    let opts = Options {
+        shell: Some(Shell::new(program, args)),
+        working_directory: s.cwd.clone().filter(|d| d.is_dir()),
+        drain_on_exit: true,
+        env,
+    };
+    tty::new(&opts, window_size(s.size, s.cell), id)
+}
+
 impl Pane {
     pub fn spawn(
         id: u64,
@@ -133,39 +169,19 @@ impl Pane {
         tx: Sender<(u64, Event)>,
         ctx: egui::Context,
     ) -> std::io::Result<Pane> {
-        let mut env = std::collections::HashMap::new();
-        env.insert("TERM".into(), terminfo().into());
-        env.insert("COLORTERM".into(), "truecolor".into());
-        env.insert("TERM_PROGRAM".into(), "tether".into());
-        env.insert(
-            "TERM_PROGRAM_VERSION".into(),
-            env!("CARGO_PKG_VERSION").into(),
-        );
-        let login_shell = s
-            .shell
-            .clone()
-            .or_else(|| std::env::var("SHELL").ok())
-            .unwrap_or_else(|| "/bin/sh".into());
-        let (program, args) = match &s.command {
-            Some(cmd) if !cmd.is_empty() => (cmd[0].clone(), cmd[1..].to_vec()),
-            _ => {
-                let mut words = login_shell.split_whitespace().map(String::from);
-                let program = words.next().unwrap_or_else(|| "/bin/sh".into());
-                let mut args: Vec<String> = words.collect();
-                if s.integration && args.is_empty() {
-                    shell::inject(&program, &mut args, &mut env);
-                }
-                (program, args)
-            }
-        };
-        let opts = Options {
-            shell: Some(Shell::new(program, args)),
-            working_directory: s.cwd.clone().filter(|d| d.is_dir()),
-            drain_on_exit: true,
-            env,
-        };
-        let ws = window_size(s.size, s.cell);
-        let pty = tty::new(&opts, ws, id)?;
+        let pty = start(id, &s)?;
+        Pane::attach(id, s, pty, tx, ctx)
+    }
+
+    /// Wraps a running shell, from `start`, in a pane and starts reading its output.
+    pub fn attach(
+        id: u64,
+        s: Spawn,
+        mut pty: Pty,
+        tx: Sender<(u64, Event)>,
+        ctx: egui::Context,
+    ) -> std::io::Result<Pane> {
+        pty.on_resize(window_size(s.size, s.cell));
         let listener = Listener {
             id,
             tx,
@@ -446,6 +462,33 @@ mod tests {
             s.push('\n');
         }
         s
+    }
+
+    #[test]
+    fn early_shell_keeps_its_output_until_attached() {
+        let s = Spawn {
+            shell: None,
+            command: Some(
+                ["sh", "-c", "printf early-hello; sleep 5"]
+                    .map(String::from)
+                    .to_vec(),
+            ),
+            cwd: None,
+            size: Size { cols: 40, rows: 5 },
+            cell: (1, 1),
+            scrollback: 100,
+            integration: false,
+        };
+        let pty = start(1, &s).unwrap();
+        // The window and the GPU start here.
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let (tx, _rx) = channel();
+        let p = Pane::attach(1, s, pty, tx, egui::Context::default()).unwrap();
+        let deadline = Instant::now() + std::time::Duration::from_secs(3);
+        while !screen(&p).contains("early-hello") && Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(screen(&p).contains("early-hello"), "{}", screen(&p));
     }
 
     fn wait(p: &Pane, what: impl Fn(&str) -> bool) -> String {

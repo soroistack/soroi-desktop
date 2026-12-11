@@ -28,7 +28,7 @@ use crate::config::{self, Config, CursorShape as CfgCursor};
 use crate::font::{self, Fonts};
 use crate::keys::Encoder;
 use crate::layout::{Divider, Tab};
-use crate::pane::{INPUT_MARK, PROMPT_MARK, Pane, Size, Spawn, is_hidden_mark, term_config};
+use crate::pane::{self, INPUT_MARK, PROMPT_MARK, Pane, Size, Spawn, is_hidden_mark, term_config};
 use crate::render::Callback;
 use crate::theme::{self, Choice, Theme, W};
 use crate::view::{self, Builder, Look};
@@ -93,6 +93,8 @@ pub struct App {
     theme: Theme,
     pal: Palette,
     db: Option<JoinHandle<Database>>,
+    /// The first shell, started before the window opened.
+    early: Option<alacritty_terminal::tty::Pty>,
     fonts: Option<Fonts>,
     atlas: Atlas,
     font_pt: f32,
@@ -153,12 +155,37 @@ fn watch_config(flag: Arc<AtomicBool>, ctx: egui::Context) {
         });
 }
 
+fn spawn_args(
+    cfg: &Config,
+    cwd: Option<PathBuf>,
+    command: Option<Vec<String>>,
+    cell: (u32, u32),
+) -> Spawn {
+    Spawn {
+        shell: cfg.shell.clone(),
+        command,
+        cwd,
+        size: Size { cols: 80, rows: 24 },
+        cell,
+        scrollback: cfg.scrollback,
+        integration: cfg.shell_integration,
+    }
+}
+
+/// Starts the first shell while the window and the GPU start, so its prompt is ready sooner.
+/// The pane takes it on the first frame and sets the real size.
+pub fn start_early(opts: &Options, cfg: &Config) -> Option<alacritty_terminal::tty::Pty> {
+    let s = spawn_args(cfg, opts.cwd.clone(), opts.command.clone(), (1, 1));
+    pane::start(1, &s).ok()
+}
+
 impl App {
     pub fn new(
         cc: &eframe::CreationContext,
         opts: Options,
         cfg: Config,
         db: JoinHandle<Database>,
+        early: Option<alacritty_terminal::tty::Pty>,
     ) -> App {
         if std::env::var_os("TETHER_TRACE").is_some()
             && let Some(t) = crate::STARTED.get()
@@ -192,6 +219,7 @@ impl App {
             theme: th,
             pal,
             db: Some(db),
+            early,
             fonts: None,
             atlas: Atlas::default(),
             ppp: cc.egui_ctx.pixels_per_point(),
@@ -301,16 +329,12 @@ impl App {
         let cell = self.cell();
         let id = self.next_id;
         self.next_id += 1;
-        let s = Spawn {
-            shell: self.cfg.shell.clone(),
-            command,
-            cwd,
-            size: Size { cols: 80, rows: 24 },
-            cell,
-            scrollback: self.cfg.scrollback,
-            integration: self.cfg.shell_integration,
+        let s = spawn_args(&self.cfg, cwd, command, cell);
+        let started = match self.early.take() {
+            Some(pty) => Pane::attach(id, s, pty, self.tx.clone(), ctx.clone()),
+            None => Pane::spawn(id, s, self.tx.clone(), ctx.clone()),
         };
-        match Pane::spawn(id, s, self.tx.clone(), ctx.clone()) {
+        match started {
             Ok(p) => {
                 p.term.lock().set_options(self.term_config());
                 self.panes.insert(id, p);
