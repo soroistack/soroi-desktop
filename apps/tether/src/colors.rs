@@ -41,14 +41,6 @@ impl Palette {
             c[i + 8] = rgb(*col);
         }
         c[8] = rgb(t.muted);
-        let steps = [0u8, 95, 135, 175, 215, 255];
-        for i in 0..216 {
-            c[16 + i] = [steps[i / 36], steps[(i / 6) % 6], steps[i % 6]];
-        }
-        for i in 0..24 {
-            let v = 8 + 10 * i as u8;
-            c[232 + i] = [v, v, v];
-        }
         c[NamedColor::Foreground as usize] = rgb(t.text);
         c[NamedColor::Background as usize] = rgb(t.base);
         c[NamedColor::Cursor as usize] = rgb(t.hl_high);
@@ -59,6 +51,7 @@ impl Palette {
             sel_bg: rgb(t.hl_med),
             url: rgb(t.iris),
         };
+        p.derive_256();
         for (k, v) in &cfg.colors {
             match k.as_str() {
                 "foreground" => p.c[NamedColor::Foreground as usize] = *v,
@@ -81,6 +74,28 @@ impl Palette {
         }
         p.derive_dim();
         p
+    }
+
+    /// Builds the 256-color cube and grays from the theme instead of xterm's saturated values.
+    /// Programs like ffmpeg pick cube colors when TERM has 256 colors, and they must match the theme.
+    fn derive_256(&mut self) {
+        let bg = self.bg();
+        let fg = self.fg();
+        let corner = [
+            bg, self.c[1], self.c[2], self.c[3], self.c[4], self.c[5], self.c[6], fg,
+        ];
+        for i in 0..216 {
+            let r = (i / 36) as f32 / 5.0;
+            let g = ((i / 6) % 6) as f32 / 5.0;
+            let b = (i % 6) as f32 / 5.0;
+            let lerp_r = |lo: usize, hi: usize| mix(corner[lo], corner[hi], r);
+            let c0 = mix(lerp_r(0, 1), lerp_r(2, 3), g);
+            let c1 = mix(lerp_r(4, 5), lerp_r(6, 7), g);
+            self.c[16 + i] = mix(c0, c1, b);
+        }
+        for i in 0..24 {
+            self.c[232 + i] = mix(bg, fg, (i + 1) as f32 / 25.0);
+        }
     }
 
     fn derive_dim(&mut self) {
