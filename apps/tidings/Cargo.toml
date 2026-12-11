@@ -1,6 +1,6 @@
 [package]
 name = "tidings"
-version = "0.4.0"
+version = "0.4.1"
 edition.workspace = true
 description = "Notifications for Wayland: popups, a history that lasts, do not disturb and per-app rules"
 license.workspace = true
