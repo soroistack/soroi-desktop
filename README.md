@@ -17,6 +17,7 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Headroom](apps/headroom)       | Shows what fills your disks, as a sunburst like Filelight         |
 | [Beacon](apps/beacon)           | Keyboard launcher: apps, calculator, system commands and Claude   |
 | [Backdrop](apps/backdrop)       | Wallpapers, still or changing with the time of day               |
+| [Tether](apps/tether)           | Terminal: GPU, tabs and splits, Kitty protocols and config        |
 | [Burrow](apps/burrow)           | File browser: previews, drives, trash with undo, keyboard first   |
 | [Pinhole](apps/pinhole)         | Image viewer: zoom, filmstrip, photo details and slideshows       |
 | [Matinee](apps/matinee)         | Video player: every format mpv plays, resume, subtitles, MPRIS    |

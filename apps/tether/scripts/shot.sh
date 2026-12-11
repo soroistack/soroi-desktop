@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Takes a screenshot on a hidden Hyprland output, so no window shows on a real screen.
 # Usage: scripts/shot.sh <out.png> [tether args]. Build first: cargo build --release -p tether
+# SIZE="1360 860" sets the window size. TETHER_SHOT_ACTIONS runs Kitty actions first, split by ";".
 set -euo pipefail
 bin="$(cd "$(dirname "$0")/../../.." && pwd)/target/release/tether"
 out=$(realpath -m "$1")
@@ -30,7 +31,7 @@ sleep 0.3
 # Hyprland starts the app with its own environment, so TETHER_* and WGPU_* settings go on the command line.
 envs=""
 while IFS='=' read -r k v; do envs+="$k=$(printf %q "$v") "; done < <(env | grep -E "^(TETHER_[A-Z_]+|WGPU_[A-Z_]+)=" || true)
-hyprctl dispatch "hl.dsp.exec_cmd([[exec env $envs $bin --screenshot $out $* > $log 2>&1]], { workspace = \"$ws silent\", float = true, size = \"1100 700\", no_initial_focus = true })" >/dev/null
+hyprctl dispatch "hl.dsp.exec_cmd([[exec env $envs $bin --screenshot $out $* > $log 2>&1]], { workspace = \"$ws silent\", float = true, size = \"${SIZE:-1100 700}\", no_initial_focus = true })" >/dev/null
 for i in $(seq 1 240); do
   [ -s "$out" ] && break
   if [ "$i" -gt 6 ] && ! pgrep -f -- "tether --screenshot $out" >/dev/null; then

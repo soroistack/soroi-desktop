@@ -50,6 +50,7 @@ one prefix: `soroi-setup`, `soroi-notes`.
 | Manifest    | `soroi-manifest`, `soroi-manifest-bin`     | `manifest`    |
 | Latch       | `soroi-latch`, `soroi-latch-bin`           | `latch`       |
 | Viewfinder  | `soroi-viewfinder`, `soroi-viewfinder-bin` | `viewfinder`  |
+| Tether      | `soroi-tether`, `soroi-tether-bin`         | `tether`      |
 | Burrow      | `soroi-burrow`, `soroi-burrow-bin`         | `burrow`      |
 | Pinhole     | `soroi-pinhole`, `soroi-pinhole-bin`       | `pinhole`     |
 | Matinee     | `soroi-matinee`, `soroi-matinee-bin`       | `matinee`     |

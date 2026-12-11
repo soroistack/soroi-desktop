@@ -1,4 +1,4 @@
-// Compares the keys on the app pages with the keys each app's settings.rs reads.
+// Compares the keys on the app pages with the keys each app's settings.rs (or Tether's config.rs) reads.
 // Run: node scripts/check-settings.ts
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -10,10 +10,16 @@ const apps = join(import.meta.dirname, "..", "..", "apps");
 const ARM = /^\s*("[a-z_]+"(?:\s*\|\s*"[a-z_]+")*)\s*(?:if [^=]*)?=>\s*(?:s\.|\{)/;
 // Apps with one key compare it directly: `if k.trim() == "theme" {`.
 const ONE_KEY = /k\.trim\(\) == ("[a-z_]+")/;
+// Tether's config.rs sets fields on `c` and a few locals: `"kitty_mod" => kitty_mod = ...`.
+const CONFIG_ARM = /^\s*("[a-z_]+"(?:\s*\|\s*"[a-z_]+")*)\s*=>\s*(?:c\.|\{|[a-z_]+ = )/;
 
 let failed = false;
 for (const [id, settings] of Object.entries(APP_SETTINGS)) {
-  const source = [join(apps, id, "src/settings.rs"), join(apps, `soroi-${id}`, "src/settings.rs")].find(existsSync);
+  const source = [
+    join(apps, id, "src/settings.rs"),
+    join(apps, `soroi-${id}`, "src/settings.rs"),
+    join(apps, id, "src/config.rs"),
+  ].find(existsSync);
   if (!source) {
     if (settings.file) {
       console.error(`${id}: the page names ${settings.file}, but the app has no settings.rs`);
@@ -23,7 +29,7 @@ for (const [id, settings] of Object.entries(APP_SETTINGS)) {
   }
   const arms = readFileSync(source, "utf8")
     .split("\n")
-    .map((line) => (ARM.exec(line) ?? ONE_KEY.exec(line))?.[1])
+    .map((line) => (source.endsWith("config.rs") ? CONFIG_ARM : ARM).exec(line)?.[1] ?? ONE_KEY.exec(line)?.[1])
     .filter((arm) => arm !== undefined)
     .map((arm) => [...arm.matchAll(/"([a-z_]+)"/g)].map((m) => m[1] ?? ""));
   const onPage = new Set((settings.keys ?? []).map((k) => k.key).filter((k) => !k.includes("<")));

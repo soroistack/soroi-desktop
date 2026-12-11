@@ -1232,12 +1232,13 @@ impl App {
             p.rect_filled(r, CornerRadius::same(7), fill);
             let title = self.tab_title(&self.tabs[i]);
             let color = if active { t.text } else { t.subtle };
-            let galley = ui.painter().layout(
+            let mut job = egui::text::LayoutJob::simple_singleline(
                 title,
                 theme::font(if active { W::Medium } else { W::Regular }, 12.5),
                 color,
-                r.width() - 16.0,
             );
+            job.wrap = egui::text::TextWrapping::truncate_at_width(r.width() - 16.0);
+            let galley = ui.painter().layout_job(job);
             let tp = pos2(
                 r.center().x - galley.size().x / 2.0,
                 r.center().y - galley.size().y / 2.0,

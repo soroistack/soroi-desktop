@@ -1,6 +1,7 @@
 import backdropIcon from "~/assets/icons/backdrop.svg";
 import beaconIcon from "~/assets/icons/beacon.svg";
 import burrowIcon from "~/assets/icons/burrow.svg";
+import tetherIcon from "~/assets/icons/tether.svg";
 import dayglassIcon from "~/assets/icons/dayglass.svg";
 import dispatchIcon from "~/assets/icons/dispatch.svg";
 import docsIcon from "~/assets/icons/docs.svg";
@@ -30,6 +31,7 @@ import uplinkIcon from "~/assets/icons/uplink.svg";
 import viewfinderIcon from "~/assets/icons/viewfinder.svg";
 import beaconShot from "~/assets/screenshots/beacon.png";
 import burrowShot from "~/assets/screenshots/burrow.png";
+import tetherShot from "~/assets/screenshots/tether.png";
 import dayglassShot from "~/assets/screenshots/dayglass.png";
 import dispatchShot from "~/assets/screenshots/dispatch.png";
 import docsShot from "~/assets/screenshots/docs.png";
@@ -82,7 +84,7 @@ export const GROUPS: { id: GroupId; title: string; platforms: string; note: stri
     id: "desktop",
     title: "Desktop",
     platforms: "Linux and macOS",
-    note: "The pieces around your windows: a status bar, a launcher, notes, files, images, videos, torrents, screenshots, the lock screen and the wallpaper.",
+    note: "The pieces around your windows: a status bar, a launcher, a terminal, notes, files, images, videos, torrents, screenshots, the lock screen and the wallpaper.",
   },
 ];
 
@@ -621,6 +623,28 @@ export const APPS: DesktopApp[] = [
     web: "photos",
   },
   {
+    id: "tether",
+    name: "Tether",
+    job: "Terminal",
+    group: "desktop",
+    summary:
+      "A fast GPU terminal that works like Kitty: the same shortcuts, the same config file and the same protocols. The first start takes over your kitty.conf.",
+    facts: [
+      ["Fast", "Draws with the GPU through wgpu. The first frame shows in about 60 ms, and long output scrolls as fast as in Kitty."],
+      ["Tabs and splits", "Kitty's shortcuts for tabs and splits. The tab bar shows only with two or more tabs."],
+      ["Protocols", "The Kitty keyboard protocol and graphics, true colour, OSC 8 links, OSC 52 copy, bracketed paste and synchronized output."],
+      ["Keyboard", "Dead keys and compose work, so ~ on an Estonian or German layout types as it should."],
+    ],
+    icon: tetherIcon,
+    shot: {
+      src: tetherShot,
+      alt: "Tether: Neovim on the left, and on the right a colour and font demo above a test run, in three splits with two tabs",
+      width: 1360,
+      height: 860,
+    },
+    systems: "Linux and macOS",
+  },
+  {
     id: "burrow",
     name: "Burrow",
     job: "File browser",
@@ -704,6 +728,8 @@ export const APPS: DesktopApp[] = [
       width: 1600,
       height: 1058,
     },
+    systems: "Linux and macOS",
+  },
   {
     id: "viewfinder",
     name: "Viewfinder",

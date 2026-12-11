@@ -399,7 +399,6 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("kitty_mod+f11", "toggle_fullscreen"),
     ("kitty_mod+n", "new_os_window"),
     ("kitty_mod+delete", "clear_terminal reset"),
-    ("kitty_mod+comma", "settings"),
 ];
 
 #[cfg(test)]

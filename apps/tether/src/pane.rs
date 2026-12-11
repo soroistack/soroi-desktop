@@ -225,6 +225,7 @@ impl Pane {
         self.shared.lock().map(|s| s.exited).unwrap_or(true)
     }
 
+    #[cfg(target_os = "linux")]
     fn fd(&self) -> RawFd {
         self.pty.file().as_raw_fd()
     }

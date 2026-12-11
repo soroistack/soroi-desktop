@@ -1,0 +1,4 @@
+Section: x11
+Depends: ${gui:Depends}
+Recommends: libvulkan1, kitty-terminfo, xdg-utils, less
+Description: fast GPU terminal with tabs, splits and the Kitty protocols
