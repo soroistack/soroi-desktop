@@ -2571,6 +2571,16 @@
   ],
   "uplink": [
     {
+      "version": "0.6.0",
+      "date": "2026-12-11",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Share a saved Wi-Fi network as a qr code in Uplink"
+        }
+      ]
+    },
+    {
       "version": "0.5.0",
       "date": "2026-12-09",
       "changes": [
