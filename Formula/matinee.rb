@@ -3,28 +3,29 @@
 class Matinee < Formula
   desc "Video and audio player with resume, subtitles and keyboard control"
   homepage "https://desktop.soroi.dev/matinee"
-  version "0.1.0"
+  version "0.1.1"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/matinee-v0.1.0/matinee-v0.1.0-aarch64-apple-darwin.tar.gz"
-      sha256 "d8bd406995f155738d14a7a3ca4f3ced45748f2aceef8f1190fa96981c5b0beb"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/matinee-v0.1.1/matinee-v0.1.1-aarch64-apple-darwin.tar.gz"
+      sha256 "9a8143c7d859b4b514d036e3ea1d468a2e4cd3466d14d8f8a29dc4ac8bad4dbd"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/matinee-v0.1.0/matinee-v0.1.0-x86_64-apple-darwin.tar.gz"
-      sha256 "ba0ce78cfa14985fdb19b728c6782c0e5b93774c66d7d9815247d585ef74c2df"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/matinee-v0.1.1/matinee-v0.1.1-x86_64-apple-darwin.tar.gz"
+      sha256 "f56c2aca8e569d70bb6cd4da24de6ca0cfd8ed5322cf588c9616b8f73e3295d3"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/matinee-v0.1.0/matinee-v0.1.0-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "473147916463202435c75add1364b316ec6b3fecbbe5120b923a6bf7a04421b5"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/matinee-v0.1.1/matinee-v0.1.1-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "2e0bd989c2ef1edcf52fbce23b0ad874dc3a73de677d562b81b3d485f8bf0de5"
     end
   end
 
   depends_on "mpv"
+  depends_on "yt-dlp"
 
   def install
     bin.install "matinee"
