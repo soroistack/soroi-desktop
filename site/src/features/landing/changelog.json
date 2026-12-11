@@ -2270,6 +2270,26 @@
       ]
     }
   ],
+  "tether": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-11",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Package Tether and add it to the site"
+        },
+        {
+          "kind": "fix",
+          "text": "Match kitty grid size and centring"
+        },
+        {
+          "kind": "new",
+          "text": "Add Tether terminal app"
+        }
+      ]
+    }
+  ],
   "tidings": [
     {
       "version": "0.4.0",
