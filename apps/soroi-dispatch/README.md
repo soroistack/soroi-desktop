@@ -21,6 +21,8 @@ and says in one line what it needs from you. Keyboard only.
   also ones in backticks, open in the browser on a click. Previews show under the message that gave
   them, and each "Check" or "Needs you" line stays where that turn ended. Once your last message scrolls
   out of view, it stays pinned at the top of the chat, like in Claude Code; a click goes back to it.
+  Under the title it shows the git worktrees the chat made or worked in, read from its transcript,
+  or the folder it started in when it has none.
 - **Skills**: type `/` at the start of a message to pick one of your skills or slash commands, with
   its description, like in Claude Code. `Tab` puts it in the box, `Enter` sends it (or puts it in the
   box when it takes arguments), `Esc` closes the list. Dispatch asks Claude Code for the list of the

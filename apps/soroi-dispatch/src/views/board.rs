@@ -201,8 +201,7 @@ fn heading(p: &eframe::egui::Painter, t: &Theme, c: Column, n: usize, head: Rect
 fn card_list(ui: &mut Ui, t: &Theme, app: &App, cards: &[&Task]) -> (Option<u64>, Option<u64>) {
     ui.spacing_mut().item_spacing.y = 8.0;
     let now = format::now();
-    let start = app.settings.folder_path();
-    let at = At { now, start: &start };
+    let at = At { now };
     let several = app.accounts.len() > 1;
     let (mut clicked, mut opened) = (None, None);
     for task in cards {
@@ -287,10 +286,9 @@ fn cleaned_box(ui: &mut Ui, t: &Theme, cleaned: &[(String, i64)]) {
     }
 }
 
-/// What every card on the board shares: the time now and the start folder from Settings.
-struct At<'a> {
+/// What every card on the board shares: the time now.
+struct At {
     now: i64,
-    start: &'a std::path::Path,
 }
 
 /// `login`: the task's login name, shown when there is more than one.
@@ -303,7 +301,7 @@ fn card(
     at: &At,
     login: Option<&str>,
 ) -> eframe::egui::Response {
-    let (now, start) = (at.now, at.start);
+    let now = at.now;
     let w = ui.available_width();
     let p = ui.painter().clone();
     let text_w = w - PAD * 2.0;
@@ -394,20 +392,10 @@ fn card(
         right = fr.min.x - 8.0;
     }
     // The ticket id Claude found for the task, like KAA-50. Only a hint: it may live in any tracker.
-    let mut left = x;
     if !task.ticket.is_empty() {
         let c = t.readable(t.foam, fill);
-        let tr = parts::text(&p, pos2(x, y + 7.0), Align2::LEFT_CENTER, &task.ticket, W::MonoMedium, 11.0, c);
-        left = tr.max.x + 10.0;
-    }
-    // Tasks in the start folder from Settings show no folder. Others show its name, cut before the age.
-    if task.cwd != start && left < right - 30.0 {
-        let x = left;
-        parts::folder(&p, pos2(x + 6.0, y + 7.0), 12.0, t.muted);
-        let clip = Rect::from_min_max(pos2(x + 17.0, r.min.y), pos2(right, r.max.y));
-        let folder = format::folder_name(&task.cwd);
-        let pc = p.with_clip_rect(clip);
-        parts::text(&pc, pos2(x + 17.0, y + 7.0), Align2::LEFT_CENTER, &folder, W::MonoMedium, 11.0, t.muted);
+        let pc = p.with_clip_rect(Rect::from_min_max(pos2(x, r.min.y), pos2(right, r.max.y)));
+        parts::text(&pc, pos2(x, y + 7.0), Align2::LEFT_CENTER, &task.ticket, W::MonoMedium, 11.0, c);
     }
     y += 14.0 + 8.0;
     p.galley(pos2(x, y), title.clone(), t.text);

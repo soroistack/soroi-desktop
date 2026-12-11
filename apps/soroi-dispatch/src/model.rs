@@ -181,6 +181,9 @@ pub struct Task {
     pub previews: Vec<String>,
     /// The issue or ticket id Claude says this task belongs to, like `KAA-50`. Empty: none.
     pub ticket: String,
+    /// The git worktrees the chat made or worked in, read from its transcript, oldest first.
+    /// Empty: none known, the header shows `cwd`.
+    pub worktrees: Vec<String>,
     /// The folder of the runner of the turn that runs now. Empty: no turn runs.
     pub run: String,
     /// How far the window has read the runner's output, so a restart goes on from there.
@@ -274,6 +277,7 @@ impl Task {
             effort: String::new(),
             previews: Vec::new(),
             ticket: String::new(),
+            worktrees: Vec::new(),
             run: String::new(),
             run_offset: 0,
             job: String::new(),

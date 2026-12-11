@@ -305,6 +305,10 @@ pub struct App {
     sweeping: Option<u64>,
     sweep_rx: Receiver<(u64, crate::sweep::Report)>,
     sweep_tx: Sender<(u64, crate::sweep::Report)>,
+    /// When each chat's worktrees were last read from its transcript.
+    worktrees_at: HashMap<u64, Instant>,
+    worktrees_rx: Receiver<(u64, Vec<String>)>,
+    worktrees_tx: Sender<(u64, Vec<String>)>,
     /// Preview pictures by file path. None: the file is not a PNG Dispatch can show.
     previews: HashMap<String, Option<egui::TextureHandle>>,
     /// Usage numbers from `/usage` checks, by login name.
@@ -421,6 +425,7 @@ impl App {
         let (update_tx, update_rx) = mpsc::channel();
         let (resets_tx, resets_rx) = mpsc::channel();
         let (sweep_tx, sweep_rx) = mpsc::channel();
+        let (worktrees_tx, worktrees_rx) = mpsc::channel();
         let mut app = App {
             board,
             runs: HashMap::new(),
@@ -465,6 +470,9 @@ impl App {
             sweeping: None,
             sweep_rx,
             sweep_tx,
+            worktrees_at: HashMap::new(),
+            worktrees_rx,
+            worktrees_tx,
             previews: HashMap::new(),
             usage_rx,
             usage_tx,
@@ -1918,6 +1926,30 @@ impl App {
         });
     }
 
+    /// Reads the worktrees of the chat on screen from its transcript: once, after each turn, and
+    /// every 15 seconds while Claude works.
+    pub fn read_worktrees(&mut self, id: u64) {
+        while let Ok((id, w)) = self.worktrees_rx.try_recv() {
+            if let Some(t) = self.task_mut(id).filter(|t| t.worktrees != w) {
+                t.worktrees = w;
+                self.dirty = true;
+            }
+        }
+        let fresh = self.worktrees_at.get(&id).is_some_and(|at| !self.working(id) || at.elapsed().as_secs() < 15);
+        let Some(t) = self.task(id).filter(|_| !self.demo && !fresh) else { return };
+        let Some(file) = t.session.as_deref().and_then(|s| self.account_of(t).session_file(s, &self.home)) else {
+            return;
+        };
+        let (cwd, tx, ctx) = (t.cwd.clone(), self.worktrees_tx.clone(), self.ctx.clone());
+        self.worktrees_at.insert(id, Instant::now());
+        std::thread::spawn(move || {
+            let Ok(text) = std::fs::read_to_string(&file) else { return };
+            let w = crate::sweep::worktrees(&text, &cwd).iter().map(|p| p.display().to_string()).collect();
+            let _ = tx.send((id, w));
+            ctx.request_repaint();
+        });
+    }
+
     fn take_events(&mut self) {
         while let Ok((id, e)) = self.rx.try_recv() {
             self.apply(id, e);
@@ -1999,6 +2031,9 @@ impl App {
         // Your message waits for this run to end and then starts the next one.
         let exited = matches!(e, E::Exit { .. });
         let ended = exited || matches!(e, E::Result { .. });
+        if ended {
+            self.worktrees_at.remove(&id);
+        }
         let resend = exited && !stopping && self.queued.contains_key(&id);
         let waited = match &e {
             E::Result { .. } | E::Exit { .. } => self.waited.remove(&id),

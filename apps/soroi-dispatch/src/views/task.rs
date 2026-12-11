@@ -20,6 +20,7 @@ pub fn reply_id(id: u64) -> Id {
 }
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, id: u64) {
+    app.read_worktrees(id);
     let Some(task) = app.task(id).cloned() else { return };
     let full = ui.available_rect_before_wrap();
     ui.allocate_rect(full, Sense::hover());
@@ -79,7 +80,11 @@ fn header(
     }
     let y = r.min.y + title.size().y + 14.0;
     parts::folder(p, pos2(r.min.x + 6.0, y), 12.0, t.muted);
-    let folder = format::tilde(&task.cwd);
+    // The worktrees the chat works in. The folder it started in matters only without one.
+    let folder = match task.worktrees.as_slice() {
+        [] => format::tilde(&task.cwd),
+        w => w.iter().map(|w| format::tilde(std::path::Path::new(w))).collect::<Vec<_>>().join("  \u{00b7}  "),
+    };
     let p = &p.with_clip_rect(Rect::from_min_max(pos2(r.min.x, y - 10.0), pos2(r.max.x, y + 10.0)));
     let fr = parts::text(p, pos2(r.min.x + 18.0, y), Align2::LEFT_CENTER, &folder, W::MonoMedium, 11.0, t.muted);
     let mut x = fr.max.x + 14.0;

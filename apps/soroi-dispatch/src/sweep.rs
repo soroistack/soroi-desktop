@@ -481,6 +481,30 @@ fn main_of(dir: &Path) -> Option<PathBuf> {
     git(d, &["worktree", "list", "--porcelain"])?.lines().next()?.strip_prefix("worktree ").map(PathBuf::from)
 }
 
+/// The linked git worktrees a task made or worked in, oldest first. Reads the folders its main
+/// session was in and its `git worktree add` and EnterWorktree calls. Removed worktrees stay out.
+pub fn worktrees(text: &str, cwd: &Path) -> Vec<PathBuf> {
+    let mut places: Vec<PathBuf> = Vec::new();
+    // Every transcript line has a cwd and they can be tens of MB, so the lines are not parsed.
+    for l in text.lines().filter(|l| !l.contains("\"isSidechain\":true")) {
+        let Some(rest) = l.split_once("\"cwd\":\"").map(|(_, r)| r) else { continue };
+        if let Some((dir, _)) = rest.split_once('"').filter(|(d, _)| !d.contains('\\')) {
+            push(&mut places, PathBuf::from(dir));
+        }
+    }
+    let made = made(&crate::cleanup::tools(text), cwd);
+    places.extend(made.worktrees);
+    places.extend(made.ends.iter().filter_map(|(dir, end)| Some(main_of(dir)?.join(end))));
+    let mut out = Vec::new();
+    for p in places.iter().filter_map(|p| p.ancestors().find(|a| a.is_dir())) {
+        let Some(top) = git(p, &["rev-parse", "--show-toplevel"]).map(|s| PathBuf::from(s.trim())) else { continue };
+        if main_of(&top).is_some_and(|m| m != top) {
+            push(&mut out, top);
+        }
+    }
+    out
+}
+
 #[derive(Debug)]
 struct Wt {
     path: PathBuf,
@@ -846,6 +870,35 @@ mod tests {
         sh(&app.join("wt/open"), "git push -q origin open");
         let r = run(&job);
         assert!(r.ask.is_empty() && app.join("wt/open").exists(), "{r:?}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The worktrees a chat was in and made, without the main one, a sub-agent's or a removed one.
+    #[test]
+    fn finds_the_chat_worktrees() {
+        let root = std::env::temp_dir().join(format!("dispatch-wt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("app")).unwrap();
+        let app = root.join("app");
+        let g = "git -c user.name=t -c user.email=t@t -c commit.gpgsign=false";
+        sh(&app, &format!("git init -q -b main && {g} commit -q --allow-empty -m init"));
+        for w in ["a", "b", "agent", "gone"] {
+            sh(&app, &format!("git worktree add -q .claude/worktrees/{w} -b {w}"));
+        }
+        sh(&app, "git worktree remove .claude/worktrees/gone");
+        let wt = |w: &str| app.join(".claude/worktrees").join(w);
+        let cwd = |d: &Path, side: bool| json!({ "type": "user", "isSidechain": side, "cwd": d }).to_string();
+        let text = [
+            cwd(&app, false),
+            cwd(&wt("a").join("src"), false),
+            cwd(&wt("agent"), true),
+            cwd(&wt("gone"), false),
+            json!({ "type": "assistant", "cwd": app, "message": { "content": [
+                { "type": "tool_use", "name": "EnterWorktree", "input": { "name": "b" } }] } })
+            .to_string(),
+        ]
+        .join("\n");
+        assert_eq!(worktrees(&text, &app), vec![wt("a"), wt("b")]);
         let _ = std::fs::remove_dir_all(&root);
     }
 }
