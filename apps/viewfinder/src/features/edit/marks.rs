@@ -39,7 +39,7 @@ impl Size {
     }
 
     pub fn stroke(self) -> f32 {
-        self.pick([3.0, 4.5, 7.0])
+        self.pick([3.5, 5.0, 7.5])
     }
 
     pub fn font(self) -> f32 {

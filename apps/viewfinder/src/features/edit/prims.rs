@@ -54,34 +54,73 @@ pub enum Prim {
 /// Grow and drop are in steps of the mark's lift, alpha of black.
 const SHADOW_LAYERS: [(f32, f32, u8); 3] = [(0.0, 1.0, 30), (1.0, 1.6, 18), (2.0, 2.2, 10)];
 
-/// The arrow outline: a shaft that widens toward a notched head, with a round tail.
+/// The arrow outline, like the arrows of common screenshot apps: a shaft that widens from a
+/// thin round tail into a wide head with swept-back barbs, all corners rounded.
 pub fn arrow(from: Pos2, to: Pos2, width: f32) -> Vec<Pos2> {
     let d = to - from;
     let len = d.length().max(0.001);
     let dir = d / len;
     let n = vec2(-dir.y, dir.x);
-    let head = (width * 3.8 + 11.0).min(len * 0.6);
-    let half = head * 0.5;
+    let head = (width * 4.2 + 10.0).min(len * 0.55);
+    let half = head * 0.52;
     let back = to - dir * head;
-    // A shallow notch in the back of the head reads as a drawn arrow, not a triangle.
-    let notch = back + dir * head * 0.24;
-    let neck = (width * 0.72).min(half * 0.6);
-    let tail = (width * 0.36).min(neck);
-    let mut pts = vec![
-        from + n * tail,
-        notch + n * neck,
-        back + n * half,
-        to,
-        back - n * half,
-        notch - n * neck,
-        from - n * tail,
+    let notch = back + dir * head * 0.3;
+    let neck = half * 0.36;
+    let tail = (width * 0.3).min(neck);
+    // Rounding cuts the tip short. Push the corner out so the round tip still ends at `to`.
+    let tip_r = width * 0.4;
+    let tip = to + dir * (tip_r / (half / head).atan().sin() - tip_r);
+    let corners = [
+        (notch + n * neck, neck * 0.5),
+        (back + n * half, width * 0.55),
+        (tip, tip_r),
+        (back - n * half, width * 0.55),
+        (notch - n * neck, neck * 0.5),
     ];
+    let pts: Vec<Pos2> = corners.iter().map(|c| c.0).collect();
+    let mut out = vec![from + n * tail];
+    for (i, (_, r)) in corners.iter().enumerate() {
+        let prev = if i == 0 { from + n * tail } else { pts[i - 1] };
+        let next = pts.get(i + 1).copied().unwrap_or(from - n * tail);
+        out.extend(fillet(prev, pts[i], next, *r));
+    }
+    out.push(from - n * tail);
     let steps = 6;
-    pts.extend((1..steps).map(|i| {
+    out.extend((1..steps).map(|i| {
         let a = std::f32::consts::PI * i as f32 / steps as f32;
         from - n * (a.cos() * tail) - dir * (a.sin() * tail)
     }));
-    pts
+    out
+}
+
+/// The corner at `b` between `a` and `c`, rounded with radius `r` as a few points on an arc.
+fn fillet(a: Pos2, b: Pos2, c: Pos2, r: f32) -> Vec<Pos2> {
+    let (u, v) = ((a - b).normalized(), (c - b).normalized());
+    let angle = u.dot(v).clamp(-1.0, 1.0).acos();
+    if r <= 0.0 || angle < 0.01 || angle > std::f32::consts::PI - 0.01 {
+        return vec![b];
+    }
+    // How far the arc starts from the corner, kept within half of each side.
+    let t = (r / (angle / 2.0).tan())
+        .min(a.distance(b) * 0.45)
+        .min(c.distance(b) * 0.45);
+    let r = t * (angle / 2.0).tan();
+    let center = b + (u + v).normalized() * (r / (angle / 2.0).sin());
+    let (p1, p2) = (b + u * t, b + v * t);
+    let (a1, a2) = ((p1 - center).angle(), (p2 - center).angle());
+    let mut sweep = a2 - a1;
+    if sweep > std::f32::consts::PI {
+        sweep -= std::f32::consts::TAU;
+    } else if sweep < -std::f32::consts::PI {
+        sweep += std::f32::consts::TAU;
+    }
+    let steps = 5;
+    (0..=steps)
+        .map(|i| {
+            let a = a1 + sweep * i as f32 / steps as f32;
+            center + vec2(a.cos(), a.sin()) * r
+        })
+        .collect()
 }
 
 /// Splits a simple polygon into triangles by ear clipping. Returns indices into `pts`.
@@ -374,13 +413,20 @@ mod tests {
     #[test]
     fn arrow_head_points_at_the_target() {
         let a = arrow(pos2(0.0, 0.0), pos2(100.0, 0.0), 4.5);
-        assert_eq!(a[3], pos2(100.0, 0.0), "the tip");
+        let tip = a.iter().map(|p| p.x).fold(f32::MIN, f32::max);
         assert!(
-            a[1].x > a[2].x && a[1].x < a[3].x,
-            "the notch sits inside the head"
+            tip > 98.0 && tip <= 100.0,
+            "the rounded tip ends at the target: {tip}"
         );
-        assert!((a[2].y + a[4].y).abs() < 0.001, "the head is symmetric");
-        assert!(a[1].y > a[0].y, "the shaft widens toward the head");
+        let top = a.iter().map(|p| p.y).fold(f32::MIN, f32::max);
+        let bottom = a.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+        assert!((top + bottom).abs() < 0.01, "the head is symmetric");
+        let near_tail = a
+            .iter()
+            .filter(|p| p.x < 5.0)
+            .map(|p| p.y.abs())
+            .fold(0.0, f32::max);
+        assert!(near_tail < 2.0 && top > 10.0, "a thin tail and a wide head");
     }
 
     #[test]
