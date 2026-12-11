@@ -3,24 +3,24 @@
 class Tether < Formula
   desc "Fast GPU terminal with tabs, splits and the Kitty protocols"
   homepage "https://desktop.soroi.dev/tether"
-  version "0.1.0"
+  version "0.1.1"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/tether-v0.1.0/tether-v0.1.0-aarch64-apple-darwin.tar.gz"
-      sha256 "51c64a1fc2465b5aeeb7eace8dbb951a6c094d895d80ae71f83ca6da5bafa56a"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/tether-v0.1.1/tether-v0.1.1-aarch64-apple-darwin.tar.gz"
+      sha256 "3036f2108424c0f90f22d515cc4d7c56b6a59bcb8d3f8b1a39668755e5760499"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/tether-v0.1.0/tether-v0.1.0-x86_64-apple-darwin.tar.gz"
-      sha256 "50624bacc2bc10bef2e119a38370caf152e020b3da69d3eba186b5fcd9e17ef8"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/tether-v0.1.1/tether-v0.1.1-x86_64-apple-darwin.tar.gz"
+      sha256 "d8869e791b1848fc719a24dfdc635afcac8635fd6bd5c5f08c8eb09cd653fb84"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/tether-v0.1.0/tether-v0.1.0-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "768790692d2f255a4de3c5ced070265ef20c32b4c55d22997892789fb5764a6a"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/tether-v0.1.1/tether-v0.1.1-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "4d5fbf6572affc0ed92f73493ad3c501f5b884a912338f7993d5bb278ccee3e9"
     end
   end
 
