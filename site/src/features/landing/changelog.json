@@ -2471,6 +2471,20 @@
   ],
   "upkeep": [
     {
+      "version": "0.10.0",
+      "date": "2026-12-11",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Settings gear instead of the theme icon in all apps"
+        },
+        {
+          "kind": "new",
+          "text": "Show installed packages while Upkeep checks, short after-upgrade steps, unread news only"
+        }
+      ]
+    },
+    {
       "version": "0.9.1",
       "date": "2026-12-11",
       "changes": [
