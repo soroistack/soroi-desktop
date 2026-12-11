@@ -155,10 +155,7 @@ pub const APPS: &[App] = &[
         packaged: true,
         runs: Runs::Anywhere,
         wire: &[],
-        note: Some((
-            Runs::Anywhere,
-            "Tether: point your terminal shortcut at `tether`. The first start takes over the options of kitty.conf.",
-        )),
+        note: Some((Runs::Anywhere, "Tether: point your terminal shortcut at `tether`.")),
     },
     App {
         name: "burrow",

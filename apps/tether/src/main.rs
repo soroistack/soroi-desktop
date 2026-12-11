@@ -38,8 +38,8 @@ const USAGE: &str = "usage: tether [options] [-e] [command [args...]]
                 Saves the window as a PNG after the delay (1.5 s), then exits.
   -V, --version
 
-Config: ~/.config/tether/tether.conf, Kitty's syntax and option names. The first run copies
-the options Tether knows from kitty.conf. Ctrl+Shift+P opens the command palette.";
+Config: ~/.config/tether/tether.conf, with Kitty's syntax and option names.
+Ctrl+Shift+P opens the command palette.";
 
 fn parse(args: &[String]) -> Result<app::Options, String> {
     let mut o = app::Options {

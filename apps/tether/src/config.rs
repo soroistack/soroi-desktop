@@ -1,5 +1,4 @@
-//! `~/.config/tether/tether.conf`, in Kitty's `key value` syntax. Kitty option names work as they
-//! are, so the first run copies the options Tether knows from `kitty.conf`.
+//! `~/.config/tether/tether.conf`, in Kitty's `key value` syntax with Kitty's option names.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -309,58 +308,16 @@ const HEADER: &str =
 # map kitty_mod+t   new_tab
 ";
 
-/// Options that the first run takes over from `kitty.conf`.
-const IMPORT: [&str; 16] = [
-    "font_family",
-    "font_size",
-    "disable_ligatures",
-    "background_opacity",
-    "scrollback_lines",
-    "cursor_shape",
-    "cursor_blink_interval",
-    "cursor_stop_blinking_after",
-    "copy_on_select",
-    "window_padding_width",
-    "shell",
-    "shell_integration",
-    "tab_bar_min_tabs",
-    "enable_audio_bell",
-    "kitty_mod",
-    "clear_all_shortcuts",
-];
-
-/// The text of a new config: the known options from `kitty.conf`, includes resolved.
-pub fn import_kitty(kitty: &str, base: Option<&Path>) -> String {
-    let mut lines = Vec::new();
-    collect(kitty, base, 0, &mut lines);
-    let mut out = String::from(HEADER);
-    out.push_str("\n# Taken from kitty.conf on the first run.\n");
-    for l in lines {
-        let t = l.trim();
-        let key = t.split_whitespace().next().unwrap_or("");
-        if IMPORT.contains(&key) || key == "map" || is_color_key(key) {
-            out.push_str(t);
-            out.push('\n');
-        }
-    }
-    out
-}
-
-/// Writes the config on the first run: from `kitty.conf` when there is one.
+/// Writes a config with only comments on the first run, so the user finds the options.
 pub fn first_run() {
     let Some(path) = path() else { return };
     if path.exists() {
         return;
     }
-    let kitty = dirs::config_dir().map(|d| d.join("kitty").join("kitty.conf"));
-    let text = match kitty.as_ref().and_then(|k| std::fs::read_to_string(k).ok()) {
-        Some(k) => import_kitty(&k, kitty.as_ref().and_then(|p| p.parent())),
-        None => HEADER.to_string(),
-    };
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let _ = std::fs::write(&path, text);
+    let _ = std::fs::write(&path, HEADER);
 }
 
 /// Sets options in the file and keeps everything else. The settings page uses it.
@@ -379,7 +336,7 @@ pub fn set_options(changes: &[(&str, String)]) -> std::io::Result<()> {
             }
             continue;
         }
-        // A picked theme wins over colors from kitty.conf, so they turn into comments.
+        // A picked theme wins over color lines, so they turn into comments.
         if theme_changed && is_color_key(key) {
             out.push_str("# ");
         }
@@ -435,18 +392,6 @@ mod tests {
             && k.key == Key::S
             && *a == Action::Split(Some(crate::actions::SplitDir::Down))));
         assert!(c.errors.is_empty(), "{:?}", c.errors);
-    }
-
-    #[test]
-    fn import_keeps_known_options_only() {
-        let out = import_kitty(
-            "font_size 13\nconfirm_os_window_close 0\nforeground #e0def4\nsymbol_map U+E0A0 Nerd\n",
-            None,
-        );
-        assert!(out.contains("font_size 13\n"));
-        assert!(out.contains("foreground #e0def4\n"));
-        assert!(!out.contains("confirm_os_window_close"));
-        assert!(!out.contains("symbol_map"));
     }
 
     #[test]

@@ -635,7 +635,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       { key: "clear_all_shortcuts", default: "no", meaning: "`yes` drops the default shortcuts, so only your `map` lines work." },
       { key: "map", default: "", meaning: "A shortcut in Kitty's syntax, like `map kitty_mod+t new_tab`. One line per shortcut." },
     ],
-    note: "The file uses Kitty's syntax and option names, and `color0` to `color15`, `foreground` and `background` override the theme. Tether reloads it when it changes. The first start copies the options it knows from kitty.conf.",
+    note: "The file uses Kitty's syntax and option names, and `color0` to `color15`, `foreground` and `background` override the theme. Tether reloads it when it changes.",
   },
   burrow: {
     file: "~/.config/burrow/settings",

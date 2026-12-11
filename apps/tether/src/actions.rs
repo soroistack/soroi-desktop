@@ -1,5 +1,5 @@
 //! What a shortcut or a palette entry does, and the default shortcuts.
-//! Names and defaults follow Kitty, so `map` lines from `kitty.conf` keep working.
+//! Names and defaults follow Kitty, so a `map` line written for Kitty works as it is.
 
 use eframe::egui::{Key, Modifiers};
 

@@ -655,7 +655,7 @@ export const APPS: DesktopApp[] = [
     job: "Terminal",
     group: "desktop",
     summary:
-      "A fast GPU terminal that works like Kitty: the same shortcuts, the same config file and the same protocols. The first start takes over your kitty.conf.",
+      "A fast GPU terminal that works like Kitty: the same shortcuts, the same config syntax and the same protocols, in one small Rust app.",
     facts: [
       ["Fast", "Draws with the GPU through wgpu. The first frame shows in about 60 ms, and long output scrolls as fast as in Kitty."],
       ["Tabs and splits", "Kitty's shortcuts for tabs and splits. The tab bar shows only with two or more tabs."],

@@ -1,8 +1,7 @@
 # Tether
 
 A fast GPU terminal that works like Kitty: the same shortcuts, the same config syntax and the
-same protocols. The first start copies your `kitty.conf`, so it looks and acts like your Kitty
-from the first window.
+same protocols.
 
 ![Tether with Neovim and two splits](docs/splits.png)
 
