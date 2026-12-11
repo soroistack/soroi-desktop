@@ -1,0 +1,4 @@
+Section: video
+Depends: ${gui:Depends}, libmpv2
+Recommends: ffmpeg, yt-dlp, zenity
+Description: video and audio player with resume, subtitles and keyboard control

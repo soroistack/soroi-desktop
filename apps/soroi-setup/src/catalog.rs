@@ -170,6 +170,18 @@ pub const APPS: &[App] = &[
         )),
     },
     App {
+        name: "matinee",
+        label: "Matinee",
+        about: "Video player",
+        packaged: true,
+        runs: Runs::Anywhere,
+        wire: &[],
+        note: Some((
+            Runs::Anywhere,
+            "Matinee: run `xdg-mime default matinee.desktop video/mp4 video/x-matroska video/webm video/quicktime` to open videos with it.",
+        )),
+    },
+    App {
         name: "latch",
         label: "Latch",
         about: "Lock screen",

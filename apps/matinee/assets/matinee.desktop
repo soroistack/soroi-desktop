@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Matinee
+GenericName=Video Player
+Comment=Play videos and music: subtitles, resume, playlists and keyboard control
+Exec=matinee %U
+Icon=matinee
+Terminal=false
+Categories=AudioVideo;Video;Player;
+Keywords=video;movie;film;player;mpv;vlc;subtitles;music;
+MimeType=video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;video/x-ms-wmv;video/x-flv;video/mpeg;video/mp2t;video/3gpp;video/ogg;video/x-m4v;video/vnd.avi;audio/mpeg;audio/flac;audio/ogg;audio/opus;audio/mp4;audio/aac;audio/x-wav;audio/x-matroska;application/x-mpegURL;application/vnd.apple.mpegurl;x-scheme-handler/mms;x-scheme-handler/rtsp;
+StartupWMClass=matinee

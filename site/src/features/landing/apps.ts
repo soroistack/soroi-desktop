@@ -17,6 +17,7 @@ import notesIcon from "~/assets/icons/notes.svg";
 import photosIcon from "~/assets/icons/photos.svg";
 import secretsIcon from "~/assets/icons/secrets.svg";
 import sheetsIcon from "~/assets/icons/sheets.svg";
+import matineeIcon from "~/assets/icons/matinee.svg";
 import pinholeIcon from "~/assets/icons/pinhole.svg";
 import skylineIcon from "~/assets/icons/skyline.svg";
 import standbyIcon from "~/assets/icons/standby.svg";
@@ -44,6 +45,7 @@ import notesShot from "~/assets/screenshots/notes.png";
 import photosShot from "~/assets/screenshots/photos.png";
 import secretsShot from "~/assets/screenshots/secrets.png";
 import sheetsShot from "~/assets/screenshots/sheets.png";
+import matineeShot from "~/assets/screenshots/matinee.png";
 import pinholeShot from "~/assets/screenshots/pinhole.png";
 import skylineShot from "~/assets/screenshots/skyline.png";
 import standbyShot from "~/assets/screenshots/standby.png";
@@ -78,7 +80,7 @@ export const GROUPS: { id: GroupId; title: string; platforms: string; note: stri
     id: "desktop",
     title: "Desktop",
     platforms: "Linux and macOS",
-    note: "The pieces around your windows: a status bar, a launcher, notes, files, images, screenshots, the lock screen and the wallpaper.",
+    note: "The pieces around your windows: a status bar, a launcher, notes, files, images, videos, screenshots, the lock screen and the wallpaper.",
   },
 ];
 
@@ -655,6 +657,28 @@ export const APPS: DesktopApp[] = [
       alt: "Pinhole: an image of a sunrise over hills fitted to the window, and a strip of thumbnails of the other images in the folder",
       width: 1600,
       height: 1031,
+    },
+    systems: "Linux and macOS",
+  },
+  {
+    id: "matinee",
+    name: "Matinee",
+    job: "Video player",
+    group: "desktop",
+    summary:
+      "Plays what mpv plays, in a window that shows only the video. Every file starts where you stopped, and the next episode in the folder starts by itself.",
+    facts: [
+      ["Formats", "Every common format and codec, http and HLS links, and YouTube through yt-dlp. GPU decoding and HDR tone mapping come from libmpv."],
+      ["Subtitles", "Embedded and external, found by name or dropped on the window. Pick the track, set the delay and the size."],
+      ["Controls", "Hover the seek bar for a preview. Speed, frame step, an A-B loop, volume up to 150 % and saving a frame."],
+      ["Desktop", "Media keys and bars see what plays over MPRIS, and the screen stays on while a video plays."],
+    ],
+    icon: matineeIcon,
+    shot: {
+      src: matineeShot,
+      alt: "Matinee: a paused video with a subtitle line, the seek bar and the controls over the bottom of the picture",
+      width: 1600,
+      height: 971,
     },
     systems: "Linux and macOS",
   },

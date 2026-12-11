@@ -612,6 +612,25 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       },
     ],
   },
+  matinee: {
+    file: "~/.config/matinee/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      CRASH_REPORTS,
+      { key: "volume", default: "100", meaning: "The volume in percent, 0 to 150." },
+      { key: "muted", default: "false", meaning: "`true` starts muted." },
+      { key: "sub_scale", default: "1.00", meaning: "Subtitle size, 0.3 to 3. Shift+F and Shift+G change it." },
+      { key: "autoplay", default: "true", meaning: "`false` stops at the end of a file instead of playing the next one in the folder." },
+    ],
+    files: [
+      {
+        paths: ["~/.local/state/matinee/history"],
+        holds: "Where each file stopped, its length and when it played, for resume and the recent list. One line per file.",
+      },
+      { paths: ["~/Pictures/"], holds: "Frames saved with S, named by the time, the file and the position." },
+    ],
+  },
   pinhole: {
     file: "~/.config/pinhole/settings",
     writes: true,
