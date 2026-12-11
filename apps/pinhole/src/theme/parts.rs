@@ -41,7 +41,7 @@ pub fn fit(p: &Painter, s: &str, w: W, size: f32, max: f32) -> String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
     Check,
-    Palette,
+    Gear,
     Prev,
     Next,
     ZoomIn,
@@ -89,12 +89,14 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
     };
     match ic {
         Icon::Check => line(&[(3.5, 8.5), (6.5, 11.5), (12.5, 4.5)]),
-        Icon::Palette => {
-            p.circle_stroke(pt(8.0, 8.0), 5.5 * k, st);
-            for (x, y) in [(5.6, 6.6), (8.0, 5.0), (10.4, 6.6)] {
-                p.circle_filled(pt(x, y), 1.0 * k, c);
+        Icon::Gear => {
+            p.circle_stroke(pt(8.0, 8.0), 2.2 * k, st);
+            for i in 0..8 {
+                let a = i as f32 * std::f32::consts::FRAC_PI_4;
+                let (s, co) = a.sin_cos();
+                p.line_segment([pt(8.0 + co * 4.4, 8.0 + s * 4.4), pt(8.0 + co * 6.2, 8.0 + s * 6.2)], st);
             }
-            p.circle_stroke(pt(9.6, 10.4), 1.2 * k, st);
+            p.circle_stroke(pt(8.0, 8.0), 4.4 * k, st);
         }
         Icon::Prev => line(&[(10.0, 3.0), (5.0, 8.0), (10.0, 13.0)]),
         Icon::Next => line(&[(6.0, 3.0), (11.0, 8.0), (6.0, 13.0)]),

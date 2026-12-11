@@ -19,7 +19,7 @@ pub fn text_size(p: &Painter, s: &str, w: W, size: f32) -> Vec2 {
 pub enum Icon {
     Check,
     X,
-    Palette,
+    Gear,
     Refresh,
     Left,
     Right,
@@ -47,12 +47,14 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
             line(&[(4.0, 4.0), (12.0, 12.0)]);
             line(&[(12.0, 4.0), (4.0, 12.0)]);
         }
-        Icon::Palette => {
-            p.circle_stroke(pt(8.0, 8.0), 5.5 * k, st);
-            for (x, y) in [(5.6, 6.6), (8.0, 5.0), (10.4, 6.6)] {
-                p.circle_filled(pt(x, y), 1.0 * k, c);
+        Icon::Gear => {
+            p.circle_stroke(pt(8.0, 8.0), 2.2 * k, st);
+            for i in 0..8 {
+                let a = i as f32 * std::f32::consts::FRAC_PI_4;
+                let (s, co) = a.sin_cos();
+                p.line_segment([pt(8.0 + co * 4.4, 8.0 + s * 4.4), pt(8.0 + co * 6.2, 8.0 + s * 6.2)], st);
             }
-            p.circle_stroke(pt(9.6, 10.4), 1.2 * k, st);
+            p.circle_stroke(pt(8.0, 8.0), 4.4 * k, st);
         }
         Icon::Refresh => {
             arc(p, pt(8.0, 8.0), 5.0 * k, -60.0, 230.0, st);

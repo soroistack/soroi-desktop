@@ -22,10 +22,10 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
         t,
         Id::unique("theme"),
         theme_r,
-        Icon::Palette,
+        Icon::Gear,
         app.theme_menu,
     )
-    .on_hover_text("Theme")
+    .on_hover_text("Settings")
     .clicked()
     {
         app.theme_menu = !app.theme_menu;

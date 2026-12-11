@@ -30,7 +30,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         parts::text(&p, pos2(n.max.x + 10.0, n.bottom() - 1.0), Align2::LEFT_BOTTOM, &sub, W::Medium, 12.0, t.muted);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
-            let theme = parts::icon_button(ui, t, Icon::Palette, app.theme_menu).on_hover_text("Tailor's colors");
+            let theme = parts::icon_button(ui, t, Icon::Gear, app.theme_menu).on_hover_text("Settings");
             app.theme_button = theme.rect;
             if theme.clicked() {
                 app.theme_menu = !app.theme_menu;

@@ -238,11 +238,11 @@ fn topbar(ui: &mut Ui, t: &Theme, app: &mut App) {
                     t,
                     Id::unique("theme"),
                     r,
-                    Icon::Palette,
+                    Icon::Gear,
                     app.theme_menu,
                     false,
                 )
-                .on_hover_text("Theme");
+                .on_hover_text("Settings");
                 app.theme_button = theme.rect;
                 if theme.clicked() {
                     app.theme_menu = !app.theme_menu;

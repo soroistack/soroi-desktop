@@ -20,6 +20,7 @@ pub enum Icon {
     Check,
     X,
     Palette,
+    Gear,
     Refresh,
     Plus,
     Minus,
@@ -56,6 +57,15 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
         Icon::X => {
             line(&[(4.0, 4.0), (12.0, 12.0)]);
             line(&[(12.0, 4.0), (4.0, 12.0)]);
+        }
+        Icon::Gear => {
+            p.circle_stroke(pt(8.0, 8.0), 2.2 * k, st);
+            for i in 0..8 {
+                let a = i as f32 * std::f32::consts::FRAC_PI_4;
+                let (s, co) = a.sin_cos();
+                p.line_segment([pt(8.0 + co * 4.4, 8.0 + s * 4.4), pt(8.0 + co * 6.2, 8.0 + s * 6.2)], st);
+            }
+            p.circle_stroke(pt(8.0, 8.0), 4.4 * k, st);
         }
         Icon::Palette => {
             p.circle_stroke(pt(8.0, 8.0), 5.5 * k, st);

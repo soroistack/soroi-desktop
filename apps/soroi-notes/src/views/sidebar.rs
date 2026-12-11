@@ -314,8 +314,8 @@ pub fn show(ui: &mut Ui, t: &Theme, n: &Notes, actions: &mut Vec<Action>) {
         egui::Stroke::new(1.0, t.hl_low.lerp_to_gamma(t.hl_med, 0.5)),
     );
     let theme_rect = Rect::from_min_size(pos2(foot.min.x, foot.center().y - 15.0), vec2(30.0, 30.0));
-    if parts::icon_button(ui, t, Id::unique("theme-button"), theme_rect, parts::Icon::Palette, false, false)
-        .on_hover_text("Theme")
+    if parts::icon_button(ui, t, Id::unique("theme-button"), theme_rect, parts::Icon::Gear, false, false)
+        .on_hover_text("Settings")
         .clicked()
     {
         actions.push(Action::ToggleTheme(theme_rect));
