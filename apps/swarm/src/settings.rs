@@ -11,35 +11,75 @@ pub struct Source {
     pub key: String,
 }
 
+/// A built-in search site. The person's own Torznab sources come on top.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Player {
-    /// Matinee when it is installed, else the system default.
-    Auto,
-    Matinee,
-    System,
+pub enum Engine {
+    Archive,
+    PirateBay,
+    TorrentsCsv,
+    SolidTorrents,
 }
 
-impl Player {
-    pub const ALL: [Player; 3] = [Player::Auto, Player::Matinee, Player::System];
+impl Engine {
+    pub const ALL: [Engine; 4] = [Engine::Archive, Engine::PirateBay, Engine::TorrentsCsv, Engine::SolidTorrents];
 
     pub fn key(self) -> &'static str {
         match self {
-            Player::Auto => "auto",
-            Player::Matinee => "matinee",
-            Player::System => "system",
+            Engine::Archive => "archive",
+            Engine::PirateBay => "piratebay",
+            Engine::TorrentsCsv => "torrents_csv",
+            Engine::SolidTorrents => "solidtorrents",
         }
     }
 
     pub fn label(self) -> &'static str {
         match self {
-            Player::Auto => "Matinee if installed",
-            Player::Matinee => "Matinee",
-            Player::System => "System default",
+            Engine::Archive => "Internet Archive",
+            Engine::PirateBay => "The Pirate Bay",
+            Engine::TorrentsCsv => "Torrents-CSV",
+            Engine::SolidTorrents => "SolidTorrents",
         }
     }
 
-    fn from_key(s: &str) -> Option<Player> {
-        Player::ALL.into_iter().find(|p| p.key() == s)
+    pub fn about(self) -> &'static str {
+        match self {
+            Engine::Archive => "Public domain films, music, software",
+            Engine::PirateBay => "Large general index",
+            Engine::TorrentsCsv => "Open database of torrents with seeders",
+            Engine::SolidTorrents => "General index, also known as Bitsearch",
+        }
+    }
+
+    fn from_key(s: &str) -> Option<Engine> {
+        Engine::ALL.into_iter().find(|e| e.key() == s)
+    }
+}
+
+/// Where Play opens a stream.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Player {
+    /// The default app for the file's type.
+    System,
+    /// An installed app, by its desktop file name, like mpv.desktop.
+    App(String),
+    /// A command. Swarm adds the stream link at the end.
+    Command(String),
+}
+
+impl Player {
+    fn key(&self) -> &str {
+        match self {
+            Player::System => "system",
+            Player::App(id) | Player::Command(id) => id,
+        }
+    }
+
+    fn from_key(s: &str) -> Player {
+        match s {
+            "" | "system" | "auto" => Player::System,
+            s if s.ends_with(".desktop") => Player::App(s.into()),
+            s => Player::Command(s.into()),
+        }
     }
 }
 
@@ -58,8 +98,8 @@ pub struct Settings {
     /// Stops seeding when uploaded / size reaches this. 0 seeds until you pause.
     pub seed_ratio: f32,
     pub player: Player,
-    /// Searches the Internet Archive.
-    pub archive: bool,
+    /// Built-in search sites that are turned off.
+    pub engines_off: Vec<Engine>,
     pub sources: Vec<Source>,
 }
 
@@ -73,8 +113,8 @@ impl Default for Settings {
             up_limit: 0,
             port: 6881,
             seed_ratio: 0.0,
-            player: Player::Auto,
-            archive: true,
+            player: Player::System,
+            engines_off: Vec::new(),
             sources: Vec::new(),
         }
     }
@@ -89,6 +129,21 @@ fn path() -> Option<PathBuf> {
 }
 
 impl Settings {
+    pub fn engine(&self, e: Engine) -> bool {
+        !self.engines_off.contains(&e)
+    }
+
+    pub fn set_engine(&mut self, e: Engine, on: bool) {
+        self.engines_off.retain(|x| *x != e);
+        if !on {
+            self.engines_off.push(e);
+        }
+    }
+
+    pub fn engines(&self) -> Vec<Engine> {
+        Engine::ALL.into_iter().filter(|e| self.engine(*e)).collect()
+    }
+
     pub fn load() -> Settings {
         let text = path().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
         Settings::parse(&text)
@@ -110,8 +165,12 @@ impl Settings {
                 "up_limit" => s.up_limit = v.parse().unwrap_or(0),
                 "port" => s.port = v.parse().unwrap_or(s.port),
                 "seed_ratio" => s.seed_ratio = v.parse::<f32>().unwrap_or(0.0).max(0.0),
-                "player" => s.player = Player::from_key(v).unwrap_or(s.player),
-                "archive" => s.archive = v != "false",
+                "player" => s.player = Player::from_key(v),
+                "archive" | "piratebay" | "torrents_csv" | "solidtorrents" => {
+                    if let Some(e) = Engine::from_key(k.trim()) {
+                        s.set_engine(e, v != "false");
+                    }
+                }
                 "source" => {
                     let mut parts = v.splitn(3, '|').map(str::trim);
                     let (name, url, key) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next());
@@ -127,7 +186,7 @@ impl Settings {
 
     fn serialize(&self) -> String {
         let mut out = format!(
-            "theme={}\ncrash_reports={}\nfolder={}\ndown_limit={}\nup_limit={}\nport={}\nseed_ratio={}\nplayer={}\narchive={}\n",
+            "theme={}\ncrash_reports={}\nfolder={}\ndown_limit={}\nup_limit={}\nport={}\nseed_ratio={}\nplayer={}\n",
             self.theme.key(),
             self.crash_reports,
             self.folder.display(),
@@ -136,8 +195,10 @@ impl Settings {
             self.port,
             self.seed_ratio,
             self.player.key(),
-            self.archive,
         );
+        for e in Engine::ALL {
+            out.push_str(&format!("{}={}\n", e.key(), self.engine(e)));
+        }
         for src in &self.sources {
             out.push_str(&format!("source={}|{}|{}\n", src.name, src.url, src.key));
         }
@@ -174,11 +235,13 @@ mod tests {
             up_limit: 100,
             port: 51413,
             seed_ratio: 1.5,
-            player: Player::System,
-            archive: false,
+            player: Player::Command("mpv --force-window".into()),
+            engines_off: vec![Engine::Archive, Engine::SolidTorrents],
             sources: vec![Source { name: "Jackett".into(), url: "http://localhost:9117/x".into(), key: "abc".into() }],
         };
         assert_eq!(Settings::parse(&s.serialize()), s);
         assert_eq!(Settings::parse("theme=neon\nfoo=bar\nsource=|nope"), Settings::default());
+        assert_eq!(Settings::parse("player=auto").player, Player::System);
+        assert_eq!(Settings::parse("player=vlc.desktop").player, Player::App("vlc.desktop".into()));
     }
 }

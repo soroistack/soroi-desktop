@@ -25,7 +25,7 @@ const USAGE: &str = "usage: swarm [<magnet link, torrent URL or .torrent file>..
 Keys: Ctrl V adds a copied magnet link, N link field, Space pause or resume, Enter play,
 Delete remove, O open the folder, arrows select, Ctrl F or / search, Ctrl 1 2 3 pages.
 
-Play streams a video while it downloads, in Matinee when it is installed.
+Play streams a video while it downloads, in the player you pick in Settings.
 Settings: ~/.config/swarm/settings. Torrents: ~/.local/share/swarm";
 
 /// Where crash and bug reports go. A DSN is public: it can only send reports.

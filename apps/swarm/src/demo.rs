@@ -3,7 +3,8 @@
 use std::path::PathBuf;
 
 use crate::model::{File, Pending, Snapshot, State, Torrent};
-use crate::search::{ARCHIVE, Hit};
+use crate::search::Hit;
+use crate::settings::Engine;
 
 const GB: u64 = 1024 * 1024 * 1024;
 const MB: u64 = 1024 * 1024;
@@ -150,7 +151,7 @@ pub fn hits() -> Vec<Hit> {
             "Jackett",
             "Public Domain Torrents",
         ),
-        hit("Night of the Living Dead", GB + 700 * MB, None, ARCHIVE, "Video · 1968 · 2.4M downloads"),
+        hit("Night of the Living Dead", GB + 700 * MB, None, Engine::Archive.label(), "Video · 1968 · 2.4M downloads"),
         hit(
             "Night of the Living Dead (1968) Colorized",
             2 * GB + 100 * MB,
@@ -158,8 +159,14 @@ pub fn hits() -> Vec<Hit> {
             "Jackett",
             "Public Domain Torrents",
         ),
-        hit("Night of the Living Dead - Original Radio Drama", 210 * MB, None, ARCHIVE, "Audio · 1968 · 38k downloads"),
-        hit("Night Tide (1961)", 980 * MB, None, ARCHIVE, "Video · 1961 · 91k downloads"),
+        hit(
+            "Night of the Living Dead - Original Radio Drama",
+            210 * MB,
+            None,
+            Engine::Archive.label(),
+            "Audio · 1968 · 38k downloads",
+        ),
+        hit("Night Tide (1961)", 980 * MB, None, Engine::Archive.label(), "Video · 1961 · 91k downloads"),
         hit("Night of the Living Dead Commentary Track", 140 * MB, Some(6), "Jackett", "Public Domain Torrents"),
     ]
 }

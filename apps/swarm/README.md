@@ -11,10 +11,13 @@ search, and play a video while it still downloads.
 - **Downloads**: name, progress, speed, peers and time left. Pause, resume, remove with or without
   the files, open the folder. Pick the files of a torrent in the details panel.
 - **Stream**: Play downloads the file in order and serves it on `127.0.0.1` with seek support.
-  [Matinee](../matinee) plays it when it is installed, else the default player. Matinee resumes the
-  stream where you stopped, because the link stays the same after a restart.
-- **Search**: the Internet Archive (public domain films, music, concerts, software) is built in.
-  Add Jackett or Prowlarr as Torznab sources in Settings to search more places.
+  It opens in the system default video player, or in any installed player or command you pick in
+  Settings. The link stays the same after a restart, so players like [Matinee](../matinee) resume
+  where you stopped.
+- **Search**: results come in as you type. The sites qBittorrent ships plugins for that answer
+  without a bot check are built in: The Pirate Bay, Torrents-CSV and SolidTorrents, plus the
+  Internet Archive. Turn each one on or off, and add Jackett or Prowlarr as Torznab sources in
+  Settings to search more places.
 - **Settings**: download folder, speed limits, seed ratio limit, listen port, player, theme.
 - Torrents and their progress stay after a restart. DHT, trackers, UPnP port forwarding and fast
   resume come from [librqbit](https://github.com/ikatson/rqbit).
@@ -54,8 +57,11 @@ Debian and Ubuntu: `sudo apt install soroi-swarm` from the Soroi apt repository.
   | `up_limit`      | `0`            | Upload limit in KB/s, 0 for none                           |
   | `port`          | `6881`         | Port for incoming peers. A taken port falls back to a free one |
   | `seed_ratio`    | `0`            | Pauses a torrent when uploaded / size reaches it, 0 seeds on |
-  | `player`        | `auto`         | `auto` (Matinee if installed), `matinee` or `system`       |
+  | `player`        | `system`       | `system`, a desktop file like `mpv.desktop`, or a command  |
   | `archive`       | `true`         | Searches the Internet Archive                              |
+  | `piratebay`     | `true`         | Searches The Pirate Bay                                    |
+  | `torrents_csv`  | `true`         | Searches Torrents-CSV                                      |
+  | `solidtorrents` | `true`         | Searches SolidTorrents                                     |
   | `source`        |                | A Torznab source: `name|url|api key`, one line per source  |
   | `crash_reports` | `true`         | Sends a report to Soroi Errors after a crash               |
 

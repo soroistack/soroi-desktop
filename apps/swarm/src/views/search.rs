@@ -8,11 +8,12 @@ use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Theme, W, motion};
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
-    let n = app.settings.archive as usize + app.settings.sources.len();
-    let sub = match (app.settings.archive, app.settings.sources.len()) {
-        (_, 0) if n == 0 => "No sources. Turn one on in Settings".to_string(),
-        (true, 0) => "Free films, music and software on the Internet Archive".into(),
-        _ => format!("{n} source{}", if n == 1 { "" } else { "s" }),
+    let names: Vec<&str> = app.settings.engines().iter().map(|e| e.label()).collect();
+    let n = names.len() + app.settings.sources.len();
+    let sub = match n {
+        0 => "No sources. Turn one on in Settings".to_string(),
+        1 => names.first().map_or("1 source".into(), |s| s.to_string()),
+        _ => format!("{n} sources"),
     };
     title(ui, t, "Search", &sub);
     ui.add_space(14.0);
@@ -25,6 +26,9 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let resp =
         field(ui, t, r, id, &mut q, "Search for a film, an album, a distro\u{2026}", Some(Icon::Search), t.surface);
     app.search.query = q;
+    if resp.changed() {
+        app.query_changed();
+    }
     if resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
         app.run_search(ui.ctx());
     }
@@ -73,8 +77,8 @@ fn hint(ui: &mut Ui, t: &Theme, app: &mut App) {
     let p = ui.painter().clone();
     let w = ui.available_width();
     let lines = [
-        ("Search runs on the Internet Archive and your Torznab sources.", t.subtle),
-        ("Add Jackett or Prowlarr in Settings to search more places.", t.muted),
+        ("Results come in as you type, from every source that is on.", t.subtle),
+        ("Turn sources on or off, or add Jackett or Prowlarr, in Settings.", t.muted),
         ("A magnet link pasted here adds the torrent.", t.muted),
     ];
     for (l, c) in lines {

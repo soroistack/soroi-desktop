@@ -744,8 +744,8 @@ export const APPS: DesktopApp[] = [
     summary:
       "A torrent client with the basics and none of the clutter. Paste a magnet link, search, and play a video while it still downloads.",
     facts: [
-      ["Stream", "Play downloads the video in order and Matinee plays it at once, with seeking. Matinee resumes where you stopped."],
-      ["Search", "The Internet Archive is built in. Add Jackett or Prowlarr to search more places."],
+      ["Stream", "Play downloads the video in order and your player starts it at once, with seeking. Pick any installed player or a command."],
+      ["Search", "Results come in as you type, from The Pirate Bay, Torrents-CSV, SolidTorrents and the Internet Archive. Add Jackett or Prowlarr for more."],
       ["Add", "Magnet links from the browser, pasted links and dropped .torrent files. Pick the files you want."],
     ],
     icon: swarmIcon,

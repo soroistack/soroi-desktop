@@ -699,8 +699,11 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       { key: "up_limit", default: "0", meaning: "Upload limit in KB/s. `0` is no limit." },
       { key: "port", default: "6881", meaning: "The port other peers connect to. A taken port falls back to a free one." },
       { key: "seed_ratio", default: "0", meaning: "Pauses a torrent when uploaded / size reaches this. `0` seeds until you pause." },
-      { key: "player", default: "auto", meaning: "Where Play opens: `auto` (Matinee when installed), `matinee` or `system`." },
+      { key: "player", default: "system", meaning: "Where Play opens: `system` (the default video player), a desktop file like `mpv.desktop`, or a command. Swarm adds the link to the command." },
       { key: "archive", default: "true", meaning: "`false` stops searching the Internet Archive." },
+      { key: "piratebay", default: "true", meaning: "`false` stops searching The Pirate Bay." },
+      { key: "torrents_csv", default: "true", meaning: "`false` stops searching Torrents-CSV." },
+      { key: "solidtorrents", default: "true", meaning: "`false` stops searching SolidTorrents." },
       { key: "source", default: "", meaning: "A Torznab source as `name|url|api key`, one line per source. Jackett and Prowlarr show the URL." },
     ],
     files: [

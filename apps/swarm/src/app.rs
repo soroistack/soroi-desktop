@@ -8,8 +8,9 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use crate::engine::{self, Cmd, Event};
 use crate::model::{Snapshot, Torrent};
+use crate::open::VideoApp;
 use crate::search::{self, Hit, Reply};
-use crate::settings::Settings;
+use crate::settings::{Player, Settings};
 use crate::theme::parts::{self, Icon};
 use crate::theme::{self, Choice, Palette, Theme, W};
 use crate::{demo, fmt, ipc, open, views};
@@ -99,6 +100,8 @@ pub struct Drafts {
     pub source_name: String,
     pub source_url: String,
     pub source_key: String,
+    /// The player command, when Play runs a command.
+    pub command: String,
 }
 
 impl Drafts {
@@ -110,6 +113,10 @@ impl Drafts {
             up: n(s.up_limit),
             port: s.port.to_string(),
             ratio: if s.seed_ratio > 0.0 { s.seed_ratio.to_string() } else { String::new() },
+            command: match &s.player {
+                Player::Command(c) => c.clone(),
+                _ => String::new(),
+            },
             ..Default::default()
         }
     }
@@ -123,6 +130,8 @@ pub struct Search {
     /// Sources that have not answered yet.
     pub waiting: BTreeSet<String>,
     pub errors: Vec<(String, String)>,
+    /// When the typed query runs. Each key press moves it.
+    due: Option<Instant>,
     id: u64,
     tx: Sender<Reply>,
     rx: Receiver<Reply>,
@@ -150,10 +159,13 @@ pub struct App {
     applied: Option<Theme>,
     pub bug: soroi_desktop_report::BugDialog,
     toast: Option<Toast>,
+    /// Installed video apps for the player choice. Read when Settings first opens.
+    pub players: Option<Vec<VideoApp>>,
 }
 
 pub const LINK_ID: &str = "swarm-link";
 pub const QUERY_ID: &str = "swarm-query";
+const SEARCH_DELAY: Duration = Duration::from_millis(400);
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, opts: Options) -> App {
@@ -184,6 +196,7 @@ impl App {
                 hits: Vec::new(),
                 waiting: BTreeSet::new(),
                 errors: Vec::new(),
+                due: None,
                 id: 0,
                 tx: search_tx,
                 rx: search_rx,
@@ -194,6 +207,7 @@ impl App {
             applied: None,
             bug: Default::default(),
             toast: None,
+            players: None,
         };
         if opts.demo {
             app.snap = demo::snapshot();
@@ -333,9 +347,34 @@ impl App {
 
     // Search
 
+    /// Runs the query a moment after the last key press.
+    pub fn query_changed(&mut self) {
+        self.search.due = Some(Instant::now() + SEARCH_DELAY);
+    }
+
+    fn run_due_search(&mut self, ctx: &egui::Context) {
+        let Some(due) = self.search.due else { return };
+        let left = due.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            self.search.due = None;
+            if self.search.query.trim() != self.search.ran {
+                self.run_search(ctx);
+            }
+        } else {
+            ctx.request_repaint_after(left);
+        }
+    }
+
     pub fn run_search(&mut self, ctx: &egui::Context) {
+        self.search.due = None;
         let q = self.search.query.trim().to_string();
         if q.is_empty() {
+            let s = &mut self.search;
+            s.id += 1;
+            s.ran.clear();
+            s.hits.clear();
+            s.errors.clear();
+            s.waiting.clear();
             return;
         }
         if self.demo {
@@ -346,17 +385,18 @@ impl App {
             self.search.query.clear();
             return self.add(&q, false);
         }
+        let engines = self.settings.engines();
         let s = &mut self.search;
         s.id += 1;
         s.ran = q.clone();
         s.hits.clear();
         s.errors.clear();
-        s.waiting = self.settings.archive.then(|| search::ARCHIVE.to_string()).into_iter().collect();
+        s.waiting = engines.iter().map(|e| e.label().to_string()).collect();
         s.waiting.extend(self.settings.sources.iter().map(|x| x.name.clone()));
         if s.waiting.is_empty() {
             return self.toast(false, "No search sources", "turn on a source in Settings");
         }
-        search::spawn(ctx, &s.tx, s.id, &q, self.settings.archive, &self.settings.sources);
+        search::spawn(ctx, &s.tx, s.id, &q, &engines, &self.settings.sources);
     }
 
     fn take_replies(&mut self) {
@@ -379,6 +419,24 @@ impl App {
     // Settings
 
     /// Applies the Settings drafts. A new folder or port restarts the engine.
+    pub fn set_player(&mut self, player: Player) {
+        if let Player::Command(c) = &player {
+            self.drafts.command = c.clone();
+        }
+        self.settings.player = player;
+        self.save();
+    }
+
+    /// Applies the command field: a command replaces the player, an empty field goes back to the system default.
+    pub fn apply_command(&mut self) {
+        let c = self.drafts.command.trim().to_string();
+        match (&self.settings.player, c.is_empty()) {
+            (_, false) => self.set_player(Player::Command(c)),
+            (Player::Command(_), true) => self.set_player(Player::System),
+            _ => {}
+        }
+    }
+
     pub fn apply_drafts(&mut self) {
         let d = &self.drafts;
         let num = |s: &str| s.trim().parse::<u32>().unwrap_or(0);
@@ -405,6 +463,7 @@ impl App {
             source_name: d.source_name.clone(),
             source_url: d.source_url.clone(),
             source_key: d.source_key.clone(),
+            command: d.command.clone(),
             ..Drafts::from(&self.settings)
         };
         if limits {
@@ -456,7 +515,7 @@ impl App {
                 }
                 Event::Added(name) => self.toast(true, "Added", &name),
                 Event::Failed { title, detail } => self.toast(false, &title, &detail),
-                Event::Play { url, title } => match open::play(&url, self.settings.player) {
+                Event::Play { url, title } => match open::play(&url, &self.settings.player) {
                     Ok(player) => self.toast(true, &format!("Playing {title}"), &format!("in {player}")),
                     Err(e) => self.toast(false, "Cannot start the player", &e),
                 },
@@ -626,6 +685,7 @@ impl eframe::App for App {
         crate::theme::window::title_bar(ui, &t, "Swarm");
         self.take_events(&ctx);
         self.take_replies();
+        self.run_due_search(&ctx);
         self.take_ipc(&ctx);
         self.take_drops(&ctx);
         self.keys(&ctx);

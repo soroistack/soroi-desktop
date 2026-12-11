@@ -1,8 +1,8 @@
 use eframe::egui::{Align, Align2, CornerRadius, CursorIcon, Id, Key, Layout, Rect, ScrollArea, Sense, Ui, pos2, vec2};
 
-use super::{field, heading, segmented, title};
+use super::{field, heading, title};
 use crate::app::App;
-use crate::settings::Player;
+use crate::settings::{Engine, Player};
 use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Choice, Palette, Theme, W, motion};
 
@@ -54,30 +54,20 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
 
         ui.add_space(10.0);
         heading(ui, t, "Playing");
-        let (r, _) = ui.allocate_exact_size(vec2(w, 48.0), Sense::hover());
-        label(ui, t, r, "Play in", "Streams start while the file downloads");
-        let seg = Rect::from_min_max(pos2(r.min.x + LABEL_W, r.min.y + 8.0), pos2(r.max.x, r.max.y - 8.0));
-        let labels: Vec<&str> = Player::ALL.iter().map(|p| p.label()).collect();
-        let on = Player::ALL.iter().position(|p| *p == app.settings.player).unwrap_or(0);
-        let picked = super::at(ui, seg, "player", Layout::left_to_right(Align::Center), |ui| {
-            segmented(ui, t, &labels, on, t.surface)
-        });
-        if let Some(i) = picked {
-            app.settings.player = Player::ALL[i];
-            app.save();
-        }
+        players(ui, t, app);
 
         ui.add_space(10.0);
         heading(ui, t, "Search sources");
-        let (r, resp) = ui.allocate_exact_size(vec2(w, 48.0), Sense::click());
-        label(ui, t, r, "Internet Archive", "Public domain films, music, software");
-        let sw = Rect::from_center_size(pos2(r.max.x - 17.0, r.center().y), vec2(34.0, 20.0));
-        let flip = super::at(ui, sw, "archive", Layout::left_to_right(Align::Center), |ui| {
-            parts::switch(ui, t, app.settings.archive)
-        });
-        if flip.clicked() || resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
-            app.settings.archive = !app.settings.archive;
-            app.save();
+        for e in Engine::ALL {
+            let (r, resp) = ui.allocate_exact_size(vec2(w, 48.0), Sense::click());
+            label(ui, t, r, e.label(), e.about());
+            let sw = Rect::from_center_size(pos2(r.max.x - 17.0, r.center().y), vec2(34.0, 20.0));
+            let on = app.settings.engine(e);
+            let flip = super::at(ui, sw, e.key(), Layout::left_to_right(Align::Center), |ui| parts::switch(ui, t, on));
+            if flip.clicked() || resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
+                app.settings.set_engine(e, !on);
+                app.save();
+            }
         }
         let mut remove = None;
         for (i, s) in app.settings.sources.iter().enumerate() {
@@ -164,6 +154,55 @@ fn add_source(ui: &mut Ui, t: &Theme, app: &mut App) {
         super::at(ui, br, "src-add", layout, |ui| parts::button(ui, t, "Add", Btn::Secondary, Some(Icon::Plus), None));
     if add.clicked() || enter && !app.drafts.source_url.trim().is_empty() {
         app.add_source();
+    }
+}
+
+/// The player choice: the system default, each installed video app, or a command.
+fn players(ui: &mut Ui, t: &Theme, app: &mut App) {
+    let apps = app.players.get_or_insert_with(crate::open::video_apps).clone();
+    let mut choices: Vec<(Player, String)> = vec![(Player::System, "System default".into())];
+    choices.extend(apps.into_iter().map(|a| (Player::App(a.id), a.name)));
+    if let Player::App(id) = &app.settings.player
+        && !choices.iter().any(|(p, _)| p == &app.settings.player)
+    {
+        choices.push((app.settings.player.clone(), format!("{id} (not installed)")));
+    }
+    let w = ui.available_width();
+    let (r, _) = ui.allocate_exact_size(vec2(w, 40.0), Sense::hover());
+    label(ui, t, r, "Play in", "Streams start while the file downloads");
+    let cols = 3;
+    let cw = (w - (cols - 1) as f32 * 6.0) / cols as f32;
+    for chunk in choices.chunks(cols) {
+        let (r, _) = ui.allocate_exact_size(vec2(w, 40.0), Sense::hover());
+        for (i, (player, name)) in chunk.iter().enumerate() {
+            let cell = Rect::from_min_size(pos2(r.min.x + i as f32 * (cw + 6.0), r.min.y), vec2(cw, 36.0));
+            let resp = ui
+                .interact(cell, ui.scope_id().with(("player", name)), Sense::click())
+                .on_hover_cursor(CursorIcon::PointingHand);
+            let on = app.settings.player == *player;
+            let hover = motion::toggle(ui.ctx(), resp.id.with("hover"), resp.hovered());
+            let sel = motion::toggle(ui.ctx(), resp.id.with("on"), on);
+            let p = ui.painter();
+            p.rect_filled(
+                cell,
+                CornerRadius::same(9),
+                t.surface.lerp_to_gamma(t.hl_low, hover).lerp_to_gamma(t.overlay, sel),
+            );
+            let tc = if on { t.text } else { t.subtle };
+            let name = parts::fit(p, name, W::SemiBold, 12.0, cw - 24.0);
+            parts::text(p, pos2(cell.min.x + 12.0, cell.center().y), Align2::LEFT_CENTER, &name, W::SemiBold, 12.0, tc);
+            if resp.clicked() {
+                app.set_player(player.clone());
+            }
+        }
+    }
+    let note = if matches!(app.settings.player, Player::Command(_)) {
+        "Play runs this now"
+    } else {
+        "Swarm adds the link at the end"
+    };
+    if text_row(ui, t, "Or a command", note, "drafts-command", &mut app.drafts.command, "mpv --force-window") {
+        app.apply_command();
     }
 }
 
