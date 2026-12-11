@@ -30,7 +30,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     let dir = app.dir.clone();
     let in_trash = app.in_trash();
     let mut net_act: Option<NetAct> = None;
-    let remotes = app.net.remotes.clone();
+    let soroi = app.net.soroi_remote();
+    let remotes: Vec<Remote> = app.net.remotes.iter().filter(|r| r.kind != Kind::Soroi).cloned().collect();
     let gvfs = app.net.available;
     let busy = app.net.busy().map(str::to_string);
     let saved: Vec<String> =
@@ -83,7 +84,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
                     }
                 } else {
                     let saved_rows = saved.iter().map(|uri| Remote { label: remote::label_of(uri), kind: Kind::Share, uri: uri.clone(), path: None });
-                    for r in remotes.iter().cloned().chain(saved_rows) {
+                    for r in soroi.iter().cloned().chain(remotes.iter().cloned()).chain(saved_rows) {
                         let on = !in_trash && r.path.as_ref().is_some_and(|p| dir.starts_with(p));
                         let connecting = busy.as_deref().is_some_and(|b| remote::same_uri(b, &r.uri));
                         let (resp, eject) = remote_row(ui, t, &r, on, connecting);
@@ -189,7 +190,8 @@ fn drive(ui: &mut Ui, t: &Theme, d: &Drive, on: bool) -> eframe::egui::Response 
 fn remote_row(ui: &mut Ui, t: &Theme, r: &Remote, on: bool, connecting: bool) -> (eframe::egui::Response, bool) {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::click());
     let mounted = r.path.is_some();
-    let tip = if mounted { r.uri.clone() } else { format!("{}\nClick to connect", r.uri) };
+    let place = if r.kind == Kind::Soroi { "Your files in Soroi" } else { r.uri.as_str() };
+    let tip = if mounted { place.to_string() } else { format!("{place}\nClick to connect") };
     let resp = resp.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(tip);
     let eject_rect = Rect::from_center_size(pos2(rect.max.x - 16.0, rect.center().y), vec2(24.0, 24.0));
     let eject = mounted && {
@@ -201,7 +203,11 @@ fn remote_row(ui: &mut Ui, t: &Theme, r: &Remote, on: bool, connecting: bool) ->
     };
     row_bg(ui, t, rect, on, resp.hovered());
     let p = ui.painter();
-    let ic = if r.kind == Kind::Phone { Icon::Phone } else { Icon::Network };
+    let ic = match r.kind {
+        Kind::Phone => Icon::Phone,
+        Kind::Share => Icon::Network,
+        Kind::Soroi => Icon::Cloud,
+    };
     let c = if on { t.iris } else if resp.hovered() { t.text } else { t.subtle };
     parts::icon(p, pos2(rect.min.x + 20.0, rect.center().y), ic, 15.0, c);
     if mounted {

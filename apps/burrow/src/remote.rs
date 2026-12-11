@@ -13,6 +13,8 @@ use crate::fs::percent_decode;
 pub enum Kind {
     Phone,
     Share,
+    /// Soroi Files over WebDAV, signed in from Settings.
+    Soroi,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,7 +44,8 @@ fn install_for(os_release: &str) -> &'static str {
     } else if ids.contains("fedora") || ids.contains("rhel") {
         "sudo dnf install gvfs-mtp gvfs-smb gvfs-fuse"
     } else {
-        "sudo pacman -S --asexplicit gvfs gvfs-mtp gvfs-smb"
+        // Arch ships the WebDAV backend, which Soroi Files needs, in gvfs-dnssd.
+        "sudo pacman -S --asexplicit gvfs gvfs-mtp gvfs-smb gvfs-dnssd"
     }
 }
 
@@ -294,6 +297,9 @@ fn friendly(uri: &str, err: &str) -> String {
     if uri.starts_with("mtp://") || uri.starts_with("gphoto2://") {
         return format!("{msg}. Unlock the phone and choose File transfer in its USB notification.");
     }
+    if (uri.starts_with("dav://") || uri.starts_with("davs://")) && msg.to_lowercase().contains("not supported") {
+        return format!("{msg}. WebDAV needs the GVfs WebDAV backend: {}", install_command());
+    }
     if msg.is_empty() { "The server did not let us in.".into() } else { msg.to_string() }
 }
 
@@ -388,7 +394,7 @@ Mount(0): photos on nas.local -> smb://nas.local/photos/\n  Type: GDaemonMount\n
     #[test]
     fn install_hint() {
         assert_eq!(install_for("ID=ubuntu\nID_LIKE=debian\n"), "sudo apt install gvfs-backends gvfs-fuse");
-        assert_eq!(install_for("ID=arch\n"), "sudo pacman -S --asexplicit gvfs gvfs-mtp gvfs-smb");
+        assert_eq!(install_for("ID=arch\n"), "sudo pacman -S --asexplicit gvfs gvfs-mtp gvfs-smb gvfs-dnssd");
         assert_eq!(install_for("ID=fedora\n"), "sudo dnf install gvfs-mtp gvfs-smb gvfs-fuse");
     }
 
