@@ -3253,6 +3253,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "matinee"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "eframe",
+ "libc",
+ "png",
+ "raw-window-handle",
+ "soroi-desktop-report",
+ "soroi-desktop-theme",
+ "zbus",
+]
+
+[[package]]
 name = "md5"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

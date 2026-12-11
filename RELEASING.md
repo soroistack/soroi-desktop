@@ -52,6 +52,7 @@ one prefix: `soroi-setup`, `soroi-notes`.
 | Viewfinder  | `soroi-viewfinder`, `soroi-viewfinder-bin` | `viewfinder`  |
 | Burrow      | `soroi-burrow`, `soroi-burrow-bin`         | `burrow`      |
 | Pinhole     | `soroi-pinhole`, `soroi-pinhole-bin`       | `pinhole`     |
+| Matinee     | `soroi-matinee`, `soroi-matinee-bin`       | `matinee`     |
 | Lineup      | `soroi-lineup`, `soroi-lineup-bin`         | `lineup`      |
 | Tailor      | `soroi-tailor`, `soroi-tailor-bin`         | `tailor`      |
 | Standby     | `soroi-standby`, `soroi-standby-bin`       | `standby`     |

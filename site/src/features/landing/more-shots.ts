@@ -13,6 +13,8 @@ import earshotDawn from "~/assets/screenshots/more/earshot-dawn.webp";
 import earshotProfiles from "~/assets/screenshots/more/earshot-profiles.webp";
 import headroomZoom from "~/assets/screenshots/more/headroom-zoom.webp";
 import lookoutTree from "~/assets/screenshots/more/lookout-tree.webp";
+import matineeStart from "~/assets/screenshots/more/matinee-start.webp";
+import matineeTracks from "~/assets/screenshots/more/matinee-tracks.webp";
 import pinholeDetails from "~/assets/screenshots/more/pinhole-details.webp";
 import upkeepConfirm from "~/assets/screenshots/more/upkeep-confirm.webp";
 import upkeepPackage from "~/assets/screenshots/more/upkeep-package.webp";
@@ -46,6 +48,10 @@ export const MORE_SHOTS: Record<string, Screenshot[]> = {
   ],
   lookout: [
     { src: lookoutTree, alt: "Lookout: processes as a tree in the light theme, with one selected", width: 1360, height: 860 },
+  ],
+  matinee: [
+    { src: matineeStart, alt: "Matinee: the start screen with a drop zone and recent files with where each one stopped", width: 1600, height: 971 },
+    { src: matineeTracks, alt: "Matinee: the tracks panel with audio and subtitle tracks, delays, size and speed", width: 1600, height: 971 },
   ],
   pinhole: [
     { src: pinholeDetails, alt: "Pinhole: an image with its details in a side panel", width: 1600, height: 1030 },

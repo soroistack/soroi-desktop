@@ -19,6 +19,7 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Backdrop](apps/backdrop)       | Wallpapers, still or changing with the time of day               |
 | [Burrow](apps/burrow)           | File browser: previews, drives, trash with undo, keyboard first   |
 | [Pinhole](apps/pinhole)         | Image viewer: zoom, filmstrip, photo details and slideshows       |
+| [Matinee](apps/matinee)         | Video player: every format mpv plays, resume, subtitles, MPRIS    |
 | [Latch](apps/latch)             | Lock screen: blurred wallpaper, clock and a quote of the day      |
 | [Manifest](apps/manifest)       | Device manager: every device, its driver and its live state       |
 | [Tidings](apps/tidings)         | Notifications: popups, history, do not disturb, app rules         |
