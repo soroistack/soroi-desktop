@@ -52,6 +52,7 @@ pub enum Icon {
     Network,
     Eject,
     Archive,
+    Cloud,
 }
 
 /// Paints an icon in a 16 px box scaled to `size`.
@@ -139,6 +140,20 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
             p.circle_filled(pt(3.0, 13.2), 1.2 * k, c);
             p.circle_filled(pt(13.0, 13.2), 1.2 * k, c);
             p.circle_filled(pt(8.0, 11.5), 1.2 * k, c);
+        }
+        Icon::Cloud => {
+            // Three bumps over a flat base: right, top and left arcs, clockwise from the base.
+            let mut pts = vec![(4.5, 12.5), (12.0, 12.5)];
+            let mut arc = |cx: f32, cy: f32, r: f32, from: f32, to: f32| {
+                for i in 0..=8 {
+                    let a = (from + (to - from) * i as f32 / 8.0).to_radians();
+                    pts.push((cx + r * a.cos(), cy + r * a.sin()));
+                }
+            };
+            arc(12.0, 10.0, 2.5, 90.0, -90.0);
+            arc(8.0, 7.8, 3.6, -5.0, -175.0);
+            arc(4.5, 10.0, 2.5, -90.0, -270.0);
+            closed(&pts);
         }
         Icon::Archive => {
             closed(&[(2.0, 2.5), (14.0, 2.5), (14.0, 5.5), (2.0, 5.5)]);

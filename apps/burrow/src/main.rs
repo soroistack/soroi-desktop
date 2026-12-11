@@ -33,6 +33,7 @@ mod preview;
 mod remote;
 mod search;
 mod settings;
+mod soroi;
 mod theme;
 mod views;
 

@@ -29,7 +29,11 @@ left, the folder in the middle, a preview and the details of what you select on 
   shares. Click one to open it, the eject button disconnects it. "Connect to server" takes an address
   like `smb://nas/photos` or `sftp://me@example.com` and asks for a login when the server wants one.
   Servers you used stay in the list (right-click to forget one). This uses GVfs, like Nautilus:
-  `sudo pacman -S gvfs gvfs-mtp gvfs-smb` (Debian and Ubuntu: `sudo apt install gvfs-backends gvfs-fuse`). A phone opens after you unlock it and pick "File transfer".
+  `sudo pacman -S gvfs gvfs-mtp gvfs-smb gvfs-dnssd` (Debian and Ubuntu: `sudo apt install gvfs-backends gvfs-fuse`). A phone opens after you unlock it and pick "File transfer".
+- **Soroi Files.** Turn it on in the theme and settings menu: Connect opens the browser to sign in,
+  and Soroi Files shows in the Network part of the sidebar like a share. Open, copy, upload and
+  rename work as on any folder. Delete puts items in the Soroi Files trash. It mounts over WebDAV
+  through GVfs, so Arch needs `gvfs-dnssd` too.
 - **Themes.** Follows your GTK theme, or pick Rosé Pine, Catppuccin, Tokyo Night, Gruvbox, Nord or Dracula.
 
 ## Keys

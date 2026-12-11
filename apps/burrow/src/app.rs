@@ -821,6 +821,13 @@ impl App {
             return;
         }
         self.select_after = self.next_after_selection().into_iter().collect();
+        // Soroi Files keeps its own trash on the server.
+        if let Some(root) = self.net.soroi_mount()
+            && let Some(rels) = paths.iter().map(|p| p.strip_prefix(&root).ok().map(Path::to_path_buf)).collect::<Option<Vec<_>>>()
+        {
+            self.net.trash_soroi(ctx, rels);
+            return;
+        }
         let mut done = Vec::new();
         let mut failed = None;
         for p in &paths {
@@ -1128,6 +1135,21 @@ impl App {
                     self.toast(true, "Disconnected", "");
                 }
                 net::Event::UnmountFailed(e) => self.toast(false, "Cannot disconnect", &e),
+                net::Event::SignedIn => {
+                    let who = self.net.soroi.as_ref().map(|a| format!("{} in {}", a.email, a.workspace)).unwrap_or_default();
+                    self.toast(true, "Connected to Soroi Files", &who);
+                    if self.net.available {
+                        self.net.mount_soroi(ctx);
+                    }
+                }
+                net::Event::SignInFailed(e) => self.toast(false, "Cannot connect to Soroi Files", &e),
+                net::Event::SoroiTrashed { done, error } => {
+                    match error {
+                        Some(e) => self.toast(false, "Cannot move to the Soroi Files trash", &e),
+                        None => self.toast(true, &format!("Moved {} to the Soroi Files trash", format::count(done, "item", "items")), "Restore it in Soroi Files"),
+                    }
+                    self.reload(ctx);
+                }
             }
         }
     }
@@ -1136,6 +1158,7 @@ impl App {
     pub fn open_remote(&mut self, ctx: &egui::Context, r: &remote::Remote) {
         match &r.path {
             Some(p) => self.go(ctx, p.clone(), true),
+            None if r.kind == remote::Kind::Soroi => self.net.mount_soroi(ctx),
             None => self.net.mount(ctx, r.uri.clone(), None),
         }
     }
@@ -1561,6 +1584,7 @@ impl App {
         let mut pick = None;
         let mut crash = self.settings.crash_reports;
         let mut reports = soroi_desktop_report::Rows::default();
+        let mut soroi_act = None;
         let area = egui::Area::new(Id::unique("theme-menu"))
             .order(Order::Foreground)
             .pivot(Align2::RIGHT_TOP)
@@ -1587,6 +1611,12 @@ impl App {
                             pick = Some(Choice::Fixed(palette));
                         }
                     }
+                    // Soroi Files mounts through GVfs, which is Linux only.
+                    if cfg!(target_os = "linux") {
+                        let (sep, _) = ui.allocate_exact_size(vec2(300.0, 9.0), Sense::hover());
+                        p.hline(sep.x_range().shrink(8.0), sep.center().y, Stroke::new(1.0, t.hl_med));
+                        soroi_act = views::soroi::settings_row(ui, t, &self.net, 300.0);
+                    }
                     let (sep, _) = ui.allocate_exact_size(vec2(300.0, 9.0), Sense::hover());
                     p.hline(sep.x_range().shrink(8.0), sep.center().y, Stroke::new(1.0, t.hl_med));
                     reports = soroi_desktop_report::rows(ui, t, &mut crash, 300.0);
@@ -1597,6 +1627,20 @@ impl App {
         }
         if reports.toggled {
             self.change(|s| s.crash_reports = crash);
+        }
+        match soroi_act {
+            Some(views::soroi::Act::Connect) => {
+                let server = self.settings.files_server.clone();
+                if let Err(e) = self.net.sign_in(ctx, &server) {
+                    self.toast(false, "Cannot connect to Soroi Files", &e);
+                }
+            }
+            Some(views::soroi::Act::Cancel) => self.net.cancel_sign_in(),
+            Some(views::soroi::Act::Disconnect) => {
+                self.net.sign_out(ctx);
+                self.toast(true, "Disconnected Soroi Files", "This computer forgot its sign-in");
+            }
+            None => {}
         }
         if reports.report {
             self.bug.open();

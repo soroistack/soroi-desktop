@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 
 use crate::remote::{self, Kind, MountError, Remote};
+use crate::soroi::{self, Account, signin};
 
 const REFRESH: Duration = Duration::from_secs(4);
 
@@ -37,6 +38,16 @@ pub enum Event {
     Failed(MountError),
     Unmounted { path: Option<PathBuf> },
     UnmountFailed(String),
+    SignedIn,
+    SignInFailed(String),
+    /// Items went to the Soroi Files trash. `error` names the first one that did not.
+    SoroiTrashed { done: usize, error: Option<String> },
+}
+
+/// A browser sign-in to Soroi Files that waits for its callback.
+struct SigningIn {
+    _pending: signin::Pending,
+    rx: Receiver<signin::Event>,
 }
 
 pub struct Net {
@@ -48,6 +59,10 @@ pub struct Net {
     refreshed: Option<Instant>,
     mounting: Option<Mounting>,
     unmounting: Option<Unmounting>,
+    /// The Soroi Files account. None until the person connects it in Settings.
+    pub soroi: Option<Account>,
+    signing_in: Option<SigningIn>,
+    trashing: Option<Receiver<(usize, Option<String>)>>,
     demo: bool,
 }
 
@@ -55,7 +70,114 @@ impl Net {
     pub fn new(demo: bool, connect: bool) -> Net {
         let (available, remotes) = if demo { (true, demo_remotes()) } else { (cfg!(target_os = "linux") && remote::available(), Vec::new()) };
         let dialog = connect.then(|| Connect { focus: true, ..Connect::default() });
-        Net { available, remotes, dialog, refresh_rx: None, refreshed: None, mounting: None, unmounting: None, demo }
+        let soroi = if demo { Some(demo_account()) } else { Account::load() };
+        Net {
+            available,
+            remotes,
+            dialog,
+            refresh_rx: None,
+            refreshed: None,
+            mounting: None,
+            unmounting: None,
+            soroi,
+            signing_in: None,
+            trashing: None,
+            demo,
+        }
+    }
+
+    pub fn signing_in(&self) -> bool {
+        self.signing_in.is_some()
+    }
+
+    /// Opens the browser to sign in to Soroi Files. The callback arrives in `poll`.
+    pub fn sign_in(&mut self, ctx: &egui::Context, server: &str) -> Result<(), String> {
+        if self.demo {
+            return Ok(());
+        }
+        let (tx, rx) = channel();
+        let pending = signin::start(server, ctx.clone(), tx)?;
+        self.signing_in = Some(SigningIn { _pending: pending, rx });
+        Ok(())
+    }
+
+    pub fn cancel_sign_in(&mut self) {
+        self.signing_in = None;
+    }
+
+    /// Forgets the token and unmounts Soroi Files.
+    pub fn sign_out(&mut self, ctx: &egui::Context) {
+        if self.demo {
+            return;
+        }
+        if let Some(r) = self.soroi_remote().filter(|r| r.path.is_some()) {
+            self.unmount(ctx, &r);
+        }
+        Account::forget();
+        self.soroi = None;
+        self.refreshed = None;
+    }
+
+    /// The Soroi Files row: the mount when it is mounted, else a row that mounts it.
+    pub fn soroi_remote(&self) -> Option<Remote> {
+        let a = self.soroi.as_ref()?;
+        let uri = a.dav_uri();
+        Some(self.remotes.iter().find(|r| remote::same_uri(&r.uri, &uri)).cloned().unwrap_or(Remote {
+            label: soroi::LABEL.into(),
+            kind: Kind::Soroi,
+            uri,
+            path: None,
+        }))
+    }
+
+    /// The folder of the Soroi Files mount, when it is mounted.
+    pub fn soroi_mount(&self) -> Option<PathBuf> {
+        self.soroi_remote()?.path
+    }
+
+    pub fn mount_soroi(&mut self, ctx: &egui::Context) {
+        let Some(a) = &self.soroi else { return };
+        let (uri, token) = (a.dav_uri(), a.token.clone());
+        self.mount(ctx, uri, Some((soroi::DAV_USER.into(), token)));
+    }
+
+    /// Sends items of the mount to the Soroi Files trash on a thread. The result arrives in `poll`.
+    pub fn trash_soroi(&mut self, ctx: &egui::Context, rels: Vec<PathBuf>) {
+        let Some(a) = self.soroi.clone() else { return };
+        if self.demo || self.trashing.is_some() {
+            return;
+        }
+        let (tx, rx) = channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let mut done = 0;
+            let mut error = None;
+            for rel in &rels {
+                match soroi::trash(&a, rel) {
+                    Ok(()) => done += 1,
+                    Err(e) => {
+                        let name = rel.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                        error = Some(format!("{name}: {e}"));
+                        break;
+                    }
+                }
+            }
+            let _ = tx.send((done, error));
+            ctx.request_repaint();
+        });
+        self.trashing = Some(rx);
+    }
+
+    /// Marks the Soroi Files mount in a fresh list, so it shows with its own name and icon.
+    fn tag(&self, mut list: Vec<Remote>) -> Vec<Remote> {
+        if let Some(a) = &self.soroi {
+            let uri = a.dav_uri();
+            for r in list.iter_mut().filter(|r| remote::same_uri(&r.uri, &uri)) {
+                r.kind = Kind::Soroi;
+                r.label = soroi::LABEL.into();
+            }
+        }
+        list
     }
 
     /// The location that is being mounted now, to show "Connecting".
@@ -95,13 +217,40 @@ impl Net {
     /// Runs each frame: starts a refresh when it is due and hands back finished work.
     pub fn poll(&mut self, ctx: &egui::Context) -> Vec<Event> {
         let mut out = Vec::new();
+        if let Some(s) = &self.signing_in {
+            match s.rx.try_recv() {
+                Ok(signin::Event::Done(a)) => {
+                    self.signing_in = None;
+                    match a.save() {
+                        Ok(()) => {
+                            self.soroi = Some(a);
+                            self.refreshed = None;
+                            out.push(Event::SignedIn);
+                        }
+                        Err(e) => out.push(Event::SignInFailed(format!("Cannot save the sign-in: {e}"))),
+                    }
+                }
+                Ok(signin::Event::Failed(e)) => {
+                    self.signing_in = None;
+                    out.push(Event::SignInFailed(e));
+                }
+                Err(TryRecvError::Disconnected) => self.signing_in = None,
+                Err(TryRecvError::Empty) => {}
+            }
+        }
+        if let Some(rx) = &self.trashing
+            && let Ok((done, error)) = rx.try_recv()
+        {
+            self.trashing = None;
+            out.push(Event::SoroiTrashed { done, error });
+        }
         if !self.available || self.demo {
             return out;
         }
         if let Some(rx) = &self.refresh_rx {
             match rx.try_recv() {
                 Ok(list) => {
-                    self.remotes = list;
+                    self.remotes = self.tag(list);
                     self.refresh_rx = None;
                 }
                 Err(TryRecvError::Disconnected) => self.refresh_rx = None,
@@ -125,9 +274,19 @@ impl Net {
             let uri = m.uri.clone();
             self.mounting = None;
             self.refreshed = None;
-            let kind = if uri.starts_with("mtp://") || uri.starts_with("gphoto2://") { Kind::Phone } else { Kind::Share };
+            let soroi = self.soroi.as_ref().is_some_and(|a| remote::same_uri(&a.dav_uri(), &uri));
+            let kind = if soroi {
+                Kind::Soroi
+            } else if uri.starts_with("mtp://") || uri.starts_with("gphoto2://") {
+                Kind::Phone
+            } else {
+                Kind::Share
+            };
             out.push(match res {
                 Ok(path) => Event::Mounted { uri, kind, path },
+                Err(MountError::NeedsLogin | MountError::WrongLogin) if soroi => Event::Failed(MountError::Failed(
+                    "Soroi Files refused this computer's sign-in. Connect again in Settings.".into(),
+                )),
                 Err(MountError::NeedsLogin) => Event::NeedsLogin { uri },
                 Err(error) => Event::Failed(error),
             });
@@ -144,6 +303,16 @@ impl Net {
             });
         }
         out
+    }
+}
+
+/// A made-up Soroi Files sign-in for `--demo` screenshots.
+fn demo_account() -> Account {
+    Account {
+        server: soroi::DEFAULT_SERVER.into(),
+        token: String::new(),
+        workspace: "Acme".into(),
+        email: "maria@example.com".into(),
     }
 }
 

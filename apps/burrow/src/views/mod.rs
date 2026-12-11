@@ -6,6 +6,7 @@ pub mod password;
 pub mod pick;
 pub mod search;
 pub mod sidebar;
+pub mod soroi;
 pub mod topbar;
 
 use eframe::egui::{Color32, CornerRadius, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, pos2, vec2};

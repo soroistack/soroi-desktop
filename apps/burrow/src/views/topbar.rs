@@ -40,7 +40,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         let mut crumbs = Rect::NOTHING;
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            let theme = parts::icon_button(ui, t, Icon::Palette, app.theme_menu).on_hover_text("Theme");
+            let theme = parts::icon_button(ui, t, Icon::Palette, app.theme_menu).on_hover_text("Theme and settings");
             app.theme_button = theme.rect;
             if theme.clicked() {
                 app.theme_menu = !app.theme_menu;

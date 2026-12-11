@@ -909,6 +909,7 @@ dependencies = [
  "soroi-desktop-report",
  "soroi-desktop-theme",
  "tar",
+ "ureq",
  "wayland-client",
  "wayland-protocols",
  "wl-clipboard-rs",
