@@ -2,7 +2,7 @@
 # Builds soroi-secrets from the Soroi Desktop monorepo. Updated by .github/workflows/release.yml.
 pkgname=soroi-secrets
 _app=soroi-secrets
-pkgver=0.3.0
+pkgver=0.4.0
 pkgrel=1
 pkgdesc="Secrets: end-to-end encrypted password manager with fill on request and secret:// for commands"
 arch=('x86_64' 'aarch64')
