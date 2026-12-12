@@ -179,3 +179,44 @@ fn item_blob() {
         s(v, "blob")
     );
 }
+
+#[test]
+fn passkey() {
+    let all = vectors();
+    let v = &all["passkey"];
+    let pk = &v["passkey"];
+    let key = PasskeyKey::from_scalar(&arr(v, "scalar")).unwrap();
+    assert_eq!(b64(&key.to_pkcs8()), s(pk, "privateKey"));
+    let key = PasskeyKey::from_pkcs8(&unb64(s(pk, "privateKey")).unwrap()).unwrap();
+    assert_eq!(HEXLOWER.encode(&key.public_key()), s(v, "publicKey"));
+    assert_eq!(HEXLOWER.encode(&key.spki()), s(v, "spki"));
+    assert_eq!(HEXLOWER.encode(&key.cose_key()), s(v, "coseKey"));
+    assert_eq!(
+        s(v, "aaguid").replace('-', ""),
+        HEXLOWER.encode(&passkey::AAGUID)
+    );
+
+    let rp = s(pk, "rpId");
+    let id = unb64(s(pk, "credentialId")).unwrap();
+    let created = passkey::authenticator_data(rp, passkey::CREATE_FLAGS, 0, Some((&id, &key)));
+    assert_eq!(HEXLOWER.encode(&created), s(v, "createAuthData"));
+    assert_eq!(
+        HEXLOWER.encode(&passkey::attestation_object(&created)),
+        s(v, "attestationObject")
+    );
+    let auth = passkey::authenticator_data(rp, passkey::ASSERT_FLAGS, 0, None);
+    assert_eq!(HEXLOWER.encode(&auth), s(v, "getAuthData"));
+    assert_eq!(
+        HEXLOWER.encode(&key.sign(&auth, &hex(v, "clientDataHash"))),
+        s(v, "signature")
+    );
+
+    let context = format!(
+        "item:{}:{}:{}",
+        s(v, "vaultId"),
+        s(v, "itemId"),
+        v["version"]
+    );
+    let opened = open_with(&arr(v, "vaultKey"), None, s(v, "blob"), &context).unwrap();
+    assert_eq!(&opened[..], s(v, "json").as_bytes());
+}

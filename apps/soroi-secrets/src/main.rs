@@ -13,6 +13,7 @@ mod kit;
 mod mask;
 mod model;
 mod nativehost;
+mod passkeys;
 mod qr;
 mod refs;
 mod relay;
@@ -54,11 +55,17 @@ const USAGE: &str = "usage: soroi-secrets [--demo] [--theme <name>] [--settings]
 The vault is saved encrypted in ~/.local/share/soroi-secrets.";
 
 /// Where crash and bug reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str = "https://abc238c7071be615dfc53a0617bf508f@errors.soroi.dev/desktop-secrets";
+const ERRORS_DSN: &str =
+    "https://abc238c7071be615dfc53a0617bf508f@errors.soroi.dev/desktop-secrets";
 
 fn main() {
     let crash_reports = settings::Settings::load().crash_reports;
-    soroi_desktop_report::init("soroi-secrets", ERRORS_DSN, env!("CARGO_PKG_VERSION"), crash_reports);
+    soroi_desktop_report::init(
+        "soroi-secrets",
+        ERRORS_DSN,
+        env!("CARGO_PKG_VERSION"),
+        crash_reports,
+    );
     let args: Vec<String> = std::env::args().skip(1).collect();
     if nativehost::is_host_call(&args) {
         nativehost::run();
@@ -211,6 +218,11 @@ fn gui(args: &[String]) -> i32 {
                 ipc::release();
                 return 0;
             };
+            if matches!(ask, ipc::Ask::PasskeyCancel { .. }) {
+                ipc::respond(&stream, &serde_json::json!({ "ok": true }));
+                ipc::release();
+                return 0;
+            }
             let session = vault::Session::unlock_quick(store::Store::open()).and_then(Result::ok);
             if let Some((answer, job)) = requests::fast(session.as_ref(), &ask) {
                 drop(session);

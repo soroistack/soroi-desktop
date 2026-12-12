@@ -48,7 +48,14 @@ fn answer(msg: &Value) -> Value {
     if kind == "status" && !ipc::running() {
         return json!({ "ok": true, "app": env!("CARGO_PKG_VERSION"), "locked": true, "running": false });
     }
-    if !matches!(kind, "status" | "fill" | "save" | "generate") {
+    // Nothing runs, so no window waits for this request.
+    if kind == "passkeyCancel" && !ipc::running() {
+        return json!({ "ok": true });
+    }
+    if !matches!(
+        kind,
+        "status" | "fill" | "save" | "generate" | "passkeyCreate" | "passkeyGet" | "passkeyCancel"
+    ) {
         return ipc::error("Unknown request");
     }
     let ask: Ask = match serde_json::from_value(msg.clone()) {

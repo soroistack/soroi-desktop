@@ -93,6 +93,9 @@ fn as_object(d: &ItemData) -> Map<String, Value> {
     }
 }
 
+/// Lists merged per entry, by the entry's id key.
+const LISTS: [(&str, &str); 2] = [("fields", "id"), ("passkeys", "credentialId")];
+
 /// Merges an item changed here (`mine`) and on the server (`theirs`) since `base`, per field. A
 /// field changed on one side takes that side. Changed on both, the newer write wins.
 pub fn merge(
@@ -118,41 +121,45 @@ pub fn merge(
     let keys: Vec<String> = t.keys().chain(m.keys()).cloned().collect::<Vec<_>>();
     let mut seen = HashSet::new();
     for k in keys {
-        if !seen.insert(k.clone()) || k == "fields" {
+        if !seen.insert(k.clone()) || LISTS.iter().any(|(list, _)| *list == k) {
             continue;
         }
         if let Some(v) = pick(&k, m.get(&k), t.get(&k), b.get(&k)) {
             out.insert(k, v);
         }
     }
-    let fields = |o: &Map<String, Value>| -> Vec<Value> {
-        o.get("fields")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default()
-    };
-    let by_id = |list: &[Value], id: &str| list.iter().find(|f| f["id"] == id).cloned();
-    let (bf, mf, tf) = (fields(&b), fields(&m), fields(&t));
-    let mut ids: Vec<String> = vec![];
-    for f in tf.iter().chain(mf.iter()) {
-        if let Some(id) = f["id"].as_str()
-            && !ids.iter().any(|i| i == id)
-        {
-            ids.push(id.to_string());
+    for (list, id_key) in LISTS {
+        let entries = |o: &Map<String, Value>| -> Vec<Value> {
+            o.get(list)
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default()
+        };
+        let by_id = |entries: &[Value], id: &str| entries.iter().find(|f| f[id_key] == id).cloned();
+        let (be, me, te) = (entries(&b), entries(&m), entries(&t));
+        let mut ids: Vec<String> = vec![];
+        for f in te.iter().chain(me.iter()) {
+            if let Some(id) = f[id_key].as_str()
+                && !ids.iter().any(|i| i == id)
+            {
+                ids.push(id.to_string());
+            }
+        }
+        let merged: Vec<Value> = ids
+            .iter()
+            .filter_map(|id| {
+                pick(
+                    id,
+                    by_id(&me, id).as_ref(),
+                    by_id(&te, id).as_ref(),
+                    by_id(&be, id).as_ref(),
+                )
+            })
+            .collect();
+        if list == "fields" || !merged.is_empty() {
+            out.insert(list.into(), Value::Array(merged));
         }
     }
-    let merged: Vec<Value> = ids
-        .iter()
-        .filter_map(|id| {
-            pick(
-                id,
-                by_id(&mf, id).as_ref(),
-                by_id(&tf, id).as_ref(),
-                by_id(&bf, id).as_ref(),
-            )
-        })
-        .collect();
-    out.insert("fields".into(), Value::Array(merged));
     serde_json::from_value(Value::Object(out)).unwrap_or_else(|_| mine.clone())
 }
 
@@ -1273,6 +1280,30 @@ pub mod tests {
         both.notes = "theirs".into();
         assert_eq!(merge(Some(&base), &mine, &both, true).notes, "mine");
         assert_eq!(merge(Some(&base), &mine, &both, false).notes, "theirs");
+    }
+
+    #[test]
+    fn merge_keeps_passkeys_from_both_sides() {
+        let key = |id: &str| {
+            serde_json::from_value::<crate::model::Passkey>(serde_json::json!({
+                "credentialId": id, "rpId": "a.dev", "privateKey": "k"
+            }))
+            .unwrap()
+        };
+        let mut base = login("A", "https://a.dev", "me", "pw1");
+        base.passkeys = vec![key("old")];
+        let mut mine = base.clone();
+        mine.passkeys.push(key("mine"));
+        let mut theirs = base.clone();
+        theirs.passkeys = vec![key("theirs")];
+        let m = merge(Some(&base), &mine, &theirs, true);
+        let ids: Vec<_> = m
+            .passkeys
+            .iter()
+            .map(|p| p.credential_id.as_str())
+            .collect();
+        assert_eq!(ids, ["theirs", "mine"]);
+        assert!(mine.secrets_differ(&base));
     }
 
     #[test]

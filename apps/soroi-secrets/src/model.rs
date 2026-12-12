@@ -97,6 +97,52 @@ impl Drop for Field {
     }
 }
 
+/// A WebAuthn passkey in a login item (SPEC.md "Passkeys").
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Passkey {
+    pub credential_id: String,
+    pub rp_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rp_name: Option<String>,
+    #[serde(default)]
+    pub user_handle: String,
+    #[serde(default)]
+    pub user_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_display_name: Option<String>,
+    /// PKCS#8, base64url.
+    pub private_key: String,
+    #[serde(default = "es256")]
+    pub algorithm: i64,
+    #[serde(default)]
+    pub sign_count: u32,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+fn es256() -> i64 {
+    soroi_secrets_crypto::passkey::ES256
+}
+
+impl Drop for Passkey {
+    fn drop(&mut self) {
+        self.private_key.zeroize();
+    }
+}
+
+impl Passkey {
+    /// The name the pickers show: the account on the site.
+    pub fn label(&self) -> &str {
+        self.user_display_name
+            .as_deref()
+            .filter(|n| !n.is_empty())
+            .unwrap_or(&self.user_name)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ItemData {
     pub kind: String,
@@ -112,6 +158,8 @@ pub struct ItemData {
     pub notes: String,
     #[serde(default)]
     pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub passkeys: Vec<Passkey>,
     /// Keys from newer clients. Kept on rewrite, so this app never drops their data.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -135,6 +183,7 @@ impl ItemData {
             fields,
             notes: String::new(),
             tags: vec![],
+            passkeys: vec![],
             extra: Map::new(),
         }
     }
@@ -171,10 +220,22 @@ impl ItemData {
                 .map(|f| (f.id.clone(), f.value.clone()))
                 .collect()
         };
+        let keys = |d: &ItemData| -> Vec<(String, String)> {
+            d.passkeys
+                .iter()
+                .map(|p| (p.credential_id.clone(), p.private_key.clone()))
+                .collect()
+        };
         let (mut a, mut b) = (secrets(self), secrets(other));
         a.sort();
         b.sort();
-        let differ = a != b;
+        let (mut ka, mut kb) = (keys(self), keys(other));
+        ka.sort();
+        kb.sort();
+        let differ = a != b || ka != kb;
+        for (_, v) in ka.iter_mut().chain(kb.iter_mut()) {
+            v.zeroize();
+        }
         for (_, v) in a.iter_mut().chain(b.iter_mut()) {
             v.zeroize();
         }
@@ -366,10 +427,13 @@ mod tests {
 
     #[test]
     fn unknown_keys_survive_a_rewrite() {
-        let json = r#"{"kind":"login","name":"A","urls":[],"username":"","fields":[{"id":"password","label":"P","type":"secret","value":"x","strength":3}],"notes":"","tags":[],"passkeys":[1]}"#;
+        let json = r#"{"kind":"login","name":"A","urls":[],"username":"","fields":[{"id":"password","label":"P","type":"secret","value":"x","strength":3}],"notes":"","tags":[],"cards":[1],"passkeys":[{"credentialId":"a","rpId":"x.dev","privateKey":"k","backupState":true}]}"#;
         let d: ItemData = serde_json::from_str(json).unwrap();
+        assert_eq!(d.passkeys[0].rp_id, "x.dev");
         let back: Value = serde_json::from_str(&d.to_json()).unwrap();
-        assert_eq!(back["passkeys"], serde_json::json!([1]));
+        assert_eq!(back["cards"], serde_json::json!([1]));
+        assert_eq!(back["passkeys"][0]["backupState"], true);
+        assert_eq!(back["passkeys"][0]["algorithm"], -7);
         assert_eq!(back["fields"][0]["strength"], 3);
     }
 

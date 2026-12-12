@@ -10,6 +10,7 @@ use crate::app::{App, Done, Req, host, type_now};
 use crate::generate;
 use crate::ipc::{self, Ask, PageFields};
 use crate::model::{Field, ItemData, Kind};
+use crate::passkeys;
 use crate::requests::{self, NOTHING_LEFT};
 use crate::settings::{self, RunRule};
 use crate::theme::parts::{self, Btn, Icon};
@@ -25,6 +26,8 @@ pub fn title(ask: &Ask) -> &'static str {
         Ask::Generate { .. } => "New password",
         Ask::Run { .. } => "Allow command",
         Ask::AutoType { .. } => "Type with Secrets",
+        Ask::PasskeyCreate { .. } => "Save passkey",
+        Ask::PasskeyGet { .. } => "Sign in with a passkey",
         _ => "Secrets",
     }
 }
@@ -115,6 +118,8 @@ fn body(ui: &mut Ui, t: &Theme, app: &mut App) {
             Ask::Save { .. } | Ask::Generate { .. } => save(ui, t, app, &mut req),
             Ask::Run { .. } => run(ui, t, app, &mut req),
             Ask::AutoType { .. } => autotype(ui, t, app, &mut req),
+            Ask::PasskeyCreate { .. } => passkey_create(ui, t, app, &mut req),
+            Ask::PasskeyGet { .. } => passkey_get(ui, t, app, &mut req),
             _ => {
                 req.answer(ipc::error("Unknown request"));
                 true
@@ -134,6 +139,10 @@ fn context_line(ask: &Ask) -> (String, String) {
         }
         Ask::Run { command, cwd, .. } => (command.join(" "), cwd.clone()),
         Ask::AutoType { window } => (window.title.clone(), window.class.clone()),
+        Ask::PasskeyCreate { origin, user, .. } => {
+            (origin.clone(), format!("New passkey for {}", user.name))
+        }
+        Ask::PasskeyGet { origin, .. } => (origin.clone(), "Sign in with a passkey".into()),
         _ => (String::new(), String::new()),
     }
 }
@@ -198,7 +207,211 @@ fn unlock(ui: &mut Ui, t: &Theme, app: &mut App, req: &mut Req) {
         }
     }
     error(ui, t, &req.error);
+    if req.ask.passkey_request().is_some() {
+        other_app_button(ui, t, req);
+    }
     cancel_row(ui, t, req);
+}
+
+/// Hands a passkey request back to the browser: its own passkeys, a phone or a security key.
+fn other_app_button(ui: &mut Ui, t: &Theme, req: &mut Req) -> bool {
+    if parts::button(ui, t, "Use another passkey app", Btn::Secondary, None).clicked() {
+        req.answer(ipc::fallback());
+        return true;
+    }
+    false
+}
+
+/// The RP id under the origin, when the site uses a parent domain.
+fn rp_line(origin: &str, rp_id: &str) -> String {
+    let site = host(origin);
+    if site.split(':').next() == Some(rp_id) {
+        String::new()
+    } else {
+        format!("Passkey domain: {rp_id}")
+    }
+}
+
+fn passkey_get(ui: &mut Ui, t: &Theme, app: &mut App, req: &mut Req) -> bool {
+    let Ask::PasskeyGet {
+        origin,
+        rp_id,
+        allow,
+        client_data_hash,
+        ..
+    } = &req.ask
+    else {
+        return true;
+    };
+    let (origin, rp_id, allow, hash) = (
+        origin.clone(),
+        rp_id.clone(),
+        allow.clone(),
+        client_data_hash.clone(),
+    );
+    origin_header(
+        ui,
+        t,
+        "Sign in on",
+        Icon::Globe,
+        &origin,
+        &rp_line(&origin, &rp_id),
+    );
+    let Some(s) = app.session.as_ref() else {
+        return false;
+    };
+    let rows: Vec<(String, String, String)> = passkeys::for_site(s, &rp_id, &allow)
+        .iter()
+        .map(|(e, p)| {
+            (
+                format!("{}\n{}", e.row.id, p.credential_id),
+                p.label().to_string(),
+                format!("Passkey in {}", e.data.name),
+            )
+        })
+        .collect();
+    if rows.is_empty() {
+        parts::small(ui, t, "No passkey for this site in Secrets.");
+    } else {
+        parts::small(
+            ui,
+            t,
+            "Pick the account. Secrets signs in for you; nothing else leaves the app.",
+        );
+    }
+    if let Some(picked) = pick_list(ui, t, req, &rows, ui.available_height() - 110.0) {
+        let (item, cred) = picked.split_once('\n').unwrap_or_default();
+        match passkeys::sign(s, item, cred, &rp_id, &hash) {
+            Ok(answer) => {
+                req.answer(answer);
+                return true;
+            }
+            Err(e) => req.error = Some(e),
+        }
+    }
+    error(ui, t, &req.error);
+    let mut finished = false;
+    ui.horizontal(|ui| {
+        finished = other_app_button(ui, t, req) || cancel_row(ui, t, req);
+    });
+    finished
+}
+
+fn passkey_create(ui: &mut Ui, t: &Theme, app: &mut App, req: &mut Req) -> bool {
+    let Ask::PasskeyCreate {
+        origin,
+        rp_id,
+        rp_name,
+        user,
+        client_data_hash,
+        ..
+    } = &req.ask
+    else {
+        return true;
+    };
+    let (origin, rp_id, rp_name, user, hash) = (
+        origin.clone(),
+        rp_id.clone(),
+        rp_name.clone(),
+        user.clone(),
+        client_data_hash.clone(),
+    );
+    let account = if user.display_name.is_empty() || user.display_name == user.name {
+        user.name.clone()
+    } else {
+        format!("{} ({})", user.display_name, user.name)
+    };
+    origin_header(
+        ui,
+        t,
+        "Save a passkey for",
+        Icon::Globe,
+        &origin,
+        &rp_line(&origin, &rp_id),
+    );
+    parts::small(ui, t, &format!("Account: {account}"));
+    let Some(s) = app.session.as_mut() else {
+        return false;
+    };
+    let existing: Vec<(String, String, String)> = passkeys::items_for_site(s, &rp_id)
+        .iter()
+        .map(|e| {
+            (
+                e.row.id.clone(),
+                e.data.name.clone(),
+                e.data.username.clone(),
+            )
+        })
+        .collect();
+    if !req.prepared {
+        req.prepared = true;
+        req.target = existing
+            .iter()
+            .find(|(_, _, u)| !u.is_empty() && *u == user.name)
+            .map(|(id, _, _)| id.clone());
+    }
+    if !existing.is_empty() {
+        parts::small(ui, t, "Save in");
+        ui.horizontal_wrapped(|ui| {
+            let kind = |on| if on { Btn::Primary } else { Btn::Secondary };
+            if parts::button(ui, t, "New item", kind(req.target.is_none()), None).clicked() {
+                req.target = None;
+            }
+            for (id, name, username) in &existing {
+                let label = if username.is_empty() {
+                    format!("Add to {name}")
+                } else {
+                    format!("Add to {name} ({username})")
+                };
+                if parts::button(ui, t, &label, kind(req.target.as_deref() == Some(id)), None)
+                    .clicked()
+                {
+                    req.target = Some(id.clone());
+                }
+            }
+        });
+    }
+    if req.target.is_none() {
+        parts::input_sized(
+            ui,
+            t,
+            Id::unique("passkey-name"),
+            &mut req.name,
+            "Name",
+            false,
+            ui.available_width(),
+            W::SemiBold,
+        );
+    }
+    parts::small(
+        ui,
+        t,
+        "The passkey syncs to your other devices, end-to-end encrypted. Deleting the item deletes it everywhere.",
+    );
+    error(ui, t, &req.error);
+    let mut finished = false;
+    ui.horizontal(|ui| {
+        let save = parts::button(ui, t, "Save passkey", Btn::Primary, Some(Icon::Key)).clicked()
+            || ui.input(|i| i.key_pressed(Key::Enter));
+        if save {
+            let target = match &req.target {
+                Some(id) => passkeys::Target::Item(id.clone()),
+                None if req.name.trim().is_empty() => passkeys::Target::New(host(&origin)),
+                None => passkeys::Target::New(req.name.trim().to_string()),
+            };
+            match passkeys::create(s, &origin, &rp_id, &rp_name, &user, &hash, target) {
+                Ok(answer) => {
+                    req.answer(answer);
+                    finished = true;
+                }
+                Err(e) => req.error = Some(e),
+            }
+        }
+        if !finished {
+            finished = other_app_button(ui, t, req) || cancel_row(ui, t, req);
+        }
+    });
+    finished
 }
 
 fn error(ui: &mut Ui, t: &Theme, e: &Option<String>) {
