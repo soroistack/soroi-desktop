@@ -30,6 +30,30 @@ pub fn active_window() -> Window {
     }
 }
 
+/// Asks Hyprland to focus the window. Lua configs take the first form, older Hyprland the
+/// second. The address comes over the socket, so only a plain hex address goes into the Lua.
+pub fn focus_window(address: &str) {
+    let hex = address
+        .strip_prefix("0x")
+        .is_some_and(|h| !h.is_empty() && h.chars().all(|c| c.is_ascii_hexdigit()));
+    if !hex {
+        return;
+    }
+    let dispatch = |arg: &str, rest: &[&str]| {
+        Command::new("hyprctl")
+            .arg("dispatch")
+            .arg(arg)
+            .args(rest)
+            .stderr(Stdio::null())
+            .output()
+            .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "ok")
+    };
+    let lua = format!("hl.dsp.focus({{ window = \"address:{address}\" }})");
+    if !dispatch(&lua, &[]) {
+        dispatch("focuswindow", &[&format!("address:{address}")]);
+    }
+}
+
 /// Browser windows get the extension's own shortcut instead of auto-type.
 pub fn is_browser(w: &Window) -> bool {
     let c = w.class.to_ascii_lowercase();

@@ -558,9 +558,7 @@ impl App {
 pub fn type_into(address: &str, value: &str) {
     std::thread::sleep(Duration::from_millis(250));
     if !address.is_empty() {
-        let _ = std::process::Command::new("hyprctl")
-            .args(["dispatch", "focuswindow", &format!("address:{address}")])
-            .output();
+        crate::autotype::focus_window(address);
         std::thread::sleep(Duration::from_millis(120));
         if crate::autotype::active_window().address != address {
             eprintln!(
