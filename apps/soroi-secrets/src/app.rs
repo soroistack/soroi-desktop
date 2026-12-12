@@ -131,6 +131,8 @@ pub struct Req {
     pub target: Option<String>,
     pub recipe: Recipe,
     pub saving: bool,
+    /// The passkey window picked its first target.
+    pub prepared: bool,
     pub always: bool,
     pub error: Option<String>,
     pub unlock: String,
@@ -154,6 +156,16 @@ impl Req {
                 generate::password(Recipe::default()).to_string(),
                 true,
             ),
+            Ask::PasskeyCreate { rp_id, rp_name, .. } => (
+                if rp_name.is_empty() {
+                    rp_id.clone()
+                } else {
+                    rp_name.clone()
+                },
+                String::new(),
+                String::new(),
+                false,
+            ),
             _ => (String::new(), String::new(), String::new(), false),
         };
         Req {
@@ -168,6 +180,7 @@ impl Req {
             target: None,
             recipe: Recipe::default(),
             saving,
+            prepared: false,
             always: false,
             error: None,
             unlock: String::new(),
@@ -512,6 +525,13 @@ impl App {
 
     fn take_requests(&mut self, ctx: &egui::Context) {
         while let Ok(p) = self.requests_rx.try_recv() {
+            if let Ask::PasskeyCancel { request_id } = &p.ask {
+                // Dropping a request answers it with "cancelled".
+                self.queue
+                    .retain(|r| r.ask.passkey_request() != Some(request_id.as_str()));
+                let _ = p.reply.send(json!({ "ok": true }));
+                continue;
+            }
             if let Some((answer, job)) = requests::fast(self.session.as_ref(), &p.ask) {
                 if let Some((address, value)) = job {
                     type_now(address, value);

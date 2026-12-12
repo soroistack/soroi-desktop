@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Soroi Secrets",
-  "version": "0.1.1",
-  "description": "Fills logins from the Soroi Secrets desktop app when you ask.",
+  "version": "0.2.0",
+  "description": "Fills logins and passkeys from the Soroi Secrets desktop app when you ask.",
   "browser_specific_settings": {
     "gecko": {
       "id": "secrets@soroi.dev",
@@ -11,6 +11,7 @@
     }
   },
   "permissions": ["activeTab", "scripting", "nativeMessaging", "contextMenus", "storage", "clipboardWrite"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*"],
   "background": {
     "scripts": ["background.js"],
     "type": "module"

@@ -72,6 +72,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                 history(ui, t, app, &id);
             } else {
                 fields(ui, t, app, &data);
+                passkeys(ui, t, app, &id, &data, trashed);
                 ui.add_space(14.0);
                 let by = if row.source.starts_with("agent:") {
                     " by an agent"
@@ -349,6 +350,71 @@ fn fields(ui: &mut Ui, t: &Theme, app: &mut App, d: &ItemData) {
     }
 }
 
+/// Each passkey with its site and account. Delete writes a new version without it; history
+/// keeps the old one.
+fn passkeys(ui: &mut Ui, t: &Theme, app: &mut App, id: &str, d: &ItemData, trashed: bool) {
+    let can_edit = app
+        .session
+        .as_ref()
+        .and_then(|s| s.entry(id).map(|e| s.can_edit(&e.row.vault_id)))
+        .unwrap_or(false);
+    for pk in &d.passkeys {
+        let w = ui.available_width();
+        let (rect, _) = ui.allocate_exact_size(vec2(w, 56.0), Sense::hover());
+        let p = ui.painter().clone();
+        p.rect_filled(rect, 8.0, t.overlay);
+        parts::text(
+            &p,
+            rect.left_top() + vec2(14.0, 10.0),
+            Align2::LEFT_TOP,
+            &format!("Passkey · {}", pk.rp_id),
+            W::Medium,
+            11.0,
+            t.subtle,
+        );
+        let made = when(&pk.created_at);
+        let text = if made.is_empty() {
+            pk.label().to_string()
+        } else {
+            format!("{} · made {made}", pk.label())
+        };
+        parts::text(
+            &p,
+            rect.left_bottom() + vec2(14.0, -12.0),
+            Align2::LEFT_BOTTOM,
+            &parts::fit(&p, &text, W::Regular, 14.0, rect.width() - 70.0),
+            W::Regular,
+            14.0,
+            t.text,
+        );
+        if !can_edit || trashed {
+            ui.add_space(4.0);
+            continue;
+        }
+        let r = Rect::from_center_size(
+            egui::pos2(rect.max.x - 23.0, rect.center().y),
+            vec2(30.0, 30.0),
+        );
+        let delete = ui
+            .scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
+                parts::icon_button(ui, t, Icon::Trash, "Delete passkey")
+            })
+            .inner
+            .clicked();
+        if delete {
+            let mut next = d.clone();
+            next.passkeys
+                .retain(|k| k.credential_id != pk.credential_id);
+            result(
+                app,
+                |s| s.update(id, next),
+                "Passkey deleted. History keeps the old version",
+            );
+        }
+        ui.add_space(4.0);
+    }
+}
+
 /// A multi-line secret: an env file (values hidden per line) or a note's text.
 fn env_block(ui: &mut Ui, t: &Theme, app: &mut App, f: &Field) {
     let shown = app.revealed.iter().any(|r| r == &f.id);
@@ -506,6 +572,11 @@ fn changes(d: &ItemData, older: Option<&ItemData>) -> String {
     }
     if d.notes != o.notes {
         out.push("notes".into());
+    }
+    if d.passkeys.len() > o.passkeys.len() {
+        out.push("passkey added".into());
+    } else if d.passkeys != o.passkeys {
+        out.push("passkeys".into());
     }
     for f in &d.fields {
         match o.field(&f.id) {

@@ -302,6 +302,9 @@ pub fn fast(s: Option<&Session>, ask: &crate::ipc::Ask) -> Option<(Value, Option
             let s = s?;
             crate::settings::run_allowed(&rule).then(|| (run_answer(s, refs), None))
         }
+        Ask::PasskeyCreate { .. } | Ask::PasskeyGet { .. } => {
+            crate::passkeys::fast(s, ask).map(|v| (v, None))
+        }
         _ => None,
     }
 }

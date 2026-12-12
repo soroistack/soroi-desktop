@@ -219,17 +219,135 @@ async function clearError(tabId) {
   }
 }
 
+// Passkeys need a script in every https page, so they are off until the person turns them on
+// from the toolbar button's menu. That grants the host permission and registers the scripts.
+const PASSKEY_ORIGINS = ["https://*/*", "http://localhost/*"];
+const PASSKEY_SCRIPTS = [
+  { id: "passkeys-page", js: ["passkeys-page.js"], world: "MAIN" },
+  { id: "passkeys-bridge", js: ["passkeys-bridge.js"] },
+].map((script) => ({ ...script, matches: PASSKEY_ORIGINS, runAt: "document_start", allFrames: false }));
+const passkeyRequests = new Map();
+
+const passkeysAllowed = () => chrome.permissions.contains({ origins: PASSKEY_ORIGINS });
+
+async function syncPasskeyScripts() {
+  const on = await passkeysAllowed();
+  const ids = PASSKEY_SCRIPTS.map((script) => script.id);
+  const registered = await chrome.scripting.getRegisteredContentScripts({ ids });
+  if (on && registered.length < ids.length) {
+    if (registered.length) await chrome.scripting.unregisterContentScripts({ ids: registered.map((r) => r.id) });
+    await chrome.scripting.registerContentScripts(PASSKEY_SCRIPTS);
+  } else if (!on && registered.length) {
+    await chrome.scripting.unregisterContentScripts({ ids: registered.map((r) => r.id) });
+  }
+  chrome.contextMenus.update("passkeys", { checked: on }, () => void chrome.runtime.lastError);
+  return on;
+}
+
+async function setPasskeys(on) {
+  // The browser asks the person. It must be the first call after the click.
+  if (on) await chrome.permissions.request({ origins: PASSKEY_ORIGINS });
+  else await chrome.permissions.remove({ origins: PASSKEY_ORIGINS });
+  await syncPasskeyScripts();
+}
+
+const textBytes = (text) => new TextEncoder().encode(text);
+
+function toB64url(bytes) {
+  let text = "";
+  for (const b of new Uint8Array(bytes)) text += String.fromCharCode(b);
+  return btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+// The WebAuthn rule: the RP id is the page's host or a parent domain of it.
+function rpAllowed(rpId, url) {
+  const host = url.hostname;
+  const secure = url.protocol === "https:" || (url.protocol === "http:" && host === "localhost");
+  if (!secure || !rpId) return false;
+  return host === rpId || (rpId.includes(".") && host.endsWith(`.${rpId}`));
+}
+
+const pageError = (name, message) => ({ ok: false, error: name, message });
+
+// Builds clientDataJSON from the tab's real origin, never from what the page says, and sends
+// only its hash to the app. The app signs; the key never leaves it.
+async function passkey(msg, sender) {
+  if (!sender.tab || sender.frameId !== 0 || !sender.url) return { fallback: true };
+  const url = new URL(sender.url);
+  const origin = url.origin;
+  const request = JSON.parse(msg.request);
+  const rpId = String(request.rpId || url.hostname).toLowerCase();
+  if (!rpAllowed(rpId, url)) return pageError("SecurityError", "This site may not use that passkey domain.");
+  const clientDataJSON = JSON.stringify({
+    type: msg.kind === "create" ? "webauthn.create" : "webauthn.get",
+    challenge: request.challenge,
+    origin,
+    crossOrigin: false,
+  });
+  const clientDataHash = toB64url(await crypto.subtle.digest("SHA-256", textBytes(clientDataJSON)));
+  const requestId = toB64url(crypto.getRandomValues(new Uint8Array(12)));
+  const key = `${sender.tab.id}:${msg.id}`;
+  passkeyRequests.set(key, requestId);
+  const appRequest =
+    msg.kind === "create"
+      ? {
+          type: "passkeyCreate",
+          requestId,
+          origin,
+          rpId,
+          rpName: String(request.rpName || ""),
+          user: request.user,
+          algorithms: request.algorithms,
+          exclude: request.exclude,
+          clientDataHash,
+        }
+      : { type: "passkeyGet", requestId, origin, rpId, allow: request.allow, clientDataHash };
+  let answer;
+  try {
+    answer = await ask(appRequest);
+  } catch {
+    // No app, or it closed: the browser's own dialog takes over.
+    return { fallback: true };
+  } finally {
+    passkeyRequests.delete(key);
+  }
+  if (answer.ok) return { ...answer, clientDataJSON: toB64url(textBytes(clientDataJSON)) };
+  if (answer.fallback) return { fallback: true };
+  if (answer.excluded) return pageError("InvalidStateError", answer.error);
+  if (!answer.cancelled) await showError(sender.tab.id, answer.error || "Secrets could not use the passkey.");
+  return pageError("NotAllowedError", answer.error);
+}
+
+function abortPasskey(msg, sender) {
+  const requestId = sender.tab && passkeyRequests.get(`${sender.tab.id}:${msg.id}`);
+  if (requestId) ask({ type: "passkeyCancel", requestId }).catch(() => undefined);
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (sender.id !== chrome.runtime.id || !msg) return false;
+  if (msg.type === "passkey") {
+    passkey(msg, sender).then(sendResponse, () => sendResponse({ fallback: true }));
+    return true;
+  }
+  if (msg.type === "passkey-abort") abortPasskey(msg, sender);
+  return false;
+});
+
 function createMenus() {
   const documentUrlPatterns = ["http://*/*", "https://*/*"];
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({ id: "fill", title: "Fill with Secrets", contexts: ["page", "editable"], documentUrlPatterns });
     chrome.contextMenus.create({ id: "generate", title: "Generate password", contexts: ["editable"], documentUrlPatterns });
     chrome.contextMenus.create({ id: "save", title: "Save this login", contexts: ["page", "editable"], documentUrlPatterns });
+    chrome.contextMenus.create({ id: "passkeys", title: "Use Secrets for passkeys", type: "checkbox", contexts: ["action"] });
+    syncPasskeyScripts();
   });
 }
 
 chrome.runtime.onInstalled.addListener(createMenus);
 chrome.runtime.onStartup.addListener(createMenus);
+chrome.permissions.onAdded.addListener(() => syncPasskeyScripts());
+chrome.permissions.onRemoved.addListener(() => syncPasskeyScripts());
 
 chrome.action.onClicked.addListener((tab) => run("fill", tab));
 
@@ -240,6 +358,10 @@ chrome.commands.onCommand.addListener(async (command, tab) => {
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId === "passkeys") {
+    setPasskeys(info.checked).catch(() => syncPasskeyScripts());
+    return;
+  }
   if (!(info.menuItemId in actions)) return;
   if (info.frameId) {
     if (tab) showError(tab.id, "Secrets fills only the main page, not embedded frames.");

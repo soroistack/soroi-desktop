@@ -7539,6 +7539,7 @@ dependencies = [
  "ed25519-dalek",
  "getrandom 0.4.3",
  "hkdf",
+ "p256",
  "serde_json",
  "sha2",
  "unicode-normalization",

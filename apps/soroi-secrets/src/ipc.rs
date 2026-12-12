@@ -79,6 +79,58 @@ pub enum Ask {
     AutoType {
         window: Window,
     },
+    /// A site asks for a new passkey (`navigator.credentials.create`). See PROTOCOL.md.
+    #[serde(rename_all = "camelCase")]
+    PasskeyCreate {
+        request_id: String,
+        origin: String,
+        rp_id: String,
+        #[serde(default)]
+        rp_name: String,
+        user: PasskeyUser,
+        #[serde(default)]
+        algorithms: Vec<i64>,
+        #[serde(default)]
+        exclude: Vec<String>,
+        client_data_hash: String,
+    },
+    /// A site asks to sign in with a passkey (`navigator.credentials.get`).
+    #[serde(rename_all = "camelCase")]
+    PasskeyGet {
+        request_id: String,
+        origin: String,
+        rp_id: String,
+        #[serde(default)]
+        allow: Vec<String>,
+        client_data_hash: String,
+    },
+    /// The page gave up on a passkey request: close its window.
+    #[serde(rename_all = "camelCase")]
+    PasskeyCancel {
+        request_id: String,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PasskeyUser {
+    /// The user handle, base64url.
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub display_name: String,
+}
+
+impl Ask {
+    pub fn passkey_request(&self) -> Option<&str> {
+        match self {
+            Ask::PasskeyCreate { request_id, .. } | Ask::PasskeyGet { request_id, .. } => {
+                Some(request_id)
+            }
+            _ => None,
+        }
+    }
 }
 
 impl Drop for Ask {
@@ -110,6 +162,11 @@ pub fn error(text: &str) -> Value {
 
 pub fn cancelled() -> Value {
     json!({ "ok": false, "error": "Cancelled", "cancelled": true })
+}
+
+/// The page should ask the browser instead: its own passkeys, a phone or a security key.
+pub fn fallback() -> Value {
+    json!({ "ok": false, "error": "Use another passkey app", "fallback": true })
 }
 
 /// Sends one request to the running app and waits for the answer. Err when no app listens.
@@ -267,6 +324,16 @@ mod tests {
                 token: Some("t".into()),
             }
         );
+        let p: Ask = serde_json::from_str(
+            r#"{"type":"passkeyGet","requestId":"r1","origin":"https://webauthn.io","rpId":"webauthn.io","allow":[],"clientDataHash":"h"}"#,
+        )
+        .unwrap();
+        assert_eq!(p.passkey_request(), Some("r1"));
+        let c: Ask = serde_json::from_str(
+            r#"{"type":"passkeyCreate","requestId":"r2","origin":"https://webauthn.io","rpId":"webauthn.io","user":{"id":"dQ","name":"me"},"algorithms":[-8,-7],"clientDataHash":"h"}"#,
+        )
+        .unwrap();
+        assert!(matches!(c, Ask::PasskeyCreate { .. }));
         let r: Ask = serde_json::from_str(
             r#"{"type":"run","cwd":"/p","command":["npm","start"],"refs":["secret://a/b"]}"#,
         )
