@@ -2013,6 +2013,20 @@
   ],
   "soroi-secrets": [
     {
+      "version": "0.4.0",
+      "date": "2026-12-12",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Focus the auto-type window with lua Hyprland configs"
+        },
+        {
+          "kind": "new",
+          "text": "Add passkeys to secrets desktop and extension"
+        }
+      ]
+    },
+    {
       "version": "0.3.0",
       "date": "2026-12-09",
       "changes": [
