@@ -3,24 +3,24 @@
 class SoroiSecrets < Formula
   desc "End-to-end encrypted password manager with fill on request and secret:// for commands"
   homepage "https://desktop.soroi.dev/secrets"
-  version "0.3.0"
+  version "0.4.0"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-secrets-v0.3.0/soroi-secrets-v0.3.0-aarch64-apple-darwin.tar.gz"
-      sha256 "d24c3720bb4f7f19018e9337bf12af96296f95bc29a8299f97b69783bfc15b81"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-secrets-v0.4.0/soroi-secrets-v0.4.0-aarch64-apple-darwin.tar.gz"
+      sha256 "490cb643d189e7a0c7b7ffa57a29c3aea1bf2e527fb60a8a92502b46a7df9534"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-secrets-v0.3.0/soroi-secrets-v0.3.0-x86_64-apple-darwin.tar.gz"
-      sha256 "3ee1a9e69e8cc6897fe72318796ccd554698e068d5d7ded1db8ad3e2997f0547"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-secrets-v0.4.0/soroi-secrets-v0.4.0-x86_64-apple-darwin.tar.gz"
+      sha256 "d4de9a3133d050cf6dfb54435d02f550af6ff0328b9b7f5c4614522ffcc5033a"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-secrets-v0.3.0/soroi-secrets-v0.3.0-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "d93d72a7ee67ec0de07b34a15899fa3951a13fd60b8b7cea9a63b76feac565ad"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-secrets-v0.4.0/soroi-secrets-v0.4.0-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "2dc0b20f680323524e8e9c44f25baa4c8de87dc7b2931445690e41737dd2cf60"
     end
   end
 
