@@ -563,9 +563,9 @@ impl App {
             .clone()
     }
 
-    /// Opens the task's newest preview in the browser or the default viewer.
+    /// Opens the task's newest preview in the browser or the default viewer. A page beats a picture.
     pub fn open_preview(&mut self, id: u64) {
-        match self.task(id).and_then(|t| t.previews.last().cloned()) {
+        match self.task(id).and_then(|t| crate::model::main_preview(&t.previews).cloned()) {
             Some(p) => {
                 views::markdown::open(&p);
                 self.say(&format!("Opening {}", format::line(&p, 60)));
@@ -2070,15 +2070,16 @@ impl App {
                 if let Some(last) = s.lines().map(str::trim).rfind(|l| !l.is_empty()) {
                     t.status = format::line(last, 300);
                 }
-                for p in crate::model::previews(&s) {
-                    t.previews.retain(|x| *x != p);
-                    t.previews.push(p);
+                // New preview lines make the older ones out of date, so Ctrl P never opens an old picture.
+                let mut shots = crate::model::previews(&s);
+                if !shots.is_empty() {
+                    shots.dedup();
+                    shots.truncate(6);
+                    t.previews = shots;
                 }
                 if let Some(id) = crate::model::ticket(&s) {
                     t.ticket = id;
                 }
-                let keep = t.previews.len().saturating_sub(6);
-                t.previews.drain(..keep);
                 t.push(Kind::Claude, &s);
             }
             E::Tool { name, summary } => {

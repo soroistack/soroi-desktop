@@ -590,6 +590,16 @@ pub fn previews(text: &str) -> Vec<String> {
     text.lines().filter_map(preview_of).collect()
 }
 
+/// The preview Ctrl P opens: the first page, server or file that is not a picture, else the first picture.
+pub fn main_preview(previews: &[String]) -> Option<&String> {
+    previews.iter().find(|p| !is_image(p)).or(previews.first())
+}
+
+fn is_image(path: &str) -> bool {
+    let ext = std::path::Path::new(path).extension().map(|e| e.to_string_lossy().to_lowercase());
+    matches!(ext.as_deref(), Some("png" | "jpg" | "jpeg" | "gif" | "webp"))
+}
+
 /// Reads the `result:`, `needs input:` or `failed:` line Claude ends its turn with.
 pub fn outcome(text: &str) -> Outcome {
     let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
@@ -677,6 +687,11 @@ mod tests {
         assert_eq!(previews(text), vec!["http://localhost:5173/x", "/tmp/a.png"]);
         assert_eq!(without_marker(text), "Done.");
         assert_eq!(previews("preview: [page](https://a.dev/p)"), vec!["https://a.dev/p"]);
+        let shots = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let both = shots(&["/tmp/a.png", "http://localhost:5173/x", "/tmp/r.html"]);
+        assert_eq!(main_preview(&both).map(String::as_str), Some("http://localhost:5173/x"));
+        assert_eq!(main_preview(&shots(&["/tmp/a.PNG", "/tmp/b.png"])).map(String::as_str), Some("/tmp/a.PNG"));
+        assert_eq!(main_preview(&[]), None);
         let text = "Fixed.\n**Ticket:** `KAA-50` Dispatch\nresult: done";
         assert_eq!(ticket(text).as_deref(), Some("KAA-50"));
         assert_eq!(without_marker(text), "Fixed.");

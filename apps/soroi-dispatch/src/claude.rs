@@ -32,10 +32,11 @@ still open (like the release) in the result line.\n\
 When the user can look at what you made (a page, a UI change, a picture, a document), add one line \
 for each thing to look at, at most 3, just before the last line:\n\
 preview: <URL or absolute file path>\n\
-Give the URL of a running dev server or of the deployed page when there is one. For a small visual \
-change, you can also save a PNG screenshot and give its path. Point only at what already exists: \
-a preview line never needs an extra tool, skill or review step. Leave it out when there is nothing \
-to look at.\n\
+Give the URL of a running dev server or of the deployed page, or the path of the HTML file, \
+document or report, when there is one. Give a PNG screenshot only for a small visual change with \
+nothing else to open. Your newest preview lines replace all older ones, so repeat one that still \
+counts. Point only at what already exists: a preview line never needs an extra tool, skill or \
+review step. Leave it out when there is nothing to look at.\n\
 When you learn that the task belongs to an issue or ticket (from the user, a branch name, a commit, \
 Linear, GitHub or any other tracker), add one line with its id, like the id people say aloud:\n\
 ticket: <id, like KAA-50 or #123>\n\
