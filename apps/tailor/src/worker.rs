@@ -118,7 +118,7 @@ fn save_hypr(paths: &Paths, provider: Provider, s: &Sidecar) -> Result<String, S
     Ok(String::new())
 }
 
-fn apply(paths: &Paths, provider: Provider, change: &Change, sidecar: &Sidecar) -> Result<String, String> {
+pub fn apply(paths: &Paths, provider: Provider, change: &Change, sidecar: &Sidecar) -> Result<String, String> {
     let live = paths.live;
     match change {
         Change::Gtk(set) => gtk::apply(paths, set).map(|_| String::new()),

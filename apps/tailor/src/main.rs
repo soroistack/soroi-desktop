@@ -17,6 +17,12 @@ const USAGE: &str = "usage: tailor [--page <name>] [--theme <name>] [--demo]
   --theme   Tailor's own colors: system (default), rose-pine, rose-pine-moon, rose-pine-dawn,
             catppuccin-mocha, catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
   --demo    Shows made-up settings and changes nothing, for screenshots.
+  --status  Prints the color scheme, themes, fonts, keyboard layouts, night light and default apps.
+  --set     Changes one setting without a window:
+              scheme dark|light|default
+              night off|on|schedule
+              keyboard <layouts, like us,ru>
+              default browser|mail|files|terminal|text|images|video|music|pdf|sheets|docs <app>
   --print   Prints the tailor.lua that Tailor would write from the current settings.
 
 Every change applies at once. GTK settings go to gsettings and settings.ini, Qt settings to
@@ -39,6 +45,11 @@ fn main() -> Result<(), String> {
             println!("tailor {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
+        Some("--status") => {
+            print_status(&state::read(&sys::Paths::system()));
+            return Ok(());
+        }
+        Some("--set") => return set(&args[1..]),
         Some("--print") => {
             let s = state::read(&sys::Paths::system());
             print!("{}", sys::hypr::render(&s.sidecar()));
@@ -78,4 +89,92 @@ fn icon() -> Option<egui::IconData> {
     }
     buf.truncate(info.buffer_size());
     Some(egui::IconData { rgba: buf, width: info.width, height: info.height })
+}
+
+fn print_status(s: &state::Snapshot) {
+    let g = &s.gtk;
+    println!("scheme    {}", g.scheme.label());
+    println!("theme     {}  icons {}", g.theme, g.icons);
+    println!("font      {}  monospace {}", g.font, g.mono);
+    println!("cursor    {} {}", g.cursor, g.cursor_size);
+    let variant = if s.input.kb_variant.is_empty() { String::new() } else { format!(" ({})", s.input.kb_variant) };
+    println!("keyboard  {}{variant}", s.input.kb_layout);
+    println!("night     {}, {} K", s.night.mode.label(), s.night.temperature);
+    for c in &s.apps {
+        let name = c.current.as_ref().and_then(|id| c.apps.iter().find(|a| &a.id == id)).map_or("not set", |a| a.name.as_str());
+        println!("default   {}: {name}", c.cat.label());
+    }
+}
+
+/// `--set`: the same changes the pages make.
+fn set(args: &[String]) -> Result<(), String> {
+    use sys::apps::Cat;
+    use worker::Change;
+    let paths = sys::Paths::system();
+    let s = state::read(&paths);
+    let mut sidecar = s.sidecar();
+    let arg = |i: usize| args.get(i).map(|a| a.trim().to_lowercase()).ok_or("--set needs a setting and a value");
+    let change = match arg(0)?.as_str() {
+        "scheme" => Change::Gtk(sys::gtk::Set::Scheme(match arg(1)?.as_str() {
+            "dark" => sys::gtk::Scheme::Dark,
+            "light" => sys::gtk::Scheme::Light,
+            "default" => sys::gtk::Scheme::Default,
+            _ => return Err("scheme takes dark, light or default".into()),
+        })),
+        "night" => {
+            let mode = match arg(1)?.as_str() {
+                "off" => sys::light::Mode::Off,
+                "on" => sys::light::Mode::Always,
+                "schedule" => sys::light::Mode::Schedule,
+                _ => return Err("night takes off, on or schedule".into()),
+            };
+            sidecar.night_light = mode != sys::light::Mode::Off;
+            Change::Night(sys::light::Night { mode, ..s.night.clone() })
+        }
+        "keyboard" => {
+            let layouts = arg(1)?.replace(' ', "");
+            // One variant per layout. Keep the old variants of the layouts that stay.
+            let old: Vec<(&str, &str)> = s.input.kb_layout.split(',').zip(s.input.kb_variant.split(',').chain(std::iter::repeat(""))).collect();
+            let variants: Vec<&str> = layouts.split(',').map(|l| old.iter().find(|(o, _)| *o == l).map_or("", |(_, v)| *v)).collect();
+            let input = sys::hypr::Input { kb_layout: layouts.clone(), kb_variant: variants.join(","), ..s.input.clone() };
+            sidecar.input = input.clone();
+            Change::Input(input)
+        }
+        "default" => {
+            let cat = [
+                ("browser", Cat::Browser),
+                ("mail", Cat::Mail),
+                ("files", Cat::Files),
+                ("terminal", Cat::Terminal),
+                ("text", Cat::Text),
+                ("images", Cat::Images),
+                ("video", Cat::Video),
+                ("music", Cat::Music),
+                ("pdf", Cat::Pdf),
+                ("sheets", Cat::Sheets),
+                ("docs", Cat::Docs),
+            ]
+            .into_iter()
+            .find(|(k, _)| *k == arg(1).unwrap_or_default())
+            .map(|(_, c)| c)
+            .ok_or("default takes browser, mail, files, terminal, text, images, video, music, pdf, sheets or docs")?;
+            let want = args.get(2..).ok_or("default needs an app")?.join(" ").to_lowercase();
+            let choice = s.apps.iter().find(|c| c.cat == cat).ok_or("no apps for this")?;
+            let app = choice
+                .apps
+                .iter()
+                .find(|a| a.id.to_lowercase() == want || a.name.to_lowercase() == want)
+                .or_else(|| choice.apps.iter().find(|a| a.name.to_lowercase().contains(&want)))
+                .ok_or_else(|| {
+                    let names: Vec<&str> = choice.apps.iter().map(|a| a.name.as_str()).collect();
+                    format!("no app like \"{want}\"; it can be {}", names.join(", "))
+                })?;
+            println!("{}: {}", cat.label(), app.name);
+            Change::Default(cat, app.id.clone())
+        }
+        other => return Err(format!("unknown setting {other}")),
+    };
+    let note = worker::apply(&paths, s.provider, &change, &sidecar)?;
+    println!("{}", if note.is_empty() { "Saved." } else { &note });
+    Ok(())
 }
