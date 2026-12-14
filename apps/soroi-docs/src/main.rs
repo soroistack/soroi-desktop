@@ -22,11 +22,13 @@ mod zip;
 use eframe::egui;
 
 const USAGE: &str = "usage: soroi-docs [file.docx] [--doc <title or id>] [--demo] [--theme <name>] [--list]
+       soroi-docs --print <file.docx>
 
   file.docx  Opens a Word file as a new document.
   --doc      Opens the document with this title or id. Without it, Docs opens the newest document.
   --demo     Shows made-up documents kept in memory, for screenshots. Nothing is saved.
   --list     Opens on the list of documents.
+  --print    Prints the text of a Word file, with # before headings and - before list items.
   --theme    system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
              catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
 
@@ -55,6 +57,7 @@ fn main() -> Result<(), String> {
             println!("soroi-docs {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
+        Some("--print") => return print_file(args.get(1).ok_or("--print needs a file")?),
         _ => {}
     }
     let opts = app::Options::parse(&args).unwrap_or_else(|e| {
@@ -90,4 +93,21 @@ fn icon() -> Option<egui::IconData> {
     }
     buf.truncate(info.buffer_size());
     Some(egui::IconData { rgba: buf, width: info.width, height: info.height })
+}
+
+fn print_file(path: &str) -> Result<(), String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    let (d, _) = docx::import(&bytes)?;
+    for b in &d.blocks {
+        match b {
+            doc::Block::Para(p) => match &p.kind {
+                doc::Kind::Heading(n) => println!("{} {}", "#".repeat(*n as usize), p.text),
+                doc::Kind::Item { depth, .. } => println!("{}- {}", "  ".repeat(*depth as usize), p.text),
+                _ => println!("{}", p.text),
+            },
+            doc::Block::Other(v) => println!("{}", doc::json::node_text(v)),
+            doc::Block::PageBreak | doc::Block::Rule => println!("---"),
+        }
+    }
+    Ok(())
 }
