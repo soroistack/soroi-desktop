@@ -159,6 +159,16 @@
   ],
   "burrow": [
     {
+      "version": "0.9.0",
+      "date": "2026-12-14",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Open Soroi Files in Burrow like a network share"
+        }
+      ]
+    },
+    {
       "version": "0.8.1",
       "date": "2026-12-11",
       "changes": [
