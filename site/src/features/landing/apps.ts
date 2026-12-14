@@ -12,6 +12,7 @@ import latchIcon from "~/assets/icons/latch.svg";
 import lineupIcon from "~/assets/icons/lineup.svg";
 import lookoutIcon from "~/assets/icons/lookout.svg";
 import mailroomIcon from "~/assets/icons/mailroom.svg";
+import mcpIcon from "~/assets/icons/mcp.svg";
 import manifestIcon from "~/assets/icons/manifest.svg";
 import mooringsIcon from "~/assets/icons/moorings.svg";
 import notesIcon from "~/assets/icons/notes.svg";
@@ -367,6 +368,22 @@ export const APPS: DesktopApp[] = [
     systems: "Linux and macOS",
     dir: "soroi-dispatch",
     install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-dispatch`,
+  },
+  {
+    id: "mcp",
+    name: "MCP",
+    job: "Apps for your AI",
+    group: "system",
+    summary:
+      "One MCP server that lets your AI app use the Soroi apps you have installed. Ask Claude, Codex, Cursor or any other app that speaks MCP to find a file, clear disk space, update your apps or find a scene in a video.",
+    facts: [
+      ["All apps", "Burrow, Headroom, Upkeep, Matinee, Dispatch, Notes, Lookout, Earshot and more. Apps you have not installed add no tools."],
+      ["Local", "It runs on your computer and calls each app's own command line. Your AI app sees only what its tools return."],
+      ["Setup", "Install it, then add a stdio server with the command soroi-mcp to your AI app, like claude mcp add --scope user soroi-desktop -- soroi-mcp."],
+    ],
+    icon: mcpIcon,
+    systems: "Linux and macOS. The video tools need ffmpeg.",
+    dir: "soroi-mcp",
   },
   {
     id: "tidings",

@@ -24,10 +24,10 @@ export function Nav() {
           Setup
         </a>
         <a
-          href="/#claude"
+          href="/#ai"
           className="hidden rounded-lg px-3 py-2 hover:bg-hl-low hover:text-text focus-visible:outline-2 focus-visible:outline-iris md:block"
         >
-          Claude
+          AI
         </a>
         <a
           href="/#platforms"

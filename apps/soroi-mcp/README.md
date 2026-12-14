@@ -1,6 +1,7 @@
 # soroi-mcp
 
-An MCP server that gives Claude the Soroi Desktop apps on this computer. Ask in a Claude chat:
+An MCP server that gives your AI app the Soroi Desktop apps on this computer. Any app that speaks
+MCP works: Claude, Codex, Cursor, Gemini CLI and others. Ask in a chat:
 
 - "find my tax pdf in Downloads" (Burrow)
 - "check what's using my space and what we could clear" (Headroom, then Burrow's trash)
@@ -13,7 +14,7 @@ Each tool runs the app's own command line, like `burrow --find` or `headroom --p
 are not installed add no tools. Tools that open a window show it on your screen; nothing is
 installed or deleted without you.
 
-## Add it to Claude
+## Add it to your AI app
 
 Claude Code:
 
@@ -26,6 +27,14 @@ Claude Desktop, in `claude_desktop_config.json`:
 ```json
 { "mcpServers": { "soroi-desktop": { "command": "soroi-mcp" } } }
 ```
+
+Codex:
+
+```
+codex mcp add soroi-desktop -- soroi-mcp
+```
+
+Other apps: add a stdio server with the command `soroi-mcp`.
 
 The video tools need `ffmpeg`.
 

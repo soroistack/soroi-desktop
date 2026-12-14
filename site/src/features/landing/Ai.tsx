@@ -15,19 +15,20 @@ const ASKS: [string, string][] = [
   ["Notes", "Write down what we found in a new note."],
 ];
 
-export function Claude() {
+export function Ai() {
   const helper = useAurHelper();
   return (
-    <section id="claude" className="scroll-mt-8 border-t border-hl-low">
+    <section id="ai" className="scroll-mt-8 border-t border-hl-low">
       <div className="mx-auto grid max-w-6xl grid-cols-1 gap-12 px-4 py-20 sm:px-6 lg:grid-cols-12 lg:gap-16">
         <div className="min-w-0 lg:col-span-5">
-          <h2 className="text-3xl font-bold tracking-tight">Ask Claude to use your apps</h2>
+          <h2 className="text-3xl font-bold tracking-tight">Ask your AI to use your apps</h2>
           <p className="mt-4 max-w-xl text-lg leading-relaxed text-pretty text-subtle">
-            soroi-mcp gives Claude Code and Claude Desktop the apps you have installed. Claude finds, reads and
-            opens things for you. Claude Code asks before it uses a tool, and updates still wait for you in Upkeep.
+            soroi-mcp is an MCP server, so any AI app that speaks MCP can use the apps you have installed: Claude,
+            Codex, Cursor, Gemini CLI and others. It finds, reads and opens things for you. Most AI apps ask before
+            they use a tool, and updates still wait for you in Upkeep.
           </p>
           <div className="mt-8">
-            <Command text={`${helper} -S soroi-mcp-bin\nclaude mcp add --scope user soroi-desktop -- soroi-mcp`} />
+            <Command text={`${helper} -S soroi-mcp-bin`} />
           </div>
           <div className="mt-3 flex items-start justify-between gap-4">
             <p className="font-mono text-xs text-muted">soroi-mcp {MCP_VERSION} · video tools need ffmpeg</p>
@@ -37,6 +38,9 @@ export function Claude() {
           <Command text={`curl -fsSL ${SITE}/install.sh | sh -s -- --deb soroi-mcp`} />
           <h3 className="mt-6 mb-2 font-mono text-sm text-iris">macOS</h3>
           <Command text="brew install soroistack/soroi-desktop/soroi-mcp" />
+          <h3 className="mt-8 mb-2 font-mono text-sm text-iris">Add it to your AI app</h3>
+          <Command text={"claude mcp add --scope user soroi-desktop -- soroi-mcp\ncodex mcp add soroi-desktop -- soroi-mcp"} />
+          <p className="mt-3 text-sm text-muted">Other apps: add a stdio server with the command soroi-mcp.</p>
         </div>
         <dl className="divide-y divide-hl-low border-y border-hl-low lg:col-span-7">
           {ASKS.map(([app, ask]) => (

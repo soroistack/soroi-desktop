@@ -8,16 +8,21 @@ use serde_json::{Value, json};
 
 const USAGE: &str = "usage: soroi-mcp
 
-An MCP server over stdin and stdout. It gives Claude the tools of the Soroi Desktop apps that are
-installed: find files with Burrow, disk usage with Headroom, updates with Upkeep, tasks in
-Dispatch, frames and subtitles of videos for Matinee, and more. Apps that are not installed
-add no tools.
+An MCP server over stdin and stdout. It gives any AI app that speaks MCP the tools of the
+Soroi Desktop apps that are installed: find files with Burrow, disk usage with Headroom,
+updates with Upkeep, tasks in Dispatch, frames and subtitles of videos for Matinee, and more.
+Apps that are not installed add no tools.
 
 Add it to Claude Code:
   claude mcp add --scope user soroi-desktop -- soroi-mcp
 
 Add it to Claude Desktop, in claude_desktop_config.json:
-  \"mcpServers\": { \"soroi-desktop\": { \"command\": \"soroi-mcp\" } }";
+  \"mcpServers\": { \"soroi-desktop\": { \"command\": \"soroi-mcp\" } }
+
+Add it to Codex:
+  codex mcp add soroi-desktop -- soroi-mcp
+
+Other apps: add a stdio server with the command soroi-mcp.";
 
 /// The newest MCP version this server knows. A client that asks for another one gets this.
 const PROTOCOL: &str = "2025-06-18";

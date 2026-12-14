@@ -636,7 +636,7 @@ pub fn call(name: &str, args: &Value) -> Result<Vec<Value>, String> {
         "tidings_notify" => {
             let summary = s("summary");
             let body = s("body");
-            let mut a = vec!["send", "--app", "Claude", &summary];
+            let mut a = vec!["send", "--app", "AI", &summary];
             if !body.is_empty() {
                 a.push(&body);
             }

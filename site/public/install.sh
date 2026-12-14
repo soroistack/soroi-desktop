@@ -15,7 +15,7 @@ TARGET="x86_64-unknown-linux-gnu"
 APT_REPO="https://apt.soroi.dev"
 KEYRING="/usr/share/keyrings/soroi-archive-keyring.gpg"
 SOURCES="/etc/apt/sources.list.d/soroi.sources"
-APPS="backdrop beacon burrow dayglass earshot gangway headroom lineup lookout mailroom manifest matinee moorings pinhole skyline soroi-dispatch soroi-notes swarm tailor tether tidings uplink viewfinder"
+APPS="backdrop beacon burrow dayglass earshot gangway headroom lineup lookout mailroom manifest matinee moorings pinhole skyline soroi-dispatch soroi-mcp soroi-notes swarm tailor tether tidings uplink viewfinder"
 # A package can write files only root may write, and apt brings the dependencies.
 DEB_APPS="$APPS latch standby upkeep soroi-setup"
 deb=0
@@ -51,6 +51,7 @@ refusal() {
 also_needs() {
   case "$1" in
     backdrop) say "awww" ;;
+    soroi-mcp) say "ffmpeg for the video tools" ;;
     lineup) say "Hyprland" ;;
     tailor) say "Hyprland and brightnessctl" ;;
     uplink) say "NetworkManager" ;;
@@ -152,8 +153,8 @@ main() {
   refused=""
   wanted_apps=""
   for app in "$@"; do
-    # The website calls Notes "notes" and Dispatch "dispatch". Their packages and binaries keep the soroi- prefix.
-    case "$app" in notes | dispatch) app="soroi-$app" ;; esac
+    # The website calls Notes "notes", Dispatch "dispatch" and MCP "mcp". Their packages and binaries keep the soroi- prefix.
+    case "$app" in notes | dispatch | mcp) app="soroi-$app" ;; esac
     why=$(refusal "$app")
     if [ -n "$why" ]; then
       refused="$refused
