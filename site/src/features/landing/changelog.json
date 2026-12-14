@@ -179,6 +179,16 @@
   ],
   "burrow": [
     {
+      "version": "0.11.2",
+      "date": "2026-12-14",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Draw the filter dropdown arrow in the file chooser"
+        }
+      ]
+    },
+    {
       "version": "0.11.1",
       "date": "2026-12-14",
       "changes": []
@@ -352,7 +362,7 @@
   "dayglass": [
     {
       "version": "0.4.2",
-      "date": "2026-12-14",
+      "date": "2026-12-15",
       "changes": []
     },
     {
