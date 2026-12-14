@@ -919,7 +919,7 @@
   "mailroom": [
     {
       "version": "0.5.1",
-      "date": "2026-12-14",
+      "date": "2026-12-15",
       "changes": []
     },
     {
@@ -2085,6 +2085,16 @@
     }
   ],
   "soroi-mcp": [
+    {
+      "version": "0.2.1",
+      "date": "2026-12-14",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "List soroi-mcp with the apps and name any ai app"
+        }
+      ]
+    },
     {
       "version": "0.2.0",
       "date": "2026-12-15",
