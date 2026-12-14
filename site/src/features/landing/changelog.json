@@ -903,6 +903,16 @@
   ],
   "mailroom": [
     {
+      "version": "0.5.0",
+      "date": "2026-12-14",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Print one caught mail with Mailroom --show"
+        }
+      ]
+    },
+    {
       "version": "0.4.1",
       "date": "2026-12-11",
       "changes": [
@@ -2173,7 +2183,7 @@
   "soroi-pdf": [
     {
       "version": "0.2.0",
-      "date": "2026-12-14",
+      "date": "2026-12-15",
       "changes": [
         {
           "kind": "new",
