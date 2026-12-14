@@ -16,11 +16,13 @@ mod wall;
 use eframe::egui;
 
 const USAGE: &str = "usage: backdrop [--apply | --daemon | --status] [--at HH:MM] [--theme <name>]
+       backdrop --set <image file or set name>
 
   (none)    Opens the window.
   --apply   Shows the image for this time once, then exits. Use it at login and on resume.
   --daemon  Keeps the image in step with the clock. Only one runs at a time.
   --status  Prints the picture or the set, the image for now and the next change.
+  --set     Shows this image from now on, or this set from the library, and saves it.
   --at      Pretends the clock shows this time (with --status or the window).
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
@@ -59,6 +61,7 @@ fn main() -> Result<(), String> {
             return Ok(());
         }
         Some("--daemon") => return rotation::daemon(),
+        Some("--set") => return set(&args[1..].join(" ")),
         Some("--status") => {
             status(app::now(at));
             return Ok(());
@@ -95,6 +98,29 @@ fn main() -> Result<(), String> {
 fn fail(e: &str) -> ! {
     eprintln!("backdrop: {e}\n\n{USAGE}");
     std::process::exit(2);
+}
+
+fn set(what: &str) -> Result<(), String> {
+    let mut s = settings::Settings::load();
+    let file = std::path::Path::new(what.trim());
+    if file.is_file() {
+        if !library::is_image(file) {
+            return Err(format!("{} is not an image", file.display()));
+        }
+        s.mode = settings::Mode::Picture;
+        s.picture = settings::Picture::File(std::fs::canonicalize(file).map_err(|e| e.to_string())?);
+    } else {
+        let set = library::find(&s.library, what.trim()).ok_or_else(|| {
+            let names: Vec<String> = library::scan_all(&s.library).into_iter().map(|x| x.name).collect();
+            format!("no image file or set named \"{what}\"; sets: {}", names.join(", "))
+        })?;
+        s.mode = settings::Mode::Timed;
+        s.set = set.name;
+    }
+    s.save();
+    let shown = rotation::apply_now(chrono::Local::now())?;
+    println!("Shows {}", shown.display());
+    Ok(())
 }
 
 fn status(now: chrono::DateTime<chrono::Local>) {
