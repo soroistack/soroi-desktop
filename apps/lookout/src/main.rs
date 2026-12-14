@@ -32,11 +32,11 @@ fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("-h" | "--help") => {
-            println!("{USAGE}");
+            print_out(USAGE);
             return Ok(());
         }
         Some("-V" | "--version") => {
-            println!("lookout {}", env!("CARGO_PKG_VERSION"));
+            print_out(&format!("lookout {}", env!("CARGO_PKG_VERSION")));
             return Ok(());
         }
         Some("--list") => {
@@ -79,8 +79,8 @@ fn print_list(args: &[String]) {
         eprintln!("lookout: cannot read system information");
         return;
     };
-    println!(
-        "CPU {:.0} %, memory {}, swap {}, load {:.2} {:.2} {:.2}, up {}",
+    let mut out = format!(
+        "CPU {:.0} %, memory {}, swap {}, load {:.2} {:.2} {:.2}, up {}\n",
         s.cpu_total,
         format::used_of(s.mem_used, s.mem_total),
         format::used_of(s.swap_used, s.swap_total),
@@ -89,13 +89,20 @@ fn print_list(args: &[String]) {
         s.load[2],
         format::uptime(s.uptime)
     );
-    println!("{:>7}  {:>9}  {:>7}  COMMAND", "CPU %", "MEMORY", "PID");
+    out += &format!("{:>7}  {:>9}  {:>7}  COMMAND", "CPU %", "MEMORY", "PID");
     for r in procs::rows(&s.procs, &view).iter().filter(|r| r.prefix.is_empty()).take(25) {
         let p = &s.procs[r.idx];
         let more = if r.descendants > 0 { format!(" (+{} processes)", r.descendants) } else { String::new() };
         let cmd: String = if p.cmd.is_empty() { p.name.clone() } else { p.cmd.chars().take(100).collect() };
-        println!("{:>7.1}  {:>9}  {:>7}  {cmd}{more}", r.usage.cpu, format::bytes_short(r.usage.mem), p.pid);
+        out += &format!("\n{:>7.1}  {:>9}  {:>7}  {cmd}{more}", r.usage.cpu, format::bytes_short(r.usage.mem), p.pid);
     }
+    print_out(&out);
+}
+
+/// Writes a line to stdout. `println!` panics when the reader is gone, like `lookout --list | head`.
+fn print_out(text: &str) {
+    use std::io::Write;
+    let _ = writeln!(std::io::stdout(), "{text}");
 }
 
 fn icon() -> Option<egui::IconData> {
