@@ -51,7 +51,9 @@ fn line(ui: &Ui, t: &Theme, r: Rect, s: &str) {
 /// A button that shows the current option and opens the list of all. Returns the option that was picked.
 fn dropdown(ui: &mut Ui, t: &Theme, label: &str, options: &[String], on: usize) -> Option<usize> {
     let short: String = if label.chars().count() > 34 { label.chars().take(32).chain("...".chars()).collect() } else { label.into() };
-    let resp = parts::button(ui, t, &short, Btn::Secondary, None, Some("\u{25be}"));
+    // Two spaces keep room for the arrow. Geist has no arrow glyph, so the arrow is drawn.
+    let resp = parts::button(ui, t, &short, Btn::Secondary, None, Some("  "));
+    parts::icon(ui.painter(), pos2(resp.rect.max.x - 18.0, resp.rect.center().y), Icon::Down, 12.0, t.text.gamma_multiply(0.7));
     let mut picked = None;
     Popup::menu(&resp).frame(parts::float_frame(t).inner_margin(6)).show(|ui| {
         ui.spacing_mut().item_spacing.y = 0.0;

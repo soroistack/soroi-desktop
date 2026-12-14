@@ -29,6 +29,7 @@ pub enum Icon {
     Back,
     Forward,
     Up,
+    Down,
     Home,
     Folder,
     File,
@@ -102,6 +103,7 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
         Icon::Back => line(&[(10.0, 3.5), (5.5, 8.0), (10.0, 12.5)]),
         Icon::Forward => line(&[(6.0, 3.5), (10.5, 8.0), (6.0, 12.5)]),
         Icon::Up => line(&[(3.5, 10.0), (8.0, 5.5), (12.5, 10.0)]),
+        Icon::Down => line(&[(3.5, 6.0), (8.0, 10.5), (12.5, 6.0)]),
         Icon::Home => {
             line(&[(2.5, 8.0), (8.0, 3.0), (13.5, 8.0)]);
             line(&[(4.0, 6.8), (4.0, 13.5), (12.0, 13.5), (12.0, 6.8)]);
