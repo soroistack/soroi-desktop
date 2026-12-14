@@ -1268,6 +1268,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.20.0",
+      "date": "2026-12-14",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show Claude's loss on your plan in Dispatch stats"
+        }
+      ]
+    },
+    {
       "version": "0.19.2",
       "date": "2026-12-14",
       "changes": [
