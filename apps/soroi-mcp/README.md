@@ -1,0 +1,35 @@
+# soroi-mcp
+
+An MCP server that gives Claude the Soroi Desktop apps on this computer. Ask in a Claude chat:
+
+- "find my tax pdf in Downloads" (Burrow)
+- "check what's using my space and what we could clear" (Headroom, then Burrow's trash)
+- "update my apps" (Upkeep checks, then opens its Updates page for you to start)
+- "add a Dispatch task: fix the login page in ~/Code/site" (Dispatch)
+- "find the scene in this movie where ..." (subtitles and frames of a video, then Matinee plays it)
+- "which dev servers run?", "what did the signup mail say?", "start a timer for Website"
+
+Each tool runs the app's own command line, like `burrow --find` or `headroom --print`. Apps that
+are not installed add no tools. Tools that open a window show it on your screen; nothing is
+installed or deleted without you.
+
+## Add it to Claude
+
+Claude Code:
+
+```
+claude mcp add --scope user soroi-desktop -- soroi-mcp
+```
+
+Claude Desktop, in `claude_desktop_config.json`:
+
+```json
+{ "mcpServers": { "soroi-desktop": { "command": "soroi-mcp" } } }
+```
+
+The video tools need `ffmpeg`.
+
+## A new app
+
+Add its tools to `TOOLS` in `src/tools.rs` and a branch to `call`. A tool that needs a flag the
+app got in a later version sets `since`, so older installs do not list it.

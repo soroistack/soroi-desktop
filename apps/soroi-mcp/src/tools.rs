@@ -1,0 +1,467 @@
+//! The tools. Each one runs an app's command line, so the app keeps its own logic.
+//! A new app adds its tools to `TOOLS` and a branch to `call`.
+
+use serde_json::{Value, json};
+
+use crate::{apps, video};
+
+struct Tool {
+    /// The binary that must be installed. The tool name starts with the app's name.
+    bin: &'static str,
+    /// The first version of `bin` that has the flag the tool uses.
+    since: (u32, u32, u32),
+    name: &'static str,
+    description: &'static str,
+    /// The properties of the input schema.
+    props: fn() -> Value,
+    required: &'static [&'static str],
+}
+
+const NONE: (u32, u32, u32) = (0, 0, 0);
+
+const TOOLS: &[Tool] = &[
+    Tool {
+        bin: "burrow",
+        since: NONE,
+        name: "burrow_find_files",
+        description: "Finds files and folders by name in the whole computer, from Burrow's index. Every word must match the name or the path, so add a folder name to search one folder, like `invoice Downloads`. Returns full paths, best match first.",
+        props: || json!({ "words": { "type": "string", "description": "Words of the name or the path, like `tax 2026 pdf` or `report Downloads`." } }),
+        required: &["words"],
+    },
+    Tool {
+        bin: "burrow",
+        since: NONE,
+        name: "burrow_search_text",
+        description: "Finds files that have this text in them, in the whole computer. Returns `path:line: text` lines.",
+        props: || json!({ "text": { "type": "string", "description": "The exact text, two characters or more." } }),
+        required: &["text"],
+    },
+    Tool {
+        bin: "burrow",
+        since: (0, 11, 0),
+        name: "burrow_trash",
+        description: "Moves files or folders to the trash. The person can restore them in Burrow's Trash. Ask the person before you call it, and name what goes.",
+        props: || json!({ "paths": { "type": "array", "items": { "type": "string" }, "description": "Full paths." } }),
+        required: &["paths"],
+    },
+    Tool {
+        bin: "burrow",
+        since: NONE,
+        name: "burrow_show",
+        description: "Opens a folder in Burrow on the person's screen. For a file, opens its folder with the file selected.",
+        props: || json!({ "path": { "type": "string" } }),
+        required: &["path"],
+    },
+    Tool {
+        bin: "headroom",
+        since: NONE,
+        name: "headroom_disk_usage",
+        description: "Scans a folder and returns its size and its 20 largest items, and the free space of its disk. Call it again on a large subfolder to go deeper.",
+        props: || json!({ "folder": { "type": "string", "description": "Defaults to the home folder. `/` scans the whole disk." } }),
+        required: &[],
+    },
+    Tool {
+        bin: "headroom",
+        since: NONE,
+        name: "headroom_show",
+        description: "Opens Headroom on the person's screen, with a folder's disk usage as a sunburst.",
+        props: || json!({ "folder": { "type": "string" } }),
+        required: &[],
+    },
+    Tool {
+        bin: "upkeep",
+        since: NONE,
+        name: "upkeep_check_updates",
+        description: "Checks for system and app updates without installing anything. Soroi Desktop apps are the packages that start with `soroi-`. Can take a minute.",
+        props: || json!({}),
+        required: &[],
+    },
+    Tool {
+        bin: "upkeep",
+        since: NONE,
+        name: "upkeep_open_updates",
+        description: "Opens Upkeep's Updates page on the person's screen. With a package it asks to update that package alone. The person starts the update and gives the password there; this tool installs nothing by itself.",
+        props: || json!({ "package": { "type": "string", "description": "One package, like `soroi-burrow`. Leave it out for all updates." } }),
+        required: &[],
+    },
+    Tool {
+        bin: "soroi-dispatch",
+        since: NONE,
+        name: "dispatch_add_task",
+        description: "Adds a task to Dispatch, the person's board of Claude Code tasks. It starts at once as a new card with its own Claude chat. Write the prompt as the person's first message to that chat: the goal on the first line, then what it needs to know.",
+        props: || {
+            json!({
+                "prompt": { "type": "string" },
+                "folder": { "type": "string", "description": "The project folder the task works in. Defaults to the folder this chat runs in." },
+                "title": { "type": "string", "description": "The card title. Defaults to the prompt's first line." },
+            })
+        },
+        required: &["prompt"],
+    },
+    Tool {
+        bin: "soroi-dispatch",
+        since: NONE,
+        name: "dispatch_list_tasks",
+        description: "Lists the open tasks on the Dispatch board, by column, with their id, folder and last status.",
+        props: || json!({}),
+        required: &[],
+    },
+    Tool {
+        bin: "ffmpeg",
+        since: NONE,
+        name: "matinee_video_info",
+        description: "Returns a video's length, its video, audio and subtitle tracks, and the subtitle files next to it.",
+        props: || json!({ "path": { "type": "string" } }),
+        required: &["path"],
+    },
+    Tool {
+        bin: "ffmpeg",
+        since: NONE,
+        name: "matinee_frames",
+        description: "Returns one image with frames of a video in a grid, evenly spread between `from` and `to`, and the time of each frame. To find a scene or a person, look over the whole video first, then call it again on a shorter span for more detail. Each call costs about as much as one large image.",
+        props: || {
+            json!({
+                "path": { "type": "string" },
+                "from": { "type": "number", "description": "Seconds. Defaults to the start." },
+                "to": { "type": "number", "description": "Seconds. Defaults to the end." },
+                "count": { "type": "integer", "description": "Frames, 1 to 48. Defaults to 16. Fewer frames show more detail." },
+            })
+        },
+        required: &["path"],
+    },
+    Tool {
+        bin: "ffmpeg",
+        since: NONE,
+        name: "matinee_subtitles",
+        description: "Returns a video's subtitles with their times, from a subtitle file next to it or from the video. Search the dialogue to find a scene, then check it with matinee_frames.",
+        props: || {
+            json!({
+                "path": { "type": "string" },
+                "contains": { "type": "array", "items": { "type": "string" }, "description": "Keeps the lines that have any of these words, in any case." },
+                "from": { "type": "number", "description": "Seconds." },
+                "to": { "type": "number", "description": "Seconds." },
+                "track": { "type": "integer", "description": "A subtitle track of the video, from 0, as matinee_video_info lists them. Defaults to a file next to the video, else track 0." },
+            })
+        },
+        required: &["path"],
+    },
+    Tool {
+        bin: "matinee",
+        since: NONE,
+        name: "matinee_play",
+        description: "Plays a video in Matinee on the person's screen, from a time.",
+        props: || json!({ "path": { "type": "string" }, "at": { "type": "number", "description": "Seconds." } }),
+        required: &["path"],
+    },
+    Tool {
+        bin: "moorings",
+        since: NONE,
+        name: "moorings_dev_servers",
+        description: "Lists the dev servers that run on this computer: URL, HTTP state, project folder and branch, tool, uptime, PID and page title.",
+        props: || json!({ "all": { "type": "boolean", "description": "Adds databases, system services and desktop apps." } }),
+        required: &[],
+    },
+    Tool {
+        bin: "mailroom",
+        since: NONE,
+        name: "mailroom_list_mail",
+        description: "Lists the mail that local apps sent and Mailroom caught, newest first, with sender, recipients, subject and the start of the text.",
+        props: || json!({ "limit": { "type": "integer", "description": "Defaults to 20." } }),
+        required: &[],
+    },
+    Tool {
+        bin: "gangway",
+        since: NONE,
+        name: "gangway_ssh_hosts",
+        description: "Lists the SSH hosts from the person's SSH config and Gangway, with their address and whether they answer.",
+        props: || json!({}),
+        required: &[],
+    },
+    Tool {
+        bin: "uplink",
+        since: NONE,
+        name: "uplink_wifi_networks",
+        description: "Lists the Wi-Fi networks in range, with signal, security and which one is connected.",
+        props: || json!({}),
+        required: &[],
+    },
+    Tool {
+        bin: "manifest",
+        since: NONE,
+        name: "manifest_devices",
+        description: "Lists the computer's hardware and connected devices: processor, memory, disks, USB and Bluetooth devices, battery.",
+        props: || json!({ "details": { "type": "boolean", "description": "Every value of every device." } }),
+        required: &[],
+    },
+    Tool {
+        bin: "pinhole",
+        since: NONE,
+        name: "pinhole_convert_images",
+        description: "Converts or shrinks images. Writes new files next to the old ones and keeps the old ones.",
+        props: || {
+            json!({
+                "paths": { "type": "array", "items": { "type": "string" } },
+                "to": { "type": "string", "description": "jpg, png or webp." },
+                "quality": { "type": "integer", "description": "1 to 100, for jpg and webp." },
+                "max": { "type": "integer", "description": "The longest side in pixels." },
+            })
+        },
+        required: &["paths", "to"],
+    },
+    Tool {
+        bin: "tidings",
+        since: NONE,
+        name: "tidings_history",
+        description: "Returns the desktop notifications the person got, newest first.",
+        props: || json!({ "limit": { "type": "integer", "description": "Lines. Defaults to 60." } }),
+        required: &[],
+    },
+    Tool {
+        bin: "tidings",
+        since: NONE,
+        name: "tidings_notify",
+        description: "Shows a desktop notification to the person, for example when a long job is done.",
+        props: || json!({ "summary": { "type": "string" }, "body": { "type": "string" } }),
+        required: &["summary"],
+    },
+    Tool {
+        bin: "soroi-time",
+        since: NONE,
+        name: "time_status",
+        description: "Returns the running timer of Soroi Time, like `1:23:45 Code review · Website`, and the projects.",
+        props: || json!({}),
+        required: &[],
+    },
+    Tool {
+        bin: "soroi-time",
+        since: NONE,
+        name: "time_start",
+        description: "Starts a timer in Soroi Time. A project name or id starts that project with its newest description; other text starts a timer with that description.",
+        props: || json!({ "text": { "type": "string" } }),
+        required: &["text"],
+    },
+    Tool {
+        bin: "soroi-time",
+        since: NONE,
+        name: "time_stop",
+        description: "Stops the running timer of Soroi Time.",
+        props: || json!({}),
+        required: &[],
+    },
+];
+
+/// The tools of the installed apps, in the `tools/list` form.
+pub fn list() -> Vec<Value> {
+    let mut versions = std::collections::HashMap::new();
+    TOOLS
+        .iter()
+        .filter(|t| apps::find(t.bin).is_some())
+        .filter(|t| t.since == NONE || *versions.entry(t.bin).or_insert_with(|| apps::version(t.bin)) >= Some(t.since))
+        .map(|t| {
+            json!({
+                "name": t.name,
+                "description": t.description,
+                "inputSchema": { "type": "object", "properties": (t.props)(), "required": t.required },
+            })
+        })
+        .collect()
+}
+
+pub fn call(name: &str, args: &Value) -> Result<Vec<Value>, String> {
+    let tool = TOOLS.iter().find(|t| t.name == name).ok_or_else(|| format!("unknown tool {name}"))?;
+    for key in tool.required {
+        if args.get(key).is_none_or(Value::is_null) {
+            return Err(format!("{name} needs {key}"));
+        }
+    }
+    let s = |k: &str| args[k].as_str().unwrap_or_default().trim().to_string();
+    let n = |k: &str| args[k].as_f64();
+    let paths = |k: &str| -> Vec<String> {
+        args[k]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(|p| apps::path(p).display().to_string())
+            .collect()
+    };
+    let folder =
+        |k: &str| apps::path(&Some(s(k)).filter(|f| !f.is_empty()).unwrap_or("~".into())).display().to_string();
+    let out = match name {
+        "burrow_find_files" => {
+            apps::first_lines(&none_found(apps::run("burrow", &["--find", &s("words")], None)?), 100)
+        }
+        "burrow_search_text" => {
+            apps::first_lines(&none_found(apps::run("burrow", &["--grep", &s("text")], None)?), 100)
+        }
+        "burrow_trash" => {
+            let paths = paths("paths");
+            let mut a = vec!["--trash"];
+            a.extend(paths.iter().map(String::as_str));
+            apps::run("burrow", &a, None)?
+        }
+        "burrow_show" => opened("burrow", &[&apps::path(&s("path")).display().to_string()])?,
+        "headroom_disk_usage" => {
+            let folder = folder("folder");
+            let usage = apps::run("headroom", &["--print", &folder], None)?;
+            let free = apps::run("df", &["-h", &folder], None).unwrap_or_default();
+            format!("{usage}\n\n{free}")
+        }
+        "headroom_show" => opened("headroom", &[&folder("folder")])?,
+        "upkeep_check_updates" => match apps::output("upkeep", &["--check"], None)? {
+            // 3 means something needs attention, which is the answer, not a failure.
+            (0 | 3, out, _) => out,
+            (_, _, err) => return Err(format!("upkeep: {err}")),
+        },
+        "upkeep_open_updates" => match s("package") {
+            p if p.is_empty() => opened("upkeep", &["--page", "updates"])?,
+            p => opened("upkeep", &["--update", &p])?,
+        },
+        "dispatch_add_task" => {
+            let dir = match s("folder") {
+                f if f.is_empty() => std::env::current_dir().map_err(|e| e.to_string())?,
+                f => apps::path(&f),
+            };
+            if !dir.is_dir() {
+                return Err(format!("{} is not a folder", dir.display()));
+            }
+            let mut a = vec!["--spawn".to_string()];
+            if !s("title").is_empty() {
+                a.extend(["--title".into(), s("title")]);
+            }
+            a.push(s("prompt"));
+            let a: Vec<&str> = a.iter().map(String::as_str).collect();
+            apps::run("soroi-dispatch", &a, Some(&dir))?
+        }
+        "dispatch_list_tasks" => apps::run("soroi-dispatch", &["--list"], None)?,
+        "matinee_video_info" => video::info(&apps::path(&s("path")))?,
+        "matinee_frames" => {
+            let count = args["count"].as_u64().unwrap_or(16).clamp(1, 48) as usize;
+            return video::frames(&apps::path(&s("path")), n("from"), n("to"), count);
+        }
+        "matinee_subtitles" => {
+            let words: Vec<String> = args["contains"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(str::to_lowercase)
+                .collect();
+            let track = args["track"].as_u64().map(|t| t as usize);
+            video::subtitles(&apps::path(&s("path")), track, &words, n("from"), n("to"))?
+        }
+        "matinee_play" => {
+            let path = apps::path(&s("path")).display().to_string();
+            match n("at") {
+                Some(at) => opened("matinee", &[&path, "--start", &format!("{at:.0}")])?,
+                None => opened("matinee", &[&path])?,
+            }
+        }
+        "moorings_dev_servers" => {
+            let all = args["all"].as_bool() == Some(true);
+            apps::run("moorings", if all { &["--list", "--all"] } else { &["--list"] }, None)?
+        }
+        "mailroom_list_mail" => {
+            let mail: Value =
+                serde_json::from_str(&apps::run("mailroom", &["--json"], None)?).map_err(|e| e.to_string())?;
+            let limit = args["limit"].as_u64().unwrap_or(20) as usize;
+            let kept: Vec<&Value> = mail.as_array().into_iter().flatten().take(limit).collect();
+            serde_json::to_string(&kept).map_err(|e| e.to_string())?
+        }
+        "gangway_ssh_hosts" => apps::run("gangway", &["--list"], None)?,
+        "uplink_wifi_networks" => apps::run("uplink", &["--networks"], None)?,
+        "manifest_devices" => {
+            let details = args["details"].as_bool() == Some(true);
+            apps::run("manifest", if details { &["--list", "--details"] } else { &["--list"] }, None)?
+        }
+        "pinhole_convert_images" => {
+            let mut a = vec!["--convert".to_string()];
+            a.extend(paths("paths"));
+            a.extend(["--to".into(), s("to")]);
+            if let Some(q) = args["quality"].as_u64() {
+                a.extend(["--quality".into(), q.to_string()]);
+            }
+            if let Some(m) = args["max"].as_u64() {
+                a.extend(["--max".into(), m.to_string()]);
+            }
+            let a: Vec<&str> = a.iter().map(String::as_str).collect();
+            apps::run("pinhole", &a, None)?
+        }
+        "tidings_history" => {
+            let limit = args["limit"].as_u64().unwrap_or(60) as usize;
+            apps::first_lines(&apps::run("tidings", &["--list"], None)?, limit)
+        }
+        "tidings_notify" => {
+            let summary = s("summary");
+            let body = s("body");
+            let mut a = vec!["send", "--app", "Claude", &summary];
+            if !body.is_empty() {
+                a.push(&body);
+            }
+            apps::run("tidings", &a, None)?;
+            "Sent.".into()
+        }
+        "time_status" => {
+            let running = apps::run("soroi-time", &["--status"], None)?;
+            let projects = apps::run("soroi-time", &["--projects"], None).unwrap_or_default();
+            let running = if running.is_empty() { "No timer runs.".into() } else { format!("Running: {running}") };
+            format!("{running}\n\nProjects (id, name, client):\n{projects}")
+        }
+        "time_start" => {
+            apps::run("soroi-time", &["--start", &s("text")], None)?;
+            apps::run("soroi-time", &["--status"], None)?
+        }
+        "time_stop" => {
+            let running = apps::run("soroi-time", &["--status"], None)?;
+            // --toggle starts the last timer again when none runs.
+            if running.is_empty() {
+                return Ok(vec![text("No timer runs.")]);
+            }
+            apps::run("soroi-time", &["--toggle"], None)?;
+            format!("Stopped {running}")
+        }
+        _ => unreachable!("every tool in TOOLS has a branch"),
+    };
+    Ok(vec![text(&out)])
+}
+
+pub fn text(t: &str) -> Value {
+    json!({ "type": "text", "text": t })
+}
+
+fn opened(bin: &str, args: &[&str]) -> Result<String, String> {
+    apps::open(bin, args)?;
+    Ok(format!("Opened {bin} on the person's screen."))
+}
+
+fn none_found(out: String) -> String {
+    if out.is_empty() { "Nothing found.".into() } else { out }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_tool_has_a_unique_name_and_its_required_inputs() {
+        let mut names = std::collections::HashSet::new();
+        for t in TOOLS {
+            assert!(names.insert(t.name), "{} twice", t.name);
+            assert!(
+                t.name.starts_with(t.bin.trim_start_matches("soroi-")) || t.bin == "ffmpeg",
+                "{} lacks its app",
+                t.name
+            );
+            let props = (t.props)();
+            for r in t.required {
+                assert!(props.get(r).is_some(), "{} requires {r}, which it lacks", t.name);
+            }
+        }
+    }
+
+    #[test]
+    fn a_missing_input_is_an_error() {
+        assert_eq!(call("burrow_find_files", &json!({})).unwrap_err(), "burrow_find_files needs words");
+        assert!(call("nope", &json!({})).is_err());
+    }
+}

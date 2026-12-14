@@ -7454,6 +7454,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "soroi-mcp"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "serde_json",
+]
+
+[[package]]
 name = "soroi-notes"
 version = "0.5.1"
 dependencies = [

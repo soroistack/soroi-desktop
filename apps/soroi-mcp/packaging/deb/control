@@ -1,0 +1,3 @@
+Section: utils
+Suggests: ffmpeg
+Description: MCP server that gives Claude the Soroi Desktop apps

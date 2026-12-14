@@ -93,7 +93,7 @@ mkdir -p "$root/DEBIAN"
   grep -E '^(Section|Recommends|Suggests):' "$control" || true
   echo "Priority: optional"
   # The site calls Notes "notes".
-  if [ "$app" = soroi-setup ]; then echo "Homepage: https://desktop.soroi.dev"; else echo "Homepage: https://desktop.soroi.dev/${app#soroi-}"; fi
+  if [ "$app" = soroi-setup ] || [ "$app" = soroi-mcp ]; then echo "Homepage: https://desktop.soroi.dev"; else echo "Homepage: https://desktop.soroi.dev/${app#soroi-}"; fi
   grep '^Description:' "$control"
 } > "$root/DEBIAN/control"
 if [ -d "$root/etc" ]; then
