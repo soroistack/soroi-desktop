@@ -726,6 +726,16 @@
   ],
   "lineup": [
     {
+      "version": "0.5.0",
+      "date": "2026-12-14",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "List screens and set brightness from the command line"
+        }
+      ]
+    },
+    {
       "version": "0.4.2",
       "date": "2026-12-14",
       "changes": [
@@ -2825,6 +2835,20 @@
     }
   ],
   "upkeep": [
+    {
+      "version": "0.10.1",
+      "date": "2026-12-15",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Rebuild Upkeep rows when the scope tab changes"
+        },
+        {
+          "kind": "new",
+          "text": "Update several packages with Upkeep --update a,b"
+        }
+      ]
+    },
     {
       "version": "0.10.0",
       "date": "2026-12-11",
