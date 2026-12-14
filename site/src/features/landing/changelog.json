@@ -351,6 +351,11 @@
   ],
   "dayglass": [
     {
+      "version": "0.4.1",
+      "date": "2026-12-14",
+      "changes": []
+    },
+    {
       "version": "0.4.0",
       "date": "2026-12-15",
       "changes": [
@@ -2927,7 +2932,7 @@
   "upkeep": [
     {
       "version": "0.12.0",
-      "date": "2026-12-14",
+      "date": "2026-12-15",
       "changes": [
         {
           "kind": "new",
