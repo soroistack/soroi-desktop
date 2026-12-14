@@ -7411,6 +7411,7 @@ dependencies = [
 name = "soroi-dispatch"
 version = "0.19.1"
 dependencies = [
+ "arboard",
  "dirs",
  "eframe",
  "libc",

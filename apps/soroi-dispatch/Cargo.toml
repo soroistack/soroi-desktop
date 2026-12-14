@@ -14,6 +14,7 @@ name = "soroi-dispatch"
 path = "src/main.rs"
 
 [dependencies]
+arboard = { version = "3.7.0", default-features = false, features = ["image-data", "wayland-data-control"] }
 soroi-desktop-report = { workspace = true, features = ["ui"] }
 soroi-desktop-theme.workspace = true
 dirs.workspace = true

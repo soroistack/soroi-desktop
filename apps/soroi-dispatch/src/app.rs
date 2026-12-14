@@ -3022,6 +3022,19 @@ impl eframe::App for App {
                 _ => {}
             }
         }
+        // egui pastes the text when the clipboard has text and an image. A copied image from a
+        // browser (Messenger) also carries text, so the image goes first where images are taken.
+        if self.new.is_none() && !matches!(self.screen, Screen::Task(_)) {
+            return;
+        }
+        for e in &mut raw_input.events {
+            if matches!(e, egui::Event::Paste(_))
+                && let Ok(img) = arboard::Clipboard::new().and_then(|mut c| c.get_image())
+            {
+                let img = egui::ColorImage::from_rgba_unmultiplied([img.width, img.height], &img.bytes);
+                *e = egui::Event::PasteImage(std::sync::Arc::new(img));
+            }
+        }
     }
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
