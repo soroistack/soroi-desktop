@@ -1969,6 +1969,18 @@
       ]
     }
   ],
+  "soroi-mcp": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-14",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add soroi-mcp, an MCP server for the desktop apps"
+        }
+      ]
+    }
+  ],
   "soroi-notes": [
     {
       "version": "0.5.1",
