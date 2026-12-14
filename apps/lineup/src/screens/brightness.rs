@@ -1,8 +1,10 @@
-//! Screen brightness. A built-in panel goes through logind, which needs no root. An external
-//! screen goes through DDC/CI with ddcutil: the screen changes its own backlight, as with its buttons.
+//! Screen brightness. A built-in panel goes through the desktop on GNOME and KDE, else through
+//! logind, which needs no root. An external screen goes through DDC/CI with ddcutil: the screen
+//! changes its own backlight, as with its buttons.
 
 use std::path::{Path, PathBuf};
 
+use super::Backend;
 use super::run::{has, run};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -91,6 +93,16 @@ pub fn set(control: &Control, percent: u32) -> Result<(), String> {
     let p = percent.min(100);
     match control {
         Control::Panel { device, max } => {
+            // GNOME and KDE keep their own brightness value and put it back over a value written
+            // past them, a few seconds later. So their own API goes first.
+            let desktop = match super::current() {
+                Backend::Kde => kde_set(p),
+                Backend::Gnome => gnome_set(p),
+                _ => Err(String::new()),
+            };
+            if desktop.is_ok() {
+                return Ok(());
+            }
             // At least 1, so the panel never goes black.
             let value = ((p as u64 * *max as u64 / 100) as u32).max(1).to_string();
             let path = Path::new("/sys/class/backlight").join(device).join("brightness");
@@ -121,6 +133,48 @@ pub fn set(control: &Control, percent: u32) -> Result<(), String> {
     }
 }
 
+/// GNOME 48 and older: the settings daemon's Screen interface. GNOME 49 has no public one.
+fn gnome_set(percent: u32) -> Result<(), String> {
+    run(
+        "busctl",
+        &[
+            "--user",
+            "set-property",
+            "org.gnome.SettingsDaemon.Power",
+            "/org/gnome/SettingsDaemon/Power",
+            "org.gnome.SettingsDaemon.Power.Screen",
+            "Brightness",
+            "i",
+            &percent.to_string(),
+        ],
+    )
+    .map(|_| ())
+}
+
+/// Plasma 6.2 and newer: PowerDevil's ScreenBrightness, on the display that says it is internal.
+fn kde_set(percent: u32) -> Result<(), String> {
+    const ROOT: &str = "/org/kde/ScreenBrightness";
+    let get = |path: &str, iface: &str, prop: &str| run("busctl", &["--user", "get-property", "org.kde.ScreenBrightness", path, iface, prop]);
+    let names = get(ROOT, "org.kde.ScreenBrightness", "DisplaysDBusNames")?;
+    for name in quoted(&names) {
+        let path = format!("{ROOT}/{name}");
+        let display = "org.kde.ScreenBrightness.Display";
+        if get(&path, display, "IsInternal")? != "b true" {
+            continue;
+        }
+        let max: u32 = get(&path, display, "MaxBrightness")?.trim_start_matches("i ").parse().map_err(|_| "bad MaxBrightness".to_string())?;
+        let value = (percent * max / 100).max(1).to_string();
+        // Flag 1 hides Plasma's on-screen indicator.
+        return run("busctl", &["--user", "call", "org.kde.ScreenBrightness", &path, display, "SetBrightness", "iu", &value, "1"]).map(|_| ());
+    }
+    Err("no internal display".into())
+}
+
+/// The strings in busctl output such as `as 2 "display0" "display1"`.
+fn quoted(out: &str) -> Vec<&str> {
+    out.split('"').skip(1).step_by(2).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,5 +183,11 @@ mod tests {
     fn parses_vcp() {
         assert_eq!(parse_vcp("VCP 10 C 40 80"), Some((40, 80)));
         assert_eq!(parse_vcp("VCP 10 ERR"), None);
+    }
+
+    #[test]
+    fn reads_busctl_strings() {
+        assert_eq!(quoted(r#"as 2 "display0" "display1""#), ["display0", "display1"]);
+        assert!(quoted("as 0").is_empty());
     }
 }

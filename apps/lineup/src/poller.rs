@@ -17,6 +17,7 @@ const THEME_EVERY: u32 = 5;
 /// DDC/CI reads are slow and busy the screen's bus, so brightness is read once a minute,
 /// and at once when a screen comes or goes.
 const BRIGHTNESS_EVERY: Duration = Duration::from_secs(60);
+const RECHECK_AFTER: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Snapshot {
@@ -92,7 +93,13 @@ pub fn spawn(ctx: egui::Context, demo: Option<demo::Shared>) -> (Receiver<Snapsh
         let mut light: (Vec<String>, Vec<(String, brightness::State)>) = (Vec::new(), Vec::new());
         let mut light_at = Instant::now();
         let mut force_light = false;
+        // A desktop can put its own value back after Lineup set one. A second read shows that.
+        let mut recheck: Option<Instant> = None;
         loop {
+            if recheck.is_some_and(|at| at.elapsed() >= RECHECK_AFTER) {
+                recheck = None;
+                force_light = true;
+            }
             let mut snap = read(demo.as_ref());
             if demo.is_none() {
                 let names: Vec<String> = snap.monitors.iter().filter(|m| !m.disabled).map(|m| m.name.clone()).collect();
@@ -119,10 +126,16 @@ pub fn spawn(ctx: egui::Context, demo: Option<demo::Shared>) -> (Receiver<Snapsh
                     // Events come in bursts when a dock connects. One read covers them.
                     std::thread::sleep(Duration::from_millis(150));
                     while let Ok(c) = cmd_rx.try_recv() {
-                        force_light |= matches!(c, Cmd::Light);
+                        if matches!(c, Cmd::Light) {
+                            force_light = true;
+                            recheck = Some(Instant::now());
+                        }
                     }
                 }
-                Ok(Cmd::Light) => force_light = true,
+                Ok(Cmd::Light) => {
+                    force_light = true;
+                    recheck = Some(Instant::now());
+                }
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
             }
