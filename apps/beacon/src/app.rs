@@ -9,7 +9,6 @@ use eframe::egui::{self, ColorImage, Event, Key, Modifiers, Rect, Ui, UiBuilder,
 use crate::features::apps::icons::Icons;
 use crate::features::claude::{self, Chat};
 use crate::features::clipboard::{self, page::ClipPage};
-use crate::features::shortcuts::{self, Shortcuts};
 use crate::features::{apps, calc, system, themes, web};
 use crate::items::{Action, Item, Page, Run};
 use crate::platform::{instance, spawn};
@@ -91,7 +90,6 @@ pub struct App {
     icons: Icons,
     /// Apps and commands. The calculator and the fallbacks depend on the query, so they are made per query.
     items: Vec<Item>,
-    shortcuts: Shortcuts,
     query: String,
     sections: Vec<Section>,
     selected: usize,
@@ -118,7 +116,6 @@ pub struct App {
 /// Work that needs no window: the app list, launch counts and the desktop theme.
 pub struct Preload {
     items: Vec<Item>,
-    shortcuts: Shortcuts,
     usage: Usage,
     system_palette: Option<Palette>,
 }
@@ -127,9 +124,7 @@ pub fn preload() -> Preload {
     let mut items = apps::items(&apps::desktop::scan());
     items.extend(system::items());
     items.push(clipboard::item());
-    let shortcuts = Shortcuts::load();
-    items.extend(shortcuts.items());
-    Preload { items, shortcuts, usage: Usage::load(), system_palette: theme::detect_system() }
+    Preload { items, usage: Usage::load(), system_palette: theme::detect_system() }
 }
 
 impl App {
@@ -147,15 +142,12 @@ impl App {
             settings.theme = c;
         }
         let icons = Icons::new(ctx);
-        let Preload { items, mut shortcuts, usage, system_palette } =
-            preload.join().unwrap_or_else(|_| self::preload());
-        shortcuts.set_ctx(ctx.clone());
+        let Preload { items, usage, system_palette } = preload.join().unwrap_or_else(|_| self::preload());
         let mut app = App {
             settings,
             usage,
             icons,
             items,
-            shortcuts,
             query: opts.query.clone().unwrap_or_default(),
             sections: Vec::new(),
             selected: 0,
@@ -257,26 +249,17 @@ impl App {
             let rest = |kind: &str| -> Vec<Item> {
                 self.items.iter().filter(|i| i.kind == kind && !shown.contains(&i.id)).cloned().collect()
             };
-            let (commands, shortcuts, apps) = (rest("Command"), rest(shortcuts::KIND), rest("Application"));
+            let (commands, apps) = (rest("Command"), rest("Application"));
             sections.push(Section { title: "Suggestions".into(), items: suggestions });
             sections.push(Section { title: "Commands".into(), items: commands });
-            sections.push(Section { title: "Shortcuts".into(), items: shortcuts });
             sections.push(Section { title: "Applications".into(), items: apps });
         } else {
             if let Some(c) = calc::item(&q) {
                 sections.push(Section { title: "Calculator".into(), items: vec![c] });
             }
-            let mut active = HashSet::new();
-            for p in self.shortcuts.sections(&self.query) {
-                active.insert(p.root);
-                if !p.items.is_empty() {
-                    sections.push(Section { title: p.title, items: p.items });
-                }
-            }
             let mut scored: Vec<(f32, &Item)> = self
                 .items
                 .iter()
-                .filter(|i| !active.contains(&i.id))
                 .filter_map(|i| rank::score(&q, i).map(|s| (s + self.usage.boost(&i.id, now), i)))
                 .collect();
             scored.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.title.cmp(&b.1.title)));
@@ -355,11 +338,6 @@ impl App {
                 }
                 self.view = View::Chat(chat);
                 self.input.clear();
-            }
-            Run::Fill(q) => {
-                self.query = q;
-                search_bar::cursor_to_end(ctx, &self.query);
-                self.dirty = true;
             }
             Run::Page(p) => self.open_page(p),
             Run::ReportBug => self.bug.open(),
@@ -851,9 +829,6 @@ impl eframe::App for App {
             self.applied = Some(t);
         }
         self.take_messages(&ctx);
-        if self.shortcuts.take_fresh() {
-            self.dirty = true;
-        }
         self.keys(&ctx);
         if self.dirty {
             self.rebuild();

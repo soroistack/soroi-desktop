@@ -22,8 +22,6 @@ if [ -x "$dir/scripts/fetch-pdfium.sh" ]; then
   "$dir/scripts/fetch-pdfium.sh" "$target" "$name"
   rm -f "$name/lib/.pdfium-sum"
 fi
-# Beacon shortcuts. Packages install them to share/beacon/shortcuts.
-if [ -f "$dir/assets/$app.shortcuts" ]; then cp "$dir/assets/$app.shortcuts" "$name/"; fi
 # Apps with a root helper, like Standby, ship a polkit policy. Tidings ships a D-Bus service file.
 for extra in "$dir"/assets/*.policy "$dir"/assets/*.service; do
   if [ -f "$extra" ]; then cp "$extra" "$name/"; fi
