@@ -3,24 +3,24 @@
 class SoroiPdf < Formula
   desc "Read, mark up, fill in and rearrange PDFs on this computer, with optional Soroi sync"
   homepage "https://desktop.soroi.dev/pdf"
-  version "0.1.0"
+  version "0.2.0"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-pdf-v0.1.0/soroi-pdf-v0.1.0-aarch64-apple-darwin.tar.gz"
-      sha256 "8fc1a86fcf4613c77300cb4cb592e2b00b0cff79c4e51111789fefbb27876174"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-pdf-v0.2.0/soroi-pdf-v0.2.0-aarch64-apple-darwin.tar.gz"
+      sha256 "dcfb3b6438e964061c713d96a94984951674e4cbced8ebfec57bf13db54953d9"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-pdf-v0.1.0/soroi-pdf-v0.1.0-x86_64-apple-darwin.tar.gz"
-      sha256 "e68bef6d9c35cd422edc598b79a574e10b1e94c1e2a65910389bcd360ece6803"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-pdf-v0.2.0/soroi-pdf-v0.2.0-x86_64-apple-darwin.tar.gz"
+      sha256 "3c767e49b6fc2673c4de20a2477552b4daf447e6cf0c6b1c92174c9cdb49348e"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-pdf-v0.1.0/soroi-pdf-v0.1.0-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "bb7537872da16dc04ead8fb5691be05ca6eec6cbb75009e040e8ea81652bf65f"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-pdf-v0.2.0/soroi-pdf-v0.2.0-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "63d49569fe1f01dde4266cab3b0a4ebc84507506974330b8284475b54a24b8f8"
     end
   end
 
