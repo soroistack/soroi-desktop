@@ -2,7 +2,7 @@
 # Installs the prebuilt soroi-mcp binary from the GitHub release. Updated by .github/workflows/release.yml.
 pkgname=soroi-mcp-bin
 _app=soroi-mcp
-pkgver=0.2.0
+pkgver=0.2.1
 pkgrel=1
 pkgdesc="MCP server for the Soroi Desktop apps: Claude finds files, checks disk space, updates apps, adds Dispatch tasks and looks through videos (prebuilt binary)"
 arch=('x86_64')
