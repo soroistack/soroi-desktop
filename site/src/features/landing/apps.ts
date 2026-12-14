@@ -828,3 +828,4 @@ export const appHasDeb = (app: DesktopApp) => appVersion(app) !== undefined && d
 export const appHasBrew = (app: DesktopApp) => brews.includes(appDir(app));
 
 export const SETUP_VERSION = versions["soroi-setup"];
+export const MCP_VERSION = versions["soroi-mcp"];

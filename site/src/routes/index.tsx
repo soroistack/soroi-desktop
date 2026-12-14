@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { AppSection } from "~/features/landing/AppSection";
+import { Claude } from "~/features/landing/Claude";
 import { APPS, GROUPS } from "~/features/landing/apps";
 import { Account } from "~/features/landing/Account";
 import { Footer } from "~/features/landing/Footer";
@@ -25,6 +26,7 @@ function Home() {
       <main>
         <Hero />
         <Setup />
+        <Claude />
         <Platforms />
         <div id="apps" className="scroll-mt-8">
           {GROUPS.map((group) => {
