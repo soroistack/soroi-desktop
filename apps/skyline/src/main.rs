@@ -59,11 +59,11 @@ fn main() {
     let has = |f: &str| args.iter().any(|a| a == f);
     let opt = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str);
     if has("--help") || has("-h") {
-        println!("{HELP}");
+        print_out(HELP);
         return;
     }
     if has("--version") || has("-V") {
-        println!("skyline {}", env!("CARGO_PKG_VERSION"));
+        print_out(&format!("skyline {}", env!("CARGO_PKG_VERSION")));
         return;
     }
     #[cfg(not(target_os = "macos"))]
@@ -154,5 +154,11 @@ fn preview<'a>(settings: &Settings, out: &str, opt: &dyn Fn(&str) -> Option<&'a 
         eprintln!("skyline: cannot write {out}: {e}");
         exit(1);
     }
-    println!("{out}");
+    print_out(out);
+}
+
+/// Writes a line to stdout. `println!` panics when the reader is gone, like `skyline --tray | head`.
+fn print_out(text: &str) {
+    use std::io::Write;
+    let _ = writeln!(std::io::stdout(), "{text}");
 }

@@ -381,10 +381,11 @@ pub fn dump() -> zbus::Result<()> {
     for k in &keys {
         host.add(k);
     }
+    let mut out = String::new();
     for i in &host.items {
         let icon = i.view.icon.as_ref().map_or("no icon".into(), |ic| format!("icon {}x{}", ic.width, ic.height));
-        println!(
-            "{}  \"{}\"  {icon}{}",
+        out += &format!(
+            "{}  \"{}\"  {icon}{}\n",
             i.key,
             i.view.title,
             if i.view.needs_attention { "  needs attention" } else { "" }
@@ -392,8 +393,8 @@ pub fn dump() -> zbus::Result<()> {
         let entries = i.menu.as_deref().and_then(|m| menu::fetch(&conn, &i.dest, m)).unwrap_or_default();
         for e in entries {
             match e {
-                crate::model::MenuEntry::Item { label, enabled, check, depth, .. } => println!(
-                    "    {}{}{}{}",
+                crate::model::MenuEntry::Item { label, enabled, check, depth, .. } => out += &format!(
+                    "    {}{}{}{}\n",
                     "  ".repeat(depth as usize),
                     match check {
                         Some(true) => "[x] ",
@@ -404,11 +405,12 @@ pub fn dump() -> zbus::Result<()> {
                     if enabled { "" } else { " (disabled)" }
                 ),
                 crate::model::MenuEntry::Heading { label, depth } => {
-                    println!("    {}{label}:", "  ".repeat(depth as usize))
+                    out += &format!("    {}{label}:\n", "  ".repeat(depth as usize))
                 }
-                crate::model::MenuEntry::Separator => println!("    ----"),
+                crate::model::MenuEntry::Separator => out += "    ----\n",
             }
         }
     }
+    crate::print_out(out.trim_end());
     Ok(())
 }
