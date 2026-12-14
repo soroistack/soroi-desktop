@@ -15,12 +15,16 @@ pub struct Account {
     pub email: String,
     /// The name you gave the login in Settings, like "Work". Empty: `name`.
     pub label: String,
+    /// The login's plan and its price in US dollars a month, like ("Max 5x", 100.0). None: not
+    /// logged in, or a plan with no list price (Team, Enterprise).
+    pub plan: Option<(&'static str, f64)>,
 }
 
 impl Account {
     fn new(name: &str, dir: Option<PathBuf>, home: &Path) -> Account {
-        let email = email(dir.as_deref(), home);
-        Account { name: name.to_string(), dir, email, label: String::new() }
+        let c = config(dir.as_deref(), home);
+        let email = c.pointer("/oauthAccount/emailAddress").and_then(Value::as_str).unwrap_or_default().to_string();
+        Account { name: name.to_string(), dir, email, label: String::new(), plan: plan(&c) }
     }
 
     /// The login's own effort for a model, from its settings.json. Read on each call, so a
@@ -94,8 +98,16 @@ fn effort_in(settings: &Value, model: &str) -> String {
     own.or_else(|| settings.get("effortLevel")).and_then(Value::as_str).unwrap_or_default().to_string()
 }
 
-fn email(dir: Option<&Path>, home: &Path) -> String {
-    config(dir, home).pointer("/oauthAccount/emailAddress").and_then(Value::as_str).unwrap_or_default().to_string()
+/// The plan from Claude Code's cached account info. The `.credentials.json` copy can be stale.
+fn plan(config: &Value) -> Option<(&'static str, f64)> {
+    let a = config.get("oauthAccount")?;
+    let s = |k: &str| a.get(k).and_then(Value::as_str).unwrap_or_default();
+    match (s("organizationRateLimitTier"), s("organizationType")) {
+        (t, _) if t.ends_with("max_20x") => Some(("Max 20x", 200.0)),
+        (t, _) if t.ends_with("max_5x") => Some(("Max 5x", 100.0)),
+        (_, "claude_pro") => Some(("Pro", 20.0)),
+        _ => None,
+    }
 }
 
 fn same(a: &Path, b: &Path) -> bool {

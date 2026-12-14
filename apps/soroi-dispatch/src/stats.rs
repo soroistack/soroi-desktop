@@ -65,6 +65,10 @@ pub struct Summary {
     /// The middle time from start to Done, in seconds. None: no task with both times.
     pub median_done: Option<i64>,
     pub tokens: Counts,
+    /// What the tokens would cost on the Claude API, in US dollars.
+    pub api_price: f64,
+    /// What the subscriptions cost for the days of the range, in US dollars.
+    pub paid: f64,
     pub by_source: [Counts; 3],
     /// Chats (Claude Code sessions) with token use in the range, per source.
     pub chats: [usize; 3],
@@ -88,7 +92,8 @@ pub fn span(range: Range, today: i64, first: i64) -> (i64, i64) {
     }
 }
 
-pub fn summary(range: Range, now: i64, records: &[Record], rows: &[Row], default_login: &str) -> Summary {
+/// `monthly`: what all logins' plans cost together per month, in US dollars.
+pub fn summary(range: Range, now: i64, records: &[Record], rows: &[Row], default_login: &str, monthly: f64) -> Summary {
     let today = day_of(now);
     let first = records
         .iter()
@@ -112,7 +117,7 @@ pub fn summary(range: Range, now: i64, records: &[Record], rows: &[Row], default
     // The chart shows at least a week, so Today has days to compare with, and at most 60 days.
     let chart_from = from.min(to - 6).max(to - 59);
     let mut days: BTreeMap<i64, Day> = (chart_from..=to).map(|d| (d, Day { day: d, ..Day::default() })).collect();
-    let mut s = Summary::default();
+    let mut s = Summary { paid: monthly * (to - from + 1) as f64 / (365.25 / 12.0), ..Summary::default() };
     let mut waits = Vec::new();
     let mut logins: HashMap<String, usize> = HashMap::new();
     for r in records {
@@ -166,6 +171,7 @@ pub fn summary(range: Range, now: i64, records: &[Record], rows: &[Row], default
             s.chats[src] += 1;
         }
         s.tokens.add(&r.counts);
+        s.api_price += r.counts.dollars(&r.model);
         s.by_source[src].add(&r.counts);
         *models.entry(crate::format::model_name(&r.model)).or_default() += r.counts.weighted();
         if let Some(title) = titles.get(r.session.as_str()) {
@@ -261,7 +267,7 @@ mod tests {
             row(today, "t", "cli", 20),
             row(today - 9, "j", "sdk-cli", 30),
         ];
-        let s = summary(Range::Today, now, &records, &rows, "claudep");
+        let s = summary(Range::Today, now, &records, &rows, "claudep", 100.0);
         assert_eq!((s.done, s.started), (1, 2));
         assert_eq!(s.median_done, Some(3540));
         assert_eq!(s.tokens.output, 30);
@@ -272,8 +278,11 @@ mod tests {
         assert_eq!(s.models[0].0, "Opus 5.5");
         assert_eq!(s.tasks, vec![("t1".to_string(), 50.0)]);
         assert_eq!(s.chats, [1, 1, 0]);
+        // 30 Opus 5.5 output tokens at $20 per million; one day of a $100 a month plan.
+        assert!((s.api_price - 30.0 * 20.0 / 1e6).abs() < 1e-12);
+        assert!((s.paid - 100.0 * 12.0 / 365.25).abs() < 1e-9);
         assert_eq!(s.days.last().map(|d| d.chats), Some([1, 1, 0]));
-        let all = summary(Range::All, now, &records, &rows, "claudep");
+        let all = summary(Range::All, now, &records, &rows, "claudep", 100.0);
         assert_eq!((all.done, all.started, all.tokens.output), (2, 3, 60));
         assert_eq!(all.days.len(), 11);
         assert_eq!(all.by_source[2].output, 30);

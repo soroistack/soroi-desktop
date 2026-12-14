@@ -34,6 +34,14 @@ impl Counts {
         self.kinds().iter().map(|k| k.1).sum()
     }
 
+    /// What the tokens would cost on the Claude API, in US dollars. Cache writes cost 1.25x
+    /// input for 5 minutes and 2x for 1 hour.
+    pub fn dollars(&self, model: &str) -> f64 {
+        let (input, output, read) = price(model);
+        let write = 1.25 * self.write_5m as f64 + 2.0 * self.write_1h as f64;
+        (input * (self.input as f64 + write) + output * self.output as f64 + read * self.read as f64) / 1e6
+    }
+
     /// Raw and weighted tokens for cache reads, cache writes, fresh input and output.
     pub fn kinds(&self) -> [(u64, f64); 4] {
         [
@@ -42,6 +50,26 @@ impl Counts {
             (self.input, self.input as f64),
             (self.output, 5.0 * self.output as f64),
         ]
+    }
+}
+
+/// API list prices per million tokens: input, output, cache read (as of 2026-11). Haiku 5.5
+/// costs 5x more for prompts over 100k tokens; the counts do not keep prompt sizes, so that is left out.
+fn price(model: &str) -> (f64, f64, f64) {
+    let name = crate::format::model_name(model);
+    match name.as_str() {
+        "Fable 5.2" | "Mythos 5.2" => (8.0, 40.0, 0.2),
+        "Fable 5.1" | "Mythos 5.1" => (10.0, 50.0, 0.25),
+        "Fable 5" | "Mythos 5" => (10.0, 50.0, 1.0),
+        "Opus 5.5" => (4.0, 20.0, 0.2),
+        "Opus 5" | "Opus 4.8" | "Opus 4.7" | "Opus 4.6" | "Opus 4.5" => (5.0, 25.0, 0.5),
+        "Sonnet 5.5" => (2.0, 10.0, 0.1),
+        "Sonnet 5" => (2.0, 10.0, 0.2),
+        "Haiku 4.5" => (1.0, 5.0, 0.1),
+        n if n.starts_with("Haiku") => (0.1, 0.5, 0.01),
+        n if n.starts_with("Sonnet") => (3.0, 15.0, 0.3),
+        n if n.starts_with("Fable") || n.starts_with("Mythos") => (8.0, 40.0, 0.2),
+        _ => (4.0, 20.0, 0.2),
     }
 }
 

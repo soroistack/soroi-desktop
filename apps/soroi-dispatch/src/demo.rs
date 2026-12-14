@@ -12,12 +12,19 @@ use crate::store::{Board, Usage};
 pub fn accounts() -> Vec<Account> {
     let home = dirs::home_dir().unwrap_or_default();
     vec![
-        Account { name: "claude".into(), dir: None, email: "you@work.example".into(), label: "Work".into() },
+        Account {
+            name: "claude".into(),
+            dir: None,
+            email: "you@work.example".into(),
+            label: "Work".into(),
+            plan: Some(("Max 20x", 200.0)),
+        },
         Account {
             name: "claudep".into(),
             dir: Some(home.join(".claude-personal")),
             email: "you@home.example".into(),
             label: "Personal".into(),
+            plan: Some(("Pro", 20.0)),
         },
     ]
 }

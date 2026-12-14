@@ -253,7 +253,13 @@ mod tests {
     fn reads_the_command_switch() {
         let dir = std::env::temp_dir().join(format!("dispatch-resets-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let a = Account { name: "x".into(), dir: Some(dir.clone()), email: String::new(), label: String::new() };
+        let a = Account {
+            name: "x".into(),
+            dir: Some(dir.clone()),
+            email: String::new(),
+            label: String::new(),
+            plan: None,
+        };
         let write = |v: serde_json::Value| std::fs::write(dir.join(".claude.json"), v.to_string()).unwrap();
         write(serde_json::json!({"cachedGrowthBookFeatures": {"tengu_cedar_ember": {"enabled": true}}}));
         assert!(command_on(&a, &dir));

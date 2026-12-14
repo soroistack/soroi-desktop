@@ -13,7 +13,9 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let now = crate::format::now();
     let range = app.stats.range();
     let login = app.default_account().name.clone();
-    let s = stats::summary(range, now, &app.stats.records, &app.stats.rows, &login);
+    let plans = plans(app);
+    let monthly = plans.iter().map(|p| p.1).sum();
+    let s = stats::summary(range, now, &app.stats.records, &app.stats.rows, &login, monthly);
     let rect = ui.available_rect_before_wrap();
     ui.allocate_rect(rect, Sense::hover());
     let mut picked = None;
@@ -26,6 +28,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             tiles(ui, t, &s, w, app.stats.reading);
             ui.add_space(GAP);
             kinds(ui, t, &s.tokens, w, app.stats.reading);
+            ui.add_space(GAP);
+            loss(ui, t, &s, &plans, w, app.stats.reading);
             ui.add_space(GAP);
             let wide = w >= 900.0;
             let ch = 240.0;
@@ -215,6 +219,66 @@ fn kinds(ui: &mut Ui, t: &Theme, c: &Counts, w: f32, reading: bool) {
     }
 }
 
+/// The plans of all logins, one per e-mail: two folders can hold the same login.
+fn plans(app: &App) -> Vec<(&'static str, f64)> {
+    let mut seen = std::collections::HashSet::new();
+    app.accounts.iter().filter(|a| seen.insert(a.email.as_str())).filter_map(|a| a.plan).collect()
+}
+
+/// What your tokens would cost on the Claude API, against what the plans cost for the same days.
+fn loss(ui: &mut Ui, t: &Theme, s: &Summary, plans: &[(&str, f64)], w: f32, reading: bool) {
+    let (b, _) = ui.allocate_exact_size(vec2(w, 112.0), Sense::hover());
+    let p = ui.painter().with_clip_rect(b);
+    p.rect_filled(b, 10, t.surface);
+    let y = b.min.y + 22.0;
+    let lost = s.api_price - s.paid;
+    let title = if lost >= 0.0 { "Claude's loss on you" } else { "Claude's profit on you" };
+    let tr = parts::text(&p, pos2(b.min.x + PAD, y), Align2::LEFT_CENTER, title, W::SemiBold, 13.0, t.text);
+    let unit = "your tokens at API prices, minus what you paid";
+    parts::text(&p, pos2(tr.max.x + 8.0, y), Align2::LEFT_CENTER, unit, W::Medium, 11.5, t.muted);
+    let names: Vec<&str> = plans.iter().map(|p| p.0).collect();
+    let side = if plans.is_empty() {
+        "no plan found".to_string()
+    } else {
+        format!("{}, {} a month", names.join(" + "), dollars(plans.iter().map(|p| p.1).sum()))
+    };
+    parts::text(&p, pos2(b.max.x - PAD, y), Align2::RIGHT_CENTER, &side, W::Medium, 11.5, t.subtle);
+    let times = if s.paid > 0.0 { format!("{:.1}\u{00d7}", s.api_price / s.paid) } else { "-".to_string() };
+    let items = [
+        (
+            if lost >= 0.0 { "Lost" } else { "Earned" },
+            format!("{}{}", if lost >= 0.0 { "-" } else { "+" }, dollars(lost.abs())),
+            if lost >= 0.0 { t.love } else { t.foam },
+        ),
+        ("At API prices", dollars(s.api_price), t.text),
+        ("You paid", dollars(s.paid), t.text),
+        ("Times what you paid", times, t.text),
+    ];
+    let cw = (b.width() - 2.0 * PAD) / items.len() as f32;
+    for (k, (name, value, color)) in items.iter().enumerate() {
+        let x = b.min.x + PAD + cw * k as f32;
+        parts::text(&p, pos2(x, b.min.y + 56.0), Align2::LEFT_CENTER, name, W::Medium, 12.0, t.muted);
+        let value = if reading { "\u{2026}" } else { value };
+        parts::text(&p, pos2(x, b.min.y + 84.0), Align2::LEFT_CENTER, value, W::Bold, 22.0, *color);
+    }
+}
+
+/// `$4.20` under ten dollars, else whole dollars: `$12,345`.
+fn dollars(v: f64) -> String {
+    if v < 10.0 {
+        return format!("${v:.2}");
+    }
+    let digits = format!("{:.0}", v);
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    format!("${out}")
+}
+
 /// A bar chart by day: stacked segments per bar, one axis, a tooltip on hover.
 #[allow(clippy::too_many_arguments)]
 fn chart(
@@ -397,7 +461,8 @@ fn list(p: &Painter, t: &Theme, b: Rect, title: &str, unit: &str, items: &[(Stri
 fn note(ui: &mut Ui, t: &Theme, w: f32) {
     let s = "Tokens come from Claude Code's session logs on this computer, for every login. Dispatch: its own tasks. \
              Terminal: interactive claude. Other: claude -p scripts, background jobs and Dispatch tasks deleted \
-             before Dispatch kept a history.";
+             before Dispatch kept a history. Claude's loss uses API list prices from November 2026 and each \
+             login's plan from Claude Code's account info.";
     let g = parts::wrapped(ui.painter(), s, W::Medium, 11.5, t.muted, w, 4);
     let (r, _) = ui.allocate_exact_size(vec2(w, g.size().y + 4.0), Sense::hover());
     ui.painter().galley(r.min, g, t.muted);
@@ -434,5 +499,7 @@ mod tests {
         assert_eq!(nice(7.0), 10.0);
         assert_eq!(nice(3.0), 5.0);
         assert_eq!(nice(1.5e8), 2.0e8);
+        assert_eq!(dollars(4.2), "$4.20");
+        assert_eq!(dollars(1_234_567.4), "$1,234,567");
     }
 }
