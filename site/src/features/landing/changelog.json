@@ -2,7 +2,7 @@
   "backdrop": [
     {
       "version": "0.7.0",
-      "date": "2026-12-14",
+      "date": "2026-12-15",
       "changes": [
         {
           "kind": "new",
@@ -3158,6 +3158,16 @@
     }
   ],
   "viewfinder": [
+    {
+      "version": "0.6.0",
+      "date": "2026-12-14",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Save a screenshot with Viewfinder shot"
+        }
+      ]
+    },
     {
       "version": "0.5.2",
       "date": "2026-12-11",
