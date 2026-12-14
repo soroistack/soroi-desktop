@@ -83,6 +83,16 @@
   ],
   "beacon": [
     {
+      "version": "0.6.0",
+      "date": "2026-12-14",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Remove app shortcuts from Beacon"
+        }
+      ]
+    },
+    {
       "version": "0.5.0",
       "date": "2026-12-09",
       "changes": [
