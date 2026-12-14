@@ -19,7 +19,7 @@ use settings::Settings;
 use store::Store;
 
 const USAGE: &str = "usage: mailroom [--theme <name>] [--search <text>] [--tab preview|text|html|headers|source] [--demo]
-       mailroom --serve | --list | --json | --clear
+       mailroom --serve | --list | --json | --clear | --show <id>
 
 Catches the mail your local apps send over SMTP and keeps it instead of sending it.
 
@@ -27,6 +27,7 @@ Catches the mail your local apps send over SMTP and keeps it instead of sending 
             later shows the same mail. The window's switch sets this service up.
   --list    Prints the caught mail as text and exits.
   --json    Prints the caught mail as JSON and exits.
+  --show    Prints one mail: its headers, its text and its links.
   --clear   Deletes every caught mail and exits.
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
@@ -56,6 +57,34 @@ fn main() -> Result<(), String> {
     }
     if has("--serve") {
         return serve();
+    }
+    if let Some(id) = args.iter().position(|a| a == "--show").map(|i| args.get(i + 1)) {
+        let id = id.ok_or("--show needs a mail id")?;
+        let st = Store::open(store::default_dir());
+        let m = st.load(id).ok_or("no mail with this id; mailroom --list shows them")?;
+        let s = &m.summary;
+        let addrs = |v: &[store::Addr]| v.iter().map(|a| a.full()).collect::<Vec<_>>().join(", ");
+        println!("From: {}\nTo: {}\nSubject: {}", s.from.full(), addrs(&s.to), s.subject);
+        if !s.cc.is_empty() {
+            println!("Cc: {}", addrs(&s.cc));
+        }
+        // Some apps send HTML as the text part.
+        let html = m.html.clone().or_else(|| store::looks_like_html(&m.text).then(|| m.text.clone()));
+        let text = match &html {
+            Some(h) if store::looks_like_html(&m.text) || m.text.trim().is_empty() => mail_parser::html_to_text(h),
+            _ => m.text.clone(),
+        };
+        println!("\n{}", text.trim());
+        if let Some(html) = &html {
+            let links: Vec<&str> = html.split("href=\"").skip(1).filter_map(|r| r.split('"').next()).filter(|l| l.starts_with("http")).collect();
+            if !links.is_empty() {
+                println!("\nLinks:\n{}", links.join("\n"));
+            }
+        }
+        for p in m.files() {
+            println!("Attachment: {}", p.name);
+        }
+        return Ok(());
     }
     if has("--list") || has("--json") || has("--clear") {
         let mut st = Store::open(store::default_dir());
