@@ -25,6 +25,9 @@ use eframe::egui;
 const USAGE: &str = "usage: dayglass [--toggle | --popover] [--theme <name>] [--demo]
        dayglass --window
        dayglass --waybar | --remind | --sync | --hyprland
+       dayglass --events [YYYY-MM-DD] [days]
+       dayglass --add-event --title <text> --date YYYY-MM-DD [--start HH:MM --end HH:MM | --all-day]
+                [--location <text>] [--remind <minutes>]
 
   On macOS, dayglass with no options puts the next event in the menu bar. A click on it opens the
   calendar.
@@ -36,6 +39,8 @@ const USAGE: &str = "usage: dayglass [--toggle | --popover] [--theme <name>] [--
   --remind    Sends the desktop notifications for Remind me, from events and from pages in Notes. It keeps
               running. The bar, the calendar and Notes start it when there is something to remind of.
   --sync      Downloads every calendar feed now and prints the result.
+  --events    Prints the events of 7 days, or this many, from today or this day. Fetches stale feeds first.
+  --add-event Adds an event to the built-in calendar on this computer, without a window.
   --hyprland  Prints the Hyprland window rule and the waybar config for the popover.
   --theme     system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
               catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
@@ -91,6 +96,8 @@ fn main() -> Result<(), String> {
             return Ok(());
         }
         Some("--sync") => return sync_now(),
+        Some("--events") => return print_events(&args[1..]),
+        Some("--add-event") => return add_event(&args[1..]),
         Some("--hyprland") => {
             println!("{HYPRLAND}");
             return Ok(());
@@ -171,6 +178,74 @@ fn main() -> Result<(), String> {
     .map_err(|e| e.to_string());
     single::release();
     result
+}
+
+/// `--events`: a line per day that has events, then a line per event.
+fn print_events(args: &[String]) -> Result<(), String> {
+    use chrono::{Duration, NaiveDate};
+    let local = tz::local();
+    let from = match args.first() {
+        Some(d) => NaiveDate::parse_from_str(d, "%Y-%m-%d").map_err(|_| "write the date as YYYY-MM-DD")?,
+        None => chrono::Local::now().with_timezone(&local).date_naive(),
+    };
+    let days: i64 = args.get(1).map_or(Ok(7), |d| d.parse().map_err(|_| "days must be a number"))?;
+    let settings = settings::Settings::load();
+    let mut store = store::Store::from_cache(&settings.calendars);
+    for url in store.stale(&settings.calendars) {
+        let result = sync::fetch(&url);
+        store.apply(sync::Done { url, result });
+    }
+    let list = store.instances(&settings.calendars, from, from + Duration::days(days), local);
+    for day in (0..days).map(|d| from + Duration::days(d)) {
+        let items: Vec<_> = list.iter().filter(|i| i.on(day)).collect();
+        if items.is_empty() {
+            continue;
+        }
+        println!("{}", day.format("%Y-%m-%d %a"));
+        for i in items {
+            let when = if i.all_day {
+                "all day".to_string()
+            } else {
+                format!("{}-{}", i.start.format("%H:%M"), i.end.format("%H:%M"))
+            };
+            let cal = settings.calendars.get(i.cal).map_or("", |c| c.name.as_str());
+            let done = match i.done {
+                Some(true) => " [done]",
+                Some(false) => " [task]",
+                None => "",
+            };
+            let place = if i.location.is_empty() { String::new() } else { format!(" @ {}", i.location) };
+            println!("  {when:<11}  {}{done}{place}  ({cal})", i.title);
+        }
+    }
+    Ok(())
+}
+
+/// `--add-event`: the same event the form in the window makes.
+fn add_event(args: &[String]) -> Result<(), String> {
+    let mut f = local::Form::default();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let mut value = || it.next().cloned().ok_or(format!("{a} needs a value"));
+        match a.as_str() {
+            "--title" => f.title = value()?,
+            "--date" => f.date = value()?,
+            "--start" => f.start = value()?,
+            "--end" => f.end = value()?,
+            "--all-day" => f.all_day = true,
+            "--location" => f.location = value()?,
+            "--remind" => f.remind = Some(value()?.parse().map_err(|_| "--remind takes minutes")?),
+            _ => return Err(format!("unknown argument {a}")),
+        }
+    }
+    if !f.all_day && f.end.is_empty() {
+        f.end = f.start.clone();
+    }
+    let e = f.event(tz::local().name())?;
+    let title = e.summary.clone();
+    local::put(e)?;
+    println!("Added \"{title}\" on {}.", f.date);
+    Ok(())
 }
 
 fn sync_now() -> Result<(), String> {
