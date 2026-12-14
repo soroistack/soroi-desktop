@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::{Range, RangeInclusive};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -120,6 +120,8 @@ pub struct App {
     placed: Vec<(u64, [f32; 2], Rect)>,
     dividers: Vec<Divider>,
     title: String,
+    /// Characters in titles that were checked against the UI fonts.
+    ui_chars: HashSet<char>,
     shot: Option<Shot>,
     traced: bool,
 }
@@ -243,6 +245,7 @@ impl App {
             placed: Vec::new(),
             dividers: Vec::new(),
             title: "Tether".into(),
+            ui_chars: HashSet::new(),
             shot,
             traced: std::env::var_os("TETHER_TRACE").is_none(),
         }
@@ -1234,6 +1237,47 @@ impl App {
             .unwrap_or_else(|| "Tether".into())
     }
 
+    /// Programs put symbols in titles (Claude Code puts ✳ and braille spinners) that Geist lacks.
+    /// Adds the font the terminal uses for such a symbol to the UI fonts, so titles show it too.
+    fn cover_title_glyphs(&mut self, ctx: &egui::Context, title: &str) {
+        let probe = theme::font(W::Regular, 13.0);
+        for c in title.chars() {
+            if c.is_whitespace() || !self.ui_chars.insert(c) {
+                continue;
+            }
+            if ctx.fonts_mut(|f| f.has_glyph(&probe, c)) {
+                continue;
+            }
+            let Some((name, bytes, index)) = self.fonts().fallback_file(c) else {
+                continue;
+            };
+            let mut families = vec![
+                egui::InsertFontFamily {
+                    family: egui::FontFamily::Proportional,
+                    priority: egui::FontPriority::Lowest,
+                },
+                egui::InsertFontFamily {
+                    family: egui::FontFamily::Monospace,
+                    priority: egui::FontPriority::Lowest,
+                },
+            ];
+            for w in [W::Regular, W::Medium, W::SemiBold, W::Bold, W::Mono, W::MonoMedium] {
+                families.push(egui::InsertFontFamily {
+                    family: theme::font(w, 13.0).family,
+                    priority: egui::FontPriority::Lowest,
+                });
+            }
+            let mut data = egui::FontData::from_owned(bytes);
+            data.index = index;
+            ctx.add_font(egui::FontInsert {
+                name,
+                data,
+                families,
+            });
+            ctx.request_repaint();
+        }
+    }
+
     fn tab_bar(&mut self, ui: &mut egui::Ui, rect: Rect) {
         let p = ui.painter_at(rect);
         let n = self.tabs.len();
@@ -1267,7 +1311,7 @@ impl App {
                 r.center().x - galley.size().x / 2.0,
                 r.center().y - galley.size().y / 2.0,
             );
-            p.with_clip_rect(r.shrink(6.0)).galley(tp, galley, color);
+            p.with_clip_rect(r.shrink2(vec2(6.0, 0.0))).galley(tp, galley, color);
             if resp.clicked() {
                 self.active = i;
             }
@@ -1876,6 +1920,10 @@ impl eframe::App for App {
         self.active = self.active.min(self.tabs.len() - 1);
 
         let title = self.tab_title(&self.tabs[self.active]);
+        for i in 0..self.tabs.len() {
+            let t = self.tab_title(&self.tabs[i]);
+            self.cover_title_glyphs(&ctx, &t);
+        }
         if title != self.title {
             self.title = title.clone();
             ctx.send_viewport_cmd(ViewportCommand::Title(title.clone()));

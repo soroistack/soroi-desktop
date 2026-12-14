@@ -351,6 +351,23 @@ impl Fonts {
         out
     }
 
+    /// The system font file that the terminal's fallback picks for `c`, as (name, bytes, face index).
+    pub fn fallback_file(&mut self, c: char) -> Option<(String, Vec<u8>, u32)> {
+        let text = c.to_string();
+        let list = AttrsList::new(&self.attrs(Face::default()));
+        let shape = ShapeLine::new(&mut self.sys, &text, &list, Shaping::Advanced, 8);
+        let g = shape
+            .spans
+            .iter()
+            .flat_map(|s| &s.words)
+            .flat_map(|w| &w.glyphs)
+            .find(|g| g.glyph_id != 0)?;
+        let db = self.sys.db();
+        let name = db.face(g.font_id)?.post_script_name.clone();
+        let (bytes, index) = db.with_face_data(g.font_id, |d, i| (d.to_vec(), i))?;
+        Some((name, bytes, index))
+    }
+
     /// Puts a glyph into the atlas when it is not there yet.
     pub fn glyph(&mut self, atlas: &mut Atlas, key: CacheKey) -> Option<Entry> {
         let gk = GlyphKey::Font(key);
