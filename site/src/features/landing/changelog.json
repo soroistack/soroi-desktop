@@ -681,6 +681,16 @@
   ],
   "lineup": [
     {
+      "version": "0.4.2",
+      "date": "2026-12-14",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Keep laptop brightness on GNOME and KDE in Lineup"
+        }
+      ]
+    },
+    {
       "version": "0.4.1",
       "date": "2026-12-11",
       "changes": [
