@@ -15,8 +15,11 @@ use eframe::egui;
 
 const USAGE: &str = "usage: swarm [<magnet link, torrent URL or .torrent file>...] [--theme <name>] [--page <page>]
        swarm --demo
+       swarm --search <text>
 
   <link>   Adds the torrent. When Swarm already runs, the running window gets it.
+  --search Searches the sources that Settings turns on and prints the hits, most seeds first:
+           seeds, size, title, source and link, split by tabs.
   --page   downloads (default), search or settings
   --demo   Shows made-up torrents and search results, for screenshots.
   --theme  system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
@@ -44,6 +47,7 @@ fn main() -> Result<(), String> {
             println!("swarm {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
+        Some("--search") => return print_search(&args[1..].join(" ")),
         _ => {}
     }
     let opts = app::Options::parse(&args).unwrap_or_else(|e| {
@@ -67,6 +71,36 @@ fn main() -> Result<(), String> {
     let native = eframe::NativeOptions { viewport, ..Default::default() };
     eframe::run_native("Swarm", native, Box::new(move |cc| Ok(Box::new(app::App::new(cc, opts)))))
         .map_err(|e| e.to_string())
+}
+
+fn print_search(text: &str) -> Result<(), String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err("--search needs a text".into());
+    }
+    let settings = settings::Settings::load();
+    let engines = settings.engines();
+    let waiting = engines.len() + settings.sources.len();
+    if waiting == 0 {
+        return Err("no search sources: turn one on in Settings".into());
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    search::spawn(&egui::Context::default(), &tx, 1, text, &engines, &settings.sources);
+    let mut hits = Vec::new();
+    // Each source times out after 20 seconds, so every one replies.
+    for reply in rx.iter().take(waiting) {
+        match reply {
+            search::Reply::Hits { hits: h, .. } => hits.extend(h),
+            search::Reply::Failed { source, error, .. } => eprintln!("{source}: {error}"),
+        }
+    }
+    search::sort(&mut hits);
+    for h in hits {
+        let seeds = h.seeds.map_or("?".into(), |s| s.to_string());
+        let size = h.size.map_or("?".into(), fmt::size);
+        println!("{seeds}\t{size}\t{}\t{}\t{}", h.title, h.source, h.link);
+    }
+    Ok(())
 }
 
 fn icon() -> Option<egui::IconData> {
