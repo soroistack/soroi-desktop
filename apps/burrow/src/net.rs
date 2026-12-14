@@ -42,8 +42,8 @@ pub enum Event {
     SignInFailed(String),
     /// Items went to the Soroi Files trash. `error` names the first one that did not.
     SoroiTrashed { done: usize, error: Option<String> },
-    /// A local file is in Soroi Files for "Send to Sign". `rel` is its WebDAV path.
-    SignUploaded(Result<PathBuf, String>),
+    /// "Send to Sign" finished: the address of the new document in Sign.
+    SignSent(Result<String, String>),
 }
 
 /// A browser sign-in to Soroi Files that waits for its callback.
@@ -65,7 +65,7 @@ pub struct Net {
     pub soroi: Option<Account>,
     signing_in: Option<SigningIn>,
     trashing: Option<Receiver<(usize, Option<String>)>>,
-    sign_upload: Option<Receiver<Result<PathBuf, String>>>,
+    sign_upload: Option<Receiver<Result<String, String>>>,
     demo: bool,
 }
 
@@ -176,8 +176,8 @@ impl Net {
         self.sign_upload.is_some()
     }
 
-    /// Uploads a local file for "Send to Sign" on a thread. The result arrives in `poll`.
-    pub fn upload_for_sign(&mut self, ctx: &egui::Context, local: PathBuf) {
+    /// Uploads a file to Soroi Sign on a thread. The result arrives in `poll`.
+    pub fn send_to_sign(&mut self, ctx: &egui::Context, local: PathBuf) {
         let Some(a) = self.soroi.clone() else { return };
         if self.demo || self.sign_upload.is_some() {
             return;
@@ -185,7 +185,7 @@ impl Net {
         let (tx, rx) = channel();
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let _ = tx.send(soroi::sign::upload(&a, &local));
+            let _ = tx.send(soroi::sign::send(&a, &local));
             ctx.request_repaint();
         });
         self.sign_upload = Some(rx);
@@ -271,7 +271,7 @@ impl Net {
             && let Ok(res) = rx.try_recv()
         {
             self.sign_upload = None;
-            out.push(Event::SignUploaded(res));
+            out.push(Event::SignSent(res));
         }
         if !self.available || self.demo {
             return out;

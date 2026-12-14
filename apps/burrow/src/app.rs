@@ -1151,30 +1151,19 @@ impl App {
                     }
                     self.reload(ctx);
                 }
-                net::Event::SignUploaded(Ok(rel)) => match &self.net.soroi {
-                    Some(a) => {
-                        soroi::signin::open_url(&soroi::sign::page_url(&a.server, &rel));
-                        self.toast(true, "Opened Soroi Sign in the browser", "The copy is in Soroi Files, in Signing");
-                    }
-                    None => self.toast(false, "Soroi Files is not connected", "Connect it in Settings to send files to Sign"),
-                },
-                net::Event::SignUploaded(Err(e)) => self.toast(false, "Cannot send to Sign", &e),
+                net::Event::SignSent(Ok(url)) => {
+                    soroi::signin::open_url(&url);
+                    self.toast(true, "Opened Soroi Sign in the browser", "");
+                }
+                net::Event::SignSent(Err(e)) => self.toast(false, "Cannot send to Sign", &e),
             }
         }
     }
 
-    /// Sends a file to Soroi Sign. Sign takes files only from the browser, so a local file goes
-    /// to Soroi Files first and the browser opens the Files page that hands it on.
+    /// Uploads a file to Soroi Sign. The browser opens the new document when it is there.
     pub fn send_to_sign(&mut self, ctx: &egui::Context, path: PathBuf) {
-        let Some(server) = self.net.soroi.as_ref().map(|a| a.server.clone()) else {
-            self.toast(false, "Soroi Files is not connected", "Connect it in Settings to send files to Sign");
-            return;
-        };
-        if let Some(root) = self.net.soroi_mount()
-            && let Ok(rel) = path.strip_prefix(&root)
-        {
-            soroi::signin::open_url(&soroi::sign::page_url(&server, rel));
-            self.toast(true, "Opened Soroi Sign in the browser", "");
+        if self.net.soroi.is_none() {
+            self.toast(false, "Soroi is not connected", "Connect it in Settings to send files to Sign");
             return;
         }
         if self.net.sign_uploading() {
@@ -1182,8 +1171,8 @@ impl App {
             return;
         }
         let name = ops::name_of(&path);
-        self.net.upload_for_sign(ctx, path);
-        self.toast(true, &format!("Uploading {name} to Soroi Files"), "Soroi Sign opens in the browser next");
+        self.net.send_to_sign(ctx, path);
+        self.toast(true, &format!("Sending {name} to Soroi Sign"), "It opens in the browser next");
     }
 
     /// Mounts a phone or share from the sidebar, or opens it when it is mounted.

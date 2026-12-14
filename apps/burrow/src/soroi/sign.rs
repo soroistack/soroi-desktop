@@ -1,94 +1,82 @@
-//! "Send to Sign". Soroi Sign takes files only from a browser session, and Burrow has only a
-//! Files token. So Burrow puts the file in Soroi Files and opens the Files page `/sign`, which
-//! copies it to Sign and goes on to the document there.
+//! "Send to Sign": uploads a file to Soroi Sign with the Files token and opens the document in
+//! the browser. Files gives the token the "sign" scope. Sign takes it only on `POST /api/import`.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
-use super::{Account, dav_url};
-use crate::fs::trash::percent_encode;
+use super::Account;
 
-/// Local files go here before Sign gets them.
-pub const FOLDER: &str = "My files/Signing";
+/// Sign keeps files in memory while it builds the container, so it takes at most this much.
+const MAX_BYTES: u64 = 50 * 1024 * 1024;
 
-/// The Files page that sends the file at `rel` (a WebDAV path) to Sign.
-pub fn page_url(server: &str, rel: &Path) -> String {
-    format!("{}/sign?path={}", server.trim().trim_end_matches('/'), percent_encode(&rel.to_string_lossy()))
+/// Sign's address next to a Files server: `https://files.soroi.dev` is `https://sign.soroi.dev`.
+pub fn sign_server(files_server: &str) -> String {
+    let s = files_server.trim().trim_end_matches('/');
+    let (scheme, host) = s.split_once("://").unwrap_or(("https", s));
+    let host = host.strip_prefix("files.").unwrap_or(host);
+    // Local dev runs each app on its own port.
+    let host = host.replace(":3225", ":3255");
+    format!("{scheme}://sign.{host}")
 }
 
-/// `report (2).pdf` for the second `report.pdf`, like Files names copies.
-fn numbered(name: &str, n: usize) -> String {
-    if n == 1 {
-        return name.to_string();
-    }
-    match name.rfind('.') {
-        Some(dot) if dot > 0 => format!("{} ({n}){}", &name[..dot], &name[dot..]),
-        _ => format!("{name} ({n})"),
+fn mime_of(name: &str) -> &'static str {
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    match ext.as_str() {
+        "pdf" => "application/pdf",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "doc" => "application/msword",
+        "odt" => "application/vnd.oasis.opendocument.text",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "ods" => "application/vnd.oasis.opendocument.spreadsheet",
+        "txt" => "text/plain",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        _ => "application/octet-stream",
     }
 }
 
-fn agent(secs: u64) -> ureq::Agent {
-    ureq::Agent::new_with_config(
-        ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(secs))).http_status_as_error(false).build(),
+/// A multipart form with the file and `source=burrow`.
+fn form(boundary: &str, name: &str, bytes: &[u8]) -> Vec<u8> {
+    let quoted = name.replace(['"', '\r', '\n'], "_");
+    let mut body = format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"source\"\r\n\r\nburrow\r\n\
+         --{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{quoted}\"\r\n\
+         Content-Type: {}\r\n\r\n",
+        mime_of(name)
     )
+    .into_bytes();
+    body.extend_from_slice(bytes);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    body
 }
 
-fn failure(status: u16, body: String) -> String {
-    match status {
-        401 => "Soroi Files refused this computer's sign-in. Connect again in Settings.".into(),
-        507 => "Soroi Files is full.".into(),
-        _ if body.trim().is_empty() => format!("Soroi Files answered {status}."),
-        _ => body.trim().to_string(),
-    }
-}
-
-/// Uploads a local file into [`FOLDER`] under a free name and returns its WebDAV path.
-/// An existing file is never replaced.
-pub fn upload(account: &Account, local: &Path) -> Result<PathBuf, String> {
+/// Uploads the file to Sign and returns the address of the new document.
+pub fn send(account: &Account, local: &Path) -> Result<String, String> {
     let name = local.file_name().map(|n| n.to_string_lossy().into_owned()).ok_or("The file has no name.")?;
-    let auth = format!("Bearer {}", account.token);
-    let quick = agent(30);
-    let offline = |e: ureq::Error| format!("No connection to Soroi Files: {e}");
-
-    // 405: the folder exists already.
-    let mkcol = ureq::http::Request::builder()
-        .method("MKCOL")
-        .uri(dav_url(&account.server, Path::new(FOLDER)))
-        .header("Authorization", &auth)
-        .body(())
-        .map_err(|e| e.to_string())?;
-    let resp = quick.run(mkcol).map_err(offline)?;
+    let size = std::fs::metadata(local).map_err(|e| format!("Cannot read {name}: {e}"))?.len();
+    if size > MAX_BYTES {
+        return Err("Soroi Sign takes files up to 50 MB.".into());
+    }
+    let bytes = std::fs::read(local).map_err(|e| format!("Cannot read {name}: {e}"))?;
+    let boundary = format!("burrow-{:016x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
+    let agent = ureq::Agent::new_with_config(
+        ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(300))).http_status_as_error(false).build(),
+    );
+    let resp = agent
+        .post(&format!("{}/api/import", sign_server(&account.server)))
+        .header("Authorization", &format!("Bearer {}", account.token))
+        .header("Content-Type", &format!("multipart/form-data; boundary={boundary}"))
+        .send(form(&boundary, &name, &bytes))
+        .map_err(|e| format!("No connection to Soroi Sign: {e}"))?;
     let status = resp.status().as_u16();
-    if !(200..300).contains(&status) && status != 405 {
-        return Err(failure(status, resp.into_body().read_to_string().unwrap_or_default()));
+    let text = resp.into_body().read_to_string().unwrap_or_default();
+    let json: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+    let field = |k: &str| json.get(k).and_then(|v| v.as_str()).map(str::to_string);
+    match (status, field("url")) {
+        (200..300, Some(url)) => Ok(url),
+        (401, _) => Err("Soroi refused this computer's sign-in. Connect again in Settings.".into()),
+        _ => Err(field("message").unwrap_or_else(|| format!("Soroi Sign answered {status}."))),
     }
-
-    let mut rel = None;
-    for n in 1..=100 {
-        let candidate = Path::new(FOLDER).join(numbered(&name, n));
-        let resp = quick.head(&dav_url(&account.server, &candidate)).header("Authorization", &auth).call().map_err(offline)?;
-        match resp.status().as_u16() {
-            404 => {
-                rel = Some(candidate);
-                break;
-            }
-            200..300 => continue,
-            status => return Err(failure(status, String::new())),
-        }
-    }
-    let rel = rel.ok_or("Too many files with this name in Signing.")?;
-
-    let file = std::fs::File::open(local).map_err(|e| format!("Cannot read {name}: {e}"))?;
-    let resp = agent(30 * 60)
-        .put(&dav_url(&account.server, &rel))
-        .header("Authorization", &auth)
-        .send(file)
-        .map_err(offline)?;
-    let status = resp.status().as_u16();
-    if !(200..300).contains(&status) {
-        return Err(failure(status, resp.into_body().read_to_string().unwrap_or_default()));
-    }
-    Ok(rel)
 }
 
 #[cfg(test)]
@@ -96,18 +84,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn copy_names() {
-        assert_eq!(numbered("report.pdf", 1), "report.pdf");
-        assert_eq!(numbered("report.pdf", 2), "report (2).pdf");
-        assert_eq!(numbered(".env", 3), ".env (3)");
-        assert_eq!(numbered("README", 2), "README (2)");
+    fn sign_next_to_files() {
+        assert_eq!(sign_server("https://files.soroi.dev/"), "https://sign.soroi.dev");
+        assert_eq!(sign_server("http://files.soroi.localhost:3225"), "http://sign.soroi.localhost:3255");
+        assert_eq!(sign_server("files.example.com"), "https://sign.example.com");
     }
 
     #[test]
-    fn page_links() {
-        assert_eq!(
-            page_url("https://files.soroi.dev/", Path::new("My files/Signing/a & b#1.pdf")),
-            "https://files.soroi.dev/sign?path=My%20files/Signing/a%20%26%20b%231.pdf"
-        );
+    fn form_holds_file_and_source() {
+        let body = String::from_utf8(form("b", "Lease \"v2\".pdf", b"%PDF")).unwrap();
+        assert!(body.contains("name=\"source\"\r\n\r\nburrow\r\n"));
+        assert!(body.contains("filename=\"Lease _v2_.pdf\"\r\nContent-Type: application/pdf\r\n\r\n%PDF\r\n--b--\r\n"));
     }
 }
