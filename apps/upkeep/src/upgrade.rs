@@ -168,6 +168,8 @@ struct Splitter {
     esc: Option<Vec<u8>>,
     /// Files whose finished bar went to the log already.
     logged: std::collections::HashSet<String>,
+    /// The file of makepkg's last `-> Downloading` line. curl's meter for it follows.
+    source: Option<String>,
 }
 
 impl Splitter {
@@ -211,7 +213,14 @@ impl Splitter {
     fn cut(&mut self, newline: bool, out: &mut Vec<Out>) {
         let s = String::from_utf8_lossy(&self.seg).trim_end().to_string();
         self.seg.clear();
-        if let Some(bar) = crate::progress::parse_bar(&s) {
+        if let Some(file) = s.trim().strip_prefix("-> Downloading ") {
+            self.source = Some(file.trim_end_matches("...").to_string());
+        }
+        let bar = match &self.source {
+            Some(file) => crate::progress::parse_curl(&s, file),
+            None => None,
+        };
+        if let Some(bar) = bar.or_else(|| crate::progress::parse_bar(&s)) {
             if bar.pct == 100 && bar.of.is_none() && self.logged.insert(bar.name.clone()) {
                 out.push(Out::Line(format!(" {} downloaded, {}", bar.name, crate::format::size(bar.done))));
             }
@@ -291,5 +300,18 @@ mod tests {
         assert_eq!(names, [("a-1-1-x86_64".to_string(), 50), ("Total ( 0/2)".to_string(), 25), ("a-1-1-x86_64".to_string(), 100)]);
         assert_eq!(lines(out), [" a-1-1-x86_64 downloaded, 2.0 MiB"]);
         assert!(lines(s.finish()).is_empty());
+    }
+
+    /// makepkg's own output, from a pseudo terminal, with curl 8.23's meter.
+    #[test]
+    fn reads_curl_under_makepkg() {
+        let mut s = Splitter::default();
+        let raw = b"\x1b[1m\x1b[34m  ->\x1b[0m\x1b[1m Downloading headroom-0.5.1-x86_64.tar.gz...\x1b[0m\r\n  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current\r\n                                 Dload  Upload  Total   Spent   Left   Speed\r\n\r  0      0   0      0   0      0      0      0                              0\r 41  6.03M  41  2.49M   0      0  2.40M      0   00:02   00:01   00:01   2.45M\r100  6.03M 100  6.03M   0      0  4.89M      0   00:01   00:01              0\r\n";
+        let out = s.feed(raw);
+        let bars: Vec<(String, u8, u64)> = out.iter().filter_map(|o| if let Out::Bar(b) = o { Some((b.name.clone(), b.pct, b.rate)) } else { None }).collect();
+        let file = "headroom-0.5.1-x86_64.tar.gz".to_string();
+        let mib = |x: f64| (x * 1024.0 * 1024.0) as u64;
+        assert_eq!(bars, [(file.clone(), 0, 0), (file.clone(), 41, mib(2.45)), (file.clone(), 100, mib(4.89))]);
+        assert!(lines(out).contains(&" headroom-0.5.1-x86_64.tar.gz downloaded, 6.0 MiB".to_string()));
     }
 }

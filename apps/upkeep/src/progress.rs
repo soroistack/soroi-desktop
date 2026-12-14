@@ -104,17 +104,56 @@ pub fn parse_bar(line: &str) -> Option<Bar> {
             rate = (n * u) as u64;
         }
     }
-    if let Some(last) = t.last().filter(|_| t.len() > at + 2) {
-        let parts: Vec<u32> = last.split(':').map_while(|x| x.parse().ok()).collect();
-        if last.contains(':') && parts.len() == last.split(':').count() {
-            eta = Some(parts.iter().fold(0, |a, x| a * 60 + x));
-        }
+    if t.len() > at + 2 {
+        eta = t.last().and_then(|l| seconds(l));
     }
     let of = name.strip_prefix("Total").and_then(|r| {
         let (k, n) = r.trim().strip_prefix('(')?.strip_suffix(')')?.split_once('/')?;
         Some((k.trim().parse().ok()?, n.trim().parse().ok()?))
     });
     Some(Bar { name, done, pct: pct.min(100), rate, eta, of })
+}
+
+/// One state of curl's progress meter, which makepkg shows while it downloads a source file `name`:
+/// ` 45 12.3M   45 5.6M    0     0  2.1M      0  0:00:05  0:00:02  0:00:03 2.1M`.
+/// The columns are percent, total, percent and bytes received, the same for sent, the average speeds,
+/// the times and the current speed. Newer curl leaves unknown times blank.
+pub fn parse_curl(line: &str, name: &str) -> Option<Bar> {
+    let t: Vec<&str> = line.split_whitespace().collect();
+    if t.len() < 9 {
+        return None;
+    }
+    let pct = |s: &str| s.parse::<u8>().ok().filter(|p| *p <= 100);
+    let size = |s: &str| {
+        let (n, unit) = match s.as_bytes().last()? {
+            b'k' => (&s[..s.len() - 1], 1u64 << 10),
+            b'M' => (&s[..s.len() - 1], 1 << 20),
+            b'G' => (&s[..s.len() - 1], 1 << 30),
+            b'T' => (&s[..s.len() - 1], 1 << 40),
+            _ => (s, 1),
+        };
+        Some((n.parse::<f64>().ok()? * unit as f64) as u64)
+    };
+    pct(t[0])?;
+    size(t[1])?;
+    let got_pct = pct(t[2])?;
+    let got = size(t[3])?;
+    pct(t[4])?;
+    size(t[5])?;
+    let avg = size(t[6])?;
+    size(t[7])?;
+    let times: Vec<&str> = t[8..].iter().copied().filter(|w| w.contains(':')).collect();
+    let eta = times.get(2).and_then(|w| seconds(w));
+    let now = t.last().filter(|w| !w.contains(':')).and_then(|w| size(w)).unwrap_or(0);
+    Some(Bar { name: name.to_string(), done: got, pct: got_pct, rate: if now > 0 { now } else { avg }, eta, of: None })
+}
+
+/// `00:05` or `1:02:03` in seconds. `--:--` and other text give `None`.
+fn seconds(s: &str) -> Option<u32> {
+    if !s.contains(':') {
+        return None;
+    }
+    s.split(':').try_fold(0u32, |a, x| Some(a * 60 + x.parse::<u32>().ok()?))
 }
 
 #[derive(Clone, Debug)]
@@ -137,6 +176,13 @@ pub struct Progress {
     pub total: Option<Bar>,
     /// pacman in a terminal wraps its `Packages (n)` list over several lines.
     pkg_list: bool,
+    /// The package of makepkg's last `Making package` line, until its next step tells a build from a download.
+    making: Option<String>,
+    /// The AUR package whose source files download now.
+    fetching: Option<String>,
+    /// apt's `Need to get` bytes, and the bytes of the files it fetched before the current one.
+    apt_need: u64,
+    apt_got: u64,
 }
 
 /// What a job builds, which sets the order of its stages.
@@ -158,7 +204,7 @@ impl Progress {
             Plan::Mixed => vec![Prepare, Download, Verify, Install, Build, Finish],
             Plan::Aur => vec![Prepare, Build, Verify, Install, Finish],
         };
-        Progress { stage: Prepare, stages, items: Vec::new(), step: None, now: String::new(), apt_list: false, complete: false, downloads: Vec::new(), total: None, pkg_list: false }
+        Progress { stage: Prepare, stages, items: Vec::new(), step: None, now: String::new(), apt_list: false, complete: false, downloads: Vec::new(), total: None, pkg_list: false, making: None, fetching: None, apt_need: 0, apt_got: 0 }
     }
 
     fn index(&self, s: Stage) -> usize {
@@ -208,6 +254,11 @@ impl Progress {
         }
         if s != self.stage {
             self.step = None;
+            // A file row left from the download stage would show for the rest of the job.
+            if self.stage == Stage::Download {
+                self.downloads.clear();
+                self.total = None;
+            }
         }
         self.stage = s;
         true
@@ -261,14 +312,22 @@ impl Progress {
         }
     }
 
-    /// One state of a download bar. Database bars come before the package list and only show as bars.
+    /// One state of a download bar: a pacman file, or a source file of the AUR package that fetches now.
     pub fn bar(&mut self, b: Bar) {
         if b.of.is_some() {
             self.total = Some(b);
             return;
         }
-        if self.stage == Stage::Download {
-            let name = strip_version(b.name.trim_end_matches("-x86_64").trim_end_matches("-any")).to_string();
+        // The package databases come before the package list. They are no package.
+        if self.stage == Stage::Prepare {
+            return;
+        }
+        let pkg = match &self.fetching {
+            Some(p) => Some(p.clone()),
+            None if self.stage == Stage::Download => Some(strip_version(b.name.trim_end_matches("-x86_64").trim_end_matches("-any")).to_string()),
+            None => None,
+        };
+        if let Some(name) = pkg {
             if let Some(i) = self.items.iter_mut().find(|i| i.name == name && i.state != State::Done) {
                 i.state = if b.pct < 100 { State::Active } else { State::Waiting };
             }
@@ -280,6 +339,11 @@ impl Progress {
             Some(d) => *d = b,
             None => self.downloads.push(b),
         }
+    }
+
+    /// The view shows the file rows: in the download stage, and while a source file of a build downloads.
+    pub fn downloading(&self) -> bool {
+        (self.stage == Stage::Download && !self.downloads.is_empty()) || self.downloads.iter().any(|d| d.pct < 100)
     }
 
     pub fn feed(&mut self, line: &str) {
@@ -324,8 +388,7 @@ impl Progress {
         }
         if l.starts_with(":: Retrieving packages") {
             self.go(Stage::Download);
-            // Bars before this were the databases.
-            self.downloads.clear();
+            self.fetching = None;
             self.total = None;
             return;
         }
@@ -374,12 +437,28 @@ impl Progress {
             }
             return;
         }
-        // makepkg, through yay, paru or alone
+        // makepkg, through yay, paru or alone. Its next step tells a build from a source download.
         if let Some(rest) = l.strip_prefix("==> Making package: ") {
+            let name = rest.split_whitespace().next().unwrap_or(rest);
+            self.item(name);
+            self.making = Some(name.to_string());
+            return;
+        }
+        if l.starts_with("==> ")
+            && let Some(name) = self.making.take()
+        {
+            if l.starts_with("==> Retrieving sources") {
+                // yay and paru download the sources of all AUR packages before they install anything,
+                // with `makepkg --verifysource`. That checks no dependencies, so the sources come next.
+                self.go(if self.stages.contains(&Stage::Download) { Stage::Download } else { Stage::Build });
+                self.now = name.clone();
+                self.fetching = Some(name);
+                return;
+            }
+            self.fetching = None;
             self.go(Stage::Build);
             self.step = None;
-            let name = rest.split_whitespace().next().unwrap_or(rest);
-            return self.start(name, State::Built);
+            self.start(&name, State::Built);
         }
         if let Some(rest) = l.strip_prefix("==> Finished making: ") {
             let name = rest.split_whitespace().next().unwrap_or(rest);
@@ -397,9 +476,29 @@ impl Progress {
             self.apt_list = true;
             return;
         }
+        if let Some(rest) = l.strip_prefix("Need to get ") {
+            // `Need to get 12.3 MB of archives.`, or `1,234 kB/12.3 MB` when some files are there already.
+            let need = rest.split(" of ").next().unwrap_or_default();
+            self.apt_need = apt_size(need.rsplit('/').next().unwrap_or(need)).unwrap_or(0);
+            return;
+        }
         if l.starts_with("Get:") && l.contains(" [") && !self.items.is_empty() {
             self.go(Stage::Download);
             self.now = l.split_whitespace().nth(4).unwrap_or_default().to_string();
+            // apt shows no bars without a terminal. Each file it starts adds the one before to the total.
+            let size = l.rsplit_once(" [").and_then(|(_, r)| apt_size(r.trim_end_matches(']')));
+            if let (Some(size), true) = (size, self.apt_need > 0) {
+                let k = l[4..].split_whitespace().next().and_then(|n| n.parse::<usize>().ok()).unwrap_or(1);
+                let pct = (self.apt_got * 100 / self.apt_need).min(100) as u8;
+                let n = self.items.len().max(k);
+                self.total = Some(Bar { name: "Total".into(), done: self.apt_got, pct, rate: 0, eta: None, of: Some((k - 1, n)) });
+                self.apt_got += size;
+            }
+            return;
+        }
+        if l.starts_with("Fetched ") && self.apt_need > 0 {
+            let n = self.items.len();
+            self.total = Some(Bar { name: "Total".into(), done: self.apt_need, pct: 100, rate: 0, eta: None, of: Some((n, n)) });
             return;
         }
         if let Some(rest) = l.strip_prefix("Unpacking ").or_else(|| l.strip_prefix("Removing ")) {
@@ -431,6 +530,19 @@ impl Progress {
             self.start(name, State::Done);
         }
     }
+}
+
+/// apt's sizes: `315 kB`, `12.3 MB`, `1,234 kB`. apt counts in thousands.
+fn apt_size(s: &str) -> Option<u64> {
+    let (n, unit) = s.trim().split_once(' ')?;
+    let mult = match unit.trim() {
+        "B" => 1.0,
+        "kB" => 1e3,
+        "MB" => 1e6,
+        "GB" => 1e9,
+        _ => return None,
+    };
+    Some((n.replace(',', "").parse::<f64>().ok()? * mult) as u64)
 }
 
 /// `(3/12) checking keys in keyring` gives `(3, 12, "checking keys in keyring")`.
@@ -489,6 +601,7 @@ mod tests {
     fn adds_build_for_aur() {
         let mut p = Progress::new(Plan::Repo);
         p.feed("==> Making package: sqlit 1.4-1 (Sat Dec  5 12:00:00 2026)");
+        p.feed("==> Checking runtime dependencies...");
         p.feed("==> Retrieving sources...");
         assert_eq!(p.stages, [Stage::Prepare, Stage::Download, Stage::Verify, Stage::Install, Stage::Build, Stage::Finish]);
         assert_eq!(p.now, "Retrieving sources");
@@ -507,6 +620,7 @@ mod tests {
         p.feed("(1/2) Updating linux initcpios...");
         assert_eq!((p.stage, p.now.as_str()), (Stage::Install, "Updating linux initcpios"));
         p.feed("==> Making package: sqlit 1.4-1 (Sat Dec  5 12:00:00 2026)");
+        p.feed("==> Checking runtime dependencies...");
         p.feed("(1/1) checking keys in keyring");
         p.feed("(1/1) upgrading sqlit");
         assert_eq!(p.stage, Stage::Build);
@@ -531,6 +645,52 @@ mod tests {
         assert_eq!(p.items.len(), 2);
         assert_eq!(p.done(), 1);
         assert_eq!(p.stage, Stage::Install);
+    }
+
+    #[test]
+    fn apt_fetches_add_up() {
+        let mut p = Progress::new(Plan::Repo);
+        p.feed("The following packages will be upgraded:");
+        p.feed("  curl libcurl4");
+        p.feed("Need to get 1,000 kB of archives.");
+        p.feed("Get:1 http://deb.debian.org/debian bookworm/main amd64 curl amd64 7.88.1-10 [315 kB]");
+        p.feed("Get:2 http://deb.debian.org/debian bookworm/main amd64 libcurl4 amd64 7.88.1-10 [685 kB]");
+        let t = p.total.clone().unwrap();
+        assert_eq!((t.done, t.pct, t.of), (315_000, 31, Some((1, 2))));
+        assert!(p.downloading() || p.stage == Stage::Download);
+        p.feed("Fetched 1,000 kB in 1s (900 kB/s)");
+        assert_eq!(p.total.as_ref().map(|t| t.pct), Some(100));
+    }
+
+    /// yay downloads the sources of every AUR package first, then installs the repo packages, then builds.
+    #[test]
+    fn yay_source_downloads_are_no_builds() {
+        let mut p = Progress::new(Plan::Mixed);
+        p.feed(":: Synchronizing package databases...");
+        p.bar(parse_bar(" core  117.4 KiB  412 KiB/s 00:00 [####] 100%").unwrap());
+        p.feed(":: (1/1) Downloaded PKGBUILD: soroi-headroom-bin");
+        p.feed("==> Making package: soroi-headroom-bin 0.5.1-1 (Tue Dec 15 00:29:31 2026)");
+        p.feed("==> Retrieving sources...");
+        p.feed("  -> Downloading headroom-0.5.1-x86_64.tar.gz...");
+        p.bar(parse_curl(" 41  6.03M  41  2.49M   0      0  2.40M      0   00:02   00:01   00:01   2.45M", "headroom-0.5.1-x86_64.tar.gz").unwrap());
+        assert_eq!(p.stage, Stage::Download);
+        assert_eq!(p.items[0].state, State::Active);
+        assert!(p.downloading());
+        p.bar(parse_curl("100  6.03M 100  6.03M   0      0  4.89M      0   00:01   00:01              0", "headroom-0.5.1-x86_64.tar.gz").unwrap());
+        p.feed("==> Validating source files with sha256sums...");
+        assert_eq!(p.items[0].state, State::Waiting);
+        p.feed("Packages (1) linux-7.3.6.arch1-1");
+        p.feed(":: Retrieving packages...");
+        p.bar(parse_bar(" linux-7.3.6.arch1-1-x86_64  82.1 MiB  12.3 MiB/s 00:05 [####--]  56%").unwrap());
+        assert_eq!(p.downloads.len(), 2);
+        assert_eq!(p.items[1].state, State::Active);
+        p.feed("(1/1) upgrading linux");
+        p.feed(":: Running post-transaction hooks...");
+        assert_eq!(p.items[0].state, State::Waiting);
+        p.feed("==> Making package: soroi-headroom-bin 0.5.1-1 (Tue Dec 15 00:30:00 2026)");
+        p.feed("==> Checking runtime dependencies...");
+        assert_eq!((p.stage, p.items[0].state), (Stage::Build, State::Active));
+        assert!(!p.downloading());
     }
 
     #[test]
@@ -562,6 +722,18 @@ mod tests {
         assert!(parse_bar("(3/12) checking package integrity").is_none());
         assert!(parse_bar("Total Download Size:   450.00 MiB").is_none());
         assert!(parse_bar("100%").is_none());
+    }
+
+    #[test]
+    fn reads_curl_meters() {
+        let old = parse_curl(" 45 12.3M   45 5.6M    0     0  2.1M      0  0:00:05  0:00:02  0:00:03 2.2M", "x.tar.gz").unwrap();
+        assert_eq!((old.pct, old.eta, old.rate), (45, Some(3), (2.2 * 1024.0 * 1024.0) as u64));
+        let new = parse_curl(" 41  6.03M  41  2.49M   0      0  2.40M      0   00:02   00:01   00:01   2.45M", "x.tar.gz").unwrap();
+        assert_eq!((new.pct, new.done, new.eta), (41, (2.49 * 1024.0 * 1024.0) as u64, Some(1)));
+        let unknown = parse_curl("100  812k   0      0   0      0   0      0 --:--:-- --:--:-- --:--:--     0", "x").unwrap();
+        assert_eq!((unknown.done, unknown.eta), (0, None));
+        assert!(parse_curl("  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current", "x").is_none());
+        assert!(parse_curl("Dload  Upload  Total   Spent   Left   Speed", "x").is_none());
     }
 
     #[test]

@@ -53,7 +53,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
                     ui.add_space(16.0);
                     tiles(ui, t, &log.progress);
                 }
-                if log.progress.stage == Stage::Download && log.ok.is_none() {
+                if log.progress.downloading() && log.ok.is_none() {
                     ui.add_space(14.0);
                     downloads(ui, t, &log.progress);
                 }
@@ -252,34 +252,43 @@ fn smooth(ui: &mut Ui, id: Id, add: impl FnOnce(&mut Ui)) {
     ui.allocate_exact_size(vec2(w, h), Sense::hover());
 }
 
-/// The latest files, like pacman's bars: name, a bar, the size done and the percent. Finished ones stay at
-/// 100% until newer ones push them out, so the rows do not blink between files.
+/// The files that download now, then the latest finished ones: name, a bar, the size, the speed and the
+/// percent. Rows keep the order the files started in, so they do not jump between frames.
 fn downloads(ui: &mut Ui, t: &Theme, p: &Progress) {
     let slots = p.items.len().clamp(1, 5);
-    let latest = &p.downloads[p.downloads.len().saturating_sub(slots)..];
+    let mut rows: Vec<usize> = (0..p.downloads.len()).filter(|&i| p.downloads[i].pct < 100).take(slots).collect();
+    let room = slots - rows.len();
+    rows.extend((0..p.downloads.len()).rev().filter(|&i| p.downloads[i].pct == 100).take(room));
+    rows.sort_unstable();
     for i in 0..slots {
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
-        let Some(b) = latest.get(i) else { continue };
+        let Some(b) = rows.get(i).map(|&k| &p.downloads[k]) else { continue };
+        let done = b.pct == 100;
         let painter = ui.painter();
         let mid = rect.center().y;
         let name = b.name.trim_end_matches("-x86_64").trim_end_matches("-any");
-        let name_w = rect.width() * 0.42;
-        let mut job = egui::text::LayoutJob::single_section(name.to_string(), egui::TextFormat { font_id: font(W::Mono, 12.0), color: t.text, ..Default::default() });
+        let name_w = rect.width() * 0.36;
+        let color = if done { t.muted } else { t.text };
+        let mut job = egui::text::LayoutJob::single_section(name.to_string(), egui::TextFormat { font_id: font(W::Mono, 12.0), color, ..Default::default() });
         job.wrap = egui::text::TextWrapping::truncate_at_width(name_w - 12.0);
         let g = painter.layout_job(job);
-        painter.galley(pos2(rect.min.x, mid - g.size().y / 2.0), g, t.text);
+        painter.galley(pos2(rect.min.x, mid - g.size().y / 2.0), g, color);
         parts::text(painter, pos2(rect.max.x, mid), Align2::RIGHT_CENTER, &format!("{}%", b.pct), W::MonoMedium, 11.5, t.subtle);
+        let speed_x = rect.max.x - 46.0;
+        if !done && b.rate > 0 {
+            parts::text(painter, pos2(speed_x, mid), Align2::RIGHT_CENTER, &format!("{}/s", format::size(b.rate)), W::Mono, 11.5, t.subtle);
+        }
         let size = match b.size() {
-            Some(s) => format!("{} / {}", format::size(b.done), format::size(s)),
-            None => format::size(b.done),
+            Some(s) if !done => format!("{} / {}", format::size(b.done), format::size(s)),
+            _ => format::size(b.done),
         };
-        let size_x = rect.max.x - 44.0;
+        let size_x = speed_x - 84.0;
         parts::text(painter, pos2(size_x, mid), Align2::RIGHT_CENTER, &size, W::Mono, 11.5, t.muted);
-        let bar = Rect::from_min_max(pos2(rect.min.x + name_w, mid - 2.0), pos2(size_x - 150.0, mid + 2.0));
+        let bar = Rect::from_min_max(pos2(rect.min.x + name_w, mid - 2.0), pos2(size_x - 140.0, mid + 2.0));
         if bar.width() > 20.0 {
             painter.rect_filled(bar, CornerRadius::same(2), t.hl_low);
             let fill = Rect::from_min_max(bar.min, pos2(bar.min.x + bar.width() * b.pct as f32 / 100.0, bar.max.y));
-            painter.rect_filled(fill, CornerRadius::same(2), t.iris);
+            painter.rect_filled(fill, CornerRadius::same(2), if done { t.foam } else { t.iris });
         }
     }
 }

@@ -8,22 +8,28 @@ use crate::risk;
 
 pub const HOST: &str = "workstation";
 
-/// Made-up yay output for `--demo --run`: PKGBUILDs, the repo packages, then the AUR builds.
+/// Made-up yay output for `--demo --run`: PKGBUILDs, the AUR sources with curl's meter, the repo packages,
+/// then the AUR builds.
 /// It waits after 14 installs, so a screenshot catches it running.
 pub const JOB_SCRIPT: &str = r#"P='openssl openssl-3 icu python pacman mkinitcpio wireplumber linux glibc systemd mesa hyprland linux-firmware linux-firmware-amdgpu coreutils curl fakeroot ffmpeg git docker github-cli go python-dateutil clang bluez dbus qt6-base vlc-plugin-ffmpeg vlc-plugin-pulse waybar lib32-mesa'
 A='brave-bin slack-desktop mailpit-bin sqlit'
 n=$(echo $P | wc -w)
 echo ':: Synchronizing package databases...'; echo ' core downloading...'; echo ' extra downloading...'
 i=0; for a in $A; do i=$((i+1)); echo ":: ($i/4) Downloaded PKGBUILD: $a"; done
+for a in $A; do echo "==> Making package: $a 1.0-1"; echo '==> Retrieving sources...'; echo "  -> Downloading $a-1.0.tar.gz..."
+echo '  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current'; for pc in 0 15 30 45 60 75 90 100; do printf '\r%3d  48.0M %3d  %d.0M   0      0  6.20M      0   00:08   00:02   00:06   7.10M' "$pc" "$pc" "$((pc*48/100))"; sleep 0.1; done; printf '\r\n'
+echo '==> Validating source files with sha256sums...'; done
 echo 'resolving dependencies...'; echo 'looking for conflicting packages...'
 printf 'Packages (%s)' "$n"; for p in $P; do printf ' %s-1.0-1' "$p"; done; echo
 echo ':: Retrieving packages...'
-i=0; for p in $P; do i=$((i+1)); for pc in 20 55 100; do mb=$((pc*12/100)); printf ' %s-1.0-1-x86_64   %d.0 MiB  9.6 MiB/s 00:01 [######-----] %3d%%\r\n' "$p" "$mb" "$pc"; printf ' Total (%2d/%d)   %d.0 MiB  18.4 MiB/s 00:%02d [####-------] %3d%%\r\033[1A' "$((i-1))" "$n" "$(( (i-1)*12 + mb ))" "$(( (n-i)*2/3 ))" "$(( ((i-1)*100 + pc)/n ))"; sleep 0.06; done; done; printf '\n\n'
+set -- $P; i=0; while [ $# -gt 0 ]; do g=''; k=0; while [ $# -gt 0 ] && [ $k -lt 3 ]; do g="$g $1"; shift; k=$((k+1)); done
+for st in 1 2 3 4 5; do j=0; for p in $g; do j=$((j+1)); pc=$((st*25 - j*12)); [ $pc -lt 0 ] && pc=0; [ $st -eq 5 ] && pc=100; sz=$((4 + j*9)); printf ' %s-1.0-1-x86_64   %d.%d MiB  %d.%d MiB/s 00:0%d [######-----] %3d%%\r\n' "$p" "$((sz*pc/100))" "$((pc%10))" "$((2+j))" "$((st+j))" "$((5-st))" "$pc"; done
+printf ' Total (%2d/%d)   %d.0 MiB  11.4 MiB/s 00:%02d [####-------] %3d%%\r\n' "$i" "$n" "$((i*13 + st*5))" "$(( (n-i)/2 ))" "$(( (i*100 + st*k*20)/n ))"; sleep 0.12; done; i=$((i+k)); done; echo
 i=0; for p in $P; do i=$((i+1)); echo "($i/$n) checking package integrity"; done
 echo ':: Processing package changes...'
 i=0; for p in $P; do i=$((i+1)); echo "($i/$n) upgrading $p"; sleep 0.04; [ $i -eq 14 ] && sleep 30; done
 echo ':: Running post-transaction hooks...'; echo '(1/2) Arming ConditionNeedsUpdate...'
-for a in $A; do echo "==> Making package: $a 1.0-1"; echo '==> Retrieving sources...'; sleep 1; echo "==> Finished making: $a 1.0-1"; done
+for a in $A; do echo "==> Making package: $a 1.0-1"; echo '==> Checking runtime dependencies...'; echo '==> Retrieving sources...'; sleep 1; echo "==> Finished making: $a 1.0-1"; done
 i=0; for a in $A; do i=$((i+1)); echo "($i/4) upgrading $a"; done
 echo ':: Running post-transaction hooks...'; echo '(1/1) Updating desktop file MIME type cache...'"#;
 const MIB: u64 = 1024 * 1024;
