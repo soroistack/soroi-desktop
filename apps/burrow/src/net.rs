@@ -42,6 +42,8 @@ pub enum Event {
     SignInFailed(String),
     /// Items went to the Soroi Files trash. `error` names the first one that did not.
     SoroiTrashed { done: usize, error: Option<String> },
+    /// "Send to Sign" finished: the address of the new document in Sign.
+    SignSent(Result<String, String>),
 }
 
 /// A browser sign-in to Soroi Files that waits for its callback.
@@ -63,6 +65,7 @@ pub struct Net {
     pub soroi: Option<Account>,
     signing_in: Option<SigningIn>,
     trashing: Option<Receiver<(usize, Option<String>)>>,
+    sign_upload: Option<Receiver<Result<String, String>>>,
     demo: bool,
 }
 
@@ -82,6 +85,7 @@ impl Net {
             soroi,
             signing_in: None,
             trashing: None,
+            sign_upload: None,
             demo,
         }
     }
@@ -168,6 +172,25 @@ impl Net {
         self.trashing = Some(rx);
     }
 
+    pub fn sign_uploading(&self) -> bool {
+        self.sign_upload.is_some()
+    }
+
+    /// Uploads a file to Soroi Sign on a thread. The result arrives in `poll`.
+    pub fn send_to_sign(&mut self, ctx: &egui::Context, local: PathBuf) {
+        let Some(a) = self.soroi.clone() else { return };
+        if self.demo || self.sign_upload.is_some() {
+            return;
+        }
+        let (tx, rx) = channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(soroi::sign::send(&a, &local));
+            ctx.request_repaint();
+        });
+        self.sign_upload = Some(rx);
+    }
+
     /// Marks the Soroi Files mount in a fresh list, so it shows with its own name and icon.
     fn tag(&self, mut list: Vec<Remote>) -> Vec<Remote> {
         if let Some(a) = &self.soroi {
@@ -243,6 +266,12 @@ impl Net {
         {
             self.trashing = None;
             out.push(Event::SoroiTrashed { done, error });
+        }
+        if let Some(rx) = &self.sign_upload
+            && let Ok(res) = rx.try_recv()
+        {
+            self.sign_upload = None;
+            out.push(Event::SignSent(res));
         }
         if !self.available || self.demo {
             return out;

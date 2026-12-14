@@ -18,6 +18,7 @@ use crate::clipboard;
 use crate::format;
 use crate::net::{self, Net};
 use crate::remote;
+use crate::soroi;
 use crate::pick::{self, Pick, request::Request};
 use crate::places::{self, Places};
 use crate::search::text::Line;
@@ -1150,8 +1151,28 @@ impl App {
                     }
                     self.reload(ctx);
                 }
+                net::Event::SignSent(Ok(url)) => {
+                    soroi::signin::open_url(&url);
+                    self.toast(true, "Opened Soroi Sign in the browser", "");
+                }
+                net::Event::SignSent(Err(e)) => self.toast(false, "Cannot send to Sign", &e),
             }
         }
+    }
+
+    /// Uploads a file to Soroi Sign. The browser opens the new document when it is there.
+    pub fn send_to_sign(&mut self, ctx: &egui::Context, path: PathBuf) {
+        if self.net.soroi.is_none() {
+            self.toast(false, "Soroi is not connected", "Connect it in Settings to send files to Sign");
+            return;
+        }
+        if self.net.sign_uploading() {
+            self.toast(false, "Another file is on its way to Sign", "Wait until Sign opens in the browser");
+            return;
+        }
+        let name = ops::name_of(&path);
+        self.net.send_to_sign(ctx, path);
+        self.toast(true, &format!("Sending {name} to Soroi Sign"), "It opens in the browser next");
     }
 
     /// Mounts a phone or share from the sidebar, or opens it when it is mounted.
@@ -1585,6 +1606,8 @@ impl App {
         let mut crash = self.settings.crash_reports;
         let mut reports = soroi_desktop_report::Rows::default();
         let mut soroi_act = None;
+        let mut sign = self.settings.sign;
+        let mut sign_toggled = false;
         let area = egui::Area::new(Id::unique("theme-menu"))
             .order(Order::Foreground)
             .pivot(Align2::RIGHT_TOP)
@@ -1616,6 +1639,7 @@ impl App {
                         let (sep, _) = ui.allocate_exact_size(vec2(300.0, 9.0), Sense::hover());
                         p.hline(sep.x_range().shrink(8.0), sep.center().y, Stroke::new(1.0, t.hl_med));
                         soroi_act = views::soroi::settings_row(ui, t, &self.net, 300.0);
+                        sign_toggled = views::soroi::sign_toggle(ui, t, &mut sign, 300.0);
                     }
                     let (sep, _) = ui.allocate_exact_size(vec2(300.0, 9.0), Sense::hover());
                     p.hline(sep.x_range().shrink(8.0), sep.center().y, Stroke::new(1.0, t.hl_med));
@@ -1627,6 +1651,9 @@ impl App {
         }
         if reports.toggled {
             self.change(|s| s.crash_reports = crash);
+        }
+        if sign_toggled {
+            self.change(|s| s.sign = sign);
         }
         match soroi_act {
             Some(views::soroi::Act::Connect) => {
