@@ -727,7 +727,7 @@
   "lineup": [
     {
       "version": "0.5.0",
-      "date": "2026-12-14",
+      "date": "2026-12-15",
       "changes": [
         {
           "kind": "new",
@@ -1185,6 +1185,16 @@
     }
   ],
   "skyline": [
+    {
+      "version": "0.4.2",
+      "date": "2026-12-14",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No Skyline crash when stdout is closed"
+        }
+      ]
+    },
     {
       "version": "0.4.1",
       "date": "2026-12-10",
@@ -2837,7 +2847,7 @@
   "upkeep": [
     {
       "version": "0.10.1",
-      "date": "2026-12-14",
+      "date": "2026-12-15",
       "changes": [
         {
           "kind": "fix",
