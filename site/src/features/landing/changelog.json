@@ -2019,6 +2019,16 @@
   ],
   "soroi-docs": [
     {
+      "version": "0.4.0",
+      "date": "2026-12-14",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Print the text of a word file with --print"
+        }
+      ]
+    },
+    {
       "version": "0.3.0",
       "date": "2026-12-09",
       "changes": [
@@ -2383,7 +2393,7 @@
   "soroi-sheets": [
     {
       "version": "0.6.0",
-      "date": "2026-12-14",
+      "date": "2026-12-15",
       "changes": [
         {
           "kind": "new",
