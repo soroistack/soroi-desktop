@@ -341,6 +341,16 @@
   ],
   "dayglass": [
     {
+      "version": "0.4.0",
+      "date": "2026-12-15",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "List and add events from the command line"
+        }
+      ]
+    },
+    {
       "version": "0.3.0",
       "date": "2026-12-09",
       "changes": [
@@ -461,6 +471,16 @@
     }
   ],
   "earshot": [
+    {
+      "version": "0.5.0",
+      "date": "2026-12-15",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "List devices and set default, volume and mute from the command line"
+        }
+      ]
+    },
     {
       "version": "0.4.1",
       "date": "2026-12-11",
@@ -787,6 +807,16 @@
     }
   ],
   "lookout": [
+    {
+      "version": "0.6.0",
+      "date": "2026-12-15",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Print the busiest apps with Lookout --list"
+        }
+      ]
+    },
     {
       "version": "0.5.1",
       "date": "2026-12-11",
@@ -1998,6 +2028,16 @@
   ],
   "soroi-notes": [
     {
+      "version": "0.6.0",
+      "date": "2026-12-15",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Search, read and add notes from the command line"
+        }
+      ]
+    },
+    {
       "version": "0.5.1",
       "date": "2026-12-11",
       "changes": [
@@ -2505,6 +2545,16 @@
   ],
   "swarm": [
     {
+      "version": "0.4.0",
+      "date": "2026-12-15",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Search torrents from the command line"
+        }
+      ]
+    },
+    {
       "version": "0.3.0",
       "date": "2026-12-11",
       "changes": [
@@ -2775,6 +2825,20 @@
     }
   ],
   "upkeep": [
+    {
+      "version": "0.10.1",
+      "date": "2026-12-14",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Rebuild Upkeep rows when the scope tab changes"
+        },
+        {
+          "kind": "new",
+          "text": "Update several packages with Upkeep --update a,b"
+        }
+      ]
+    },
     {
       "version": "0.10.0",
       "date": "2026-12-11",
