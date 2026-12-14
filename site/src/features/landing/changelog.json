@@ -351,6 +351,11 @@
   ],
   "dayglass": [
     {
+      "version": "0.4.2",
+      "date": "2026-12-14",
+      "changes": []
+    },
+    {
       "version": "0.4.1",
       "date": "2026-12-15",
       "changes": []
@@ -2087,7 +2092,7 @@
   "soroi-mcp": [
     {
       "version": "0.2.1",
-      "date": "2026-12-14",
+      "date": "2026-12-15",
       "changes": [
         {
           "kind": "new",
