@@ -2,6 +2,7 @@
 
 mod overlay;
 
+use std::path::Path;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
@@ -87,6 +88,15 @@ fn run_overlay(opts: Options) -> Result<(), String> {
         Some(Pending::Edit(r)) => edit(&image.crop(r), mon.as_ref(), &opts),
         Some(Pending::Record { x, y, w, h }) => record(mon.as_ref(), x, y, w, h, &opts),
     }
+}
+
+/// `viewfinder shot`: the whole screen, or one monitor, as a PNG file.
+pub fn shot(path: &Path, output: Option<&str>) -> Result<(), String> {
+    if cfg!(target_os = "macos") {
+        let status = Command::new("screencapture").arg("-x").arg(path).status().map_err(|e| format!("screencapture: {e}"))?;
+        return if status.success() { Ok(()) } else { Err("screencapture failed".into()) };
+    }
+    capture(output)?.save_png(path).map(drop)
 }
 
 /// Grabs one monitor, or every monitor when `output` is None.

@@ -11,6 +11,8 @@ Takes screenshots and screen recordings on Hyprland and macOS.
   viewfinder edit <png>    Opens an image in the editor. Saves to <name>-edited.png.
   viewfinder trim <video>  Opens a video in the trimmer. Saves to <name>-edited.mp4.
   viewfinder stop          Stops the recording and opens the trimmer.
+  viewfinder shot <png>    Saves the whole screen to this file, without a window. --monitor picks
+                           one monitor on Hyprland.
 
 Options:
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
@@ -30,6 +32,7 @@ pub enum Cmd {
     Trim(PathBuf),
     Record(String),
     Stop,
+    Shot(PathBuf),
 }
 
 #[derive(Clone, Debug)]
@@ -97,6 +100,7 @@ impl Options {
                     .ok_or("record needs a geometry like \"0,0 640x480\"")?,
             ),
             Some("stop") => Cmd::Stop,
+            Some("shot") => Cmd::Shot(file(pos.next(), "shot")?),
             Some(other) => return Err(format!("unknown command {other}")),
         };
         if let Some(extra) = pos.next() {

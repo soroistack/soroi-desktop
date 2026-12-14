@@ -38,6 +38,7 @@ fn main() {
         Cmd::Edit(path) => features::edit::run(path, opts),
         Cmd::Trim(path) => features::trim::run(path, opts),
         Cmd::Record(geometry) => features::record::run(&geometry, &opts),
+        Cmd::Shot(path) => features::select::shot(&path, opts.monitor.as_deref()),
         Cmd::Stop => {
             features::record::stop();
             Ok(())
