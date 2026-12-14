@@ -1187,7 +1187,7 @@
   "skyline": [
     {
       "version": "0.4.2",
-      "date": "2026-12-14",
+      "date": "2026-12-15",
       "changes": [
         {
           "kind": "fix",
@@ -2606,6 +2606,16 @@
     }
   ],
   "tailor": [
+    {
+      "version": "0.6.0",
+      "date": "2026-12-14",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Print and change settings from the command line"
+        }
+      ]
+    },
     {
       "version": "0.5.2",
       "date": "2026-12-11",
