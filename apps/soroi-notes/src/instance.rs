@@ -16,6 +16,8 @@ pub enum Ask {
     New,
     /// Checks a task off, or opens it again.
     Done(String, bool),
+    /// Adds the page in this JSON file, `{ "title", "markdown" }`, and deletes the file.
+    Add(PathBuf),
 }
 
 impl Ask {
@@ -26,6 +28,7 @@ impl Ask {
             Ask::New => "new".into(),
             Ask::Done(id, true) => format!("done {id}"),
             Ask::Done(id, false) => format!("undone {id}"),
+            Ask::Add(file) => format!("add {}", file.display()),
         }
     }
 
@@ -38,6 +41,7 @@ impl Ask {
             ("open", id) => Some(Ask::Open(id.into())),
             ("done", id) => Some(Ask::Done(id.into(), true)),
             ("undone", id) => Some(Ask::Done(id.into(), false)),
+            ("add", file) => Some(Ask::Add(file.into())),
             _ => None,
         }
     }

@@ -593,6 +593,16 @@ impl App {
                         self.set_plan(&id, Plan { done: Some(done), ..plan });
                     }
                 }
+                Ask::Add(file) => {
+                    let page: Option<serde_json::Value> =
+                        std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str(&t).ok());
+                    let _ = std::fs::remove_file(&file);
+                    if let Some(p) = page {
+                        let title = p["title"].as_str().unwrap_or_default().to_string();
+                        let doc = crate::doc::from_markdown(p["markdown"].as_str().unwrap_or_default(), &Default::default());
+                        self.notes.worker.send(Cmd::Insert(title, doc));
+                    }
+                }
             }
         }
     }

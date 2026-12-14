@@ -78,6 +78,16 @@ impl Backend {
         }
     }
 
+    pub fn insert(&self, title: &str, doc: Value) -> Result<Summary> {
+        match self {
+            Backend::Local(l) => Ok(l.store().insert(title, doc)),
+            Backend::Demo(d) => Backend::demo(d, |d| {
+                let s = d.create(title);
+                d.update(&s.id, None, Some(&doc))
+            }),
+        }
+    }
+
     pub fn update(&self, id: &str, title: Option<&str>, doc: Option<&Value>) -> Result<Summary> {
         match self {
             Backend::Local(l) => l.store().update(id, title, doc),
@@ -163,6 +173,8 @@ pub enum Cmd {
     List,
     Get(String),
     Create(String),
+    /// A page with a title and a text, from `soroi-notes --add`.
+    Insert(String, Value),
     Update {
         id: String,
         title: Option<String>,
@@ -335,6 +347,7 @@ fn run(b: &Backend, cmd: Cmd) -> Msg {
             Err(e) => Msg::PageFailed(id, e),
         },
         Cmd::Create(title) => b.create(&title).map_or_else(Msg::Failed, Msg::Created),
+        Cmd::Insert(title, doc) => b.insert(&title, doc).map_or_else(Msg::Failed, Msg::Created),
         Cmd::Update { id, title, doc, rev } => match b.update(&id, title.as_deref(), doc.as_ref()) {
             Ok(summary) => Msg::Saved { id, rev, summary },
             Err(error) => Msg::SaveFailed { id, error },
