@@ -3,30 +3,29 @@
 class SoroiNotes < Formula
   desc "Notes on this computer: pages, page links and images, with optional Soroi sync"
   homepage "https://desktop.soroi.dev/notes"
-  version "0.5.1"
+  version "0.6.0"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-notes-v0.5.1/soroi-notes-v0.5.1-aarch64-apple-darwin.tar.gz"
-      sha256 "c37ff2ad3ab2fa1d15ea51f4e0f4181920a553730e71df387afd8d88a1320d64"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-notes-v0.6.0/soroi-notes-v0.6.0-aarch64-apple-darwin.tar.gz"
+      sha256 "6be5423220942901a5af4514ad18278161a75aa8145bd899b2642fabcd0c9b14"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-notes-v0.5.1/soroi-notes-v0.5.1-x86_64-apple-darwin.tar.gz"
-      sha256 "16f337a9d651073a9748283f5ff204608c11d11495b0730086b6beeb8a592111"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-notes-v0.6.0/soroi-notes-v0.6.0-x86_64-apple-darwin.tar.gz"
+      sha256 "f1d9e90798e372f22d3689797ebce67f9391c642cbc60bdb94f2d65bad49cee8"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-notes-v0.5.1/soroi-notes-v0.5.1-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "38d6f446519c83e2fa9b1645c2a443f61444cece30acda89c540d440134d75e5"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-notes-v0.6.0/soroi-notes-v0.6.0-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "4894d782f36e357f3d711aabda9f78f0d5c6a33f9251105f0bc5f75161541393"
     end
   end
 
   def install
     bin.install "soroi-notes"
-    (share/"beacon/shortcuts").install "soroi-notes.shortcuts"
   end
 
   test do
