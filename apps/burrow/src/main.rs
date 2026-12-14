@@ -43,6 +43,7 @@ const USAGE: &str = "usage: burrow [PATH] [--theme <name>] [--hidden] [--demo]
        burrow --search <text> [--inside] [--scope everywhere|home|here]
        burrow --find <text>
        burrow --grep <text>
+       burrow --trash <path>...
        burrow --install-portal | --remove-portal
 
   PATH      The folder to open, or a file to show in its folder. A file:// URI works too.
@@ -53,6 +54,7 @@ const USAGE: &str = "usage: burrow [PATH] [--theme <name>] [--hidden] [--demo]
   --inside  Searches the text in the files too.
   --find    Prints the best matches in the whole system, without a window.
   --grep    Prints the files that have the text in them, without a window.
+  --trash   Moves these files or folders to the trash, without a window.
   --install-portal
             Makes Burrow the file chooser of this user's apps. --remove-portal undoes it.
   --demo    Opens a made-up home folder instead of yours, for screenshots.
@@ -86,6 +88,7 @@ fn main() -> Result<(), String> {
             let place = search::Place::system(&home);
             return if mode == "--grep" { search::grep(&place, &text) } else { search::find(&place, &text) };
         }
+        Some("--trash") => return trash(&args[1..]),
         Some(clipboard::SERVE) => return clipboard::serve(args.get(1).map(String::as_str)),
         Some(portal::SERVE) => return portal::serve(),
         Some("--install-portal") => return portal::install::install(),
@@ -116,6 +119,19 @@ fn main() -> Result<(), String> {
         native.glow_options.vsync = false;
     }
     eframe::run_native("Burrow", native, Box::new(move |cc| Ok(Box::new(app::App::new(cc, opts))))).map_err(|e| e.to_string())
+}
+
+/// `--trash`: moves each path and prints it. It stops at the first one that fails.
+fn trash(paths: &[String]) -> Result<(), String> {
+    if paths.is_empty() {
+        return Err("--trash needs a path".into());
+    }
+    let bin = fs::trash::Trash::home().ok_or("no trash folder")?;
+    for p in paths {
+        bin.put(std::path::Path::new(p)).map_err(|e| format!("{p}: {e}"))?;
+        println!("Moved {p} to the trash");
+    }
+    Ok(())
 }
 
 fn icon() -> Option<egui::IconData> {
