@@ -12,10 +12,14 @@ mod views;
 use eframe::egui;
 
 const USAGE: &str = "usage: lookout [--theme <name>] [--demo]
+       lookout --list [cpu|mem] [<filter>]
 
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
   --demo    Shows made-up processes instead of this machine's, for screenshots.
+  --list    Prints CPU and memory use, then the 25 busiest apps, each with the processes it started.
+            Sorts by CPU (default) or memory. A filter keeps processes whose name, command,
+            user or folder has it.
 
 Keys: / filter, arrows select, Del terminate, Shift+Del kill, Tab list or tree, Space pause.";
 
@@ -33,6 +37,10 @@ fn main() -> Result<(), String> {
         }
         Some("-V" | "--version") => {
             println!("lookout {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        Some("--list") => {
+            print_list(&args[1..]);
             return Ok(());
         }
         _ => {}
@@ -57,6 +65,37 @@ fn main() -> Result<(), String> {
         native.glow_options.vsync = false;
     }
     eframe::run_native("Lookout", native, Box::new(move |cc| Ok(Box::new(app::App::new(cc, opts))))).map_err(|e| e.to_string())
+}
+
+/// `--list`: the tree view's top rows, so an app's helper processes count with it.
+fn print_list(args: &[String]) {
+    let sort = match args.first().map(String::as_str) {
+        Some("mem") => procs::SortKey::Mem,
+        _ => procs::SortKey::Cpu,
+    };
+    let filter = args.iter().skip(1).chain(args.first().filter(|a| !matches!(a.as_str(), "cpu" | "mem"))).cloned();
+    let view = procs::View { sort, desc: true, tree: true, filter: filter.collect::<Vec<_>>().join(" "), me: signal::my_uid() };
+    let Ok(s) = sampler::spawn(egui::Context::default(), sampler::INTERVAL, None).recv() else {
+        eprintln!("lookout: cannot read system information");
+        return;
+    };
+    println!(
+        "CPU {:.0} %, memory {}, swap {}, load {:.2} {:.2} {:.2}, up {}",
+        s.cpu_total,
+        format::used_of(s.mem_used, s.mem_total),
+        format::used_of(s.swap_used, s.swap_total),
+        s.load[0],
+        s.load[1],
+        s.load[2],
+        format::uptime(s.uptime)
+    );
+    println!("{:>7}  {:>9}  {:>7}  COMMAND", "CPU %", "MEMORY", "PID");
+    for r in procs::rows(&s.procs, &view).iter().filter(|r| r.prefix.is_empty()).take(25) {
+        let p = &s.procs[r.idx];
+        let more = if r.descendants > 0 { format!(" (+{} processes)", r.descendants) } else { String::new() };
+        let cmd: String = if p.cmd.is_empty() { p.name.clone() } else { p.cmd.chars().take(100).collect() };
+        println!("{:>7.1}  {:>9}  {:>7}  {cmd}{more}", r.usage.cpu, format::bytes_short(r.usage.mem), p.pid);
+    }
 }
 
 fn icon() -> Option<egui::IconData> {
