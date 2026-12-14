@@ -1,6 +1,6 @@
 [package]
 name = "soroi-pdf"
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 description = "PDF: read, mark up, fill in and rearrange PDFs on this computer, with optional Soroi sync"
 license.workspace = true

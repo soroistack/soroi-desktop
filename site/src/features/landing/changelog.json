@@ -2020,7 +2020,7 @@
   "soroi-docs": [
     {
       "version": "0.4.0",
-      "date": "2026-12-14",
+      "date": "2026-12-15",
       "changes": [
         {
           "kind": "new",
@@ -2171,6 +2171,16 @@
     }
   ],
   "soroi-pdf": [
+    {
+      "version": "0.2.0",
+      "date": "2026-12-14",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Print the text of a PDF with --text"
+        }
+      ]
+    },
     {
       "version": "0.1.0",
       "date": "2026-12-11",
