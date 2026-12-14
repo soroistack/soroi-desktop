@@ -241,6 +241,8 @@ impl Browse {
         self.scope = s;
         self.table.dirty = true;
         self.table.offset = 0.0;
+        // The tab click comes while the frame draws. The table draws right after it, so its rows must fit the new list now.
+        self.sync_rows();
     }
 
     pub fn loading(&self) -> bool {
@@ -396,21 +398,26 @@ impl Browse {
                 _ => self.search_now(ctx),
             }
         }
-        if self.table.dirty {
-            let words = words(&self.query);
-            let scope = self.scope;
-            let list = self.list();
-            self.table.rows = (0..list.len())
-                .filter(|&i| scope.shows(&list[i]) && (scope != Scope::Installed || matches_all(&list[i], &words)))
-                .collect();
-            self.table.dirty = false;
-            // A selected row that the search hides gives way to the first one, so the arrows start there.
-            let list = self.list();
-            if let Some(k) = &self.table.selected
-                && !self.table.rows.iter().any(|&i| &list[i].key() == k)
-            {
-                self.table.selected = self.table.rows.first().map(|&i| list[i].key());
-            }
+        self.sync_rows();
+    }
+
+    fn sync_rows(&mut self) {
+        if !self.table.dirty {
+            return;
+        }
+        let words = words(&self.query);
+        let scope = self.scope;
+        let list = self.list();
+        self.table.rows = (0..list.len())
+            .filter(|&i| scope.shows(&list[i]) && (scope != Scope::Installed || matches_all(&list[i], &words)))
+            .collect();
+        self.table.dirty = false;
+        // A selected row that the search hides gives way to the first one, so the arrows start there.
+        let list = self.list();
+        if let Some(k) = &self.table.selected
+            && !self.table.rows.iter().any(|&i| &list[i].key() == k)
+        {
+            self.table.selected = self.table.rows.first().map(|&i| list[i].key());
         }
     }
 }
@@ -861,6 +868,16 @@ mod tests {
         let mut f = Found::new(name, "aur", "1-1");
         f.aur = Some(AurInfo { base: String::new(), maintainer: Some("x".into()), out_of_date: None, last_modified: 0, votes: 0, popularity: pop });
         f
+    }
+
+    #[test]
+    fn rows_fit_the_list_right_after_a_scope_change() {
+        let mut b = Browse::new(String::new(), Scope::Installed);
+        b.installed = Some(vec![Found::new("a", "extra", "1-1"), Found::new("b", "extra", "1-1")]);
+        b.results = vec![Found::new("c", "extra", "1-1")];
+        b.sync_rows();
+        b.set_scope(Scope::All);
+        assert_eq!(b.table.rows, [0]);
     }
 
     #[test]
