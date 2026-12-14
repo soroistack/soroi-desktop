@@ -828,6 +828,16 @@
   ],
   "lookout": [
     {
+      "version": "0.6.1",
+      "date": "2026-12-14",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No Lookout crash when stdout is closed"
+        }
+      ]
+    },
+    {
       "version": "0.6.0",
       "date": "2026-12-15",
       "changes": [
@@ -2067,7 +2077,7 @@
   "soroi-mcp": [
     {
       "version": "0.2.0",
-      "date": "2026-12-14",
+      "date": "2026-12-15",
       "changes": [
         {
           "kind": "new",
