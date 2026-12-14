@@ -3,7 +3,6 @@
 //! The login is an API token (`fi_…`) from a browser sign-in. It is the WebDAV password.
 //! Nothing connects until the person turns it on in Settings.
 
-pub mod sign;
 pub mod signin;
 
 use std::path::{Path, PathBuf};

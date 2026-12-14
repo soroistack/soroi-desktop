@@ -166,7 +166,6 @@ enum Act {
     ExtractTo,
     Compress,
     Optimize,
-    Sign(std::path::PathBuf),
 }
 
 pub fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
@@ -208,7 +207,6 @@ pub fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     let has_clip = app.clip.is_some();
     let hidden_on = app.settings.hidden;
     let picking = app.picking();
-    let sign = app.settings.sign;
     bg.context_menu(|ui| folder_menu(ui, t, &mut acts, in_trash, has_clip, hidden_on, picking));
 
     if let Some(msg) = empty_message(app) {
@@ -267,7 +265,7 @@ pub fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
                     if resp.secondary_clicked() {
                         acts.push(Act::SelectIfNot(e.name.clone()));
                     }
-                    resp.context_menu(|ui| item_menu(ui, t, &mut acts, e, in_trash, picking, sign));
+                    resp.context_menu(|ui| item_menu(ui, t, &mut acts, e, in_trash, picking));
                 }
             })
         })
@@ -320,14 +318,13 @@ fn apply(ui: &Ui, app: &mut App, acts: Vec<Act>) {
             Act::ExtractTo => app.ask_extract_to(),
             Act::Compress => app.compress_selected(&ctx),
             Act::Optimize => app.optimize_selected(),
-            Act::Sign(path) => app.send_to_sign(&ctx, path),
         }
     }
 }
 
 const MENU_W: f32 = 230.0;
 
-fn item_menu(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, e: &Entry, in_trash: bool, picking: bool, sign: bool) {
+fn item_menu(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, e: &Entry, in_trash: bool, picking: bool) {
     let mut item = |ui: &mut Ui, ic, label: &str, hint: Option<&str>, danger, act| {
         let hint = hint.map(parts::key_hint);
         if parts::menu_item(ui, t, ic, label, hint.as_deref(), danger, MENU_W).clicked() {
@@ -366,9 +363,6 @@ fn item_menu(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, e: &Entry, in_trash: b
     item(ui, Icon::Archive, "Compress to zip", None, false, Act::Compress);
     if !e.dir && ops::convertible(&e.name) && ops::pinhole().is_some() {
         item(ui, Icon::Picture, "Optimize or convert", None, false, Act::Optimize);
-    }
-    if sign && !e.dir {
-        item(ui, Icon::Sign, "Send to Sign", None, false, Act::Sign(e.path.clone()));
     }
     separator(ui, t);
     item(ui, Icon::Trash, "Move to trash", Some("Del"), true, Act::Trash);

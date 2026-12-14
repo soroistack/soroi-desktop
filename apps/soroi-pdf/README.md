@@ -24,8 +24,6 @@ in the web app at [pdf.soroi.dev](https://pdf.soroi.dev) and on your other compu
   A PDF changed here and on the web keeps both: the copy from this computer gets
   "(this computer)" in its name. Open in browser shows a synced PDF in the web app.
 
-Signing is not here: send the PDF to Soroi Sign from the web app.
-
 PDF renders and writes PDFs with [PDFium](https://pdfium.googlesource.com/pdfium/), the engine of
 Chrome. The packages bring their own copy in `lib/soroi-pdf`. Password-protected PDFs open for
 reading; PDF does not change them.

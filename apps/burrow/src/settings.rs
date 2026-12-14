@@ -15,8 +15,6 @@ pub struct Settings {
     pub servers: Vec<String>,
     /// The Soroi Files server that Settings signs in to. Only a self-hosted Files changes it.
     pub files_server: String,
-    /// Adds "Send to Sign" to the file menu. Off by default: most people never sign files.
-    pub sign: bool,
 }
 
 impl Default for Settings {
@@ -29,7 +27,6 @@ impl Default for Settings {
             hidden: false,
             servers: Vec::new(),
             files_server: crate::soroi::DEFAULT_SERVER.to_string(),
-            sign: false,
         }
     }
 }
@@ -57,7 +54,6 @@ impl Settings {
                 "hidden" => s.hidden = v == "true",
                 "server" if !v.is_empty() => s.servers.push(v.to_string()),
                 "files_server" if !v.is_empty() => s.files_server = v.to_string(),
-                "sign" => s.sign = v == "true",
                 "crash_reports" => s.crash_reports = v.trim() != "false",
                 _ => {}
             }
@@ -77,7 +73,7 @@ impl Settings {
         for s in &self.servers {
             out.push_str(&format!("server={s}\n"));
         }
-        out.push_str(&format!("files_server={}\nsign={}\n", self.files_server, self.sign));
+        out.push_str(&format!("files_server={}\n", self.files_server));
         out
     }
 
@@ -110,7 +106,6 @@ mod tests {
             hidden: true,
             servers: vec!["smb://nas/photos/".into(), "sftp://me@host/".into()],
             files_server: "http://files.soroi.localhost:3225".into(),
-            sign: true,
         };
         assert_eq!(Settings::parse(&s.serialize()), s);
         assert_eq!(Settings::parse("theme=neon\nnonsense"), Settings::default());
