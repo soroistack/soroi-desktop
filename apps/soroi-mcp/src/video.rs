@@ -232,6 +232,27 @@ fn nanos() -> u128 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())
 }
 
+/// The screen from `viewfinder shot`, made smaller as a JPEG, so it stays under the image size limit.
+pub fn screenshot(monitor: &str) -> Result<Vec<Value>, String> {
+    let dir = std::env::temp_dir().join(format!("soroi-mcp-{}-{}", std::process::id(), nanos()));
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let (png, jpg) = (dir.join("screen.png").display().to_string(), dir.join("screen.jpg").display().to_string());
+    let mut a = vec!["shot", &png];
+    if !monitor.is_empty() {
+        a.extend(["--monitor", monitor]);
+    }
+    let shot = apps::run("viewfinder", &a, None).and_then(|_| {
+        apps::run(
+            "ffmpeg",
+            &["-v", "error", "-i", &png, "-vf", "scale='min(1600,iw)':-2", "-q:v", "4", "-y", &jpg],
+            None,
+        )?;
+        std::fs::read(&jpg).map_err(|e| e.to_string())
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(vec![json!({ "type": "image", "data": base64(&shot?), "mimeType": "image/jpeg" })])
+}
+
 fn base64(bytes: &[u8]) -> String {
     const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);

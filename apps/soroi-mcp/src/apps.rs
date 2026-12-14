@@ -45,6 +45,24 @@ pub fn output(bin: &str, args: &[&str], dir: Option<&Path>) -> Result<(i32, Stri
     Ok((out.status.code().unwrap_or(-1), text(&out.stdout), text(&out.stderr).trim().to_string()))
 }
 
+/// Runs the app with `input` on stdin and waits. Returns stdout.
+pub fn run_with_input(bin: &str, args: &[&str], input: &str) -> Result<String, String> {
+    let path = find(bin).ok_or_else(|| format!("{bin} is not installed"))?;
+    let mut child = Command::new(path)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("{bin}: {e}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        std::io::Write::write_all(&mut stdin, input.as_bytes()).map_err(|e| format!("{bin}: {e}"))?;
+    }
+    let out = child.wait_with_output().map_err(|e| format!("{bin}: {e}"))?;
+    let text = |b: &[u8]| String::from_utf8_lossy(b).trim().to_string();
+    if out.status.success() { Ok(text(&out.stdout)) } else { Err(format!("{bin}: {}", text(&out.stderr))) }
+}
+
 /// Opens the app's window and does not wait for it.
 pub fn open(bin: &str, args: &[&str]) -> Result<(), String> {
     let path = find(bin).ok_or_else(|| format!("{bin} is not installed"))?;
