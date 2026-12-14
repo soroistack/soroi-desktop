@@ -110,6 +110,8 @@ pub struct App {
     overlay: Overlay,
     paste_requested: bool,
     drag: Option<Drag>,
+    /// The index of the tab being dragged in the tab bar.
+    tab_drag: Option<usize>,
     clicks: (Instant, (u64, usize, usize), u8),
     wheel: f32,
     last_input: Instant,
@@ -246,6 +248,7 @@ impl App {
             dividers: Vec::new(),
             title: "Tether".into(),
             ui_chars: HashSet::new(),
+            tab_drag: None,
             shot,
             traced: std::env::var_os("TETHER_TRACE").is_none(),
         }
@@ -1282,17 +1285,32 @@ impl App {
         let p = ui.painter_at(rect);
         let n = self.tabs.len();
         let pad = 6.0;
-        let w = ((rect.width() - pad * 2.0 - (n as f32 - 1.0) * 4.0) / n as f32).min(220.0);
+        let gap = 4.0;
+        let h = rect.height() - 8.0;
+        let w = ((rect.width() - pad * 2.0 - h - n as f32 * gap) / n as f32).min(220.0);
+        let tab_rect = |i: usize| {
+            Rect::from_min_size(
+                pos2(rect.min.x + pad + i as f32 * (w + gap), rect.min.y + 4.0),
+                vec2(w, h),
+            )
+        };
+        let t = self.theme;
+        let cross = |c: Pos2, r: f32, color: Color32| {
+            let s = egui::Stroke::new(1.5, color);
+            p.line_segment([c + vec2(-r, -r), c + vec2(r, r)], s);
+            p.line_segment([c + vec2(-r, r), c + vec2(r, -r)], s);
+        };
         let mut close = None;
         for i in 0..n {
-            let x = rect.min.x + pad + i as f32 * (w + 4.0);
-            let r = Rect::from_min_size(pos2(x, rect.min.y + 4.0), vec2(w, rect.height() - 8.0));
-            let resp = ui.interact(r, Id::unique(("tether-tab", i)), Sense::click());
+            let r = tab_rect(i);
+            let resp = ui.interact(r, Id::unique(("tether-tab", i)), Sense::click_and_drag());
+            let x_rect = Rect::from_center_size(pos2(r.max.x - 13.0, r.center().y), vec2(18.0, 18.0));
+            let x_resp = ui.interact(x_rect, Id::unique(("tether-tab-close", i)), Sense::click());
+            let hovered = resp.hovered() || x_resp.hovered();
             let active = i == self.active;
-            let t = &self.theme;
             let fill = if active {
                 t.overlay
-            } else if resp.hovered() {
+            } else if hovered {
                 t.surface.lerp_to_gamma(t.overlay, 0.5)
             } else {
                 t.surface
@@ -1305,24 +1323,64 @@ impl App {
                 theme::font(if active { W::Medium } else { W::Regular }, 12.5),
                 color,
             );
-            job.wrap = egui::text::TextWrapping::truncate_at_width(r.width() - 16.0);
+            // Room for the close button on both sides keeps the title centred.
+            job.wrap = egui::text::TextWrapping::truncate_at_width(r.width() - 52.0);
             let galley = ui.painter().layout_job(job);
             let tp = pos2(
                 r.center().x - galley.size().x / 2.0,
                 r.center().y - galley.size().y / 2.0,
             );
             p.with_clip_rect(r.shrink2(vec2(6.0, 0.0))).galley(tp, galley, color);
-            if resp.clicked() {
+            if hovered && self.tab_drag.is_none() {
+                if x_resp.hovered() {
+                    p.rect_filled(x_rect, CornerRadius::same(5), t.surface);
+                }
+                cross(x_rect.center(), 3.5, if x_resp.hovered() { t.text } else { t.subtle });
+            }
+            if x_resp.clicked() || resp.middle_clicked() {
+                close = Some(i);
+            } else if resp.clicked() {
                 self.active = i;
             }
-            if resp.middle_clicked() {
-                close = Some(i);
+            if resp.drag_started() {
+                self.tab_drag = Some(i);
+                self.active = i;
             }
         }
+
+        let plus = Rect::from_min_size(pos2(tab_rect(n).min.x, rect.min.y + 4.0), vec2(h, h));
+        let plus_resp = ui.interact(plus, Id::unique("tether-new-tab"), Sense::click());
+        if plus_resp.hovered() {
+            p.rect_filled(plus, CornerRadius::same(7), t.surface);
+        }
+        let s = egui::Stroke::new(1.5, if plus_resp.hovered() { t.text } else { t.subtle });
+        let c = plus.center();
+        p.line_segment([c + vec2(-5.0, 0.0), c + vec2(5.0, 0.0)], s);
+        p.line_segment([c + vec2(0.0, -5.0), c + vec2(0.0, 5.0)], s);
+
+        // A dragged tab moves to the slot under the pointer.
+        if let Some(from) = self.tab_drag {
+            let (down, x) = ui.input(|i| (i.pointer.primary_down(), i.pointer.interact_pos().map(|p| p.x)));
+            if !down || from >= n {
+                self.tab_drag = None;
+            } else if let Some(x) = x {
+                let to = (((x - rect.min.x - pad) / (w + gap)).floor().max(0.0) as usize).min(n - 1);
+                if to != from {
+                    let tab = self.tabs.remove(from);
+                    self.tabs.insert(to, tab);
+                    self.active = to;
+                    self.tab_drag = Some(to);
+                }
+            }
+        }
+
         if let Some(i) = close {
             for id in self.tabs[i].panes() {
                 self.close_pane(id);
             }
+        }
+        if plus_resp.clicked() {
+            self.run(Action::NewTab, &ui.ctx().clone());
         }
     }
 

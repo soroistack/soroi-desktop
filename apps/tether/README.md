@@ -7,8 +7,9 @@ same protocols.
 
 - **Fast**: draws with the GPU through wgpu. The first frame shows in about 60 ms, and long
   output scrolls as fast as in Kitty.
-- **Tabs and splits**: Kitty's shortcuts. The tab bar shows only with two or more tabs. Splits
-  are separated by tone, and you drag the gap to resize.
+- **Tabs and splits**: Kitty's shortcuts. The tab bar shows only with two or more tabs. There
+  you close a tab with its ×, add one with +, and drag tabs to reorder them. Splits are
+  separated by tone, and you drag the gap to resize.
 - **Protocols**: the Kitty keyboard protocol, Kitty graphics, true colour, OSC 8 links, OSC 52
   copy, bracketed paste and synchronized output.
 - **Keyboard**: dead keys and compose work, so `~` on an Estonian or German layout types as it
