@@ -1,4 +1,4 @@
-use eframe::egui::{self, Align2, Color32, Rect, ScrollArea, Sense, Ui, pos2, vec2};
+use eframe::egui::{self, Align2, Color32, Rect, ScrollArea, Ui, pos2};
 
 use super::modal;
 use crate::app::App;
@@ -21,7 +21,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         if agents.is_empty() {
             modal::label(ui, t, "Claude has not started a sub-agent in this chat.");
         } else {
-            ScrollArea::vertical().id_salt("dispatch-agents-list").max_height(232.0).auto_shrink([false, true]).show(
+            ScrollArea::vertical().id_salt("dispatch-agents-list").max_height(420.0).auto_shrink([false, true]).show(
                 ui,
                 |ui| {
                     ui.spacing_mut().item_spacing.y = 4.0;
@@ -33,10 +33,6 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
                     ui.spacing_mut().item_spacing.y = 0.0;
                 },
             );
-            if let Some(a) = agents.get(row) {
-                ui.add_space(14.0);
-                details(ui, t, a);
-            }
         }
         modal::error(ui, t, None);
         let mut hints = Vec::new();
@@ -95,33 +91,4 @@ fn agent_row(ui: &mut Ui, t: &Theme, a: &Agent, on: bool, time: f32) -> bool {
     let kind = if a.kind.is_empty() { "general-purpose" } else { &a.kind };
     parts::text(&clip(tr.min.x), pos2(r.min.x + 14.0, bottom), Align2::LEFT_CENTER, kind, W::Medium, 12.0, t.muted);
     resp.clicked()
-}
-
-/// The selected agent: what Claude asked it, and what it does now or why it failed.
-fn details(ui: &mut Ui, t: &Theme, a: &Agent) {
-    ScrollArea::vertical()
-        .id_salt(("dispatch-agent", a.id.as_str()))
-        .max_height(220.0)
-        .auto_shrink([false, true])
-        .show(ui, |ui| {
-            if !a.prompt.is_empty() {
-                modal::label(ui, t, "Claude asked");
-                text(ui, t, &a.prompt, W::Medium, 13.0, t.subtle, 6);
-            }
-            let (head, body) = match a.state {
-                AgentState::Running => ("Now", a.steps.last().map(String::as_str).unwrap_or("Starting")),
-                AgentState::Failed if !a.report.is_empty() => ("Why it failed", a.report.as_str()),
-                _ => return,
-            };
-            ui.add_space(10.0);
-            modal::label(ui, t, head);
-            text(ui, t, body, W::Medium, 13.0, t.subtle, 3);
-        });
-}
-
-fn text(ui: &mut Ui, t: &Theme, s: &str, w: W, size: f32, c: Color32, rows: usize) {
-    let width = ui.available_width() - 8.0;
-    let g = parts::wrapped(ui.painter(), s, w, size, c, width, rows);
-    let (r, _) = ui.allocate_exact_size(vec2(width, g.size().y + 2.0), Sense::hover());
-    ui.painter().galley(r.min, g, t.text);
 }
