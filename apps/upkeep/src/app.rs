@@ -620,6 +620,19 @@ impl App {
     fn select_by_name(&mut self) {
         let Some(name) = &self.select_name else { return };
         let Some(r) = &self.report else { return };
+        // `--update a,b`: marks the packages that have an update and asks for them in one go.
+        if name.contains(',') && self.page == Page::Updates && self.ask == Some(Ask::Update) {
+            let wanted: Vec<String> = name.split(',').map(|n| n.trim().to_string()).collect();
+            let found: Vec<String> =
+                r.pkgs.iter().filter(|p| p.old.is_some() && wanted.contains(&p.name)).map(|p| p.name.clone()).collect();
+            self.ask = None;
+            self.select_name = None;
+            if found.is_empty() {
+                return self.toast(true, "Up to date", "None of these packages has an update waiting");
+            }
+            self.marked = found.into_iter().collect();
+            return self.ask_update_marked();
+        }
         let rows = &self.table.rows;
         let found = rows
             .iter()

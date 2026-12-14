@@ -25,7 +25,8 @@ const USAGE: &str = "usage: upkeep [--theme <name>] [--page updates|packages] [-
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
   --page    The page to open: updates (default) or packages.
   --query   Searches the repos and the AUR on the packages page.
-  --update  Opens the updates page and asks to update this package alone.
+  --update  Opens the updates page and asks to update this package alone, or these packages,
+            split by commas.
             Beacon uses it for 'update <app>'.
   --apps    Prints the apps that packages installed, one per line: package, app name,
             subtitle and icon, split by tabs. Beacon's 'update <app>' lists them.
