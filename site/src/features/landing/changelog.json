@@ -1,6 +1,16 @@
 {
   "backdrop": [
     {
+      "version": "0.7.0",
+      "date": "2026-12-14",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Set the wallpaper with Backdrop --set"
+        }
+      ]
+    },
+    {
       "version": "0.6.1",
       "date": "2026-12-11",
       "changes": [
@@ -2608,7 +2618,7 @@
   "tailor": [
     {
       "version": "0.6.0",
-      "date": "2026-12-14",
+      "date": "2026-12-15",
       "changes": [
         {
           "kind": "new",
