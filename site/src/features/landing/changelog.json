@@ -159,6 +159,16 @@
   ],
   "burrow": [
     {
+      "version": "0.10.1",
+      "date": "2026-12-14",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Remove send to Soroi sign from Burrow"
+        }
+      ]
+    },
+    {
       "version": "0.10.0",
       "date": "2026-12-14",
       "changes": [
