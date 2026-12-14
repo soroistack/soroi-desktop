@@ -53,6 +53,7 @@ pub enum Icon {
     Eject,
     Archive,
     Cloud,
+    Sign,
 }
 
 /// Paints an icon in a 16 px box scaled to `size`.
@@ -169,6 +170,10 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
         Icon::Plus => {
             line(&[(8.0, 3.0), (8.0, 13.0)]);
             line(&[(3.0, 8.0), (13.0, 8.0)]);
+        }
+        Icon::Sign => {
+            line(&[(2.5, 10.5), (4.5, 5.5), (6.0, 10.0), (7.5, 6.0), (9.0, 9.5), (10.5, 7.5), (13.5, 7.5)]);
+            line(&[(2.5, 13.0), (13.5, 13.0)]);
         }
         Icon::Pencil => {
             closed(&[(3.0, 13.0), (3.5, 10.5), (10.5, 3.5), (12.5, 5.5), (5.5, 12.5)]);
