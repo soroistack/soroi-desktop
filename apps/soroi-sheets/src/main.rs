@@ -18,11 +18,14 @@ mod views;
 use eframe::egui;
 
 const USAGE: &str = "usage: soroi-sheets [file.xlsx|.ods|.csv|.tsv] [--book <title or id>] [--demo] [--theme <name>] [--list]
+       soroi-sheets --print <file> [<tab>]
 
   file      Opens an .xlsx, .ods, .csv or .tsv file as a new sheet. Semicolon CSV works too.
   --book    Opens the sheet with this title or id. Without it, Sheets opens the newest sheet.
   --demo    Shows made-up sheets kept in memory, for screenshots. Nothing is saved.
   --list    Opens on the list of sheets.
+  --print   Prints one tab of an .xlsx, .ods, .csv or .tsv file as CSV, with the computed values.
+            Lists the tabs first. The first tab by default.
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
 
@@ -49,6 +52,7 @@ fn main() -> Result<(), String> {
             println!("soroi-sheets {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
+        Some("--print") => return print_file(&args[1..]),
         _ => {}
     }
     let opts = app::Options::parse(&args).unwrap_or_else(|e| {
@@ -84,4 +88,25 @@ fn icon() -> Option<egui::IconData> {
     }
     buf.truncate(info.buffer_size());
     Some(egui::IconData { rgba: buf, width: info.width, height: info.height })
+}
+
+fn print_file(args: &[String]) -> Result<(), String> {
+    let path = std::path::Path::new(args.first().ok_or("--print needs a file")?);
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let wb = formats::import("print", &bytes, formats::Format::of_path(path))?;
+    let names: Vec<&str> = wb.tabs.iter().map(|t| t.name.as_str()).collect();
+    let tab = match args.get(1) {
+        Some(t) => names
+            .iter()
+            .position(|n| n.eq_ignore_ascii_case(t))
+            .or_else(|| t.parse::<usize>().ok().map(|n| n.saturating_sub(1)))
+            .filter(|&i| i < names.len())
+            .ok_or(format!("no tab {t}; tabs: {}", names.join(", ")))?,
+        None => 0,
+    };
+    if names.len() > 1 {
+        println!("Tabs: {}. This is {}.", names.join(", "), names[tab]);
+    }
+    print!("{}", String::from_utf8_lossy(&formats::export(&wb, tab, formats::Format::Csv)));
+    Ok(())
 }
