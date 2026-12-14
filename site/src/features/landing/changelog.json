@@ -1238,6 +1238,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.19.2",
+      "date": "2026-12-14",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Paste copied images as images in Dispatch"
+        }
+      ]
+    },
+    {
       "version": "0.19.1",
       "date": "2026-12-14",
       "changes": [
