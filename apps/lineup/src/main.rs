@@ -12,10 +12,15 @@ mod views;
 use eframe::egui;
 
 const USAGE: &str = "usage: lineup [--theme <name>] [--demo]
+       lineup --list | --brightness <percent> [<screen>]
 
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
   --demo    Shows made-up screens instead of this machine's, for screenshots.
+  --list    Prints the screens: name, model, mode, place, scale and brightness.
+  --brightness
+            Sets the brightness of a screen, or of every screen that allows it. A screen is any
+            part of its name or model.
 
 Drag screens to arrange them. Keys: arrows select, Ctrl+arrows move, Ctrl+D on or off,
 Enter apply, Esc undo changes, R refresh.
@@ -40,6 +45,8 @@ fn main() -> Result<(), String> {
             println!("lineup {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
+        Some("--list") => return print_screens(),
+        Some("--brightness") => return set_brightness(&args[1..]),
         _ => {}
     }
     let opts = app::Options::parse(&args).unwrap_or_else(|e| {
@@ -74,4 +81,46 @@ fn icon() -> Option<egui::IconData> {
     }
     buf.truncate(info.buffer_size());
     Some(egui::IconData { rgba: buf, width: info.width, height: info.height })
+}
+
+fn print_screens() -> Result<(), String> {
+    for m in screens::current().monitors()? {
+        if m.disabled {
+            println!("{}  {}  off", m.name, m.description);
+            continue;
+        }
+        let light = match screens::brightness::read(&m.name, m.internal()) {
+            screens::brightness::State::Ready { percent, .. } => format!("brightness {percent}%"),
+            screens::brightness::State::Blocked(why) => why,
+        };
+        println!(
+            "{}  {}  {}x{} {:.0} Hz  at {},{}  scale {}  {light}",
+            m.name, m.description, m.mode.w, m.mode.h, m.mode.hz, m.x, m.y, m.scale
+        );
+    }
+    Ok(())
+}
+
+fn set_brightness(args: &[String]) -> Result<(), String> {
+    let percent: u32 = args.first().and_then(|p| p.trim_end_matches('%').parse().ok()).ok_or("--brightness needs a percent")?;
+    let want = args.get(1).map(|s| s.to_lowercase());
+    let mut done = 0;
+    for m in screens::current().monitors()?.into_iter().filter(|m| !m.disabled) {
+        if want.as_ref().is_some_and(|w| !m.name.to_lowercase().contains(w) && !m.description.to_lowercase().contains(w)) {
+            continue;
+        }
+        match screens::brightness::read(&m.name, m.internal()) {
+            screens::brightness::State::Ready { control, .. } => {
+                screens::brightness::set(&control, percent)?;
+                println!("{} is at {percent}%.", m.name);
+                done += 1;
+            }
+            screens::brightness::State::Blocked(why) if want.is_some() => return Err(why),
+            screens::brightness::State::Blocked(_) => {}
+        }
+    }
+    if done == 0 {
+        return Err("no screen took the brightness; lineup --list shows why".into());
+    }
+    Ok(())
 }
