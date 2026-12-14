@@ -16,12 +16,14 @@ mod views;
 use eframe::egui;
 
 const USAGE: &str = "usage: soroi-pdf [file.pdf] [--page <n>] [--search <text>] [--zoom <percent>] [--theme <name>] [--list]
+       soroi-pdf --text <file.pdf> [<first page> [<last page>]]
 
   file      Opens this PDF file. Saving writes over it; \"Save as new\" makes a new file.
   --page    Opens on this page.
   --search  Opens with this search.
   --zoom    Opens at this zoom, like 100. Without it, pages fit the window's width.
   --list    Opens on the list of PDFs.
+  --text    Prints the text of a PDF, page by page, without a window.
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
 
@@ -48,6 +50,7 @@ fn main() -> Result<(), String> {
             println!("soroi-pdf {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
+        Some("--text") => return print_text(&args[1..]),
         _ => {}
     }
     let opts = app::Options::parse(&args).unwrap_or_else(|e| {
@@ -83,4 +86,25 @@ fn icon() -> Option<egui::IconData> {
     }
     buf.truncate(info.buffer_size());
     Some(egui::IconData { rgba: buf, width: info.width, height: info.height })
+}
+
+fn print_text(args: &[String]) -> Result<(), String> {
+    use engine::{Reply, Req};
+    let path = args.first().ok_or("--text needs a file")?;
+    let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    let e = engine::start(egui::Context::default())?;
+    e.send(Req::Open { key: 1, bytes: std::sync::Arc::new(bytes) });
+    let pages = match e.rx.recv().map_err(|e| e.to_string())? {
+        Reply::Opened { result, .. } => result?.pages.len() as u32,
+        _ => return Err("PDFium did not open the file".into()),
+    };
+    let num = |i: usize, default: u32| args.get(i).and_then(|n| n.parse::<u32>().ok()).unwrap_or(default).clamp(1, pages.max(1));
+    let (first, last) = (num(1, 1), num(2, pages));
+    for page in first - 1..last {
+        e.send(Req::Text { key: 1, page });
+        if let Ok(Reply::Text { chars, .. }) = e.rx.recv() {
+            println!("--- page {} of {pages}\n{}", page + 1, text::text_of(&chars, 0, chars.len()));
+        }
+    }
+    Ok(())
 }
