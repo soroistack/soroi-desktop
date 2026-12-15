@@ -406,6 +406,16 @@
   ],
   "dayglass": [
     {
+      "version": "0.5.1",
+      "date": "2026-12-15",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show late Soroi tasks on today in Dayglass"
+        }
+      ]
+    },
+    {
       "version": "0.5.0",
       "date": "2026-12-15",
       "changes": [
