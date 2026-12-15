@@ -1,6 +1,11 @@
 {
   "backdrop": [
     {
+      "version": "0.7.1",
+      "date": "2026-12-15",
+      "changes": []
+    },
+    {
       "version": "0.7.0",
       "date": "2026-12-15",
       "changes": [
