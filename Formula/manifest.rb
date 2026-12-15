@@ -3,30 +3,29 @@
 class Manifest < Formula
   desc "Every piece of hardware and its live state on one screen"
   homepage "https://desktop.soroi.dev/manifest"
-  version "0.4.0"
+  version "0.4.4"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/manifest-v0.4.0/manifest-v0.4.0-aarch64-apple-darwin.tar.gz"
-      sha256 "fdb5d3b65f269d2a530d9eaa148568f4354d4377ba503872e7ba961fbd5567fa"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/manifest-v0.4.4/manifest-v0.4.4-aarch64-apple-darwin.tar.gz"
+      sha256 "8b8f3c92d3f5aec44df8694de788c097cc86e38a14bf020a03de722ad3491598"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/manifest-v0.4.0/manifest-v0.4.0-x86_64-apple-darwin.tar.gz"
-      sha256 "e46b9b4bb2a478cde04c75045197b91ee521a45d320a8192cbf0511e620dc289"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/manifest-v0.4.4/manifest-v0.4.4-x86_64-apple-darwin.tar.gz"
+      sha256 "ed63b3be980a821982ccd562fb8521d5e73bf6552fde39d38a0dcf9ce08e0e98"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/manifest-v0.4.0/manifest-v0.4.0-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "706588a246a41e28aa09ddd574d8123c045294ce7e2b8ff954a75a80661e84dd"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/manifest-v0.4.4/manifest-v0.4.4-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "b846dde4619f9658be82dab4377c8e5b9cf1133fe0159ca184cebe49484521ea"
     end
   end
 
   def install
     bin.install "manifest"
-    (share/"beacon/shortcuts").install "manifest.shortcuts"
   end
 
   test do
