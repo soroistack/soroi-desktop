@@ -3,24 +3,24 @@
 class Beacon < Formula
   desc "Keyboard launcher with apps, a calculator, clipboard history and system commands"
   homepage "https://desktop.soroi.dev/beacon"
-  version "0.6.0"
+  version "0.6.1"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/beacon-v0.6.0/beacon-v0.6.0-aarch64-apple-darwin.tar.gz"
-      sha256 "e73006e50b1e19f88edb98e1cf0a3e7f77edb6e2e7248914d275b81f6d3cead7"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/beacon-v0.6.1/beacon-v0.6.1-aarch64-apple-darwin.tar.gz"
+      sha256 "01469881d192373d50d1720591bc65396928aa71b4f6c9581227580ec11c169c"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/beacon-v0.6.0/beacon-v0.6.0-x86_64-apple-darwin.tar.gz"
-      sha256 "e1fde992423b0e13c4ca9a8176b8f5d32c2c3b69333b8f032209f2ce68711f96"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/beacon-v0.6.1/beacon-v0.6.1-x86_64-apple-darwin.tar.gz"
+      sha256 "6260927e2ada9782acddcb73131609b15f817b03648618a810b15b3b95f25938"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/beacon-v0.6.0/beacon-v0.6.0-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "b4f5325c80bfc292567dff489657267c85e08dca293e776de32dac30adbf148c"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/beacon-v0.6.1/beacon-v0.6.1-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "10843ef0510208c23dfca6cb60bda8e936524d9370e1805631b2db198238c609"
     end
   end
 
