@@ -40,12 +40,14 @@ review step. Leave it out when there is nothing to look at.\n\
 When you learn that the task belongs to an issue or ticket (from the user, a branch name, a commit, \
 Linear, GitHub or any other tracker), add one line with its id, like the id people say aloud:\n\
 ticket: <id, like KAA-50 or #123>\n\
-Never move a Soroi Issues issue to In Review or Done yourself. When the user marks this card done, \
-Dispatch sets its ticket to Done.\n\
 When you end a turn only to wait for a background command (a test run, a build, a sleep before \
 you check a deploy) and you go on by yourself when it finishes, end with this line instead:\n\
 waiting: <what you wait for>\n\
 Never write a needs input line when you need nothing from the user.";
+
+/// Added when Dispatch sets the ticket to Done itself, so Claude leaves the status alone.
+const ISSUES_RULE: &str = "\nNever move a Soroi Issues issue to In Review or Done yourself. When the user marks \
+this card done, Dispatch sets its ticket to Done.";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
@@ -147,6 +149,8 @@ pub struct Spec {
     pub chrome: bool,
     /// The login's name. A chat Claude makes with `--spawn` gets it too.
     pub account: String,
+    /// Dispatch sets the card's Soroi issue to Done when the card is marked done.
+    pub close_tickets: bool,
     pub message: String,
 }
 
@@ -177,6 +181,9 @@ impl Spec {
             a.push("--chrome".into());
         }
         let mut system = SYSTEM.to_string();
+        if self.close_tickets {
+            system.push_str(ISSUES_RULE);
+        }
         system.push_str(&spawn_help(&runner::program()));
         if let Some(dir) = &self.previews {
             system.push_str(&format!("\nSave preview screenshots in {}.", dir.display()));
@@ -919,6 +926,7 @@ mod tests {
             config_dir: None,
             chrome: true,
             account: "work".into(),
+            close_tickets: false,
             message: "hi".into(),
         };
         let a = spec.args();
@@ -930,6 +938,7 @@ mod tests {
         let system = a.iter().position(|x| x == "--append-system-prompt").map(|i| &a[i + 1]).unwrap();
         assert!(system.contains("preview:") && system.ends_with("in /cache/p/7."));
         assert!(system.contains(" --spawn <<'EOF'"));
+        assert!(!system.contains("In Review"));
         assert!(!a.iter().any(|x| x == "--permission-mode"));
     }
 }

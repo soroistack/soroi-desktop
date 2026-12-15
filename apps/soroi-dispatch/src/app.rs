@@ -134,6 +134,7 @@ pub struct SettingsForm {
     pub effort: String,
     pub claude: String,
     pub cleanup_days: u32,
+    pub close_tickets: bool,
     pub theme: Choice,
     pub crash_reports: bool,
     pub row: usize,
@@ -204,9 +205,10 @@ pub const MODEL_ROW: usize = 4;
 pub const EFFORT_ROW: usize = 5;
 pub const PROGRAM_ROW: usize = 6;
 pub const CLEANUP_ROW: usize = 7;
-pub const THEME_ROW: usize = 8;
-pub const CRASH_ROW: usize = 9;
-pub const SETTINGS_ROWS: usize = 10;
+pub const TICKETS_ROW: usize = 8;
+pub const THEME_ROW: usize = 9;
+pub const CRASH_ROW: usize = 10;
+pub const SETTINGS_ROWS: usize = 11;
 /// A stop that Claude Code does not answer with a result in this time ends the process.
 const STOP_WAIT: Duration = Duration::from_secs(5);
 
@@ -821,6 +823,7 @@ impl App {
             effort: s.effort.clone(),
             claude: s.claude.clone(),
             cleanup_days: s.cleanup_days,
+            close_tickets: s.close_tickets,
             theme: s.theme,
             crash_reports: s.crash_reports,
             row: 0,
@@ -1167,6 +1170,7 @@ impl App {
         s.effort = f.effort.trim().to_string();
         s.claude = f.claude.trim().to_string();
         s.cleanup_days = f.cleanup_days;
+        s.close_tickets = f.close_tickets;
         s.theme = f.theme;
         s.crash_reports = f.crash_reports;
         soroi_desktop_report::set_enabled(f.crash_reports);
@@ -1200,6 +1204,7 @@ impl App {
             config_dir: account.dir.clone(),
             chrome: account.chrome(),
             account: account.name.clone(),
+            close_tickets: self.settings.close_tickets,
             message,
         };
         let effort =
@@ -1584,7 +1589,7 @@ impl App {
         let demo = self.demo;
         if let Some(t) = self.task(id).filter(|_| !demo) {
             crate::history::write(t);
-            if !t.ticket.is_empty() {
+            if self.settings.close_tickets && !t.ticket.is_empty() {
                 let (ticket, account, home) = (t.ticket.clone(), self.account_of(t).clone(), self.home.clone());
                 let (program, tx, ctx) = (self.settings.program(), self.ticket_tx.clone(), self.ctx.clone());
                 std::thread::spawn(move || {
@@ -2788,6 +2793,7 @@ impl App {
             EFFORT_ROW => f.effort = step(&EFFORTS, &f.effort.as_str(), d).to_string(),
             CLEANUP_ROW => f.cleanup_days = step(&CLEANUP_DAYS, &f.cleanup_days, d),
             THEME_ROW => f.theme = step(&themes(), &f.theme, d),
+            TICKETS_ROW => f.close_tickets = !f.close_tickets,
             CRASH_ROW => f.crash_reports = !f.crash_reports,
             _ => {}
         }

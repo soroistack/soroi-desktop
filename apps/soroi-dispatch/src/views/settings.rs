@@ -3,7 +3,7 @@ use eframe::egui::{self, Align2, Id, Rect, Ui, pos2};
 use super::modal;
 use crate::app::{
     ACCOUNT_ROW, App, CLEANUP_ROW, CRASH_ROW, EFFORT_ROW, FOLDER_ROW, MODE_ROW, MODEL_ROW, NAME_ROW, PROGRAM_ROW,
-    THEME_ROW, is_picker,
+    THEME_ROW, TICKETS_ROW, is_picker,
 };
 use crate::theme::parts;
 use crate::theme::{Choice, Theme, W};
@@ -145,6 +145,17 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         };
         if picker(ui, t, f.row == CLEANUP_ROW, &days, false, &note) {
             clicked = Some(CLEANUP_ROW);
+        }
+        gap(ui);
+
+        modal::label(ui, t, "Set Soroi issues to Done");
+        let (value, note) = if f.close_tickets {
+            ("on", "marking a card done sets its ticket to Done in Soroi Issues, with a short Haiku turn")
+        } else {
+            ("off", "Dispatch leaves your issues alone")
+        };
+        if picker(ui, t, f.row == TICKETS_ROW, value, false, note) {
+            clicked = Some(TICKETS_ROW);
         }
         gap(ui);
 
