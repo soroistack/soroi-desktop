@@ -3,24 +3,24 @@
 class SoroiPhotos < Formula
   desc "Backs up photo folders to Soroi Photos from the menu bar"
   homepage "https://desktop.soroi.dev/photos"
-  version "0.2.0"
+  version "0.2.1"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-photos-v0.2.0/soroi-photos-v0.2.0-aarch64-apple-darwin.tar.gz"
-      sha256 "5c5c382f00227c87bb46dd94055cfc4addff3898e5af3224b05f1279c93dd2aa"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-photos-v0.2.1/soroi-photos-v0.2.1-aarch64-apple-darwin.tar.gz"
+      sha256 "8598198b0a594c642c0a19a2643d71015664214a14ef2c8224d106dba2b5ac85"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-photos-v0.2.0/soroi-photos-v0.2.0-x86_64-apple-darwin.tar.gz"
-      sha256 "89e91a728566777df446ae8f86f3cf8f7103ca96c3ea6646a6497fc56bf2741e"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-photos-v0.2.1/soroi-photos-v0.2.1-x86_64-apple-darwin.tar.gz"
+      sha256 "ebde8bd4ff522d4d5b5aba55271979cd83982f84fea03127391e3b50513dc404"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-photos-v0.2.0/soroi-photos-v0.2.0-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "690ba80eab2f78ab5aed3b855da9fa32b2bd0ad5a49b9412ff3bb6bddef7e0fe"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-photos-v0.2.1/soroi-photos-v0.2.1-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "622cb571ed30255cbddb1644156ad5882bf60a07bdb2a88e11537f00a224a45f"
     end
   end
 
