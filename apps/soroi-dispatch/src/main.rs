@@ -16,6 +16,7 @@ mod stats;
 mod store;
 mod sweep;
 mod theme;
+mod ticket;
 mod tokens;
 mod update;
 mod usage;

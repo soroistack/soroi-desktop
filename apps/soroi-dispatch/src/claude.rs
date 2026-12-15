@@ -40,6 +40,8 @@ review step. Leave it out when there is nothing to look at.\n\
 When you learn that the task belongs to an issue or ticket (from the user, a branch name, a commit, \
 Linear, GitHub or any other tracker), add one line with its id, like the id people say aloud:\n\
 ticket: <id, like KAA-50 or #123>\n\
+Never move a Soroi Issues issue to In Review or Done yourself. When the user marks this card done, \
+Dispatch sets its ticket to Done.\n\
 When you end a turn only to wait for a background command (a test run, a build, a sleep before \
 you check a deploy) and you go on by yourself when it finishes, end with this line instead:\n\
 waiting: <what you wait for>\n\

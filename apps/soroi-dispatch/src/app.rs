@@ -305,6 +305,9 @@ pub struct App {
     sweeping: Option<u64>,
     sweep_rx: Receiver<(u64, crate::sweep::Report)>,
     sweep_tx: Sender<(u64, crate::sweep::Report)>,
+    /// Claude's reply after it set a done card's issue to Done.
+    ticket_rx: Receiver<(u64, String)>,
+    ticket_tx: Sender<(u64, String)>,
     /// When each chat's worktrees were last read from its transcript.
     worktrees_at: HashMap<u64, Instant>,
     worktrees_rx: Receiver<(u64, Vec<String>)>,
@@ -425,6 +428,7 @@ impl App {
         let (update_tx, update_rx) = mpsc::channel();
         let (resets_tx, resets_rx) = mpsc::channel();
         let (sweep_tx, sweep_rx) = mpsc::channel();
+        let (ticket_tx, ticket_rx) = mpsc::channel();
         let (worktrees_tx, worktrees_rx) = mpsc::channel();
         let mut app = App {
             board,
@@ -470,6 +474,8 @@ impl App {
             sweeping: None,
             sweep_rx,
             sweep_tx,
+            ticket_rx,
+            ticket_tx,
             worktrees_at: HashMap::new(),
             worktrees_rx,
             worktrees_tx,
@@ -1578,8 +1584,26 @@ impl App {
         let demo = self.demo;
         if let Some(t) = self.task(id).filter(|_| !demo) {
             crate::history::write(t);
+            if !t.ticket.is_empty() {
+                let (ticket, account, home) = (t.ticket.clone(), self.account_of(t).clone(), self.home.clone());
+                let (program, tx, ctx) = (self.settings.program(), self.ticket_tx.clone(), self.ctx.clone());
+                std::thread::spawn(move || {
+                    let _ = tx.send((id, crate::ticket::close(&program, &account, &home, &ticket)));
+                    ctx.request_repaint();
+                });
+            }
         }
         self.say("Marked done");
+    }
+
+    fn take_tickets(&mut self) {
+        while let Ok((id, reply)) = self.ticket_rx.try_recv() {
+            if let Some(t) = self.task_mut(id) {
+                t.push(Kind::Note, &reply);
+                self.dirty = true;
+            }
+            self.say(&format::line(&reply, 120));
+        }
     }
 
     /// Cleans up the oldest card that stayed in Done longer than Settings allow, one at a time.
@@ -3052,6 +3076,7 @@ impl eframe::App for App {
         self.check_update();
         self.take_inbox();
         self.sweep_done();
+        self.take_tickets();
         self.check_stops();
         self.tick_mcp();
         self.tick_skills(&ctx);
