@@ -3,24 +3,24 @@
 class Tailor < Formula
   desc "Settings hub for appearance, keyboard and pointer"
   homepage "https://desktop.soroi.dev/tailor"
-  version "0.6.1"
+  version "0.6.2"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/tailor-v0.6.1/tailor-v0.6.1-aarch64-apple-darwin.tar.gz"
-      sha256 "0cf71420b9f7c4fc17c86d9e4caa38d40efb22f2989583481a20bfe802412391"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/tailor-v0.6.2/tailor-v0.6.2-aarch64-apple-darwin.tar.gz"
+      sha256 "922ec86ffd7d61d37a785c8283509e1547a8dd0648a32e312581fbc799fe3b3e"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/tailor-v0.6.1/tailor-v0.6.1-x86_64-apple-darwin.tar.gz"
-      sha256 "518be7007aa12086a85552b2b8fc04e377754dc3ea4ad32efc430e1834d9886d"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/tailor-v0.6.2/tailor-v0.6.2-x86_64-apple-darwin.tar.gz"
+      sha256 "57feb721ee69f22756f2677f5b2e2dfb44ea55434ce85f29707649ea659e0a26"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/tailor-v0.6.1/tailor-v0.6.1-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "02c0db389b67acb8485671c931983f02b6e2583146808102de8c2f6fd61ba71b"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/tailor-v0.6.2/tailor-v0.6.2-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "6b7125e541fcd0896954602bd1c0182a85740b2fa21173348f803ce3a87cc2f3"
     end
   end
 
