@@ -179,6 +179,16 @@
   ],
   "burrow": [
     {
+      "version": "0.13.0",
+      "date": "2026-12-15",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Reorder places by dragging in Burrow"
+        }
+      ]
+    },
+    {
       "version": "0.12.0",
       "date": "2026-12-15",
       "changes": [
