@@ -99,8 +99,12 @@ pub struct App {
     pub fullscreen: bool,
     /// The last pointer move. Fullscreen hides the arrows after a while.
     pub moved_at: Instant,
-    /// The filmstrip scrolls to the current image once after it changes.
+    /// The filmstrip or the grid scrolls to the current image once after it changes.
     pub strip_follow: bool,
+    /// Shows every image of the folder as a grid instead of the one image.
+    pub grid: bool,
+    /// Grid columns from the last frame. Up and Down move by a row.
+    pub grid_cols: usize,
     pub toast: Option<Toast>,
     pub theme_menu: bool,
     pub bug: soroi_desktop_report::BugDialog,
@@ -155,6 +159,8 @@ impl App {
             fullscreen: false,
             moved_at: Instant::now(),
             strip_follow: true,
+            grid: false,
+            grid_cols: 1,
             toast: None,
             theme_menu: false,
             bug: Default::default(),
@@ -241,6 +247,7 @@ impl App {
     }
 
     pub fn toggle_fullscreen(&mut self, ctx: &egui::Context) {
+        self.grid = false;
         self.fullscreen = !self.fullscreen;
         ctx.send_viewport_cmd(ViewportCommand::Fullscreen(self.fullscreen));
     }
@@ -254,6 +261,11 @@ impl App {
         self.settings.strip = !self.settings.strip;
         self.strip_follow = true;
         self.save();
+    }
+
+    pub fn toggle_grid(&mut self) {
+        self.grid = !self.grid && !self.folder.images.is_empty();
+        self.strip_follow = true;
     }
 
     pub fn set_slide(&mut self, secs: u32) {

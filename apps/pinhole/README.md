@@ -10,6 +10,8 @@ below it. The next and previous images load in the background, so arrow keys fee
   also on HiDPI screens.
 - **Filmstrip**: square thumbnails of the folder in natural name order (`img2` before `img10`).
   Only the visible ones load, and they are cached in `~/.cache/pinhole`, so big folders open fast.
+- **Grid**: G or the grid button shows the whole folder as a grid with file names, to find an image
+  fast. Click one, or move with the arrow keys and press Enter, to open it.
 - **Details**: size, type, dimensions and the photo data from EXIF: date taken, camera, lens,
   exposure and the location, with a link to OpenStreetMap.
 - **Photos stand up**: the EXIF orientation of phone photos is applied. R turns the view.
@@ -83,11 +85,12 @@ You can also drop an image or a folder on the window.
 | F, F11                         | Fullscreen                              |
 | I                              | Details                                 |
 | T                              | Filmstrip                               |
+| G                              | Grid. Arrows move, Enter opens          |
 | S, F5                          | Slideshow. Click its tag to change time |
 | E                              | Optimize or convert                     |
 | Delete                         | Move to the trash                       |
 | Ctrl+C                         | Copy the image as PNG                   |
-| Esc                            | Close the menu, leave fullscreen        |
+| Esc                            | Close menu or grid, leave fullscreen    |
 | Ctrl+Q, Ctrl+W                 | Quit                                    |
 
 Settings live in `~/.config/pinhole/settings`: the theme, the filmstrip, the details panel, the

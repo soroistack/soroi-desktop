@@ -1,4 +1,4 @@
-//! Small copies for the filmstrip, made on worker threads and cached on disk.
+//! Small copies for the filmstrip and the grid, made on worker threads and cached on disk.
 
 use std::collections::{HashMap, VecDeque};
 use std::hash::{Hash, Hasher};
@@ -11,7 +11,8 @@ use image::{DynamicImage, ImageDecoder};
 
 use crate::picture::to_color;
 
-const SIDE: u32 = 192;
+/// Sharp in a grid cell on a 2x screen.
+const SIDE: u32 = 384;
 /// Jobs past this count are dropped. The strip asks again when they scroll into view.
 const MAX_JOBS: usize = 96;
 
@@ -146,13 +147,14 @@ fn load(path: &Path) -> Option<ColorImage> {
     Some(to_color(small))
 }
 
-/// The cache file changes when the image's path, size or time changes.
+/// The cache file changes when the image's path, size or time changes, or the thumbnail size.
 fn cache_path(path: &Path) -> Option<PathBuf> {
     let meta = std::fs::metadata(path).ok()?;
     let mut h = std::collections::hash_map::DefaultHasher::new();
     path.hash(&mut h);
     meta.len().hash(&mut h);
     meta.modified().ok().hash(&mut h);
+    SIDE.hash(&mut h);
     Some(
         dirs::cache_dir()?
             .join("pinhole")

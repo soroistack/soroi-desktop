@@ -1,6 +1,7 @@
 pub mod canvas;
 pub mod details;
 pub mod export;
+pub mod grid;
 pub mod strip;
 pub mod topbar;
 
@@ -14,6 +15,7 @@ pub const STRIP: f32 = 100.0;
 pub const DETAILS: f32 = 300.0;
 
 /// Top bar, image, details on the right and the filmstrip below. Fullscreen shows the image only.
+/// The grid takes the place of the image, the details and the filmstrip.
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let full = ui.max_rect();
     if app.fullscreen {
@@ -32,6 +34,12 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         0.0
     };
     let top = Rect::from_min_max(full.min, pos2(full.max.x, full.min.y + TOP));
+    if app.grid {
+        app.frame = None;
+        topbar::show(ui, t, app, top);
+        grid::show(ui, t, app, Rect::from_min_max(pos2(full.min.x, top.max.y), full.max));
+        return;
+    }
     let body_bottom = full.max.y - strip_h;
     let canvas = Rect::from_min_max(
         pos2(full.min.x, top.max.y),

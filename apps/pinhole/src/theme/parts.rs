@@ -55,6 +55,7 @@ pub enum Icon {
     Trash,
     Folder,
     Strip,
+    Grid,
     Image,
     Copy,
     Export,
@@ -169,6 +170,12 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
             closed(&[(1.5, 4.0), (14.5, 4.0), (14.5, 12.0), (1.5, 12.0)]);
             line(&[(6.0, 4.0), (6.0, 12.0)]);
             line(&[(10.0, 4.0), (10.0, 12.0)]);
+        }
+        Icon::Grid => {
+            closed(&[(2.5, 2.5), (6.5, 2.5), (6.5, 6.5), (2.5, 6.5)]);
+            closed(&[(9.5, 2.5), (13.5, 2.5), (13.5, 6.5), (9.5, 6.5)]);
+            closed(&[(2.5, 9.5), (6.5, 9.5), (6.5, 13.5), (2.5, 13.5)]);
+            closed(&[(9.5, 9.5), (13.5, 9.5), (13.5, 13.5), (9.5, 13.5)]);
         }
         Icon::RotateLeft => {
             p.add(Shape::line(

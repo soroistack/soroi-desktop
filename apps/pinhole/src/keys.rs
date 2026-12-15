@@ -26,6 +26,8 @@ pub fn handle(app: &mut App, ctx: &Context) {
     if pressed(ctx, Modifiers::NONE, Key::Escape) {
         if app.theme_menu {
             app.theme_menu = false;
+        } else if app.grid {
+            app.toggle_grid();
         } else if app.fullscreen {
             app.toggle_fullscreen(ctx);
         } else if app.slideshow.is_some() {
@@ -48,6 +50,18 @@ pub fn handle(app: &mut App, ctx: &Context) {
         app.go(app.folder.images.len().saturating_sub(1));
     }
 
+    if app.grid {
+        let n = app.folder.images.len();
+        if pressed(ctx, Modifiers::NONE, Key::ArrowUp) && app.index >= app.grid_cols {
+            app.go(app.index - app.grid_cols);
+        }
+        if pressed(ctx, Modifiers::NONE, Key::ArrowDown) && app.index + app.grid_cols < n {
+            app.go(app.index + app.grid_cols);
+        }
+        if pressed(ctx, Modifiers::NONE, Key::Enter) {
+            app.toggle_grid();
+        }
+    }
     if let Some(f) = app.frame {
         let c = f.area.center();
         if any(ctx, &[Key::Plus, Key::Equals]) {
@@ -88,6 +102,9 @@ pub fn handle(app: &mut App, ctx: &Context) {
     }
     if pressed(ctx, Modifiers::NONE, Key::T) {
         app.toggle_strip();
+    }
+    if pressed(ctx, Modifiers::NONE, Key::G) {
+        app.toggle_grid();
     }
     if any(ctx, &[Key::S, Key::F5]) {
         app.toggle_slideshow();

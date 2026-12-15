@@ -66,6 +66,13 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     {
         app.toggle_strip();
     }
+    let r = slot(&mut x, cy, 30.0);
+    if parts::icon_button(ui, t, Id::unique("grid"), r, Icon::Grid, app.grid)
+        .on_hover_text("Grid (G)")
+        .clicked()
+    {
+        app.toggle_grid();
+    }
     let playing = app.slideshow.is_some();
     let r = slot(&mut x, cy, 30.0);
     let ic = if playing { Icon::Pause } else { Icon::Play };
