@@ -295,7 +295,7 @@ impl App {
         } else {
             let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"));
             let trash = Trash::home().unwrap_or(Trash { root: home.join(".local/share/Trash"), finder: false });
-            let places = places::load(&home, &trash.files());
+            let places = places::load(&home, &trash.files(), settings.places.as_deref());
             (home, trash, places)
         };
         let cwd = std::env::current_dir().unwrap_or_else(|_| home.clone());
@@ -393,6 +393,40 @@ impl App {
             self.settings.save();
         }
         self.table.dirty = true;
+    }
+
+    /// The saved Places, or the defaults when the person never changed them. The demo uses its made-up list.
+    pub fn place_paths(&self) -> Vec<PathBuf> {
+        if self.demo {
+            return self.places.places.iter().map(|p| p.path.clone()).collect();
+        }
+        self.settings.places.clone().unwrap_or_else(|| places::defaults(&self.home, &self.trash.files()))
+    }
+
+    /// Shows and saves new Places. None goes back to the defaults. The demo never saves, so its paths stay out of the settings.
+    pub fn set_places(&mut self, paths: Option<Vec<PathBuf>>) {
+        let paths = if self.demo { Some(paths.unwrap_or_else(|| self.place_paths())) } else { paths };
+        self.places.places = places::list(&self.home, &self.trash.files(), paths.as_deref());
+        if self.pick.is_some() {
+            self.places.places.retain(|p| p.icon != Icon::Trash);
+        }
+        if !self.demo {
+            self.change(|s| s.places = paths);
+        }
+    }
+
+    pub fn add_place(&mut self, path: PathBuf) {
+        let mut paths = self.place_paths();
+        if !paths.contains(&path) {
+            paths.push(path);
+        }
+        self.set_places(Some(paths));
+    }
+
+    pub fn remove_place(&mut self, path: &Path) {
+        let mut paths = self.place_paths();
+        paths.retain(|p| p != path);
+        self.set_places(Some(paths));
     }
 
     pub fn sort_by(&mut self, key: SortKey) {

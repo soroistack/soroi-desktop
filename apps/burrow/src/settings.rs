@@ -15,6 +15,8 @@ pub struct Settings {
     pub servers: Vec<String>,
     /// The Soroi Files server that Settings signs in to. Only a self-hosted Files changes it.
     pub files_server: String,
+    /// The sidebar Places in order. None shows the default places until the person adds or removes one.
+    pub places: Option<Vec<PathBuf>>,
 }
 
 impl Default for Settings {
@@ -27,6 +29,7 @@ impl Default for Settings {
             hidden: false,
             servers: Vec::new(),
             files_server: crate::soroi::DEFAULT_SERVER.to_string(),
+            places: None,
         }
     }
 }
@@ -55,6 +58,13 @@ impl Settings {
                 "server" if !v.is_empty() => s.servers.push(v.to_string()),
                 "files_server" if !v.is_empty() => s.files_server = v.to_string(),
                 "crash_reports" => s.crash_reports = v.trim() != "false",
+                // An empty `place=` line keeps an empty list apart from the defaults.
+                "place" => {
+                    let list = s.places.get_or_insert_with(Vec::new);
+                    if !v.is_empty() {
+                        list.push(PathBuf::from(v));
+                    }
+                }
                 _ => {}
             }
         }
@@ -74,6 +84,11 @@ impl Settings {
             out.push_str(&format!("server={s}\n"));
         }
         out.push_str(&format!("files_server={}\n", self.files_server));
+        match &self.places {
+            Some(list) if list.is_empty() => out.push_str("place=\n"),
+            Some(list) => list.iter().for_each(|p| out.push_str(&format!("place={}\n", p.display()))),
+            None => {}
+        }
         out
     }
 
@@ -106,8 +121,11 @@ mod tests {
             hidden: true,
             servers: vec!["smb://nas/photos/".into(), "sftp://me@host/".into()],
             files_server: "http://files.soroi.localhost:3225".into(),
+            places: Some(vec!["/home/me".into(), "/home/me/My Code".into()]),
         };
         assert_eq!(Settings::parse(&s.serialize()), s);
+        let none = Settings { places: Some(Vec::new()), ..Settings::default() };
+        assert_eq!(Settings::parse(&none.serialize()), none);
         assert_eq!(Settings::parse("theme=neon\nnonsense"), Settings::default());
     }
 }

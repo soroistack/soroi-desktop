@@ -35,7 +35,6 @@ pub enum Icon {
     File,
     Doc,
     Drive,
-    Bookmark,
     Trash,
     Plus,
     Pencil,
@@ -123,7 +122,6 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
             line(&[(4.5, 8.0), (8.0, 8.0)]);
             p.circle_filled(pt(11.5, 8.0), 1.0 * k, c);
         }
-        Icon::Bookmark => closed(&[(4.5, 2.5), (11.5, 2.5), (11.5, 13.5), (8.0, 10.5), (4.5, 13.5)]),
         Icon::Trash => {
             line(&[(2.5, 4.5), (13.5, 4.5)]);
             line(&[(6.0, 4.5), (6.0, 2.5), (10.0, 2.5), (10.0, 4.5)]);

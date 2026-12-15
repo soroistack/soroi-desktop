@@ -14,6 +14,11 @@ use crate::theme::{Theme, W};
 const ROW_H: f32 = 32.0;
 const DRIVE_H: f32 = 46.0;
 
+enum PlaceAct {
+    Remove(PathBuf),
+    Reset,
+}
+
 enum NetAct {
     Open(Remote),
     Eject(Remote),
@@ -26,6 +31,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     ui.painter().rect_filled(rect, CornerRadius::same(10), t.surface);
     let mut go: Option<PathBuf> = None;
     let mut empty_trash = false;
+    let mut place_act: Option<PlaceAct> = None;
+    let customized = !app.demo && app.settings.places.is_some();
     let places = app.places.clone();
     let dir = app.dir.clone();
     let in_trash = app.in_trash();
@@ -42,27 +49,24 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
             ui.spacing_mut().item_spacing.y = 1.0;
             head(ui, t, "Places");
             for pl in &places.places {
-                let resp = place(ui, t, pl, dir == pl.path);
+                let resp = place(ui, t, pl, dir == pl.path).on_hover_text(pl.path.display().to_string());
                 if resp.clicked() {
                     go = Some(pl.path.clone());
                 }
-                if pl.icon == Icon::Trash {
-                    resp.context_menu(|ui| {
-                        if parts::menu_item(ui, t, Icon::Trash, "Empty trash", None, true, 190.0).clicked() {
-                            empty_trash = true;
-                            ui.close();
-                        }
-                    });
-                }
-            }
-            if !places.bookmarks.is_empty() {
-                ui.add_space(10.0);
-                head(ui, t, "Bookmarks");
-                for pl in &places.bookmarks {
-                    if place(ui, t, pl, dir == pl.path).on_hover_text(pl.path.display().to_string()).clicked() {
-                        go = Some(pl.path.clone());
+                resp.context_menu(|ui| {
+                    if pl.icon == Icon::Trash && parts::menu_item(ui, t, Icon::Trash, "Empty trash", None, true, 210.0).clicked() {
+                        empty_trash = true;
+                        ui.close();
                     }
-                }
+                    if parts::menu_item(ui, t, Icon::X, "Remove from Places", None, false, 210.0).clicked() {
+                        place_act = Some(PlaceAct::Remove(pl.path.clone()));
+                        ui.close();
+                    }
+                    if customized && parts::menu_item(ui, t, Icon::Undo, "Reset Places", None, false, 210.0).clicked() {
+                        place_act = Some(PlaceAct::Reset);
+                        ui.close();
+                    }
+                });
             }
             if !places.drives.is_empty() {
                 ui.add_space(10.0);
@@ -114,6 +118,11 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     }
     if empty_trash {
         app.ask_empty_trash();
+    }
+    match place_act {
+        Some(PlaceAct::Remove(p)) => app.remove_place(&p),
+        Some(PlaceAct::Reset) => app.set_places(None),
+        None => {}
     }
     match net_act {
         Some(NetAct::Open(r)) => app.open_remote(ui.ctx(), &r),

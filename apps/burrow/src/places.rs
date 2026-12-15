@@ -1,4 +1,4 @@
-//! The sidebar: home folders, GTK bookmarks and mounted drives.
+//! The sidebar: the Places list and mounted drives.
 
 use std::ffi::CString;
 use std::path::{Path, PathBuf};
@@ -30,34 +30,59 @@ impl Drive {
 #[derive(Clone, Debug, Default)]
 pub struct Places {
     pub places: Vec<Place>,
-    pub bookmarks: Vec<Place>,
     pub drives: Vec<Drive>,
 }
 
-pub fn load(home: &Path, trash_files: &Path) -> Places {
-    let mut places = vec![Place { label: "Home".into(), path: home.to_path_buf(), icon: Icon::Home }];
-    let xdg = [
-        (dirs::desktop_dir(), "Desktop", Icon::Desktop),
-        (dirs::document_dir(), "Documents", Icon::Doc),
-        (dirs::download_dir(), "Downloads", Icon::Download),
-        (dirs::picture_dir(), "Pictures", Icon::Picture),
-        (dirs::audio_dir(), "Music", Icon::Music),
-        (dirs::video_dir(), "Videos", Icon::Video),
-    ];
-    for (dir, fallback, icon) in xdg {
-        let path = dir.unwrap_or_else(|| home.join(fallback));
-        if path != home && path.is_dir() {
-            let label = path.file_name().map_or(fallback.to_string(), |n| n.to_string_lossy().into_owned());
-            places.push(Place { label, path, icon });
+/// The sidebar for the saved list of paths, or for the default places when nothing is saved.
+pub fn load(home: &Path, trash_files: &Path, saved: Option<&[PathBuf]>) -> Places {
+    Places { places: list(home, trash_files, saved), drives: drives() }
+}
+
+pub fn list(home: &Path, trash_files: &Path, saved: Option<&[PathBuf]>) -> Vec<Place> {
+    let paths = saved.map_or_else(|| defaults(home, trash_files), <[PathBuf]>::to_vec);
+    paths.iter().map(|p| place(p, home, trash_files)).collect()
+}
+
+/// Home, the XDG folders that exist, Trash, then the GTK bookmarks that are not in the list yet.
+/// The GTK bookmarks keep the folders that the old Bookmarks section showed.
+pub fn defaults(home: &Path, trash_files: &Path) -> Vec<PathBuf> {
+    let mut out = vec![home.to_path_buf()];
+    out.extend(xdg(home).into_iter().map(|(p, _)| p).filter(|p| p != home && p.is_dir()));
+    out.push(trash_files.to_path_buf());
+    for b in gtk_bookmarks() {
+        if !out.contains(&b) {
+            out.push(b);
         }
     }
-    places.push(Place { label: "Trash".into(), path: trash_files.to_path_buf(), icon: Icon::Trash });
-    Places { places, bookmarks: bookmarks(), drives: drives() }
+    out
+}
+
+fn xdg(home: &Path) -> [(PathBuf, Icon); 6] {
+    [
+        (dirs::desktop_dir().unwrap_or_else(|| home.join("Desktop")), Icon::Desktop),
+        (dirs::document_dir().unwrap_or_else(|| home.join("Documents")), Icon::Doc),
+        (dirs::download_dir().unwrap_or_else(|| home.join("Downloads")), Icon::Download),
+        (dirs::picture_dir().unwrap_or_else(|| home.join("Pictures")), Icon::Picture),
+        (dirs::audio_dir().unwrap_or_else(|| home.join("Music")), Icon::Music),
+        (dirs::video_dir().unwrap_or_else(|| home.join("Videos")), Icon::Video),
+    ]
+}
+
+fn place(path: &Path, home: &Path, trash_files: &Path) -> Place {
+    let name = || path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+    let (label, icon) = if path == home {
+        ("Home".to_string(), Icon::Home)
+    } else if path == trash_files {
+        ("Trash".to_string(), Icon::Trash)
+    } else {
+        (name(), xdg(home).into_iter().find(|(p, _)| p == path).map_or(Icon::Folder, |(_, ic)| ic))
+    };
+    Place { label, path: path.to_path_buf(), icon }
 }
 
 /// The places of a made-up home folder, for `--demo`. Drives are made up too, so screenshots show no real disks.
 pub fn demo(home: &Path, trash_files: &Path) -> Places {
-    let mut places = vec![Place { label: "Home".into(), path: home.to_path_buf(), icon: Icon::Home }];
+    let mut places = vec![place(home, home, trash_files)];
     for (name, icon) in [
         ("Desktop", Icon::Desktop),
         ("Documents", Icon::Doc),
@@ -68,14 +93,12 @@ pub fn demo(home: &Path, trash_files: &Path) -> Places {
     ] {
         places.push(Place { label: name.into(), path: home.join(name), icon });
     }
-    places.push(Place { label: "Trash".into(), path: trash_files.to_path_buf(), icon: Icon::Trash });
+    for p in [trash_files.to_path_buf(), home.join("Code/soroi-desktop"), home.join("Documents/Invoices")] {
+        places.push(place(&p, home, trash_files));
+    }
     let gib = 1u64 << 30;
     Places {
         places,
-        bookmarks: vec![
-            Place { label: "soroi-desktop".into(), path: home.join("Code/soroi-desktop"), icon: Icon::Bookmark },
-            Place { label: "Invoices".into(), path: home.join("Documents/Invoices"), icon: Icon::Bookmark },
-        ],
         drives: vec![
             Drive { label: "System".into(), mount: "/".into(), total: 952 * gib, free: 412 * gib },
             Drive { label: "Photos".into(), mount: "/run/media/demo/Photos".into(), total: 1863 * gib, free: 141 * gib },
@@ -84,19 +107,13 @@ pub fn demo(home: &Path, trash_files: &Path) -> Places {
 }
 
 /// GTK bookmarks, the ones Nautilus and the GTK file chooser share. Lines are `file:///path Label`.
-fn bookmarks() -> Vec<Place> {
+fn gtk_bookmarks() -> Vec<PathBuf> {
     let Some(cfg) = dirs::config_dir() else { return Vec::new() };
     let text = std::fs::read_to_string(cfg.join("gtk-3.0/bookmarks")).unwrap_or_default();
     text.lines()
         .filter_map(|l| {
-            let (uri, label) = l.split_once(' ').unwrap_or((l, ""));
-            let path = PathBuf::from(percent_decode(uri.strip_prefix("file://")?));
-            let label = if label.trim().is_empty() {
-                path.file_name()?.to_string_lossy().into_owned()
-            } else {
-                label.trim().to_string()
-            };
-            Some(Place { label, path, icon: Icon::Bookmark })
+            let uri = l.split_once(' ').map_or(l, |(u, _)| u);
+            Some(PathBuf::from(percent_decode(uri.strip_prefix("file://")?)))
         })
         .collect()
 }

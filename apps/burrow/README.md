@@ -24,7 +24,9 @@ left, the folder in the middle, a preview and the details of what you select on 
   PNG copies of the selection. It opens the dialog of [Pinhole](../pinhole), so it shows only when
   Pinhole is installed.
 - **Kind tabs.** All, Folders, Images, Documents, Media and Code, with counts. `Tab` steps through them.
-- **Drives.** Mounted drives with free space, and GTK bookmarks from Nautilus and the file chooser.
+- **Places.** Home, your XDG folders, Trash and your GTK bookmarks at first. Right-click a folder to
+  add it, right-click a place to remove it or to reset the list.
+- **Drives.** Mounted drives with free space.
 - **Phones and network shares.** The Network part of the sidebar lists plugged-in phones and mounted
   shares. Click one to open it, the eject button disconnects it. "Connect to server" takes an address
   like `smb://nas/photos` or `sftp://me@example.com` and asks for a login when the server wants one.

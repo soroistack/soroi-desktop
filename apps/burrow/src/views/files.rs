@@ -1,3 +1,5 @@
+use std::path::{Path, PathBuf};
+
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, CursorIcon, Id, Key, Layout, Modifiers, Rect, ScrollArea, Sense, Stroke,
     StrokeKind, TextEdit, Ui, UiBuilder, pos2,
@@ -166,6 +168,8 @@ enum Act {
     ExtractTo,
     Compress,
     Optimize,
+    AddPlace(PathBuf),
+    RemovePlace(PathBuf),
 }
 
 pub fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
@@ -207,7 +211,9 @@ pub fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     let has_clip = app.clip.is_some();
     let hidden_on = app.settings.hidden;
     let picking = app.picking();
-    bg.context_menu(|ui| folder_menu(ui, t, &mut acts, in_trash, has_clip, hidden_on, picking));
+    let place_paths: Vec<PathBuf> = app.places.places.iter().map(|p| p.path.clone()).collect();
+    let dir = app.dir.clone();
+    bg.context_menu(|ui| folder_menu(ui, t, &mut acts, &dir, &place_paths, in_trash, has_clip, hidden_on, picking));
 
     if let Some(msg) = empty_message(app) {
         let (head, sub) = msg;
@@ -265,7 +271,7 @@ pub fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
                     if resp.secondary_clicked() {
                         acts.push(Act::SelectIfNot(e.name.clone()));
                     }
-                    resp.context_menu(|ui| item_menu(ui, t, &mut acts, e, in_trash, picking));
+                    resp.context_menu(|ui| item_menu(ui, t, &mut acts, e, &place_paths, in_trash, picking));
                 }
             })
         })
@@ -318,13 +324,24 @@ fn apply(ui: &Ui, app: &mut App, acts: Vec<Act>) {
             Act::ExtractTo => app.ask_extract_to(),
             Act::Compress => app.compress_selected(&ctx),
             Act::Optimize => app.optimize_selected(),
+            Act::AddPlace(p) => app.add_place(p),
+            Act::RemovePlace(p) => app.remove_place(&p),
         }
     }
 }
 
 const MENU_W: f32 = 230.0;
 
-fn item_menu(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, e: &Entry, in_trash: bool, picking: bool) {
+/// The menu row that adds a folder to Places, or removes it when it is there already.
+fn place_row(path: &Path, place_paths: &[PathBuf]) -> (Icon, &'static str, Act) {
+    if place_paths.iter().any(|p| p == path) {
+        (Icon::X, "Remove from Places", Act::RemovePlace(path.to_path_buf()))
+    } else {
+        (Icon::Plus, "Add to Places", Act::AddPlace(path.to_path_buf()))
+    }
+}
+
+fn item_menu(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, e: &Entry, place_paths: &[PathBuf], in_trash: bool, picking: bool) {
     let mut item = |ui: &mut Ui, ic, label: &str, hint: Option<&str>, danger, act| {
         let hint = hint.map(parts::key_hint);
         if parts::menu_item(ui, t, ic, label, hint.as_deref(), danger, MENU_W).clicked() {
@@ -344,6 +361,10 @@ fn item_menu(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, e: &Entry, in_trash: b
         item(ui, ic, label, Some("Enter"), false, Act::Open(e.clone()));
         item(ui, Icon::Copy, "Copy path", Some("Ctrl Shift C"), false, Act::CopyPath);
         item(ui, Icon::Pencil, "Rename", Some("F2"), false, Act::Rename);
+        if e.dir {
+            let (ic, label, act) = place_row(&e.path, place_paths);
+            item(ui, ic, label, None, false, act);
+        }
         return;
     }
     let open = if e.dir { "Open" } else { "Open in default app" };
@@ -353,6 +374,10 @@ fn item_menu(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, e: &Entry, in_trash: b
     item(ui, Icon::Copy, "Copy", Some("Ctrl C"), false, Act::Copy);
     item(ui, Icon::Copy, "Copy path", Some("Ctrl Shift C"), false, Act::CopyPath);
     item(ui, Icon::Pencil, "Rename", Some("F2"), false, Act::Rename);
+    if e.dir {
+        let (ic, label, act) = place_row(&e.path, place_paths);
+        item(ui, ic, label, None, false, act);
+    }
     separator(ui, t);
     if let Some((_, stem)) = archive::format(&e.name) {
         item(ui, Icon::Download, "Extract here", None, false, Act::Extract { own_folder: false });
@@ -368,7 +393,18 @@ fn item_menu(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, e: &Entry, in_trash: b
     item(ui, Icon::Trash, "Move to trash", Some("Del"), true, Act::Trash);
 }
 
-fn folder_menu(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, in_trash: bool, has_clip: bool, hidden_on: bool, picking: bool) {
+#[allow(clippy::too_many_arguments)]
+fn folder_menu(
+    ui: &mut Ui,
+    t: &Theme,
+    acts: &mut Vec<Act>,
+    dir: &Path,
+    place_paths: &[PathBuf],
+    in_trash: bool,
+    has_clip: bool,
+    hidden_on: bool,
+    picking: bool,
+) {
     let mut item = |ui: &mut Ui, ic, label: &str, hint: Option<&str>, danger, act| {
         let hint = hint.map(parts::key_hint);
         if parts::menu_item(ui, t, ic, label, hint.as_deref(), danger, MENU_W).clicked() {
@@ -388,6 +424,8 @@ fn folder_menu(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, in_trash: bool, has_
         item(ui, Icon::Terminal, "Open a terminal here", Some("F4"), false, Act::Terminal);
     }
     item(ui, Icon::Copy, "Copy folder path", Some("Ctrl Shift C"), false, Act::CopyPath);
+    let (ic, label, act) = place_row(dir, place_paths);
+    item(ui, ic, label, None, false, act);
     let label = if hidden_on { "Hide hidden files" } else { "Show hidden files" };
     item(ui, if hidden_on { Icon::EyeOff } else { Icon::Eye }, label, Some("Ctrl H"), false, Act::Hidden);
 }
