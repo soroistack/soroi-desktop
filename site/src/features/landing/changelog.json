@@ -1185,6 +1185,16 @@
   ],
   "pinhole": [
     {
+      "version": "0.6.1",
+      "date": "2026-12-15",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Endless filmstrip in Pinhole"
+        }
+      ]
+    },
+    {
       "version": "0.6.0",
       "date": "2026-12-15",
       "changes": [
