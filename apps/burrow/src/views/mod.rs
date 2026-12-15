@@ -2,6 +2,7 @@ pub mod connect;
 pub mod details;
 pub mod extract;
 pub mod files;
+pub mod grid;
 pub mod password;
 pub mod pick;
 pub mod search;

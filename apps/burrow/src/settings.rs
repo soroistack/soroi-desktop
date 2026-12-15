@@ -11,6 +11,8 @@ pub struct Settings {
     pub sort: SortKey,
     pub desc: bool,
     pub hidden: bool,
+    /// Shows the folder as a grid of thumbnails instead of a list.
+    pub grid: bool,
     /// Network shares this person connected to, newest first. The sidebar offers them again.
     pub servers: Vec<String>,
     /// The Soroi Files server that Settings signs in to. Only a self-hosted Files changes it.
@@ -27,6 +29,7 @@ impl Default for Settings {
             sort: SortKey::Name,
             desc: false,
             hidden: false,
+            grid: false,
             servers: Vec::new(),
             files_server: crate::soroi::DEFAULT_SERVER.to_string(),
             places: None,
@@ -55,6 +58,7 @@ impl Settings {
                 "sort" => s.sort = SortKey::from_key(v).unwrap_or(s.sort),
                 "desc" => s.desc = v == "true",
                 "hidden" => s.hidden = v == "true",
+                "view" => s.grid = v == "grid",
                 "server" if !v.is_empty() => s.servers.push(v.to_string()),
                 "files_server" if !v.is_empty() => s.files_server = v.to_string(),
                 "crash_reports" => s.crash_reports = v.trim() != "false",
@@ -73,12 +77,13 @@ impl Settings {
 
     fn serialize(&self) -> String {
         let mut out = format!(
-            "theme={}\ncrash_reports={}\nsort={}\ndesc={}\nhidden={}\n",
+            "theme={}\ncrash_reports={}\nsort={}\ndesc={}\nhidden={}\nview={}\n",
             self.theme.key(),
             self.crash_reports,
             self.sort.key(),
             self.desc,
-            self.hidden
+            self.hidden,
+            if self.grid { "grid" } else { "list" }
         );
         for s in &self.servers {
             out.push_str(&format!("server={s}\n"));
@@ -119,6 +124,7 @@ mod tests {
             sort: SortKey::Modified,
             desc: true,
             hidden: true,
+            grid: true,
             servers: vec!["smb://nas/photos/".into(), "sftp://me@host/".into()],
             files_server: "http://files.soroi.localhost:3225".into(),
             places: Some(vec!["/home/me".into(), "/home/me/My Code".into()]),

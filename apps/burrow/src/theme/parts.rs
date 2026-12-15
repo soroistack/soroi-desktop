@@ -53,6 +53,8 @@ pub enum Icon {
     Eject,
     Archive,
     Cloud,
+    Grid,
+    List,
 }
 
 /// Paints an icon in a 16 px box scaled to `size`.
@@ -142,6 +144,17 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
             p.circle_filled(pt(3.0, 13.2), 1.2 * k, c);
             p.circle_filled(pt(13.0, 13.2), 1.2 * k, c);
             p.circle_filled(pt(8.0, 11.5), 1.2 * k, c);
+        }
+        Icon::Grid => {
+            for (x, y) in [(2.5, 2.5), (9.0, 2.5), (2.5, 9.0), (9.0, 9.0)] {
+                closed(&[(x, y), (x + 4.5, y), (x + 4.5, y + 4.5), (x, y + 4.5)]);
+            }
+        }
+        Icon::List => {
+            for y in [4.0, 8.0, 12.0] {
+                p.circle_filled(pt(3.0, y), 1.0 * k, c);
+                line(&[(6.0, y), (13.5, y)]);
+            }
         }
         Icon::Cloud => {
             // Three bumps over a flat base: right, top and left arcs, clockwise from the base.

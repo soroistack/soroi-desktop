@@ -12,6 +12,9 @@ left, the folder in the middle, a preview and the details of what you select on 
   the text in files too.
 - **See before you open.** Images, text files and archive contents preview in the side panel. Folders show how many
   items they hold.
+- **Grid view.** `Ctrl+G` or the button next to the filter shows the folder as a grid: images as
+  thumbnails, text and code files with their first lines, everything else as a big icon. Arrow keys move
+  through the grid. Burrow remembers the view you used last.
 - **Safe changes.** Delete moves to the freedesktop trash, the same one your other file managers use,
   and `Ctrl+Z` puts it back. Copies never overwrite: a taken name gets ` (copy)`.
 - **Archives.** Right-click a zip, tar, 7z, rar or iso to extract it here, into its own folder, or to a
@@ -57,6 +60,7 @@ left, the folder in the middle, a preview and the details of what you select on 
 | `/`                         | Filter this folder                     |
 | `Ctrl+L`                    | Type a path                            |
 | `Ctrl+H`                    | Show hidden files                      |
+| `Ctrl+G`                    | Switch between list and grid           |
 | `F4`                        | Open a terminal here                   |
 | `F5`                        | Reload                                 |
 

@@ -48,6 +48,19 @@ fn layout(rect: Rect) -> ([f32; 4], [f32; 4]) {
     (xs, ws)
 }
 
+/// The grid has no columns, so the sort keys sit side by side at the left.
+fn sort_layout(p: &egui::Painter, rect: Rect) -> ([f32; 4], [f32; 4]) {
+    let mut xs = [0.0; 4];
+    let mut ws = [0.0; 4];
+    let mut x = rect.left() + PAD + 6.0;
+    for (i, c) in COLS.iter().enumerate() {
+        xs[i] = x;
+        ws[i] = parts::text_size(p, c.title, W::SemiBold, 12.0).x + 14.0;
+        x += ws[i] + GAP;
+    }
+    (xs, ws)
+}
+
 /// Below this width the tabs and a full filter box do not fit side by side.
 const COMPACT_TOOLBAR: f32 = 760.0;
 
@@ -82,6 +95,7 @@ pub fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
             if parts::icon_button(ui, t, Icon::Search, false).on_hover_text("Filter this folder (/)").clicked() {
                 app.table.focus_search = true;
             }
+            view_button(ui, t, app);
         });
         return;
     }
@@ -90,11 +104,20 @@ pub fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     let (r, _) = ui.allocate_exact_size(ks, Sense::hover());
     parts::kbd(&p, t, r.left_center(), "Tab");
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        let w = ui.available_width().min(300.0);
+        let w = (ui.available_width() - 40.0).min(300.0);
         let (r, _) = ui.allocate_exact_size(vec2(w, 32.0), Sense::hover());
         search_rect = r;
+        view_button(ui, t, app);
     });
     search(ui, t, app, search_rect);
+}
+
+/// Switches between the list and the grid. The icon shows the view a click gives.
+fn view_button(ui: &mut Ui, t: &Theme, app: &mut App) {
+    let (ic, tip) = if app.settings.grid { (Icon::List, "Show as list (Ctrl G)") } else { (Icon::Grid, "Show as grid (Ctrl G)") };
+    if parts::icon_button(ui, t, ic, false).on_hover_text(tip).clicked() {
+        app.toggle_grid();
+    }
 }
 
 fn search(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
@@ -144,7 +167,7 @@ fn search(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
 }
 
 /// What a click or menu asked for. Applied after the rows are drawn, when nothing borrows the app.
-enum Act {
+pub(super) enum Act {
     Open(Entry),
     Click(String, Modifiers),
     SelectIfNot(String),
@@ -176,7 +199,8 @@ pub fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     let p = ui.painter().clone();
     p.rect_filled(rect, CornerRadius::same(10), t.surface);
     let head = Rect::from_min_size(rect.min, vec2(rect.width(), HEAD_H));
-    let (xs, ws) = layout(rect);
+    let grid = app.settings.grid;
+    let (xs, ws) = if grid { sort_layout(&p, rect) } else { layout(rect) };
     let mut acts = Vec::new();
 
     for (i, c) in COLS.iter().enumerate() {
@@ -187,8 +211,8 @@ pub fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
         let wt = if on { W::SemiBold } else { W::Medium };
         let ts = parts::text_size(&p, c.title, wt, 12.0);
         let arrow = if on { 12.0 } else { 0.0 };
-        let left = if c.right { cell.max.x - ts.x - arrow } else { cell.min.x };
-        let left = if i == 0 { left + 24.0 } else { left };
+        let left = if c.right && !grid { cell.max.x - ts.x - arrow } else { cell.min.x };
+        let left = if i == 0 && !grid { left + 24.0 } else { left };
         let r = parts::text(&p, pos2(left, cell.center().y), Align2::LEFT_CENTER, c.title, wt, 12.0, color);
         if on {
             sort_arrow(&p, pos2(r.max.x + 7.0, cell.center().y), app.settings.desc, t.iris);
@@ -230,6 +254,13 @@ pub fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
         return;
     }
 
+    if grid {
+        super::grid::show(ui, t, app, body, &mut acts, &place_paths, in_trash, picking);
+        apply(ui, app, acts);
+        return;
+    }
+    app.table.cols = 1;
+    app.table.line_h = ROW_H;
     let mut scroll = ScrollArea::vertical().id_salt(("files", app.dir.clone())).auto_shrink([false, false]);
     if app.table.scroll_to_cursor {
         app.table.scroll_to_cursor = false;
@@ -280,7 +311,7 @@ pub fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     apply(ui, app, acts);
 }
 
-fn apply(ui: &Ui, app: &mut App, acts: Vec<Act>) {
+pub(super) fn apply(ui: &Ui, app: &mut App, acts: Vec<Act>) {
     let ctx = ui.ctx().clone();
     for a in acts {
         match a {
@@ -341,7 +372,7 @@ fn place_row(path: &Path, place_paths: &[PathBuf]) -> (Icon, &'static str, Act) 
     }
 }
 
-fn item_menu(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, e: &Entry, place_paths: &[PathBuf], in_trash: bool, picking: bool) {
+pub(super) fn item_menu(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, e: &Entry, place_paths: &[PathBuf], in_trash: bool, picking: bool) {
     let mut item = |ui: &mut Ui, ic, label: &str, hint: Option<&str>, danger, act| {
         let hint = hint.map(parts::key_hint);
         if parts::menu_item(ui, t, ic, label, hint.as_deref(), danger, MENU_W).clicked() {
@@ -443,7 +474,11 @@ fn separator(ui: &mut Ui, t: &Theme) {
 /// The text field over the name cell while renaming. Enter or a click elsewhere keeps the new name, Esc cancels.
 fn rename_field(ui: &mut Ui, t: &Theme, row: Rect, rn: &mut crate::app::Rename, acts: &mut Vec<Act>) {
     let (xs, ws) = layout(row);
-    let r = Rect::from_min_max(pos2(xs[0] + 20.0, row.min.y + 3.0), pos2(xs[0] + ws[0], row.max.y - 3.0));
+    rename_edit(ui, t, Rect::from_min_max(pos2(xs[0] + 20.0, row.min.y + 3.0), pos2(xs[0] + ws[0], row.max.y - 3.0)), rn, acts);
+}
+
+/// The rename text field in `r`.
+pub(super) fn rename_edit(ui: &mut Ui, t: &Theme, r: Rect, rn: &mut crate::app::Rename, acts: &mut Vec<Act>) {
     ui.painter().rect(r, CornerRadius::same(5), t.base, Stroke::new(1.5, t.iris), StrokeKind::Inside);
     let id = Id::unique(RENAME_ID);
     let edit = TextEdit::singleline(&mut rn.text)

@@ -23,6 +23,7 @@ use crate::places::{self, Places};
 use crate::search::text::Line;
 use crate::search::{Ask, Engine, Place, Reading, Scope, Status};
 use crate::preview::Previewer;
+use crate::thumbs::Thumbs;
 use crate::settings::Settings;
 use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{self, Choice, Palette, Theme, W};
@@ -136,6 +137,10 @@ pub struct Table {
     pub offset: f32,
     pub view_h: f32,
     pub focus_search: bool,
+    /// Items per row: 1 in the list, more in the grid. Arrow keys step by it.
+    pub cols: usize,
+    /// Height of one list row or one grid row.
+    pub line_h: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -245,6 +250,8 @@ pub struct App {
     rename_after: Option<String>,
     typeahead: (String, Instant),
     pub preview: Previewer,
+    /// Made when the grid shows first.
+    pub thumbs: Option<Thumbs>,
     pub search: Option<Search>,
     /// Keeps the index while Burrow runs. It starts with the first search.
     engine: Option<Engine>,
@@ -325,7 +332,7 @@ impl App {
             trash,
             listing: Listing { entries: Vec::new(), error: None, loading: false, seq: 0, rx: None, stamp: None, checked: Instant::now() },
             sel: Sel::default(),
-            table: Table { rows: Vec::new(), dirty: true, scroll_to_cursor: false, offset: 0.0, view_h: 0.0, focus_search: false },
+            table: Table { rows: Vec::new(), dirty: true, scroll_to_cursor: false, offset: 0.0, view_h: 0.0, focus_search: false, cols: 1, line_h: views::files::ROW_H },
             filter: opts.filter.unwrap_or_default(),
             tab: opts.tab.unwrap_or(Tab::All),
             settings,
@@ -346,6 +353,7 @@ impl App {
             rename_after: None,
             typeahead: (String::new(), Instant::now()),
             preview: Previewer::default(),
+            thumbs: None,
             search: None,
             engine: None,
             last_scope: opts.scope.unwrap_or(Scope::Everywhere),
@@ -1146,6 +1154,11 @@ impl App {
         self.change(|s| s.hidden = !s.hidden);
     }
 
+    pub fn toggle_grid(&mut self) {
+        self.change(|s| s.grid = !s.grid);
+        self.table.scroll_to_cursor = true;
+    }
+
     /// Handles finished mounts and refreshes of phones and shares.
     fn poll_net(&mut self, ctx: &egui::Context) {
         for ev in self.net.poll(ctx) {
@@ -1462,6 +1475,9 @@ impl App {
         if press(Key::H, Modifiers::COMMAND) {
             self.toggle_hidden();
         }
+        if self.search.is_none() && press(Key::G, Modifiers::COMMAND) {
+            self.toggle_grid();
+        }
         let search = Id::unique(SEARCH_ID);
         if ctx.memory(|m| m.has_focus(search)) {
             if press(Key::Escape, Modifiers::NONE) {
@@ -1602,15 +1618,23 @@ impl App {
         if press(Key::F4, Modifiers::NONE) {
             self.terminal_here();
         }
-        let page = ((self.table.view_h / self.row_h()) as isize - 1).max(1);
+        let (cols, line_h) = if self.search.is_none() { (self.table.cols.max(1) as isize, self.table.line_h) } else { (1, self.row_h()) };
+        let page = ((self.table.view_h / line_h) as isize - 1).max(1) * cols;
+        // Left and Right step through the grid. The list has one column, so they do nothing there.
+        let side = if cols > 1 { 1 } else { 0 };
         for (k, step) in [
-            (Key::ArrowDown, 1),
-            (Key::ArrowUp, -1),
+            (Key::ArrowDown, cols),
+            (Key::ArrowUp, -cols),
+            (Key::ArrowRight, side),
+            (Key::ArrowLeft, -side),
             (Key::PageDown, page),
             (Key::PageUp, -page),
             (Key::Home, isize::MIN / 2),
             (Key::End, isize::MAX / 2),
         ] {
+            if step == 0 {
+                continue;
+            }
             if press(k, Modifiers::NONE) {
                 self.move_cursor(step, false);
             }

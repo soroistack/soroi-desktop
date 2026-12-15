@@ -97,7 +97,7 @@ impl Previewer {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum What {
+pub enum What {
     Nothing,
     Image,
     Text,
@@ -105,7 +105,7 @@ enum What {
     Archive,
 }
 
-fn kind_of(e: &Entry) -> What {
+pub fn kind_of(e: &Entry) -> What {
     if e.dir || e.broken {
         return What::Nothing;
     }

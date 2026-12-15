@@ -35,6 +35,7 @@ mod search;
 mod settings;
 mod soroi;
 mod theme;
+mod thumbs;
 mod views;
 
 use eframe::egui;
