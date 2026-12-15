@@ -22,7 +22,7 @@ const USAGE: &str = "usage: tailor [--page <name>] [--theme <name>] [--demo]
               scheme dark|light|default
               night off|on|schedule
               keyboard <layouts, like us,ru>
-              default browser|mail|files|terminal|text|images|video|music|pdf|sheets|docs <app>
+              default browser|mail|files|terminal|text|images|video|music|pdf|sheets|docs|markdown <app>
   --print   Prints the tailor.lua that Tailor would write from the current settings.
 
 Every change applies at once. GTK settings go to gsettings and settings.ini, Qt settings to
@@ -153,11 +153,12 @@ fn set(args: &[String]) -> Result<(), String> {
                 ("pdf", Cat::Pdf),
                 ("sheets", Cat::Sheets),
                 ("docs", Cat::Docs),
+                ("markdown", Cat::Markdown),
             ]
             .into_iter()
             .find(|(k, _)| *k == arg(1).unwrap_or_default())
             .map(|(_, c)| c)
-            .ok_or("default takes browser, mail, files, terminal, text, images, video, music, pdf, sheets or docs")?;
+            .ok_or("default takes browser, mail, files, terminal, text, images, video, music, pdf, sheets, docs or markdown")?;
             let want = args.get(2..).ok_or("default needs an app")?.join(" ").to_lowercase();
             let choice = s.apps.iter().find(|c| c.cat == cat).ok_or("no apps for this")?;
             let app = choice

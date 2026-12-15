@@ -20,7 +20,7 @@ Every change applies at once. There is no Apply button.
 - **Brightness and night light**: the laptop panel through GNOME or KDE, else logind (no root),
   external screens through `ddcutil`, and night light on a schedule or always on through
   `hyprsunset`. Lineup uses the same brightness code.
-- **Default apps**: web browser, files, terminal, text editor, images, video, music, PDF and mail.
+- **Default apps**: web browser, files, terminal, text editor, images, video, music, PDF, spreadsheets, documents, Markdown and mail.
 
 ## Where settings go
 

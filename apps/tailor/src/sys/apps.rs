@@ -18,11 +18,24 @@ pub enum Cat {
     Pdf,
     Sheets,
     Docs,
+    Markdown,
 }
 
 impl Cat {
-    pub const ALL: [Cat; 11] =
-        [Cat::Browser, Cat::Files, Cat::Terminal, Cat::Text, Cat::Images, Cat::Video, Cat::Music, Cat::Pdf, Cat::Sheets, Cat::Docs, Cat::Mail];
+    pub const ALL: [Cat; 12] = [
+        Cat::Browser,
+        Cat::Files,
+        Cat::Terminal,
+        Cat::Text,
+        Cat::Images,
+        Cat::Video,
+        Cat::Music,
+        Cat::Pdf,
+        Cat::Sheets,
+        Cat::Docs,
+        Cat::Markdown,
+        Cat::Mail,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -37,6 +50,7 @@ impl Cat {
             Cat::Pdf => "PDF",
             Cat::Sheets => "Spreadsheets",
             Cat::Docs => "Documents",
+            Cat::Markdown => "Markdown",
         }
     }
 
@@ -53,6 +67,7 @@ impl Cat {
             Cat::Pdf => "PDF documents",
             Cat::Sheets => "XLSX, ODS, CSV, TSV",
             Cat::Docs => "Word files (.docx)",
+            Cat::Markdown => "Markdown files (.md)",
         }
     }
 
@@ -76,6 +91,7 @@ impl Cat {
                 "application/vnd.ms-excel.sheet.macroEnabled.12",
             ],
             Cat::Docs => &["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+            Cat::Markdown => &["text/markdown"],
         }
     }
 }
@@ -229,7 +245,7 @@ mod tests {
         let sheets = parse("soroi-sheets.desktop", include_str!("../../../soroi-sheets/assets/soroi-sheets.desktop")).unwrap();
         let docs = parse("soroi-docs.desktop", include_str!("../../../soroi-docs/assets/soroi-docs.desktop")).unwrap();
         assert!(fits(&sheets, Cat::Sheets) && !fits(&sheets, Cat::Docs));
-        assert!(fits(&docs, Cat::Docs) && !fits(&docs, Cat::Sheets));
+        assert!(fits(&docs, Cat::Docs) && fits(&docs, Cat::Markdown) && !fits(&docs, Cat::Sheets));
 
         let dir = std::env::temp_dir().join(format!("tailor-apps-{}", std::process::id()));
         let paths = Paths { config: dir.clone(), home: dir.clone(), live: false };
