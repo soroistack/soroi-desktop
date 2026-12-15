@@ -22,7 +22,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     let row_h = side + LABEL + GAP;
     let rows = n.div_ceil(cols);
     let mut child = ui.new_child(UiBuilder::new().max_rect(inner));
-    let follow = std::mem::take(&mut app.strip_follow);
+    let follow = std::mem::take(&mut app.grid_follow);
     ScrollArea::vertical()
         .id_salt("grid")
         .show_viewport(&mut child, |ui, viewport| {

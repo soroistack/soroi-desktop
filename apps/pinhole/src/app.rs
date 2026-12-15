@@ -99,8 +99,15 @@ pub struct App {
     pub fullscreen: bool,
     /// The last pointer move. Fullscreen hides the arrows after a while.
     pub moved_at: Instant,
-    /// The filmstrip or the grid scrolls to the current image once after it changes.
-    pub strip_follow: bool,
+    /// The grid scrolls to the current image once after it changes.
+    pub grid_follow: bool,
+    /// The current image's place on the endless filmstrip. Its remainder by the image count is
+    /// the index, so going from the last image to the first moves on by one.
+    pub strip_slot: i64,
+    /// The filmstrip's scroll in pixels. None jumps straight to the current image.
+    pub strip_x: Option<f32>,
+    /// The user scrolled the filmstrip, so it stops following the current image.
+    pub strip_free: bool,
     /// Shows every image of the folder as a grid instead of the one image.
     pub grid: bool,
     /// Grid columns from the last frame. Up and Down move by a row.
@@ -158,7 +165,10 @@ impl App {
             slideshow: None,
             fullscreen: false,
             moved_at: Instant::now(),
-            strip_follow: true,
+            grid_follow: true,
+            strip_slot: 0,
+            strip_x: None,
+            strip_free: false,
             grid: false,
             grid_cols: 1,
             toast: None,
@@ -188,6 +198,7 @@ impl App {
     /// Opens a file with its folder around it, or the first image of a folder.
     pub fn open(&mut self, path: &Path) {
         let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+        self.strip_x = None;
         if path.is_dir() {
             self.folder = Folder::read(&path);
             self.go(0);
@@ -214,7 +225,14 @@ impl App {
         if let Some(p) = self.current() {
             self.turns.insert(p.clone(), self.view.turns);
         }
-        self.index = i.min(self.folder.images.len().saturating_sub(1));
+        let i = i.min(self.folder.images.len().saturating_sub(1));
+        // Takes the short way round, so the filmstrip goes on from the last image to the first.
+        let n = self.folder.images.len() as i64;
+        if n > 0 {
+            let d = (i as i64 - self.index as i64).rem_euclid(n);
+            self.strip_slot += if d > n / 2 { d - n } else { d };
+        }
+        self.index = i;
         let turns = self
             .current()
             .and_then(|p| self.turns.get(p).copied())
@@ -224,7 +242,8 @@ impl App {
             ..View::default()
         };
         self.shown_at = Instant::now();
-        self.strip_follow = true;
+        self.grid_follow = true;
+        self.strip_free = false;
         if self.slideshow.is_some() {
             self.slideshow = Some(Instant::now());
         }
@@ -259,13 +278,13 @@ impl App {
 
     pub fn toggle_strip(&mut self) {
         self.settings.strip = !self.settings.strip;
-        self.strip_follow = true;
+        self.strip_x = None;
         self.save();
     }
 
     pub fn toggle_grid(&mut self) {
         self.grid = !self.grid && !self.folder.images.is_empty();
-        self.strip_follow = true;
+        self.grid_follow = true;
     }
 
     pub fn set_slide(&mut self, secs: u32) {

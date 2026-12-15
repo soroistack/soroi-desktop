@@ -9,7 +9,8 @@ below it. The next and previous images load in the background, so arrow keys fee
   click switches between the fit and the real size. 100 % means one image pixel per screen pixel,
   also on HiDPI screens.
 - **Filmstrip**: square thumbnails of the folder in natural name order (`img2` before `img10`).
-  Only the visible ones load, and they are cached in `~/.cache/pinhole`, so big folders open fast.
+  It has no ends: after the last image the first one comes next. Only the visible ones load, and
+  they are cached in `~/.cache/pinhole`, so big folders open fast.
 - **Grid**: G or the grid button shows the whole folder as a grid with file names, to find an image
   fast. Click one, or move with the arrow keys and press Enter, to open it.
 - **Details**: size, type, dimensions and the photo data from EXIF: date taken, camera, lens,
