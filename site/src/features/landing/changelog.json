@@ -2732,6 +2732,16 @@
   ],
   "tailor": [
     {
+      "version": "0.6.1",
+      "date": "2026-12-15",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Share brightness code between Tailor and Lineup so Tailor sets the laptop panel without root"
+        }
+      ]
+    },
+    {
       "version": "0.6.0",
       "date": "2026-12-15",
       "changes": [
