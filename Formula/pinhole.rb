@@ -3,24 +3,24 @@
 class Pinhole < Formula
   desc "Image viewer with zoom, a filmstrip, photo details and slideshows"
   homepage "https://desktop.soroi.dev/pinhole"
-  version "0.6.0"
+  version "0.6.1"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/pinhole-v0.6.0/pinhole-v0.6.0-aarch64-apple-darwin.tar.gz"
-      sha256 "a0cee64345a8f227596881e5120850acf9ebc25e42a026fda48d0e6e0efacfb1"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/pinhole-v0.6.1/pinhole-v0.6.1-aarch64-apple-darwin.tar.gz"
+      sha256 "bbb94a9d5170736ee8af8dcf3c3d8a4c1719351427338febfceebc6a5f1cfdb5"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/pinhole-v0.6.0/pinhole-v0.6.0-x86_64-apple-darwin.tar.gz"
-      sha256 "a798c232d6fc42daf8f58e2bb249a78266980ef0f9d6b705b0dd098e02c7af8a"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/pinhole-v0.6.1/pinhole-v0.6.1-x86_64-apple-darwin.tar.gz"
+      sha256 "afab63cc981dce25ca075d32b53edffc442007f4eb7c32817e49d164be33d578"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/pinhole-v0.6.0/pinhole-v0.6.0-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "e9a28dfcfbde79cfa3da380f156e09b4d6c50b25220351bcebf17a1eacb11469"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/pinhole-v0.6.1/pinhole-v0.6.1-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "df6e3f16c11e78156d02da3515aaef018ca234839f51f2aefa9147737d94755e"
     end
   end
 
