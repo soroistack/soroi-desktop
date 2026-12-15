@@ -2194,6 +2194,16 @@
   ],
   "soroi-docs": [
     {
+      "version": "0.5.0",
+      "date": "2026-12-15",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Open markdown files in docs and make docs the default for them"
+        }
+      ]
+    },
+    {
       "version": "0.4.1",
       "date": "2026-12-15",
       "changes": []
