@@ -3,24 +3,24 @@
 class Dayglass < Formula
   desc "Calendar in the menu bar, with Google Calendar and any iCal feed"
   homepage "https://github.com/soroistack/soroi-desktop"
-  version "0.4.3"
+  version "0.5.0"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/dayglass-v0.4.3/dayglass-v0.4.3-aarch64-apple-darwin.tar.gz"
-      sha256 "35144a6f7ab120b25982ad2add35d5b4766d891f0720bda0d21fb7390b005aac"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/dayglass-v0.5.0/dayglass-v0.5.0-aarch64-apple-darwin.tar.gz"
+      sha256 "3ee878c689b083ab30bad9c74a5c4c506366972d39b8ffa1f8d548b3b8f9e283"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/dayglass-v0.4.3/dayglass-v0.4.3-x86_64-apple-darwin.tar.gz"
-      sha256 "3390c27f6c8d304c827d62731a7403f441b3f4385139cf416ac7a3087ecbb1d2"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/dayglass-v0.5.0/dayglass-v0.5.0-x86_64-apple-darwin.tar.gz"
+      sha256 "62f7e4bc94e1f558cd4bfff28ae482b74f188ec3a5b8e1558a70e7eda7ce42e4"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/dayglass-v0.4.3/dayglass-v0.4.3-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "01ad24a6c7e64e49af631186d688027845589e8d078691fd5ba851d75e6001ad"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/dayglass-v0.5.0/dayglass-v0.5.0-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "2640a2babd0707b5e4a06c153f35a24e72bf851d7fdb9a3e2f5bb9a35b19ef26"
     end
   end
 
