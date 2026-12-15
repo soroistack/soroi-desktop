@@ -27,7 +27,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     ui.scope_builder(eframe::egui::UiBuilder::new().max_rect(Rect::from_min_max(pos2(head.max.x - 300.0, head.min.y + 4.0), pos2(head.max.x, head.min.y + 36.0))), |ui| {
         ui.with_layout(eframe::egui::Layout::right_to_left(eframe::egui::Align::Center), |ui| {
             new = parts::button(ui, t, "New document", Btn::Primary, Some(Icon::Plus), Some(&parts::key_hint("Ctrl+N"))).clicked();
-            import = parts::button(ui, t, "Open .docx", Btn::Secondary, Some(Icon::Import), None).clicked();
+            import = parts::button(ui, t, "Open file", Btn::Secondary, Some(Icon::Import), None).clicked();
         });
     });
     if new {
@@ -35,7 +35,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         return;
     }
     if import {
-        app.pick_docx(&ctx);
+        app.pick_file(&ctx);
     }
     let search = Rect::from_min_size(pos2(x, head.max.y + 16.0), vec2(w, 36.0));
     p.rect_filled(search, CornerRadius::same(8), t.surface);

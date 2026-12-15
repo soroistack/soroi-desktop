@@ -546,7 +546,7 @@ export const APPS: DesktopApp[] = [
     job: "Word processor",
     group: "both",
     summary:
-      "Documents on real pages, saved on your computer with no account. Open a Word file, write, and save it as .docx or PDF. Connect Soroi in Settings if you want the same documents on the web and on your other computers.",
+      "Documents on real pages, saved on your computer with no account. Open a Word or Markdown file, write, and save it as .docx or PDF. Connect Soroi in Settings if you want the same documents on the web and on your other computers.",
     facts: [
       ["Pages", "A4 or Letter, with page breaks at the same places as in the web app. Headings, lists, quotes, six fonts, sizes, colours and alignment."],
       ["Word and PDF", "Opens .docx files with their headings, lists, tables and images. Saves .docx for Word and a PDF where the text stays text."],

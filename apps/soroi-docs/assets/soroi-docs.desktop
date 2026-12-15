@@ -2,11 +2,11 @@
 Type=Application
 Name=Docs
 GenericName=Word Processor
-Comment=Documents on real pages, saved on this computer. Opens and saves Word files. Syncs with Soroi if you connect it
+Comment=Documents on real pages, saved on this computer. Opens Word and Markdown files, saves Word files. Syncs with Soroi if you connect it
 Exec=soroi-docs %f
 Icon=soroi-docs
 Terminal=false
 Categories=Office;WordProcessor;
-MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;
-Keywords=documents;docs;word;docx;letter;writer;pdf;soroi;
+MimeType=application/vnd.openxmlformats-officedocument.wordprocessingml.document;text/markdown;
+Keywords=documents;docs;word;docx;markdown;md;letter;writer;pdf;soroi;
 StartupWMClass=soroi-docs

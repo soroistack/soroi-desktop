@@ -187,7 +187,7 @@ impl App {
             app.start_sync(&cc.egui_ctx, a);
         }
         if let Some(p) = &opts.open {
-            app.import_docx(p);
+            app.import_file(p);
         } else if !opts.list {
             let wanted = opts.doc.as_deref().and_then(|b| app.docs.iter().find(|d| d.title == b || d.id == b));
             // Opens on the newest document, ready to type. A first start gets an empty document,
@@ -289,9 +289,8 @@ impl App {
         }
     }
 
-    pub fn import_docx(&mut self, path: &Path) {
-        let result = std::fs::read(path).map_err(|e| e.to_string()).and_then(|b| crate::docx::import(&b));
-        match result {
+    pub fn import_file(&mut self, path: &Path) {
+        match files::read(path) {
             Ok((doc, size)) => {
                 let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
                 let mut d = Document::new(&name);
@@ -308,7 +307,7 @@ impl App {
         }
     }
 
-    pub fn pick_docx(&self, ctx: &egui::Context) {
+    pub fn pick_file(&self, ctx: &egui::Context) {
         files::open(self.picked_tx.clone(), ctx.clone());
     }
 
@@ -336,7 +335,7 @@ impl App {
             self.new_doc();
         }
         if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::O)) {
-            self.pick_docx(ctx);
+            self.pick_file(ctx);
         }
         if self.editor.is_some() && ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::P)) {
             self.export(ctx, true);
@@ -552,7 +551,7 @@ impl App {
     fn poll_files(&mut self) {
         while let Ok(p) = self.picked_rx.try_recv() {
             match p {
-                Picked::Open(path) => self.import_docx(&path),
+                Picked::Open(path) => self.import_file(&path),
                 Picked::Saved(path) => self.toast(true, format!("Saved {}", path.display())),
                 Picked::Failed(e) => self.toast(false, e),
             }
@@ -562,7 +561,7 @@ impl App {
     fn drops(&mut self, ctx: &egui::Context) {
         let paths: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect());
         for p in paths {
-            self.import_docx(&p);
+            self.import_file(&p);
         }
     }
 

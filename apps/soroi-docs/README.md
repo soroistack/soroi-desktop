@@ -17,6 +17,8 @@ and on your other computers.
 - **Word files**: open a .docx file (Ctrl+O, or drop it on the window) as a new document, with
   headings, lists, fonts, colours, tables, links and images. Download saves a .docx file that Word
   and LibreOffice open with the same styles.
+- **Markdown files**: open a .md file the same way, with headings, lists, quotes, code, tables and
+  links. Docs becomes the app for .md files, unless you already chose one (Tailor, Default apps).
 - **PDF**: Ctrl+P saves a PDF with the same pages and line breaks you see. The text stays text,
   so you can search and copy it.
 - **Share**: when connected, Share copies a public read-only link to the document.
@@ -35,6 +37,7 @@ yet, such as a table, stays as it is and still shows on the page.
 soroi-docs                      # the newest document, or a new one on the first start
 soroi-docs --list               # the list of documents
 soroi-docs offer.docx           # open a Word file as a new document
+soroi-docs notes.md             # open a Markdown file as a new document
 soroi-docs --doc "Offer"        # open a document by its title or id
 ```
 
@@ -49,7 +52,7 @@ soroi-docs --doc "Offer"        # open a document by its title or id
 | Shift+Enter, Ctrl+Enter           | Line break, page break                 |
 | Ctrl+\\                           | Clear formatting                       |
 | Ctrl+Z, Ctrl+Y                    | Undo, redo                             |
-| Ctrl+N, Ctrl+O, Ctrl+P            | New document, open a .docx file, save as PDF |
+| Ctrl+N, Ctrl+O, Ctrl+P            | New document, open a .docx or .md file, save as PDF |
 | Ctrl+click                        | Open a link                            |
 
 ## Fonts

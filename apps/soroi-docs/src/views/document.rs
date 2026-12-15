@@ -125,7 +125,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
 
 fn run(ctx: &egui::Context, app: &mut App, a: Act) {
     match a {
-        Act::Import => return app.pick_docx(ctx),
+        Act::Import => return app.pick_file(ctx),
         Act::Export(pdf) => return app.export(ctx, pdf),
         Act::Share(on) => return app.share(ctx, on),
         Act::PageSize(s) => return app.set_page_size(s),
@@ -373,7 +373,7 @@ fn toolbar(ui: &mut Ui, t: &Theme, c: &Current, app: &App) -> Option<Act> {
             }) {
                 set(Act::Export(pdf));
             }
-            if tool(ui, t, Icon::Import, false, true, &format!("Open a Word file as a new document ({})", k("Ctrl+O"))) {
+            if tool(ui, t, Icon::Import, false, true, &format!("Open a Word or Markdown file as a new document ({})", k("Ctrl+O"))) {
                 set(Act::Import);
             }
             let resp = drop_button(ui, t, c.page.label(), 70.0).on_hover_text("Paper size");
