@@ -1508,6 +1508,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.22.1",
+      "date": "2026-12-15",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Keep stdin open for turns Claude starts itself"
+        }
+      ]
+    },
+    {
       "version": "0.22.0",
       "date": "2026-12-15",
       "changes": [
