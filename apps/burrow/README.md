@@ -25,7 +25,7 @@ left, the folder in the middle, a preview and the details of what you select on 
   Pinhole is installed.
 - **Kind tabs.** All, Folders, Images, Documents, Media and Code, with counts. `Tab` steps through them.
 - **Places.** Home, your XDG folders, Trash and your GTK bookmarks at first. Right-click a folder to
-  add it, right-click a place to remove it or to reset the list.
+  add it, right-click a place to remove it or to reset the list. Drag a place to move it.
 - **Drives.** Mounted drives with free space.
 - **Phones and network shares.** The Network part of the sidebar lists plugged-in phones and mounted
   shares. Click one to open it, the eject button disconnects it. "Connect to server" takes an address

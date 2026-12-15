@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use eframe::egui::{Align2, CornerRadius, CursorIcon, Rect, ScrollArea, Sense, Ui, UiBuilder, pos2, vec2};
+use eframe::egui::{Align2, CornerRadius, CursorIcon, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2, vec2};
 
 use super::bar;
 use crate::app::App;
@@ -16,6 +16,7 @@ const DRIVE_H: f32 = 46.0;
 
 enum PlaceAct {
     Remove(PathBuf),
+    Move(PathBuf, Option<PathBuf>),
     Reset,
 }
 
@@ -48,8 +49,19 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
         ScrollArea::vertical().id_salt("sidebar").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
             head(ui, t, "Places");
-            for pl in &places.places {
+            let mut rows: Vec<Rect> = Vec::new();
+            let mut drag: Option<(usize, bool)> = None;
+            for (i, pl) in places.places.iter().enumerate() {
                 let resp = place(ui, t, pl, dir == pl.path).on_hover_text(pl.path.display().to_string());
+                if resp.dragged() {
+                    ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
+                }
+                rows.push(resp.rect);
+                if resp.dragged() {
+                    drag = Some((i, false));
+                } else if resp.drag_stopped() {
+                    drag = Some((i, true));
+                }
                 if resp.clicked() {
                     go = Some(pl.path.clone());
                 }
@@ -67,6 +79,22 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
                         ui.close();
                     }
                 });
+            }
+            // A dragged place goes in front of the row under the pointer. A line shows where it lands.
+            if let Some((from, dropped)) = drag
+                && let Some(pos) = ui.ctx().pointer_latest_pos()
+            {
+                let slot = rows.iter().position(|r| pos.y < r.center().y).unwrap_or(rows.len());
+                if slot != from && slot != from + 1 {
+                    if dropped {
+                        let before = places.places.get(slot).map(|p| p.path.clone());
+                        place_act = Some(PlaceAct::Move(places.places[from].path.clone(), before));
+                    } else {
+                        let y = rows.get(slot).map_or(rows[rows.len() - 1].max.y, |r| r.min.y);
+                        let x = rows[from].x_range().shrink(4.0);
+                        ui.painter().hline(x, y, Stroke::new(2.0, t.iris));
+                    }
+                }
             }
             if !places.drives.is_empty() {
                 ui.add_space(10.0);
@@ -121,6 +149,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     }
     match place_act {
         Some(PlaceAct::Remove(p)) => app.remove_place(&p),
+        Some(PlaceAct::Move(p, before)) => app.move_place(&p, before.as_deref()),
         Some(PlaceAct::Reset) => app.set_places(None),
         None => {}
     }
@@ -157,7 +186,7 @@ fn row_bg(ui: &Ui, t: &Theme, r: Rect, on: bool, hover: bool) {
 }
 
 fn place(ui: &mut Ui, t: &Theme, pl: &Place, on: bool) -> eframe::egui::Response {
-    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::click());
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::click_and_drag());
     let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
     row_bg(ui, t, r, on, resp.hovered());
     let p = ui.painter();

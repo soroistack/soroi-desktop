@@ -406,7 +406,12 @@ impl App {
     /// Shows and saves new Places. None goes back to the defaults. The demo never saves, so its paths stay out of the settings.
     pub fn set_places(&mut self, paths: Option<Vec<PathBuf>>) {
         let paths = if self.demo { Some(paths.unwrap_or_else(|| self.place_paths())) } else { paths };
-        self.places.places = places::list(&self.home, &self.trash.files(), paths.as_deref());
+        // Rows that stay keep their icon, so the demo folders keep theirs too.
+        let old = std::mem::take(&mut self.places.places);
+        self.places.places = places::list(&self.home, &self.trash.files(), paths.as_deref())
+            .into_iter()
+            .map(|p| old.iter().find(|o| o.path == p.path).cloned().unwrap_or(p))
+            .collect();
         if self.pick.is_some() {
             self.places.places.retain(|p| p.icon != Icon::Trash);
         }
@@ -426,6 +431,16 @@ impl App {
     pub fn remove_place(&mut self, path: &Path) {
         let mut paths = self.place_paths();
         paths.retain(|p| p != path);
+        self.set_places(Some(paths));
+    }
+
+    /// Moves a place in front of `before`, or to the end when `before` is None.
+    pub fn move_place(&mut self, from: &Path, before: Option<&Path>) {
+        let mut paths = self.place_paths();
+        let Some(i) = paths.iter().position(|p| p == from) else { return };
+        let moved = paths.remove(i);
+        let at = before.and_then(|b| paths.iter().position(|p| p == b)).unwrap_or(paths.len());
+        paths.insert(at, moved);
         self.set_places(Some(paths));
     }
 
