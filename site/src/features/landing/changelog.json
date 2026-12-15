@@ -1508,6 +1508,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.22.0",
+      "date": "2026-12-15",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add a Dispatch setting for setting Soroi issues to done"
+        }
+      ]
+    },
+    {
       "version": "0.21.0",
       "date": "2026-12-15",
       "changes": [
