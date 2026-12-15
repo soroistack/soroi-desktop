@@ -1428,6 +1428,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.21.0",
+      "date": "2026-12-15",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Set the Soroi issue to done when a Dispatch card is marked done"
+        }
+      ]
+    },
+    {
       "version": "0.20.0",
       "date": "2026-12-14",
       "changes": [
