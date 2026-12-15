@@ -164,9 +164,16 @@ pub fn main(dir: &Path) -> i32 {
                 if v.get("subtype").and_then(Value::as_str) == Some("background_tasks_changed") {
                     let n = v.get("tasks").and_then(Value::as_array).map_or(0, Vec::len);
                     background.store(n, Ordering::SeqCst);
+                    // A finished command starts a new turn just after this line. Its permission
+                    // questions need stdin, so the quiet time starts again here.
+                    let mut idle = idle.lock().unwrap();
+                    *idle = idle.map(|_| Instant::now());
                 }
                 if turn_start(&v) {
                     *merge.lock().unwrap() = None;
+                    // Claude Code starts turns by itself too (a finished command, a message from
+                    // another session). Stdin stays open until that turn's result.
+                    *idle.lock().unwrap() = None;
                 }
                 if result {
                     let before = take(&open, 1);
