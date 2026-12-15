@@ -2194,6 +2194,11 @@
   ],
   "soroi-docs": [
     {
+      "version": "0.4.1",
+      "date": "2026-12-15",
+      "changes": []
+    },
+    {
       "version": "0.4.0",
       "date": "2026-12-15",
       "changes": [
