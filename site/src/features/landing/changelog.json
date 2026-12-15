@@ -1110,6 +1110,11 @@
   ],
   "manifest": [
     {
+      "version": "0.4.4",
+      "date": "2026-12-15",
+      "changes": []
+    },
+    {
       "version": "0.4.3",
       "date": "2026-12-15",
       "changes": []
