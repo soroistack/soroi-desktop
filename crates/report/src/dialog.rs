@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use eframe::egui::{
     self, Align, Align2, CornerRadius, CursorIcon, Frame, Id, Key, Layout, Margin, Modifiers, Response, RichText,
-    Sense, TextEdit, Ui, vec2,
+    Sense, Stroke, TextEdit, Ui, epaint::PathShape, vec2,
 };
 use soroi_desktop_theme::{Theme, W, font, motion};
 
@@ -76,18 +76,22 @@ impl BugDialog {
             .show(ctx, |ui| {
                 ui.set_width(420.0);
                 ui.spacing_mut().item_spacing.y = 6.0;
-                ui.label(RichText::new("Report a bug").font(font(W::SemiBold, 16.0)).color(t.text));
                 if matches!(self.state, State::Sent) {
-                    let text = "Thank you. The Soroi team got your report.";
-                    ui.label(RichText::new(text).font(font(W::Regular, 13.0)).color(t.subtle));
-                    ui.add_space(12.0);
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(8.0);
+                        check_badge(ui, t);
+                        ui.add_space(10.0);
+                        ui.label(RichText::new("Report sent").font(font(W::SemiBold, 16.0)).color(t.text));
+                        let text = "Thank you. The Soroi team got your report.";
+                        ui.label(RichText::new(text).font(font(W::Regular, 13.0)).color(t.subtle));
+                        ui.add_space(16.0);
                         if button(ui, t, "Close", true, true).clicked() {
                             close = true;
                         }
                     });
                     return;
                 }
+                ui.label(RichText::new("Report a bug").font(font(W::SemiBold, 16.0)).color(t.text));
                 let intro = "What did you do, and what went wrong? The app version goes with the report.";
                 ui.label(RichText::new(intro).font(font(W::Regular, 13.0)).color(t.subtle));
                 ui.add_space(6.0);
@@ -105,7 +109,9 @@ impl BugDialog {
                 }
                 ui.add_space(10.0);
                 let ready = !sending && !self.message.trim().is_empty();
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                // A fixed row height. A plain right-to-left layout takes all free height, and the modal then never shrinks.
+                let row = vec2(ui.available_width(), 32.0);
+                ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), |ui| {
                     let label = if sending { "Sending\u{2026}" } else { "Send" };
                     if button(ui, t, label, true, ready).clicked() {
                         send = true;
@@ -128,6 +134,16 @@ impl BugDialog {
             self.open = false;
         }
     }
+}
+
+fn check_badge(ui: &mut Ui, t: &Theme) {
+    let (rect, _) = ui.allocate_exact_size(vec2(44.0, 44.0), Sense::hover());
+    let p = ui.painter();
+    let c = rect.center();
+    p.circle_filled(c, 22.0, Theme::tint(t.foam, 0.18));
+    let stroke = Stroke::new(2.5, t.readable(t.foam, t.surface));
+    let points = vec![c + vec2(-8.0, 0.5), c + vec2(-2.5, 6.0), c + vec2(8.5, -5.5)];
+    p.add(PathShape::line(points, stroke));
 }
 
 fn field(ui: &mut Ui, t: &Theme, text: &mut String, hint: &str, rows: usize, enabled: bool) -> Response {
