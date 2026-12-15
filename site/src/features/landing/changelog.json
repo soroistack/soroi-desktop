@@ -189,6 +189,16 @@
   ],
   "burrow": [
     {
+      "version": "0.14.0",
+      "date": "2026-12-15",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add grid view to Burrow"
+        }
+      ]
+    },
+    {
       "version": "0.13.1",
       "date": "2026-12-15",
       "changes": []
