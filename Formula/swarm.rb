@@ -3,24 +3,24 @@
 class Swarm < Formula
   desc "Torrent client with search and streaming into the video player"
   homepage "https://desktop.soroi.dev/swarm"
-  version "0.4.0"
+  version "0.4.1"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/swarm-v0.4.0/swarm-v0.4.0-aarch64-apple-darwin.tar.gz"
-      sha256 "91e632d1a7ef385e60c6960909631091ec5a36a074509349f47edac5192a0185"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/swarm-v0.4.1/swarm-v0.4.1-aarch64-apple-darwin.tar.gz"
+      sha256 "e765a737a27f213f0d625427ace9853df612ddd382b710c82658f4d68c175291"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/swarm-v0.4.0/swarm-v0.4.0-x86_64-apple-darwin.tar.gz"
-      sha256 "7c96ee22c09e56b7ebe03783c6d7901a395cc0145dd359d9c6bacb680ccc0ee8"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/swarm-v0.4.1/swarm-v0.4.1-x86_64-apple-darwin.tar.gz"
+      sha256 "4e164c80878736e0729684decc1ed1686a68f7c84b82fb4f8139dd0916d37622"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/swarm-v0.4.0/swarm-v0.4.0-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "058301f43bf20b6304a5680bff0be242fa38750474a9c053f6c22ebd3e59fdad"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/swarm-v0.4.1/swarm-v0.4.1-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "95d1c73ed3441cef46d15ebdf88a4ff993788b2882a7068535a2545ed9af4529"
     end
   end
 
