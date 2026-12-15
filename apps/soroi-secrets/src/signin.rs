@@ -209,7 +209,7 @@ fn handle(mut stream: TcpStream, state: &str, server: &str, t: &Theme) -> Option
         return None;
     }
     let token = get("token").unwrap_or_default();
-    if !token.starts_with("ss_") {
+    if !token.starts_with("sv_") {
         respond(
             &mut stream,
             "400 Bad Request",
@@ -286,11 +286,11 @@ mod tests {
             let (s, _) = listener.accept().unwrap();
             handle(s, "abcdefabcdefabcd", "http://x", &Theme::MAIN)
         };
-        assert!(send("/callback?state=wrong&token=ss_1").is_none());
+        assert!(send("/callback?state=wrong&token=sv_1").is_none());
         assert!(send("/favicon.ico").is_none());
-        match send("/callback?state=abcdefabcdefabcd&token=ss_1&workspace=Acme+Inc&email=a%40b.c") {
+        match send("/callback?state=abcdefabcdefabcd&token=sv_1&workspace=Acme+Inc&email=a%40b.c") {
             Some(Event::Done(a)) => {
-                assert_eq!(a.token, "ss_1");
+                assert_eq!(a.token, "sv_1");
                 assert_eq!(a.workspace, "Acme Inc");
                 assert_eq!(a.email, "a@b.c");
             }

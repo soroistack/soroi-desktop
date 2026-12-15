@@ -1,5 +1,5 @@
 //! The Soroi Secrets `e2e.*` API: tRPC over HTTP with superjson bodies. Every request carries the
-//! desktop API token (`ss_…`, bound to one workspace) as `Authorization: Bearer`. The server sees
+//! desktop API token (`sv_…`, bound to one workspace) as `Authorization: Bearer`. The server sees
 //! only ciphertext and public keys.
 
 use std::collections::BTreeMap;
