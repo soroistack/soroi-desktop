@@ -101,11 +101,22 @@ pub struct RemoteEvent {
     pub notes: String,
 }
 
-/// What the server sent: `{ calendars, events }` in the server's own JSON.
+/// A Soroi Notes page with a date, from every workspace of the person. `when` is the plan JSON of
+/// Notes, the same as the desktop Notes app writes. `done` is None for a page that is not a task.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RemoteTask {
+    pub page_id: String,
+    pub title: String,
+    pub when: Value,
+    pub done: Option<bool>,
+}
+
+/// What the server sent: `{ calendars, events, tasks }` in the server's own JSON.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Snapshot {
     pub calendars: Vec<RemoteCalendar>,
     pub events: Vec<RemoteEvent>,
+    pub tasks: Vec<RemoteTask>,
 }
 
 fn s(v: &Value, k: &str) -> String {
@@ -157,7 +168,21 @@ impl Snapshot {
                     })
                 })
                 .collect(),
+            tasks: list("tasks")
+                .iter()
+                .map(|t| RemoteTask {
+                    page_id: s(t, "pageId"),
+                    title: s(t, "title"),
+                    when: t["when"].clone(),
+                    done: t["done"].as_bool(),
+                })
+                .filter(|t| !t.page_id.is_empty())
+                .collect(),
         }
+    }
+
+    pub fn task(&self, page_id: &str) -> Option<&RemoteTask> {
+        self.tasks.iter().find(|t| t.page_id == page_id)
     }
 
     pub fn calendar(&self, url: &str) -> Option<&RemoteCalendar> {
@@ -192,6 +217,19 @@ impl Snapshot {
 
 fn cache_path() -> Option<PathBuf> {
     Some(dirs::cache_dir()?.join("dayglass").join("soroi.json"))
+}
+
+/// Changes with every download, so the Notes calendar reads the tasks again.
+pub fn cache_stamp() -> Option<std::time::SystemTime> {
+    std::fs::metadata(cache_path()?).ok()?.modified().ok()
+}
+
+/// The page on the web. Notes runs next to Calendar, on the same domain.
+pub fn notes_page_url(server: &str, page_id: &str) -> String {
+    format!(
+        "{}/p/{page_id}",
+        server.replacen("://calendar.", "://notes.", 1)
+    )
 }
 
 pub fn read_cache() -> Snapshot {
@@ -456,7 +494,12 @@ impl Api {
             "events.all",
             Some(superjson(json!({ "since": iso(&since) }), &["since"])),
         )?;
-        let v = json!({ "calendars": cals["calendars"], "events": events });
+        let since_day = since.with_timezone(&crate::tz::local()).date_naive();
+        let tasks = self.query(
+            "tasks.all",
+            Some(superjson(json!({ "since": since_day.to_string() }), &[])),
+        )?;
+        let v = json!({ "calendars": cals["calendars"], "events": events, "tasks": tasks });
         write_cache(&v);
         Ok(Snapshot::parse(&v))
     }
@@ -503,6 +546,37 @@ impl Api {
             superjson(json!({ "calendarId": id }), &[]),
         )
         .map(|_| ())
+    }
+
+    /// Ticks a Notes task off or opens it again. The server keeps the date and the reminder.
+    pub fn set_task_done(&self, t: &RemoteTask, done: bool) -> Result<(), ApiError> {
+        let w = &t.when;
+        let when = json!({
+            "date": w["date"], "time": w["time"], "endDate": w["endDate"], "endTime": w["endTime"],
+        });
+        let input = json!({ "pageId": t.page_id, "when": when, "done": done });
+        self.mutate("tasks.setPlan", superjson(input, &[]))
+            .map(|_| ())
+    }
+
+    /// Makes a single event an open task in Soroi Notes, in the person's first workspace.
+    pub fn event_to_task(&self, event_id: &str, zone: Tz) -> Result<(), ApiError> {
+        let input = json!({ "eventId": event_id, "timeZone": zone.name() });
+        self.mutate("tasks.fromEvent", superjson(input, &[]))
+            .map(|_| ())
+    }
+
+    /// Makes a dated Notes page an event in the calendar. The page stays in Notes without its date.
+    pub fn task_to_event(
+        &self,
+        page_id: &str,
+        calendar_id: &str,
+        zone: Tz,
+    ) -> Result<(), ApiError> {
+        let input =
+            json!({ "pageId": page_id, "calendarId": calendar_id, "timeZone": zone.name() });
+        self.mutate("tasks.toEvent", superjson(input, &[]))
+            .map(|_| ())
     }
 
     pub fn delete(&self, id: &str) -> Result<(), ApiError> {
@@ -647,6 +721,7 @@ mod tests {
         let snap = Snapshot {
             calendars: vec![cal.clone()],
             events: vec![e.clone()],
+            tasks: vec![],
         };
         let zone: Tz = "Europe/Tallinn".parse().unwrap();
         let feed = crate::ics::parse(&snap.feed(&cal, zone));
@@ -665,13 +740,22 @@ mod tests {
                 {"id":"c3","name":"Hidden","role":"view","listed":false,"active":true}],
                "events":[{"id":"e1","calendarId":"c1","kind":"birthday","birthYearKnown":false,"title":"Mari",
                 "startsAt":"2000-03-01T00:00:00.000Z","endsAt":"2000-03-02T00:00:00.000Z","allDay":true,
-                "repeat":"yearly","repeatUntil":null,"location":"","notes":""}]}"#,
+                "repeat":"yearly","repeatUntil":null,"location":"","notes":""}],
+               "tasks":[{"pageId":"p1","title":"Call the bank","done":false,
+                "when":{"date":"2026-12-16","time":"09:30","endDate":null,"endTime":null,"remind":null}}]}"#,
         )
         .unwrap();
         let s = Snapshot::parse(&v);
         assert_eq!(s.calendars.len(), 2);
         assert!(s.calendars[0].writable && !s.calendars[1].writable && !s.calendars[1].active);
         assert!(s.events[0].birthday);
+        let t = s.task("p1").unwrap();
+        assert_eq!((t.title.as_str(), t.done), ("Call the bank", Some(false)));
+        assert_eq!(t.when["time"], "09:30");
+        assert_eq!(
+            notes_page_url("https://calendar.soroi.dev", "p1"),
+            "https://notes.soroi.dev/p/p1"
+        );
         assert_eq!(
             s.calendar("soroi:c2").map(|c| c.name.as_str()),
             Some("Team")
@@ -911,8 +995,31 @@ mod tests {
         let m = moved.event(&e.id).unwrap();
         assert_eq!(m.title, "Dayglass live test, moved");
         assert_eq!(m.starts_at.to_rfc3339(), "2026-12-09T13:00:00+00:00");
-        api.delete(&e.id).unwrap();
-        assert!(api.fetch().unwrap().event(&e.id).is_none());
+        // To a Notes task and back, with the same times.
+        api.event_to_task(&e.id, zone).unwrap();
+        let tasked = api.fetch().unwrap();
+        assert!(tasked.event(&e.id).is_none());
+        let t = tasked
+            .tasks
+            .iter()
+            .find(|t| t.title == "Dayglass live test, moved")
+            .unwrap()
+            .clone();
+        assert_eq!((t.when["time"].as_str(), t.done), (Some("15:00"), Some(false)));
+        api.set_task_done(&t, true).unwrap();
+        assert_eq!(api.fetch().unwrap().task(&t.page_id).unwrap().done, Some(true));
+        api.task_to_event(&t.page_id, &cal.id, zone).unwrap();
+        let back = api.fetch().unwrap();
+        assert!(back.task(&t.page_id).is_none());
+        let b = back
+            .events
+            .iter()
+            .find(|e| e.title == "Dayglass live test, moved")
+            .unwrap();
+        assert_eq!(b.starts_at.to_rfc3339(), "2026-12-09T13:00:00+00:00");
+        assert_eq!(b.ends_at.to_rfc3339(), "2026-12-09T14:00:00+00:00");
+        api.delete(&b.id).unwrap();
+        assert!(api.fetch().unwrap().event(&b.id).is_none());
         let bad = Api::new(&Account {
             token: "sc_wrong".into(),
             ..account

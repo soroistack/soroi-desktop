@@ -20,7 +20,8 @@ other iCal feed with one pasted link if you want.
   `dayglass --remind` sends them. The bar, the calendar and Notes start it when there is something to remind of.
 - **Soroi Calendar**: press `Connect to Soroi` in Calendars and confirm in the browser. Your calendars from
   [calendar.soroi.dev](https://calendar.soroi.dev) show next to the others, and new events can go to them. Changes
-  are saved on Soroi, so they show on the web too. Repeating events keep their time across daylight saving. The token
+  are saved on Soroi, so they show on the web too. Tasks and other dated pages from Soroi Notes show in the Notes
+  calendar: tick a task off in the agenda, or click it to make it an event. An event's form has `Make it a task`. Repeating events keep their time across daylight saving. The token
   stays in `~/.config/dayglass/account`, readable only by you. `Disconnect` removes the Soroi calendars from this computer.
 - **Google Calendar and any iCal feed**: paste a calendar's secret iCal link. Outlook, iCloud,
   Fastmail, Proton and sports schedules work the same way. Recurring events, exceptions, time

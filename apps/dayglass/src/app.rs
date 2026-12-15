@@ -79,6 +79,8 @@ pub enum View {
     Calendars,
     /// The form for a new or changed event in the built-in calendar.
     Event,
+    /// A Soroi Notes task: done, open in Notes, or make it an event.
+    Task,
 }
 
 #[derive(Default)]
@@ -125,6 +127,8 @@ pub struct App {
     pub view: View,
     pub add: AddForm,
     pub event: local::Form,
+    /// The Soroi Notes page that the task view shows.
+    pub task: String,
     /// Index of the calendar whose remove button waits for a second click.
     pub confirm_remove: Option<usize>,
     /// Occurrences for the grid and the agenda, and the key they were made for.
@@ -202,6 +206,7 @@ impl App {
             },
             add: AddForm::default(),
             event: local::Form::default(),
+            task: String::new(),
             confirm_remove: None,
             list: Vec::new(),
             list_key: None,
@@ -372,7 +377,31 @@ impl App {
                 result: Ok(text),
             });
         }
+        if !snap.tasks.is_empty() {
+            self.add_notes_calendar();
+        }
         self.soroi = snap;
+    }
+
+    /// Puts the Notes calendar on the list for Soroi tasks, also without the Notes app here.
+    fn add_notes_calendar(&mut self) {
+        if self.demo
+            || self
+                .settings
+                .calendars
+                .iter()
+                .any(|c| notes::is_notes(&c.url))
+        {
+            return;
+        }
+        let cal = Calendar {
+            name: notes::NAME.into(),
+            url: notes::URL.into(),
+            hue: self.settings.free_hue(),
+            on: true,
+        };
+        self.change(|s| s.calendars.push(cal));
+        self.store.load_cache(notes::URL);
     }
 
     fn take_remote(&mut self, ctx: &egui::Context) {
@@ -421,8 +450,9 @@ impl App {
                             }
                             self.sync_soroi(ctx);
                         }
+                        // The form shows its own error. Elsewhere the footer does.
                         Err(e) => {
-                            if e == ApiError::Unauthorized {
+                            if e == ApiError::Unauthorized || self.view != View::Event {
                                 self.soroi_error = Some(e.to_string());
                             }
                             self.event.error = Some(e.to_string());
@@ -716,12 +746,20 @@ impl App {
             (writable && !birthday).then_some("Click to edit")
         } else if Some(i.cal) == self.local_index() {
             Some("Click to edit")
+        } else if notes::soroi_page_id(&i.uid).is_some() {
+            Some("Click for the task")
         } else {
             notes::page_id(&i.uid).map(|_| "Click to open in Notes")
         }
     }
 
     pub fn click_event(&mut self, uid: &str) {
+        if let Some(id) = notes::soroi_page_id(uid) {
+            self.task = id.to_string();
+            self.event = local::Form::default();
+            self.view = View::Task;
+            return;
+        }
         match notes::page_id(uid) {
             Some(id) => notes::open(id),
             None => match self.soroi.event(uid) {
@@ -786,6 +824,56 @@ impl App {
         match local::delete(&uid) {
             Ok(()) => self.after_local_change(),
             Err(e) => self.event.error = Some(e),
+        }
+    }
+
+    /// Ticks a task off, or opens it again, in Notes here or on Soroi.
+    pub fn set_task_done(&mut self, uid: &str, done: bool) {
+        if let Some(id) = notes::page_id(uid) {
+            return notes::set_done(id, done);
+        }
+        let Some(t) = notes::soroi_page_id(uid)
+            .and_then(|id| self.soroi.task(id))
+            .cloned()
+        else {
+            return;
+        };
+        self.send_soroi(move |api| api.set_task_done(&t, done).map(|()| None));
+    }
+
+    /// True when the event in the form can become a Notes task: a single event saved on Soroi.
+    pub fn can_make_task(&self) -> bool {
+        let e = self
+            .event
+            .uid
+            .as_deref()
+            .and_then(|uid| self.soroi.event(uid));
+        e.is_some_and(|e| e.repeat == "none" && !e.birthday)
+    }
+
+    pub fn make_task(&mut self) {
+        let Some(uid) = self.event.uid.clone() else {
+            return;
+        };
+        self.show_calendar(notes::URL);
+        self.send_soroi(move |api| api.event_to_task(&uid, tz::local()).map(|()| None));
+    }
+
+    /// Makes the task in the task view an event in the home calendar.
+    pub fn make_event(&mut self) {
+        let Some(home) = self.soroi.home().map(|c| c.id.clone()) else {
+            self.soroi_error = Some("You have no own calendar on Soroi".into());
+            return;
+        };
+        self.show_calendar(&soroi::url_of(&home));
+        let page = self.task.clone();
+        self.send_soroi(move |api| api.task_to_event(&page, &home, tz::local()).map(|()| None));
+    }
+
+    /// Opens the task's page in Soroi Notes in the browser.
+    pub fn open_task(&self) {
+        if let Some(a) = &self.account {
+            signin::open_url(&soroi::notes_page_url(&a.server, &self.task));
         }
     }
 
@@ -1010,6 +1098,9 @@ impl App {
 
     /// Short sync state for the footer, and whether it is an error.
     pub fn status(&self) -> (String, bool) {
+        if let Some(e) = &self.soroi_error {
+            return (e.clone(), true);
+        }
         if self.settings.calendars.iter().all(|c| !c.on) {
             return ("All calendars are hidden".into(), false);
         }
@@ -1083,6 +1174,7 @@ impl eframe::App for App {
                     View::Month => views::month::show(ui, &t, self, &list),
                     View::Calendars => views::calendars::show(ui, &t, self),
                     View::Event => views::event::show(ui, &t, self),
+                    View::Task => views::task::show(ui, &t, self),
                 }
             });
         self.list = list;

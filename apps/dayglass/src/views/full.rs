@@ -43,6 +43,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, list: &[Instance]) {
         View::Month => side(ui, t, app, list),
         View::Calendars => views::calendars::show(ui, t, app),
         View::Event => views::event::show(ui, t, app),
+        View::Task => views::task::show(ui, t, app),
     });
 }
 

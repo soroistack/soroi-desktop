@@ -22,6 +22,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, list: &[Instance]) {
     }
     let now = app.now;
     let mut edit = None;
+    let mut toggle = None;
     ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
@@ -55,7 +56,9 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, list: &[Instance]) {
                     if hint.is_some() && resp.clicked() {
                         edit = Some(i.uid.clone());
                     }
-                    task_mark(ui, t, r, i);
+                    if let Some(m) = task_mark(ui, t, r, i) {
+                        toggle = Some(m);
+                    }
                     hover_card(resp, i, &cal, hint);
                     continue;
                 }
@@ -64,20 +67,22 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, list: &[Instance]) {
                 if hint.is_some() && resp.clicked() {
                     edit = Some(i.uid.clone());
                 }
-                task_mark(ui, t, r, i);
+                if let Some(m) = task_mark(ui, t, r, i) {
+                    toggle = Some(m);
+                }
                 hover_card(resp, i, &cal, hint);
             }
         });
-    if let Some(uid) = edit {
+    if let Some((uid, done)) = toggle {
+        app.set_task_done(&uid, done);
+    } else if let Some(uid) = edit {
         app.click_event(&uid);
     }
 }
 
-/// The round check mark at the right of a task from Notes.
-fn task_mark(ui: &Ui, t: &Theme, r: Rect, i: &Instance) {
-    let (Some(done), Some(id)) = (i.done, crate::notes::page_id(&i.uid)) else {
-        return;
-    };
+/// The round check mark at the right of a task from Notes. A click gives the task and its new state.
+fn task_mark(ui: &Ui, t: &Theme, r: Rect, i: &Instance) -> Option<(String, bool)> {
+    let done = i.done?;
     let hit = Rect::from_center_size(pos2(r.max.x - 18.0, r.center().y), vec2(24.0, 24.0));
     let resp = ui
         .interact(
@@ -99,9 +104,7 @@ fn task_mark(ui: &Ui, t: &Theme, r: Rect, i: &Instance) {
         let c = if resp.hovered() { t.iris } else { t.muted };
         p.circle_stroke(hit.center(), 7.5, Stroke::new(1.5, c));
     }
-    if resp.clicked() {
-        crate::notes::set_done(id, !done);
-    }
+    resp.clicked().then(|| (i.uid.clone(), !done))
 }
 
 fn day_header(ui: &mut Ui, t: &Theme, app: &mut App, day: NaiveDate, count: usize) {

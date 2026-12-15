@@ -4,6 +4,7 @@ pub mod event;
 pub mod full;
 pub mod month;
 pub mod segments;
+pub mod task;
 
 use eframe::egui::{Align2, Sense, Ui, pos2, vec2};
 

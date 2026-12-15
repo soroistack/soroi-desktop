@@ -1,5 +1,6 @@
 //! Pages with a date from the Notes app, as a built-in calendar. Dayglass only reads the page files.
-//! Notes makes every change. The fields come from `apps/soroi-notes/src/plan.rs`.
+//! Notes makes every change. The fields come from `apps/soroi-notes/src/plan.rs`. While connected to
+//! Soroi, the dated pages of Soroi Notes join them from the last Soroi download. Those change on the server.
 
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -15,6 +16,7 @@ use crate::local;
 pub const URL: &str = "notes:";
 pub const NAME: &str = "Notes";
 const UID: &str = "note:";
+const SOROI_UID: &str = "soroi-task:";
 /// The start of the page text, for the hover card.
 const EXCERPT: usize = 200;
 
@@ -32,6 +34,15 @@ pub fn page_id(uid: &str) -> Option<&str> {
     uid.strip_prefix(UID)
 }
 
+pub fn soroi_uid(page_id: &str) -> String {
+    format!("{SOROI_UID}{page_id}")
+}
+
+/// The Soroi Notes page behind an event.
+pub fn soroi_page_id(uid: &str) -> Option<&str> {
+    uid.strip_prefix(SOROI_UID)
+}
+
 fn dir() -> Option<PathBuf> {
     Some(dirs::data_dir()?.join("soroi-notes").join("pages"))
 }
@@ -46,16 +57,26 @@ fn stamp() -> Option<SystemTime> {
 }
 
 /// Changes whenever a built-in calendar does.
-pub type Stamps = (Option<SystemTime>, Option<SystemTime>);
+pub type Stamps = (Option<SystemTime>, Option<SystemTime>, Option<SystemTime>);
 
 pub fn stamps() -> Stamps {
-    (local::changed(), stamp())
+    (local::changed(), stamp(), crate::soroi::cache_stamp())
 }
 
-/// Every page with a date, as an iCalendar feed.
+/// Every page with a date, here and on Soroi, as an iCalendar feed.
 pub fn read() -> Option<(String, SystemTime)> {
-    let mut events = Vec::new();
-    for entry in std::fs::read_dir(dir()?).ok()?.flatten() {
+    let mut events: Vec<Event> = crate::soroi::read_cache()
+        .tasks
+        .iter()
+        .filter_map(|t| {
+            let page = serde_json::json!({
+                "id": t.page_id, "title": t.title, "when": t.when, "done": t.done,
+            });
+            event(&page, SOROI_UID)
+        })
+        .collect();
+    let entries = dir().and_then(|d| std::fs::read_dir(d).ok());
+    for entry in entries.into_iter().flatten().flatten() {
         let path = entry.path();
         if path.extension().is_none_or(|e| e != "json") {
             continue;
@@ -65,14 +86,16 @@ pub fn read() -> Option<(String, SystemTime)> {
             .ok()
             .filter(|t| t.contains("\"date\""))
             .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-            .and_then(|v| event(&v));
+            .and_then(|v| event(&v, UID));
         events.extend(event);
     }
-    let at = stamp().unwrap_or(SystemTime::now());
+    let at = stamp()
+        .max(crate::soroi::cache_stamp())
+        .unwrap_or(SystemTime::now());
     Some((local::to_ics(NAME, &events), at))
 }
 
-fn event(page: &Value) -> Option<Event> {
+fn event(page: &Value, uid: &str) -> Option<Event> {
     let w = &page["when"];
     let date = |k: &str| w[k].as_str()?.parse::<NaiveDate>().ok();
     let time = |k: &str| NaiveTime::parse_from_str(w[k].as_str()?, "%H:%M").ok();
@@ -98,7 +121,7 @@ fn event(page: &Value) -> Option<Event> {
     plain_text(&page["doc"], &mut text);
     let remind = w["remind"].as_u64().and_then(|m| u32::try_from(m).ok());
     Some(Event {
-        uid: format!("{UID}{}", page["id"].as_str()?),
+        uid: format!("{uid}{}", page["id"].as_str()?),
         summary: if title.is_empty() { "Untitled" } else { title }.to_string(),
         description: text.trim().to_string(),
         start: Some(start),
@@ -189,7 +212,7 @@ mod tests {
     #[test]
     fn an_event_page_keeps_its_times_and_reminder() {
         let when = json!({ "date": "2026-12-03", "time": "19:00", "endDate": "2026-12-03", "endTime": "21:30", "remind": 10 });
-        let e = event(&page(when, Value::Null)).unwrap();
+        let e = event(&page(when, Value::Null), UID).unwrap();
         assert_eq!(page_id(&e.uid), Some("p1"));
         assert_eq!(e.start, Some(Stamp::Zoned(at(3, 19, 0), None)));
         assert_eq!(e.end, Some(Stamp::Zoned(at(3, 21, 30), None)));
@@ -210,10 +233,10 @@ mod tests {
     #[test]
     fn tasks_and_whole_days_need_no_end() {
         let when = json!({ "date": "2026-12-03", "time": "09:00", "endDate": null, "endTime": null, "remind": null });
-        let e = event(&page(when, json!(false))).unwrap();
+        let e = event(&page(when, json!(false)), UID).unwrap();
         assert_eq!((e.end, e.alarm, e.done), (None, None, Some(false)));
         let when = json!({ "date": "2026-12-03", "time": null, "endDate": "2026-12-05", "endTime": null, "remind": 0 });
-        let e = event(&page(when, json!(true))).unwrap();
+        let e = event(&page(when, json!(true)), UID).unwrap();
         assert_eq!(
             e.start,
             Some(Stamp::Date(NaiveDate::from_ymd_opt(2026, 12, 3).unwrap()))
@@ -229,8 +252,8 @@ mod tests {
 
     #[test]
     fn pages_without_a_date_are_no_events() {
-        assert!(event(&page(Value::Null, json!(false))).is_none());
-        assert!(event(&page(json!({ "date": "soon" }), Value::Null)).is_none());
-        assert!(event(&json!({ "id": "p1", "title": "Old page" })).is_none());
+        assert!(event(&page(Value::Null, json!(false)), UID).is_none());
+        assert!(event(&page(json!({ "date": "soon" }), Value::Null), UID).is_none());
+        assert!(event(&json!({ "id": "p1", "title": "Old page" }), UID).is_none());
     }
 }

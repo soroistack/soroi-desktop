@@ -23,6 +23,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         .find(|(url, _)| *url == app.event.cal || (!remote && crate::local::is_local(url)))
         .map_or(crate::local::NAME.to_string(), |(_, name)| name.clone());
     let saving = app.saving;
+    let can_make_task = app.can_make_task();
     ui.horizontal(|ui| {
         views::title(
             ui,
@@ -44,6 +45,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let h = (ui.available_height() - footer_h).max(120.0);
     let mut save = false;
     let mut delete = false;
+    let mut make_task = false;
     ui.allocate_ui(vec2(ui.available_width(), h), |ui| {
         ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
@@ -156,6 +158,12 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                 if parts::button(ui, t, "Cancel", Btn::Ghost, None).clicked() {
                     app.view = View::Month;
                 }
+                if can_make_task {
+                    make_task = parts::button(ui, t, "Make it a task", Btn::Ghost, None)
+                        .on_hover_text("Moves it to Soroi Notes as an open task")
+                        .clicked()
+                        && !saving;
+                }
                 if editing {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let f = &mut app.event;
@@ -188,6 +196,9 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     }
     if delete {
         app.delete_event();
+    }
+    if make_task {
+        app.make_task();
     }
     ui.add_space(8.0);
     views::footer(ui, t, app, &[("Enter", "save"), ("Esc", "back")]);
