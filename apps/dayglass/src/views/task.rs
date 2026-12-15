@@ -33,11 +33,12 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             .color(t.text),
     );
     ui.add_space(2.0);
-    ui.label(
-        RichText::new(when_text(&task.when))
-            .font(font(W::Medium, 13.0))
-            .color(t.subtle),
-    );
+    let (when, color) = if task.late {
+        (format!("Late, due {}", when_text(&task.when)), t.love)
+    } else {
+        (when_text(&task.when), t.subtle)
+    };
+    ui.label(RichText::new(when).font(font(W::Medium, 13.0)).color(color));
     ui.add_space(14.0);
     let mut done = None;
     let mut to_event = false;
@@ -68,7 +69,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     if let Some(home) = &home {
         ui.label(
             RichText::new(format!(
-                "As an event it goes to {home}. The page stays in Notes, without its date."
+                "As an event it goes to {home}. A page with text on it stays in Notes."
             ))
             .font(font(W::Regular, 12.0))
             .color(t.muted),

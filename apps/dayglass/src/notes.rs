@@ -65,14 +65,28 @@ pub fn stamps() -> Stamps {
 
 /// Every page with a date, here and on Soroi, as an iCalendar feed.
 pub fn read() -> Option<(String, SystemTime)> {
+    let today = crate::app::now().date();
     let mut events: Vec<Event> = crate::soroi::read_cache()
         .tasks
         .iter()
         .filter_map(|t| {
+            // A late task shows on today, at any time, until someone ticks it off.
+            let when = if t.late {
+                serde_json::json!({ "date": today.to_string() })
+            } else {
+                t.when.clone()
+            };
             let page = serde_json::json!({
-                "id": t.page_id, "title": t.title, "when": t.when, "done": t.done,
+                "id": t.page_id, "title": t.title, "when": when, "done": t.done,
             });
-            event(&page, SOROI_UID)
+            let mut e = event(&page, SOROI_UID)?;
+            let due = t.when["date"]
+                .as_str()
+                .and_then(|d| d.parse::<NaiveDate>().ok());
+            if let Some(due) = due.filter(|_| t.late) {
+                e.description = format!("Due {}", due.format("%-d %B"));
+            }
+            Some(e)
         })
         .collect();
     let entries = dir().and_then(|d| std::fs::read_dir(d).ok());

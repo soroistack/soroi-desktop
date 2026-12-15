@@ -109,6 +109,8 @@ pub struct RemoteTask {
     pub title: String,
     pub when: Value,
     pub done: Option<bool>,
+    /// An open task past its day, as the web shows it on today. `when` keeps the real day.
+    pub late: bool,
 }
 
 /// What the server sent: `{ calendars, events, tasks }` in the server's own JSON.
@@ -175,6 +177,7 @@ impl Snapshot {
                     title: s(t, "title"),
                     when: t["when"].clone(),
                     done: t["done"].as_bool(),
+                    late: t["late"] == true,
                 })
                 .filter(|t| !t.page_id.is_empty())
                 .collect(),
@@ -494,11 +497,13 @@ impl Api {
             "events.all",
             Some(superjson(json!({ "since": iso(&since) }), &["since"])),
         )?;
-        let since_day = since.with_timezone(&crate::tz::local()).date_naive();
-        let tasks = self.query(
-            "tasks.all",
-            Some(superjson(json!({ "since": since_day.to_string() }), &[])),
-        )?;
+        let zone = crate::tz::local();
+        let since_day = since.with_timezone(&zone).date_naive();
+        let today = Utc::now().with_timezone(&zone).date_naive();
+        let input = json!({
+            "since": since_day.to_string(), "today": today.to_string(), "timeZone": zone.name(),
+        });
+        let tasks = self.query("tasks.all", Some(superjson(input, &[])))?;
         let v = json!({ "calendars": cals["calendars"], "events": events, "tasks": tasks });
         write_cache(&v);
         Ok(Snapshot::parse(&v))
@@ -741,7 +746,7 @@ mod tests {
                "events":[{"id":"e1","calendarId":"c1","kind":"birthday","birthYearKnown":false,"title":"Mari",
                 "startsAt":"2000-03-01T00:00:00.000Z","endsAt":"2000-03-02T00:00:00.000Z","allDay":true,
                 "repeat":"yearly","repeatUntil":null,"location":"","notes":""}],
-               "tasks":[{"pageId":"p1","title":"Call the bank","done":false,
+               "tasks":[{"pageId":"p1","title":"Call the bank","done":false,"late":true,
                 "when":{"date":"2026-12-16","time":"09:30","endDate":null,"endTime":null,"remind":null}}]}"#,
         )
         .unwrap();
@@ -750,7 +755,10 @@ mod tests {
         assert!(s.calendars[0].writable && !s.calendars[1].writable && !s.calendars[1].active);
         assert!(s.events[0].birthday);
         let t = s.task("p1").unwrap();
-        assert_eq!((t.title.as_str(), t.done), ("Call the bank", Some(false)));
+        assert_eq!(
+            (t.title.as_str(), t.done, t.late),
+            ("Call the bank", Some(false), true)
+        );
         assert_eq!(t.when["time"], "09:30");
         assert_eq!(
             notes_page_url("https://calendar.soroi.dev", "p1"),
@@ -1005,9 +1013,15 @@ mod tests {
             .find(|t| t.title == "Dayglass live test, moved")
             .unwrap()
             .clone();
-        assert_eq!((t.when["time"].as_str(), t.done), (Some("15:00"), Some(false)));
+        assert_eq!(
+            (t.when["time"].as_str(), t.done),
+            (Some("15:00"), Some(false))
+        );
         api.set_task_done(&t, true).unwrap();
-        assert_eq!(api.fetch().unwrap().task(&t.page_id).unwrap().done, Some(true));
+        assert_eq!(
+            api.fetch().unwrap().task(&t.page_id).unwrap().done,
+            Some(true)
+        );
         api.task_to_event(&t.page_id, &cal.id, zone).unwrap();
         let back = api.fetch().unwrap();
         assert!(back.task(&t.page_id).is_none());
