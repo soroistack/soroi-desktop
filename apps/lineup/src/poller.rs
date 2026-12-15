@@ -2,13 +2,14 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use eframe::egui;
+use soroi_desktop_brightness as brightness;
 
 use crate::demo;
 use crate::hypr::ctl::{self, Provider};
 use crate::hypr::model::Monitor;
 use crate::hypr::ports::{self, Port};
 use crate::hypr::sidecar::{self, Remembered};
-use crate::screens::{self, Backend, brightness};
+use crate::screens::{self, Backend};
 use crate::theme::{self, Palette};
 
 /// Plugging a screen in also sends an event, so this only catches changes made elsewhere.

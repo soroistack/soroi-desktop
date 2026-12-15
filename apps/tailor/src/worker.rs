@@ -9,7 +9,7 @@ use crate::demo;
 use crate::state::{self, Snapshot};
 use crate::sys::apps::Cat;
 use crate::sys::hypr::{self, Input, Provider, Sidecar};
-use crate::sys::light::{self, Kind, Night};
+use crate::sys::light::{self, Control, Night};
 use crate::sys::{Paths, gtk, qt, run, shortcuts};
 
 #[derive(Clone, Debug)]
@@ -21,7 +21,7 @@ pub enum Change {
     Font { mono: bool, family: String, size: f32 },
     Cursor { theme: String, size: u32 },
     Input(Input),
-    Brightness(Kind, u32),
+    Brightness(Control, u32),
     /// Shows a temperature while the slider moves, without saving.
     NightPreview(u32),
     Night(Night),
@@ -64,11 +64,8 @@ pub fn spawn(ctx: egui::Context, paths: Paths, demo: bool) -> (Sender<Job>, Rece
                         }
                         let s = state::read(&paths);
                         provider = s.provider;
-                        let ddc = s.ddc_hint.is_none();
                         send(Msg::Snapshot(Box::new(s)));
-                        if ddc {
-                            send(Msg::Screens(light::ddc_screens()));
-                        }
+                        send(Msg::Screens(light::externals()));
                     }
                     Job::Apply { change, sidecar } => {
                         let quiet = matches!(change, Change::Brightness(..) | Change::NightPreview(_));
@@ -161,7 +158,7 @@ pub fn apply(paths: &Paths, provider: Provider, change: &Change, sidecar: &Sidec
         }
         Change::Brightness(kind, p) => {
             if live {
-                light::set(kind, *p)?;
+                soroi_desktop_brightness::set(kind, *p)?;
             }
             Ok(String::new())
         }
@@ -249,7 +246,7 @@ mod tests {
         // Another page's save keeps them.
         run(Change::Input(side.input.clone()), &side);
         assert_eq!(shortcuts::read(&dir), side.shortcuts);
-        run(Change::Brightness(light::Kind::Panel("none".into()), 50), &side);
+        run(Change::Brightness(Control::Demo, 50), &side);
 
         let read = |f: &str| std::fs::read_to_string(dir.join(f)).unwrap();
         assert!(read("gtk-3.0/settings.ini").contains("gtk-theme-name=Nordic"));

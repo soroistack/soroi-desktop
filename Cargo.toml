@@ -8,6 +8,7 @@ license = "MIT"
 repository = "https://github.com/soroistack/soroi-desktop"
 
 [workspace.dependencies]
+soroi-desktop-brightness = { path = "crates/brightness" }
 soroi-desktop-keys = { path = "crates/keys" }
 soroi-desktop-mac = { path = "crates/mac" }
 soroi-desktop-report = { path = "crates/report" }

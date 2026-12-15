@@ -1,5 +1,5 @@
 Section: x11
-Depends: ${gui:Depends}, fontconfig, brightnessctl, xdg-utils
+Depends: ${gui:Depends}, fontconfig, xdg-utils
 Recommends: hyprland
 Suggests: hyprsunset, qt6ct, qt-style-kvantum, ddcutil
 Description: settings hub for Hyprland: themes, fonts, input, brightness, night light

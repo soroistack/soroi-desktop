@@ -18,10 +18,6 @@ pub fn run_owned(cmd: &str, args: &[String]) -> Result<String, String> {
     run(cmd, &refs)
 }
 
-pub fn has(cmd: &str) -> bool {
-    std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(cmd).is_file()))
-}
-
 fn missing(cmd: &str) -> String {
     let package = match cmd {
         "kscreen-doctor" => "kscreen",

@@ -12,6 +12,7 @@ use eframe::egui::{
 use crate::draft::Draft;
 use crate::settings::Settings;
 use crate::state::Snapshot;
+use crate::sys::light::State;
 use crate::sys::{Paths, cursor, fonts, icons::Icons};
 use crate::theme::parts::{self, Icon};
 use crate::theme::{self, Choice, Palette, Theme, W};
@@ -277,15 +278,15 @@ impl App {
 
     /// Sends brightness while the slider moves, at most 20 times a second, and always the last value.
     pub fn brightness(&mut self, i: usize, percent: u32, released: bool) {
-        let Some(kind) = self.snap.as_ref().and_then(|s| s.screens.get(i)).map(|s| s.kind.clone()) else { return };
+        let Some(State::Ready { control, .. }) = self.snap.as_ref().and_then(|s| s.screens.get(i)).map(|s| s.state.clone()) else { return };
         if let Some(s) = &mut self.snap {
-            s.screens[i].percent = percent;
+            s.screens[i].state = State::Ready { control: control.clone(), percent };
         }
         if released || self.last_brightness.elapsed() > Duration::from_millis(50) {
             self.last_brightness = Instant::now();
             let sidecar = self.snap.as_ref().map(Snapshot::sidecar);
             if let Some(sidecar) = sidecar {
-                let _ = self.tx.send(Job::Apply { change: Change::Brightness(kind, percent), sidecar: Box::new(sidecar) });
+                let _ = self.tx.send(Job::Apply { change: Change::Brightness(control, percent), sidecar: Box::new(sidecar) });
             }
         }
     }
@@ -356,9 +357,9 @@ impl App {
                         self.icons = Some(Icons::new(ctx, self.home.clone(), s.gtk.icons.clone()));
                     }
                     // External screens arrive later. Keep the ones a refresh already found.
-                    let ddc: Vec<_> = self.snap.as_ref().map(|o| o.screens.iter().filter(|x| matches!(x.kind, crate::sys::light::Kind::Ddc(_))).cloned().collect()).unwrap_or_default();
+                    let ddc: Vec<_> = self.snap.as_ref().map(|o| o.screens.iter().filter(|x| !x.internal).cloned().collect()).unwrap_or_default();
                     let mut s = *s;
-                    if !s.screens.iter().any(|x| matches!(x.kind, crate::sys::light::Kind::Ddc(_))) {
+                    if !s.screens.iter().any(|x| !x.internal) {
                         s.screens.extend(ddc);
                     }
                     if self.page == Page::Shortcuts && !s.can_bind {
@@ -373,7 +374,7 @@ impl App {
                 }
                 Msg::Screens(list) => {
                     if let Some(s) = &mut self.snap {
-                        s.screens.retain(|x| !matches!(x.kind, crate::sys::light::Kind::Ddc(_)));
+                        s.screens.retain(|x| x.internal);
                         s.screens.extend(list);
                     }
                 }

@@ -1,104 +1,50 @@
-//! Screen brightness and night light. The laptop panel goes through brightnessctl, which uses logind,
-//! so it needs no root. External screens go through ddcutil (DDC/CI). Night light runs hyprsunset.
+//! Screen brightness and night light. Brightness comes from soroi-desktop-brightness, shared with
+//! Lineup. Night light runs hyprsunset.
 
-use std::path::Path;
+pub use soroi_desktop_brightness::{Control, State};
+use soroi_desktop_brightness as brightness;
 
 use super::{Paths, ini, run};
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Kind {
-    /// A /sys/class/backlight device.
-    Panel(String),
-    /// A ddcutil display number.
-    Ddc(u32),
-}
-
-#[derive(Clone, Debug, PartialEq)]
 pub struct Screen {
-    pub kind: Kind,
+    pub internal: bool,
     pub label: String,
+    /// The port, like eDP-1 or DP-1, so two screens of one model can be told apart.
     pub detail: String,
-    /// 1 to 100.
-    pub percent: u32,
+    pub state: State,
 }
 
-pub fn panels() -> Vec<Screen> {
-    let mut v = Vec::new();
-    for (name, dir) in super::subdirs(Path::new("/sys/class/backlight")) {
-        let read = |f: &str| std::fs::read_to_string(dir.join(f)).ok().and_then(|s| s.trim().parse::<f64>().ok());
-        let (Some(now), Some(max)) = (read("brightness"), read("max_brightness")) else { continue };
-        if max <= 0.0 {
-            continue;
+impl Screen {
+    pub fn percent(&self) -> Option<u32> {
+        match self.state {
+            State::Ready { percent, .. } => Some(percent),
+            State::Blocked(_) => None,
         }
-        let kind = std::fs::read_to_string(dir.join("type")).unwrap_or_default();
-        v.push(Screen {
-            kind: Kind::Panel(name.clone()),
-            label: "Built-in display".into(),
-            detail: format!("{name} · {}", kind.trim()),
-            percent: ((now / max * 100.0).round() as u32).clamp(1, 100),
-        });
     }
-    v
+}
+
+/// The built-in panel. Fast, so it comes with the first read.
+pub fn panels() -> Vec<Screen> {
+    screens(true)
 }
 
 /// External screens over DDC/CI. Each read takes a moment, so this runs on the worker.
-pub fn ddc_screens() -> Vec<Screen> {
-    let Ok(out) = run("ddcutil", &["detect", "--terse"]) else { return Vec::new() };
-    parse_detect(&out)
+pub fn externals() -> Vec<Screen> {
+    screens(false)
+}
+
+fn screens(internal: bool) -> Vec<Screen> {
+    brightness::connected()
         .into_iter()
-        .map(|(n, label)| {
-            let percent = run("ddcutil", &["-d", &n.to_string(), "getvcp", "10", "--terse"])
-                .ok()
-                .and_then(|o| parse_vcp(&o))
-                .unwrap_or(50);
-            Screen { kind: Kind::Ddc(n), label, detail: format!("DDC display {n}"), percent }
+        .filter(|s| s.internal == internal)
+        .map(|s| Screen {
+            internal,
+            label: if internal { "Built-in display".into() } else if s.model.is_empty() { s.connector.clone() } else { s.model },
+            state: brightness::read(&s.connector, internal),
+            detail: s.connector,
         })
         .collect()
-}
-
-fn parse_detect(out: &str) -> Vec<(u32, String)> {
-    let mut v: Vec<(u32, String)> = Vec::new();
-    for line in out.lines() {
-        let l = line.trim();
-        if let Some(n) = l.strip_prefix("Display ").and_then(|n| n.trim().parse().ok()) {
-            v.push((n, format!("Display {n}")));
-        } else if let (Some(m), Some(last)) = (l.strip_prefix("Monitor:"), v.last_mut()) {
-            let mut parts = m.trim().split(':');
-            let model = parts.nth(1).map(str::trim).filter(|s| !s.is_empty());
-            if let Some(model) = model {
-                last.1 = model.to_string();
-            }
-        }
-    }
-    v
-}
-
-/// "VCP 10 C 50 100" holds the current and the max value.
-fn parse_vcp(out: &str) -> Option<u32> {
-    let f: Vec<&str> = out.split_whitespace().collect();
-    let cur: f64 = f.get(3)?.parse().ok()?;
-    let max: f64 = f.get(4)?.parse().ok()?;
-    (max > 0.0).then(|| ((cur / max * 100.0).round() as u32).clamp(0, 100))
-}
-
-pub fn set(kind: &Kind, percent: u32) -> Result<(), String> {
-    let p = percent.clamp(1, 100);
-    match kind {
-        Kind::Panel(dev) => run("brightnessctl", &["-q", "-d", dev, "set", &format!("{p}%")]).map(|_| ()),
-        Kind::Ddc(n) => run("ddcutil", &["-d", &n.to_string(), "setvcp", "10", &p.to_string()]).map(|_| ()),
-    }
-}
-
-/// Why external screens do not show, when they do not.
-pub fn ddc_hint() -> Option<&'static str> {
-    if !super::has("ddcutil") {
-        return Some("Install ddcutil to change the brightness of external screens.");
-    }
-    let any_i2c = std::fs::read_dir("/dev").map(|d| d.flatten().any(|e| e.file_name().to_string_lossy().starts_with("i2c-"))).unwrap_or(false);
-    if !any_i2c {
-        return Some("Load the i2c-dev module to reach external screens: sudo modprobe i2c-dev");
-    }
-    None
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -262,12 +208,5 @@ mod tests {
             }
         }
         assert_eq!(parse_night("max-gamma = 150\n"), None);
-    }
-
-    #[test]
-    fn parses_ddcutil() {
-        let detect = "Display 1\n   I2C bus:  /dev/i2c-4\n   Monitor:  DEL:DELL U2723QE:ABC\n\nDisplay 2\n   I2C bus:  /dev/i2c-5\n";
-        assert_eq!(parse_detect(detect), [(1, "DELL U2723QE".into()), (2, "Display 2".into())]);
-        assert_eq!(parse_vcp("VCP 10 C 40 80"), Some(50));
     }
 }

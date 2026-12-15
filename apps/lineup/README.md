@@ -23,7 +23,8 @@ Lineup picks the desktop from `XDG_CURRENT_DESKTOP` and the compositor's socket.
   neighbours with edges and centers in line. `Ctrl ←` and `Ctrl →` swap it with the next one.
 - **Picture**: resolution, refresh rate, scale (only the scales the desktop takes as they are),
   rotation, adaptive sync (VRR) and mirroring, where the desktop has them.
-- **Brightness**: the laptop panel through logind, external screens over DDC/CI with `ddcutil`.
+- **Brightness**: the laptop panel through GNOME or KDE, else logind, external screens over DDC/CI
+  with `ddcutil`.
   The screen changes its own backlight, as with its buttons. DDC/CI needs the `i2c-dev` module
   and access to `/dev/i2c-*`; the `ddcutil` package on Debian, Ubuntu and Arch sets both up after
   a new login. Some screens turn DDC/CI off in their own menu.

@@ -4237,6 +4237,7 @@ dependencies = [
  "eframe",
  "png",
  "serde_json",
+ "soroi-desktop-brightness",
  "soroi-desktop-report",
  "soroi-desktop-theme",
 ]
@@ -7382,6 +7383,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "soroi-desktop-brightness"
+version = "0.1.0"
+
+[[package]]
 name = "soroi-desktop-keys"
 version = "0.1.0"
 
@@ -8091,6 +8096,7 @@ dependencies = [
  "png",
  "resvg",
  "serde_json",
+ "soroi-desktop-brightness",
  "soroi-desktop-keys",
  "soroi-desktop-mac",
  "soroi-desktop-report",

@@ -34,8 +34,8 @@ fn summary(page: Page, s: &Snapshot) -> String {
                 light::Mode::Off => "night light off".to_string(),
                 _ => format!("night light {}K", s.night.temperature),
             };
-            match s.screens.first() {
-                Some(sc) => format!("{}% · {night}", sc.percent),
+            match s.screens.iter().find_map(|x| x.percent()) {
+                Some(p) => format!("{p}% · {night}"),
                 None => night,
             }
         }

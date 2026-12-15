@@ -89,9 +89,9 @@ fn print_screens() -> Result<(), String> {
             println!("{}  {}  off", m.name, m.description);
             continue;
         }
-        let light = match screens::brightness::read(&m.name, m.internal()) {
-            screens::brightness::State::Ready { percent, .. } => format!("brightness {percent}%"),
-            screens::brightness::State::Blocked(why) => why,
+        let light = match soroi_desktop_brightness::read(&m.name, m.internal()) {
+            soroi_desktop_brightness::State::Ready { percent, .. } => format!("brightness {percent}%"),
+            soroi_desktop_brightness::State::Blocked(why) => why,
         };
         println!(
             "{}  {}  {}x{} {:.0} Hz  at {},{}  scale {}  {light}",
@@ -109,14 +109,14 @@ fn set_brightness(args: &[String]) -> Result<(), String> {
         if want.as_ref().is_some_and(|w| !m.name.to_lowercase().contains(w) && !m.description.to_lowercase().contains(w)) {
             continue;
         }
-        match screens::brightness::read(&m.name, m.internal()) {
-            screens::brightness::State::Ready { control, .. } => {
-                screens::brightness::set(&control, percent)?;
+        match soroi_desktop_brightness::read(&m.name, m.internal()) {
+            soroi_desktop_brightness::State::Ready { control, .. } => {
+                soroi_desktop_brightness::set(&control, percent)?;
                 println!("{} is at {percent}%.", m.name);
                 done += 1;
             }
-            screens::brightness::State::Blocked(why) if want.is_some() => return Err(why),
-            screens::brightness::State::Blocked(_) => {}
+            soroi_desktop_brightness::State::Blocked(why) if want.is_some() => return Err(why),
+            soroi_desktop_brightness::State::Blocked(_) => {}
         }
     }
     if done == 0 {

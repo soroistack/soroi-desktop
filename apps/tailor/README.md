@@ -17,8 +17,9 @@ Every change applies at once. There is no Apply button.
   do not show the page.
 - **Mouse and touchpad**: pointer speed and acceleration, natural scrolling, tap to click,
   ignore while typing and touchpad scroll speed.
-- **Brightness and night light**: the laptop panel through `brightnessctl`, external screens
-  through `ddcutil`, and night light on a schedule or always on through `hyprsunset`.
+- **Brightness and night light**: the laptop panel through GNOME or KDE, else logind (no root),
+  external screens through `ddcutil`, and night light on a schedule or always on through
+  `hyprsunset`. Lineup uses the same brightness code.
 - **Default apps**: web browser, files, terminal, text editor, images, video, music, PDF and mail.
 
 ## Where settings go
@@ -49,7 +50,7 @@ With `hyprland.conf` instead of `hyprland.lua`, Hyprland changes apply but last 
 
 ## Install
 
-Needs Hyprland, `brightnessctl`, fontconfig and xdg-utils. Optional: `hyprsunset` for night light
+Needs Hyprland, fontconfig and xdg-utils. Optional: `hyprsunset` for night light
 (Tailor can install it), `qt6ct` and `kvantum` for Qt apps, `ddcutil` and the `i2c-dev` module for
 external screen brightness.
 

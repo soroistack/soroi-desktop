@@ -4,7 +4,7 @@
 use crate::state::Snapshot;
 use crate::sys::gtk::{self, Hinting, Scheme, Smoothing, Swatch, Theme};
 use crate::sys::hypr::{Input, Provider};
-use crate::sys::light::{Kind, Mode, Night, Screen};
+use crate::sys::light::{Control, Mode, Night, Screen, State};
 use crate::sys::qt::{self, Style};
 use crate::sys::xkb::Catalog;
 use crate::sys::shortcuts::{Bind, Shortcut};
@@ -98,10 +98,15 @@ pub fn snapshot() -> Snapshot {
         provider: Provider::Lua,
         wired: true,
         screens: vec![
-            Screen { kind: Kind::Panel("intel_backlight".into()), label: "Built-in display".into(), detail: "intel_backlight · raw".into(), percent: 72 },
-            Screen { kind: Kind::Ddc(1), label: "DELL U2723QE".into(), detail: "DDC display 1".into(), percent: 55 },
+            Screen { internal: true, label: "Built-in display".into(), detail: "eDP-1".into(), state: State::Ready { control: Control::Demo, percent: 72 } },
+            Screen { internal: false, label: "DELL U2723QE".into(), detail: "DP-1".into(), state: State::Ready { control: Control::Demo, percent: 55 } },
+            Screen {
+                internal: false,
+                label: "DELL U2723QE".into(),
+                detail: "DP-3".into(),
+                state: State::Blocked("This screen does not answer. Turn on DDC/CI in the screen's own menu.".into()),
+            },
         ],
-        ddc_hint: None,
         night: Night { mode: Mode::Schedule, temperature: 4200, from: 21 * 60, to: 7 * 60 },
         sunset_installed: true,
         sunset_running: true,

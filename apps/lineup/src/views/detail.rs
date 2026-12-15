@@ -1,11 +1,11 @@
 use eframe::egui::{Align, Align2, Layout, ScrollArea, Sense, Ui, UiBuilder, pos2, vec2};
+use soroi_desktop_brightness::{Control, State};
 
 use super::list::glyph;
 use super::{LABEL_W, card, clipped, info_row, section};
 use crate::app::App;
 use crate::hypr::model::{Mode, Monitor, hz_label};
 use crate::layout::{self, Setup, scale_label, scales_for};
-use crate::screens::brightness::{Control, State};
 use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Theme, W};
 

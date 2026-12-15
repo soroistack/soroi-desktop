@@ -29,7 +29,6 @@ pub struct Snapshot {
     /// True when hyprland.lua requires tailor.lua.
     pub wired: bool,
     pub screens: Vec<Screen>,
-    pub ddc_hint: Option<&'static str>,
     pub night: Night,
     pub sunset_installed: bool,
     pub sunset_running: bool,
@@ -91,7 +90,6 @@ pub fn read(paths: &Paths) -> Snapshot {
         provider,
         wired: main.lines().any(|l| l.trim() == "require(\"tailor\")"),
         screens: light::panels(),
-        ddc_hint: light::ddc_hint(),
         night: light::read_night(paths),
         sunset_installed: light::sunset_installed(),
         sunset_running: light::sunset_running(),

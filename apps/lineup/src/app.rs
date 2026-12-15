@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Align2, ColorImage, Id, Key as K, Margin, Modifiers, Order, Rect, Sense, Ui, ViewportCommand, vec2};
+use soroi_desktop_brightness::{self as brightness, Control};
 
 use crate::actions::{self, Job, Kind, Outcome};
 use crate::demo;
@@ -11,7 +12,6 @@ use crate::hypr::model::Monitor;
 use crate::hypr::sidecar::Remembered;
 use crate::layout::{self, Setup};
 use crate::poller::{self, Cmd, Snapshot};
-use crate::screens::brightness::{self, Control};
 use crate::screens::{self, Caps};
 use crate::settings::Settings;
 use crate::theme::parts::{self, Icon};

@@ -2,11 +2,12 @@
 
 use std::sync::{Arc, Mutex};
 
+use soroi_desktop_brightness::{Control, State};
+
 use crate::hypr::model::{Mode, Monitor};
 use crate::hypr::ports::Port;
 use crate::hypr::sidecar::Remembered;
 use crate::layout::Setup;
-use crate::screens::brightness::{Control, State};
 
 pub struct Demo {
     pub monitors: Vec<Monitor>,

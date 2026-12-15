@@ -1,0 +1,8 @@
+[package]
+name = "soroi-desktop-brightness"
+version = "0.1.0"
+description = "Screen brightness for built-in panels and external screens, shared by the Soroi Desktop apps"
+publish = false
+edition.workspace = true
+license.workspace = true
+repository.workspace = true

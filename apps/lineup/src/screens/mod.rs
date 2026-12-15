@@ -2,7 +2,6 @@
 //! in `hypr`. The others take the whole layout in one call.
 #![cfg_attr(target_os = "macos", allow(dead_code))]
 
-pub mod brightness;
 pub mod edid;
 pub mod gnome;
 mod kde;

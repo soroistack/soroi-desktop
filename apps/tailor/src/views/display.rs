@@ -1,9 +1,9 @@
 use eframe::egui::{Align2, Color32, CornerRadius, Id, Painter, Rect, Sense, Ui, UiBuilder, pos2, vec2};
 
 use super::keyboard::value_label;
-use super::{notice, page_head, para, row, section};
+use super::{notice, page_head, para, row, section, wrapped};
 use crate::app::App;
-use crate::sys::light::{self, Kind, Mode, Night};
+use crate::sys::light::{self, Mode, Night, State};
 use crate::theme::parts::{self, Icon};
 use crate::theme::{Theme, W};
 use crate::worker::Change;
@@ -17,28 +17,37 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         para(ui, t, "No screen here has a brightness Tailor can change.");
     }
     for (i, sc) in s.screens.iter().enumerate() {
-        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 60.0), Sense::hover());
+        let ctrl_w = ui.available_width() - super::LABEL_W - 12.0;
+        let why = match &sc.state {
+            State::Blocked(why) => Some(wrapped(ui, why, W::Medium, 12.0, t.muted, ctrl_w)),
+            State::Ready { .. } => None,
+        };
+        let h = why.as_ref().map_or(60.0, |g| (g.size().y + 24.0).max(60.0));
+        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
         let p = ui.painter().clone();
         p.rect_filled(r, CornerRadius::same(8), t.overlay);
-        let ic = if matches!(sc.kind, Kind::Panel(_)) { Icon::Laptop } else { Icon::Monitor };
+        let ic = if sc.internal { Icon::Laptop } else { Icon::Monitor };
         parts::icon(&p, pos2(r.min.x + 24.0, r.center().y), ic, 18.0, t.subtle);
         parts::text(&p, pos2(r.min.x + 46.0, r.center().y - 9.0), Align2::LEFT_CENTER, &sc.label, W::SemiBold, 13.0, t.text);
         parts::text(&p, pos2(r.min.x + 46.0, r.center().y + 9.0), Align2::LEFT_CENTER, &sc.detail, W::Medium, 11.0, t.muted);
         let ctrl = Rect::from_min_max(pos2(r.min.x + super::LABEL_W, r.min.y), pos2(r.max.x - 12.0, r.max.y));
-        ui.scope_builder(UiBuilder::new().max_rect(ctrl).layout(eframe::egui::Layout::left_to_right(eframe::egui::Align::Center)), |ui| {
-            parts::icon(ui.painter(), ui.cursor().min + vec2(8.0, 30.0), Icon::Sun, 12.0, t.muted);
-            ui.add_space(22.0);
-            let w = (ctrl.width() - 140.0).clamp(160.0, 420.0);
-            let v = parts::slider(ui, t, Id::unique(("bright", i)), w, sc.percent as f32, parts::Span(1.0, 100.0, 1.0), None);
-            value_label(ui, t, &format!("{}%", v.value as u32));
-            if v.changed || v.released {
-                app.brightness(i, v.value as u32, v.released);
+        match (why, sc.percent()) {
+            (Some(g), _) => p.galley(pos2(ctrl.min.x, r.center().y - g.size().y / 2.0), g, t.muted),
+            (None, Some(percent)) => {
+                ui.scope_builder(UiBuilder::new().max_rect(ctrl).layout(eframe::egui::Layout::left_to_right(eframe::egui::Align::Center)), |ui| {
+                    parts::icon(ui.painter(), ui.cursor().min + vec2(8.0, 30.0), Icon::Sun, 12.0, t.muted);
+                    ui.add_space(22.0);
+                    let w = (ctrl.width() - 140.0).clamp(160.0, 420.0);
+                    let v = parts::slider(ui, t, Id::unique(("bright", i)), w, percent as f32, parts::Span(1.0, 100.0, 1.0), None);
+                    value_label(ui, t, &format!("{}%", v.value as u32));
+                    if v.changed || v.released {
+                        app.brightness(i, v.value as u32, v.released);
+                    }
+                });
             }
-        });
+            (None, None) => {}
+        }
         ui.add_space(8.0);
-    }
-    if let Some(hint) = s.ddc_hint {
-        notice(ui, t, t.subtle, hint, None);
     }
 
     section(ui, t, "Night light", if s.sunset_running { Some("Running") } else { None });
