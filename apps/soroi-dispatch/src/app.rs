@@ -1135,6 +1135,8 @@ impl App {
                 f.message = None;
             } else if take(ctx, K::R, Modifiers::NONE) && !s.disabled() {
                 m.reconnect(&s.name);
+            } else if take(ctx, K::I, Modifiers::NONE) && s.signs_out() {
+                m.sign_in(&s.name);
             } else if take(ctx, K::O, Modifiers::NONE) && s.signs_out() {
                 m.sign_out(&s.name);
             } else if take(ctx, K::Delete, Modifiers::NONE) && s.removable() {

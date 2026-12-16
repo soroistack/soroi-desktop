@@ -42,6 +42,7 @@ pub fn hints(s: Option<&Server>, several: bool, adding: bool) -> Vec<(&'static s
         }
         v.push(("Space", if s.disabled() { "Turn on" } else { "Turn off" }));
         if s.signs_out() {
+            v.push(("i", "Sign in"));
             v.push(("o", "Sign out"));
         }
         if s.removable() {

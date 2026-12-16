@@ -71,7 +71,7 @@ impl Server {
         matches!(self.scope.as_str(), "user" | "project" | "local")
     }
 
-    /// Sign-out drops the server's stored OAuth tokens. Only HTTP and SSE servers have them.
+    /// Sign-in again or sign-out (drops the stored OAuth tokens). Only HTTP and SSE servers have them.
     pub fn signs_out(&self) -> bool {
         matches!(self.transport.as_str(), "http" | "sse") && self.status == "connected"
     }
@@ -111,6 +111,10 @@ struct SignIn {
     /// connectors: they finish on claude.ai and need a reconnect to show up.
     callback: bool,
     last_reconnect: Instant,
+    /// Some servers (Greptile) show as connected with no sign-in and only refuse tool calls. Their
+    /// status does not change, so a new token in the login's credentials file ends the wait.
+    connected: bool,
+    token: Option<String>,
 }
 
 #[derive(Default)]
@@ -120,6 +124,8 @@ struct State {
     /// request id -> what it asked and for which server.
     asked: HashMap<String, (Ask, String)>,
     signing_in: HashMap<String, SignIn>,
+    /// Connected servers with a sign-in on the way, and their token from before.
+    starting: HashMap<String, Option<String>>,
     /// Servers with a reconnect on the way.
     reconnecting: Vec<String>,
     /// Errors and notes for the form to show.
@@ -265,6 +271,11 @@ impl Manager {
     }
 
     pub fn sign_in(&mut self, name: &str) {
+        let connected = self.servers().iter().any(|s| s.name == name && s.status == "connected");
+        if connected {
+            let token = token(self.config_dir.as_deref(), name);
+            self.state.lock().unwrap().starting.insert(name.to_string(), token);
+        }
         self.ask(Ask::SignIn, name, json!({ "subtype": "mcp_authenticate", "serverName": name }));
     }
 
@@ -329,6 +340,19 @@ impl Manager {
         if busy && self.last_poll.elapsed() > POLL {
             self.last_poll = Instant::now();
             self.ask(Ask::Status, "", json!({ "subtype": "mcp_status" }));
+            let mut st = self.state.lock().unwrap();
+            let done: Vec<String> = st
+                .signing_in
+                .iter()
+                .filter(|(name, s)| {
+                    s.connected && token(self.config_dir.as_deref(), name).is_some_and(|t| s.token.as_ref() != Some(&t))
+                })
+                .map(|(name, _)| name.clone())
+                .collect();
+            for name in done {
+                st.signing_in.remove(&name);
+                st.message = Some(info(format!("Signed in to {name}")));
+            }
         }
         if busy {
             self.ctx.request_repaint_after(POLL);
@@ -363,6 +387,7 @@ fn take_response(st: &mut State, r: &Value) {
         }
         if what == Ask::SignIn {
             st.signing_in.remove(&server);
+            st.starting.remove(&server);
         }
         return;
     }
@@ -375,7 +400,8 @@ fn take_response(st: &mut State, r: &Value) {
             let connected: Vec<String> =
                 st.servers.iter().filter(|s| s.status == "connected").map(|s| s.name.clone()).collect();
             for name in connected {
-                if st.signing_in.remove(&name).is_some() {
+                if st.signing_in.get(&name).is_some_and(|s| !s.connected) {
+                    st.signing_in.remove(&name);
                     st.message = Some(info(format!("Signed in to {name}")));
                 }
             }
@@ -383,11 +409,21 @@ fn take_response(st: &mut State, r: &Value) {
         Ask::SignIn => match body.get("authUrl").and_then(Value::as_str) {
             Some(url) => {
                 let callback = body.get("callbackExpected").and_then(Value::as_bool) == Some(true);
-                st.signing_in
-                    .insert(server.clone(), SignIn { since: Instant::now(), callback, last_reconnect: Instant::now() });
+                let before = st.starting.remove(&server);
+                let sign_in = SignIn {
+                    since: Instant::now(),
+                    callback,
+                    last_reconnect: Instant::now(),
+                    connected: before.is_some(),
+                    token: before.flatten(),
+                };
+                st.signing_in.insert(server.clone(), sign_in);
                 st.open = Some(url.to_string());
             }
-            None => st.message = Some(info(format!("{server} needs no sign-in"))),
+            None => {
+                st.starting.remove(&server);
+                st.message = Some(info(format!("{server} needs no sign-in")));
+            }
         },
         Ask::SignOut => st.message = Some(info(format!("Signed out of {server}"))),
         Ask::Toggle | Ask::Reconnect => {}
@@ -396,6 +432,22 @@ fn take_response(st: &mut State, r: &Value) {
         // The next tick reads the list again.
         st.loaded = false;
     }
+}
+
+/// The server's OAuth token from the login's `.credentials.json`. None on macOS: it keeps them in the
+/// Keychain, so there a sign-in on a connected server just stops waiting after a while.
+fn token(config_dir: Option<&Path>, name: &str) -> Option<String> {
+    let dir = config_dir.map(Path::to_path_buf).or_else(|| dirs::home_dir().map(|h| h.join(".claude")))?;
+    let creds: Value = serde_json::from_str(&std::fs::read_to_string(dir.join(".credentials.json")).ok()?).ok()?;
+    token_in(&creds, name)
+}
+
+fn token_in(creds: &Value, name: &str) -> Option<String> {
+    let all = creds.get("mcpOAuth")?.as_object()?;
+    all.values()
+        .filter(|v| v.get("serverName").and_then(Value::as_str) == Some(name))
+        .find_map(|v| v.get("accessToken").and_then(Value::as_str).filter(|t| !t.is_empty()))
+        .map(String::from)
 }
 
 /// `https://mcp.figma.com/mcp` gives `mcp.figma.com`.
@@ -475,5 +527,22 @@ mod tests {
         );
         assert!(st.signing_in.is_empty());
         assert_eq!(st.message, Some(info("Signed in to ctx")));
+
+        // A server that was connected before the sign-in waits for its new token instead.
+        st.starting.insert("greptile".into(), None);
+        st.asked.insert("3".into(), (Ask::SignIn, "greptile".into()));
+        take_response(
+            &mut st,
+            &json!({"subtype":"success","request_id":"3","response":{"authUrl":"https://y","callbackExpected":true}}),
+        );
+        st.asked.insert("4".into(), (Ask::Status, String::new()));
+        take_response(
+            &mut st,
+            &json!({"subtype":"success","request_id":"4","response":{"mcpServers":[{"name":"greptile","status":"connected"}]}}),
+        );
+        assert!(st.signing_in.contains_key("greptile"));
+        let creds = json!({"mcpOAuth":{"greptile|1":{"serverName":"greptile","accessToken":"t"}}});
+        assert_eq!(token_in(&creds, "greptile").as_deref(), Some("t"));
+        assert_eq!(token_in(&creds, "ctx"), None);
     }
 }
