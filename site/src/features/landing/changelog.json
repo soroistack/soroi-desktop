@@ -1543,6 +1543,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.23.0",
+      "date": "2026-12-16",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Sign in to MCP servers that show as connected"
+        }
+      ]
+    },
+    {
       "version": "0.22.1",
       "date": "2026-12-15",
       "changes": [
