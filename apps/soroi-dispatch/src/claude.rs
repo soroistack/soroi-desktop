@@ -167,6 +167,9 @@ impl Spec {
             "stdio",
             "--disallowedTools",
             "AskUserQuestion",
+            // Code Mode: Claude chains tool calls in one script. `claude -p` reads the switch only from --settings.
+            "--settings",
+            r#"{"env":{"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE":"1"}}"#,
         ]
         .map(String::from)
         .to_vec();
@@ -934,6 +937,7 @@ mod tests {
         assert!(a.windows(2).any(|w| w == ["--model", "opus"]));
         assert!(a.windows(2).any(|w| w == ["--resume", "s1"]));
         assert!(a.windows(2).any(|w| w == ["--effort", "high"]));
+        assert!(a.windows(2).any(|w| w[0] == "--settings" && w[1].contains("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE")));
         assert!(a.windows(2).any(|w| w == ["--add-dir", "/cache/p/7"]));
         let system = a.iter().position(|x| x == "--append-system-prompt").map(|i| &a[i + 1]).unwrap();
         assert!(system.contains("preview:") && system.ends_with("in /cache/p/7."));
