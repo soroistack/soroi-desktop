@@ -1543,6 +1543,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.26.1",
+      "date": "2026-12-17",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add Dispatch browser chats and code mode tool rows"
+        }
+      ]
+    },
+    {
       "version": "0.26.0",
       "date": "2026-12-17",
       "changes": []
