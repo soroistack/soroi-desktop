@@ -1543,6 +1543,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.24.0",
+      "date": "2026-12-17",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Sign in again from Dispatch when a login expires"
+        }
+      ]
+    },
+    {
       "version": "0.23.0",
       "date": "2026-12-16",
       "changes": [
