@@ -3286,6 +3286,16 @@
   ],
   "upkeep": [
     {
+      "version": "0.12.2",
+      "date": "2026-12-17",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Keep Upkeep download rows open until the downloads end"
+        }
+      ]
+    },
+    {
       "version": "0.12.1",
       "date": "2026-12-15",
       "changes": []
