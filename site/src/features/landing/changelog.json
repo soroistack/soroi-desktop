@@ -1543,6 +1543,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.25.0",
+      "date": "2026-12-17",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Run Dispatch chats in Claude Code mode"
+        }
+      ]
+    },
+    {
       "version": "0.24.0",
       "date": "2026-12-17",
       "changes": [
