@@ -66,6 +66,8 @@ pub enum Event {
     Tool {
         name: String,
         summary: String,
+        /// A call from a Code Mode script.
+        script: bool,
     },
     ToolError(String),
     Ask(Ask),
@@ -147,6 +149,8 @@ pub struct Spec {
     pub config_dir: Option<PathBuf>,
     /// `--chrome`: the login turned Claude in Chrome on.
     pub chrome: bool,
+    /// A browser chat: Code Mode off and `--chrome`.
+    pub browser: bool,
     /// The login's name. A chat Claude makes with `--spawn` gets it too.
     pub account: String,
     /// Dispatch sets the card's Soroi issue to Done when the card is marked done.
@@ -167,12 +171,13 @@ impl Spec {
             "stdio",
             "--disallowedTools",
             "AskUserQuestion",
-            // Code Mode: Claude chains tool calls in one script. `claude -p` reads the switch only from --settings.
-            "--settings",
-            r#"{"env":{"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE":"1"}}"#,
         ]
         .map(String::from)
         .to_vec();
+        // Code Mode: Claude chains tool calls in one script. `claude -p` reads the switch only from --settings.
+        // Claude Code turns Claude in Chrome off in Code Mode, so a browser chat runs without it.
+        let code_mode = if self.browser { "0" } else { "1" };
+        a.extend(["--settings".into(), format!(r#"{{"env":{{"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE":"{code_mode}"}}}}"#)]);
         for (flag, v) in
             [("--model", &self.model), ("--effort", &self.effort), ("--permission-mode", &self.permission_mode)]
         {
@@ -180,7 +185,7 @@ impl Spec {
                 a.extend([flag.to_string(), v.trim().to_string()]);
             }
         }
-        if self.chrome {
+        if self.chrome || self.browser {
             a.push("--chrome".into());
         }
         let mut system = SYSTEM.to_string();
@@ -188,6 +193,9 @@ impl Spec {
             system.push_str(ISSUES_RULE);
         }
         system.push_str(&spawn_help(&runner::program()));
+        if !self.browser {
+            system.push_str(&browser_help(&runner::program()));
+        }
         if let Some(dir) = &self.previews {
             system.push_str(&format!("\nSave preview screenshots in {}.", dir.display()));
             a.extend(["--add-dir".into(), dir.display().to_string()]);
@@ -213,6 +221,24 @@ in the first line (it becomes the card title), then what you know that it needs:
 decisions so far and what is still open. Add --title \"<title>\" for another card title. The new card \
 starts at once in your current folder on the same login. This chat stays open: say in one line what you \
 handed off and go on with this task, or end the turn when nothing else is left.",
+        program.display()
+    )
+}
+
+/// Tells a Code Mode chat how to hand a browser step to a browser chat and get its result back.
+fn browser_help(program: &Path) -> String {
+    format!(
+        "\nThis chat has no browser: Claude Code turns Claude in Chrome off in Code Mode. When a step needs a \
+browser (a page behind a login, clicks, forms, a live page to look at) and no fetch, API or connector does the job, \
+hand it to a browser chat with this command, with a brief on stdin:\n\
+{} --spawn --browser <<'EOF'\n\
+<the brief>\n\
+EOF\n\
+It runs in the background as its own card, with Claude in Chrome and without Code Mode. It cannot see this chat, \
+so the brief must stand alone: the URLs, what to do or find, and exactly what to report back. Its last message comes \
+back to this chat as a message from the user once it ends with a result or failed line. Meanwhile go on with what \
+does not need it, or end the turn with \"waiting: browser chat\". A login, CAPTCHA or question there goes to the \
+user on its own card.",
         program.display()
     )
 }
@@ -629,7 +655,9 @@ pub fn parse(v: &Value, cwd: &Path) -> Vec<Event> {
                     Some("tool_use") => {
                         let name = s(b, "name");
                         let input = b.get("input").cloned().unwrap_or(Value::Null);
-                        out.push(Event::Tool { summary: tool_summary(&name, &input, cwd), name });
+                        // Code Mode gives the calls of one script ids of their own.
+                        let script = s(b, "id").starts_with("toolu_cc_");
+                        out.push(Event::Tool { summary: tool_summary(&name, &input, cwd), name, script });
                     }
                     _ => {}
                 }
@@ -886,7 +914,10 @@ mod tests {
         ]}});
         assert_eq!(
             parse(&tool, cwd),
-            vec![Event::Text("Looking.".into()), Event::Tool { name: "Bash".into(), summary: "ls".into() }]
+            vec![
+                Event::Text("Looking.".into()),
+                Event::Tool { name: "Bash".into(), summary: "ls".into(), script: false }
+            ]
         );
         let ask = json!({"type": "control_request", "request_id": "r1", "request": {
             "subtype": "can_use_tool", "tool_name": "Write", "description": "hello.txt",
@@ -928,6 +959,7 @@ mod tests {
             previews: Some("/cache/p/7".into()),
             config_dir: None,
             chrome: true,
+            browser: false,
             account: "work".into(),
             close_tickets: false,
             message: "hi".into(),
@@ -944,5 +976,32 @@ mod tests {
         assert!(system.contains(" --spawn <<'EOF'"));
         assert!(!system.contains("In Review"));
         assert!(!a.iter().any(|x| x == "--permission-mode"));
+        assert!(system.contains(" --spawn --browser <<'EOF'"));
+    }
+
+    #[test]
+    fn browser_chat_turns_code_mode_off() {
+        let spec = Spec {
+            program: "claude".into(),
+            cwd: "/w".into(),
+            resume: None,
+            model: String::new(),
+            effort: String::new(),
+            permission_mode: String::new(),
+            previews: None,
+            config_dir: None,
+            chrome: false,
+            browser: true,
+            account: "work".into(),
+            close_tickets: false,
+            message: "hi".into(),
+        };
+        let a = spec.args();
+        assert!(a.iter().any(|x| x == "--chrome"));
+        assert!(
+            a.windows(2).any(|w| w[0] == "--settings" && w[1].contains(r#""CLAUDE_CODE_EXPERIMENTAL_CODE_MODE":"0""#))
+        );
+        let system = a.iter().position(|x| x == "--append-system-prompt").map(|i| &a[i + 1]).unwrap();
+        assert!(!system.contains("--browser"));
     }
 }

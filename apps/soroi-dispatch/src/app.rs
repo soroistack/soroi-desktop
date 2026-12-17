@@ -1208,6 +1208,7 @@ impl App {
             previews: preview_dir(id),
             config_dir: account.dir.clone(),
             chrome: account.chrome(),
+            browser: t.browser,
             account: account.name.clone(),
             close_tickets: self.settings.close_tickets,
             message,
@@ -1844,6 +1845,12 @@ impl App {
                 }
                 if let Some(t) = self.task_mut(id) {
                     t.push(Kind::Note, &format!("Made from #{} {}", parent.0, parent.1));
+                    if t.browser {
+                        t.push(
+                            Kind::Note,
+                            "Browser chat: Claude in Chrome on, Code Mode off. Its result goes back there.",
+                        );
+                    }
                 }
             }
             self.start(id);
@@ -2125,8 +2132,16 @@ impl App {
             E::Model(m) if self.settings.effort.is_empty() => self.task(id).map(|t| self.account_of(t).effort(m)),
             _ => None,
         };
+        // A browser chat this one made still works or waits for you, so this one waits for its result.
+        let browsing = self.board.tasks.iter().any(|c| {
+            c.browser
+                && c.from == id
+                && !c.archived
+                && (c.column == Column::Working || matches!(c.need, Need::Ask | Need::Question))
+        });
         let mut cleaned = false;
         let mut stopped = false;
+        let mut report = None;
         let Some(t) = self.task_mut(id) else { return };
         match e {
             E::Session(s) if t.cleanup => t.cleanup_session = Some(s),
@@ -2157,8 +2172,13 @@ impl App {
                 }
                 t.push(Kind::Claude, &s);
             }
-            E::Tool { name, summary } => {
-                t.push(Kind::Tool, &format!("{name}  {summary}"));
+            E::Tool { name, summary, script } => {
+                let line = format!("{name}  {summary}");
+                if script {
+                    t.push_script(&line);
+                } else {
+                    t.push(Kind::Tool, &line);
+                }
                 t.status = format::line(&format!("{name} {summary}"), 300);
                 t.updated = format::now();
             }
@@ -2217,6 +2237,9 @@ impl App {
                     } else if t.cleanup && matches!(outcome, Outcome::Done(_)) {
                         cleaned = true;
                     } else {
+                        if t.browser && t.from != 0 && matches!(outcome, Outcome::Done(_) | Outcome::Failed(_)) {
+                            report = Some((t.from, format!("Browser chat #{} ({}) ended:\n\n{text}", t.id, t.title)));
+                        }
                         t.finish_turn(&text);
                     }
                 }
@@ -2232,7 +2255,9 @@ impl App {
                     }
                 } else if resend {
                 } else if t.column == Column::Working {
-                    if let Some(status) = waited.filter(|_| !stopping) {
+                    if let Some(status) = waited.as_ref().filter(|_| !stopping && browsing) {
+                        t.set(Column::Working, Need::None, status);
+                    } else if let Some(status) = waited.filter(|_| !stopping) {
                         let why = format!("Claude Code ended while it waited. {status}. Reply to go on.");
                         t.set(Column::NeedsYou, Need::Question, &why);
                     } else if stopping {
@@ -2293,6 +2318,16 @@ impl App {
         if cleaned {
             self.remove(id);
         }
+        if let Some((parent, text)) = report {
+            self.report_back(parent, text);
+        }
+    }
+
+    /// Sends a browser chat's result to the chat that made it, which goes on from there.
+    fn report_back(&mut self, parent: u64, text: String) {
+        let Some(p) = self.task_mut(parent).filter(|p| !p.archived && p.column != Column::Done) else { return };
+        p.push(Kind::You, &text);
+        self.deliver(parent, text);
     }
 
     fn save_now(&mut self) {

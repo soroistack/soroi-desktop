@@ -26,7 +26,7 @@ use eframe::egui;
 
 const USAGE: &str = "usage: soroi-dispatch [--theme <name>] [--demo] [--open <task>] [--new] [--resets]
        soroi-dispatch --list
-       soroi-dispatch --spawn [--title <title>] [<prompt>]
+       soroi-dispatch --spawn [--browser] [--title <title>] [<prompt>]
 
   --theme    system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
              catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
@@ -37,6 +37,8 @@ const USAGE: &str = "usage: soroi-dispatch [--theme <name>] [--demo] [--open <ta
   --list     Prints the board as text and exits.
   --spawn    Adds a task that starts at once, in the current folder. The prompt comes from the
              argument or stdin. Claude uses it for \"make another chat for this\".
+             --browser makes it a browser chat: Claude in Chrome on, Code Mode off. Its
+             result goes back to the chat that made it.
 
 Board keys: n new task, arrows or hjkl move, Enter open, Tab next card that needs you,
 y allow, a always allow, d deny, s start, x stop or archive, Shift+arrows move a card, t theme.
@@ -116,7 +118,8 @@ fn icon() -> Option<egui::IconData> {
 fn spawn(args: &[String]) -> Result<(), String> {
     let mut title = None;
     let mut words = Vec::new();
-    let mut it = args.iter().filter(|a| *a != "--spawn");
+    let browser = args.iter().any(|a| a == "--browser");
+    let mut it = args.iter().filter(|a| *a != "--spawn" && *a != "--browser");
     while let Some(a) = it.next() {
         if a == "--title" {
             title = Some(it.next().ok_or("--title needs a value")?.clone());
@@ -134,7 +137,8 @@ fn spawn(args: &[String]) -> Result<(), String> {
     }
     let title = title.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| model::title_from(prompt));
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
-    let mut task = serde_json::json!({ "title": title.trim(), "cwd": cwd, "prompt": prompt, "start": true });
+    let mut task =
+        serde_json::json!({ "title": title.trim(), "cwd": cwd, "prompt": prompt, "start": true, "browser": browser });
     if let Ok(login) = std::env::var("DISPATCH_LOGIN")
         && !login.is_empty()
     {

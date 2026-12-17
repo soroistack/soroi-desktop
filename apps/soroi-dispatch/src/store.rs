@@ -169,7 +169,7 @@ pub fn serialize(b: &Board) -> String {
                 })),
                 "column": t.column.key(), "need": t.need.key(), "status": t.status,
                 "created": t.created, "updated": t.updated, "entered": t.entered, "cost": t.cost, "context": t.context, "window": t.window, "archived": t.archived, "cleanup": t.cleanup, "cleanup_session": t.cleanup_session,
-                "left": t.left, "swept": t.swept,
+                "left": t.left, "swept": t.swept, "browser": t.browser, "from": t.from,
                 "agents": t.agents.iter().map(agent_json).collect::<Vec<_>>(),
                 "log": t.log.iter().map(|e| json!([e.kind.key(), e.text])).collect::<Vec<_>>(),
             })
@@ -279,6 +279,8 @@ pub fn parse(text: &str) -> Board {
                 swept: strings(o, "swept"),
                 left: strings(o, "left"),
                 agents: o.get("agents").and_then(Value::as_array).into_iter().flatten().map(agent).collect(),
+                browser: o.get("browser").and_then(Value::as_bool).unwrap_or_default(),
+                from: o.get("from").and_then(Value::as_u64).unwrap_or_default(),
                 // A permission question stays open while its turn runs, also across restarts.
                 ask: o.get("ask").filter(|a| a.is_object()).map(|a| Ask {
                     request_id: s(a, "request_id"),
@@ -331,6 +333,10 @@ mod tests {
         t.set(Column::NeedsYou, Need::Failed, "pnpm missing");
         t.push(Kind::You, "Fix the flaky login test");
         t.push(Kind::Tool, "Bash  pnpm test");
+        t.push_script("Read  a.rs");
+        t.push_script("Edit  a.rs");
+        t.browser = true;
+        t.from = 3;
         t.cost = 0.25;
         t.cleanup = true;
         t.cleanup_session = Some("def".into());
@@ -358,6 +364,7 @@ mod tests {
             cleaned: vec![Cleaned { title: "Old".into(), at: crate::format::now() - 60 }],
         };
         assert_eq!(parse(&serialize(&b)), b);
+        assert_eq!(b.tasks[0].log.last().map(|e| e.text.as_str()), Some("Read  a.rs\nEdit  a.rs"));
         b.cleaned.insert(0, Cleaned { title: "Gone".into(), at: crate::format::now() - CLEANED_FOR });
         assert_eq!(parse(&serialize(&b)).cleaned.len(), 1);
         assert_eq!(b.recently_cleaned(crate::format::now()).count(), 1);

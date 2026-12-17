@@ -43,6 +43,8 @@ pub enum Kind {
     Tool,
     Error,
     Note,
+    /// The tool calls of Code Mode scripts in a row, one `<tool>  <summary>` line each.
+    Script,
     /// Where a turn left the card: `<column>\t<need>\t<status>`. It stays at that point of the chat.
     Outcome,
 }
@@ -55,12 +57,15 @@ impl Kind {
             Kind::Tool => "tool",
             Kind::Error => "error",
             Kind::Note => "note",
+            Kind::Script => "script",
             Kind::Outcome => "outcome",
         }
     }
 
     pub fn from_key(s: &str) -> Option<Kind> {
-        [Kind::You, Kind::Claude, Kind::Tool, Kind::Error, Kind::Note, Kind::Outcome].into_iter().find(|k| k.key() == s)
+        [Kind::You, Kind::Claude, Kind::Tool, Kind::Error, Kind::Note, Kind::Script, Kind::Outcome]
+            .into_iter()
+            .find(|k| k.key() == s)
     }
 }
 
@@ -217,6 +222,10 @@ pub struct Task {
     pub swept: Vec<String>,
     /// Sub-agents Claude started in this chat, oldest first.
     pub agents: Vec<Agent>,
+    /// A browser chat: Code Mode off and Claude in Chrome on, since Claude Code turns the browser off in Code Mode.
+    pub browser: bool,
+    /// The chat that made this one with `--spawn`. 0: none. A browser chat sends its result there.
+    pub from: u64,
     /// Not saved: a permission question lives only as long as its process.
     pub ask: Option<Ask>,
 }
@@ -272,7 +281,7 @@ impl Task {
                 .log
                 .iter()
                 .rev()
-                .find(|e| !matches!(e.kind, Kind::Outcome | Kind::Tool))
+                .find(|e| !matches!(e.kind, Kind::Outcome | Kind::Tool | Kind::Script))
                 .is_some_and(|e| matches!(e.kind, Kind::Claude | Kind::Error) && signed_out(&e.text))
     }
 
@@ -309,6 +318,8 @@ impl Task {
             left: Vec::new(),
             swept: Vec::new(),
             agents: Vec::new(),
+            browser: false,
+            from: 0,
             ask: None,
         }
     }
@@ -378,6 +389,17 @@ impl Task {
         self.log.push(Entry { kind, text });
         if self.log.len() > LOG_MAX {
             self.log.drain(..self.log.len() - LOG_MAX);
+        }
+    }
+
+    /// Adds a Code Mode tool call to the script entry at the end of the chat, or starts one.
+    pub fn push_script(&mut self, line: &str) {
+        match self.log.last_mut() {
+            Some(e) if e.kind == Kind::Script && e.text.chars().count() < ENTRY_MAX => {
+                e.text.push('\n');
+                e.text.push_str(line.trim_end());
+            }
+            _ => self.push(Kind::Script, line),
         }
     }
 

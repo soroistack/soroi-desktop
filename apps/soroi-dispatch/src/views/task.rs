@@ -124,7 +124,10 @@ fn status(ui: &mut Ui, t: &Theme, task: &Task, usage: Option<Usage>) {
     let y = r.center().y;
     let x = context(p, t, task, pos2(r.max.x - 2.0, y));
     let gap = if x < r.max.x - 2.0 { 24.0 } else { 0.0 };
-    let left = if task.agents.is_empty() { r.min.x } else { r.min.x + 260.0 };
+    let mode = if task.browser { "Browser chat" } else { "Code Mode" };
+    let mode_end =
+        parts::text(p, pos2(r.min.x + 6.0, y), Align2::LEFT_CENTER, mode, W::MonoMedium, 11.0, t.subtle).max.x;
+    let left = if task.agents.is_empty() { mode_end + 16.0 } else { mode_end + 276.0 };
     if let Some(u) = usage {
         limits(p, t, u, pos2(x - gap, y), left);
     }
@@ -139,7 +142,7 @@ fn status(ui: &mut Ui, t: &Theme, task: &Task, usage: Option<Usage>) {
         _ if n == 1 => ("1 sub-agent working  Ctrl G".to_string(), t.readable(t.iris, t.base)),
         b => (format!("{b} of {n} sub-agents working  Ctrl G"), t.readable(t.iris, t.base)),
     };
-    parts::text(p, pos2(r.min.x + 6.0, y), Align2::LEFT_CENTER, &label, W::MonoMedium, 11.0, c);
+    parts::text(p, pos2(mode_end + 16.0, y), Align2::LEFT_CENTER, &label, W::MonoMedium, 11.0, c);
 }
 
 /// The task login's limits, ending at `right_center`: `5h ▬▬▬ 16% 1h 30m  7d ▬▬▬ 45% Thu 10:00`.
@@ -252,7 +255,7 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
         let mut mine = Vec::new();
         let mut prev: Option<Kind> = None;
         for (i, e) in task.log.iter().enumerate() {
-            let small = |k: Kind| matches!(k, Kind::Tool | Kind::Error | Kind::Note);
+            let small = |k: Kind| matches!(k, Kind::Tool | Kind::Script | Kind::Error | Kind::Note);
             let tight = prev.is_some_and(small) && small(e.kind);
             ui.add_space(if tight { 2.0 } else { 12.0 });
             match e.kind {
@@ -277,6 +280,7 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
                     }
                 }
                 Kind::Tool => tool(ui, t, &e.text),
+                Kind::Script => script(ui, t, &e.text),
                 Kind::Error => {
                     ui.label(RichText::new(&e.text).font(font(W::Mono, SMALL)).color(t.readable(t.love, t.base)));
                 }
@@ -384,6 +388,40 @@ fn tool(ui: &mut Ui, t: &Theme, text: &str) {
         job.wrap.max_width = ui.available_width();
         ui.label(job);
     });
+}
+
+/// Code Mode tool calls in one row: `Code Mode  12 tools  Edit 5 · Bash 5 · Read 2`. Hover lists them.
+fn script(ui: &mut Ui, t: &Theme, text: &str) {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut counts: Vec<(&str, usize)> = Vec::new();
+    for l in &lines {
+        let name = l.split_once("  ").map_or(*l, |(n, _)| n);
+        match counts.iter_mut().find(|(n, _)| *n == name) {
+            Some(c) => c.1 += 1,
+            None => counts.push((name, 1)),
+        }
+    }
+    counts.sort_by_key(|c| std::cmp::Reverse(c.1));
+    let n = lines.len();
+    let by_tool = counts.iter().map(|(name, c)| format!("{name} {c}")).collect::<Vec<_>>().join(" · ");
+    let frame =
+        egui::Frame::NONE.fill(t.surface).corner_radius(8).inner_margin(Margin::symmetric(12, 8)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let mut job = egui::text::LayoutJob::default();
+            let mono = |w, c| egui::TextFormat::simple(font(w, SMALL), c);
+            job.append("Code Mode", 0.0, mono(W::MonoMedium, t.readable(t.iris, t.surface)));
+            let count = format!("{n} tool{}", if n == 1 { "" } else { "s" });
+            job.append(&count, SMALL * 1.2, mono(W::MonoMedium, t.text));
+            job.append(&by_tool, SMALL * 1.2, mono(W::Mono, t.muted));
+            job.wrap.max_width = ui.available_width();
+            ui.label(job);
+        });
+    let shown = lines.len().saturating_sub(40);
+    let mut list = lines[shown..].join("\n");
+    if shown > 0 {
+        list = format!("{shown} more before\n{list}");
+    }
+    frame.response.on_hover_text(list);
 }
 
 fn you(ui: &mut Ui, t: &Theme, app: &mut App, text: &str) -> Rect {

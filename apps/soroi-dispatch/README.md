@@ -42,6 +42,13 @@ and says in one line what it needs from you. Keyboard only.
 - **Another chat**: tell Claude "make another chat for this". Claude writes a brief and runs
   `soroi-dispatch --spawn`, which adds a new card that starts at once in Claude's folder, on the
   same login. The current chat stays open, and both chats note the other's number.
+- **Browser chat**: chats run in Code Mode, where Claude Code turns Claude in Chrome off. When a
+  step needs a browser, Claude runs `soroi-dispatch --spawn --browser`: a new card with Chrome on
+  and Code Mode off works on it in the background, and its result comes back to the first chat
+  as a message.
+- **Code Mode rows**: the tool calls of Code Mode scripts show as one row with a count per tool.
+  Hover lists them. The line under the reply box says whether the chat runs in Code Mode or is a
+  browser chat.
 - **Local**: tasks are saved in `~/.local/share/soroi-dispatch/tasks.json`. Nothing syncs.
 - **Cleanup**: a card that stays in Done for 7 days (Settings: 1, 3, 7, 14 days or never) is
   cleaned up by Dispatch itself, with no Claude turn and no tokens. Every command a task runs
