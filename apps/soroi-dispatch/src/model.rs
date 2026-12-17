@@ -264,6 +264,18 @@ impl Task {
         self.column == Column::NeedsYou && self.need == Need::Failed && self.job.is_empty() && !own_fail
     }
 
+    /// The last turn ended because the login's sign-in expired. Notes after it, like "Signed in
+    /// again", end that.
+    pub fn signed_out(&self) -> bool {
+        self.column == Column::NeedsYou
+            && self
+                .log
+                .iter()
+                .rev()
+                .find(|e| !matches!(e.kind, Kind::Outcome | Kind::Tool))
+                .is_some_and(|e| matches!(e.kind, Kind::Claude | Kind::Error) && signed_out(&e.text))
+    }
+
     pub fn new(id: u64, title: &str, cwd: PathBuf, prompt: &str) -> Task {
         let now = format::now();
         Task {
@@ -564,6 +576,16 @@ pub fn background_job(text: &str) -> Option<String> {
     (!id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')).then(|| id.to_string())
 }
 
+/// A Claude Code error that only a new sign-in fixes, like "Failed to authenticate: this login
+/// reached its time limit" or "Session expired. Please run /login". Only a short one-line text,
+/// so a reply that talks about these errors does not count.
+pub fn signed_out(text: &str) -> bool {
+    let t = text.trim();
+    t.len() < 400
+        && !t.contains('\n')
+        && (t.starts_with("Failed to authenticate:") || t.contains("Please run /login") || t.contains("`claude auth login`"))
+}
+
 /// The id of a `ticket:` line, like `KAA-50`. Only its first word, so a title after it stays out.
 fn ticket_of(line: &str) -> Option<String> {
     let v = tagged(line, "ticket:")?;
@@ -742,6 +764,20 @@ mod tests {
         assert!(t.cut_off());
         t.job = "abc".into();
         assert!(!t.cut_off());
+    }
+
+    #[test]
+    fn signed_out_only_on_sign_in_errors() {
+        let mut t = Task::new(1, "t", PathBuf::from("/tmp"), "p");
+        t.push(Kind::You, "p");
+        t.push(Kind::Claude, "Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in again");
+        t.finish_turn("Failed to authenticate: this login reached its time limit and cannot be renewed.");
+        assert!(t.signed_out());
+        t.push(Kind::Note, "Signed in to claudep again");
+        assert!(!t.signed_out());
+        assert!(signed_out("Session expired. Please run /login to sign in again."));
+        assert!(!signed_out("Failed to authenticate. API Error: 400 duplicate tool_use ID in conversation history."));
+        assert!(!signed_out("Fixed it.\nThe error said \"Failed to authenticate: ...\""));
     }
 
     #[test]

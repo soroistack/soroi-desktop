@@ -1,6 +1,8 @@
 //! Claude Code logins. Each one is a `CLAUDE_CONFIG_DIR`, or none for plain `claude`.
 
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
@@ -62,6 +64,41 @@ impl Account {
 }
 
 /// Tokens in the session's context after its last main reply, read from the end of its file.
+/// Runs `claude auth login` for the login. Claude Code opens the browser and waits for the sign-in
+/// there. Stops it after 10 minutes. Returns the last line of its output on failure.
+pub fn sign_in(program: &str, account: &Account, home: &Path) -> Result<(), String> {
+    let mut cmd = Command::new(program);
+    match &account.dir {
+        Some(d) => cmd.env("CLAUDE_CONFIG_DIR", d),
+        None => cmd.env_remove("CLAUDE_CONFIG_DIR"),
+    };
+    let mut child = cmd
+        .args(["auth", "login"])
+        .current_dir(home)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .env_remove("CLAUDECODE")
+        .env_remove("CLAUDE_CODE_ENTRYPOINT")
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    let start = Instant::now();
+    while child.try_wait().map_err(|e| e.to_string())?.is_none() {
+        if start.elapsed() > Duration::from_secs(600) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("no sign-in in 10 minutes".into());
+        }
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    Err(text.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("claude auth login failed").to_string())
+}
+
 pub fn last_context(file: &Path) -> Option<u64> {
     use std::io::{Read, Seek, SeekFrom};
     let mut f = std::fs::File::open(file).ok()?;

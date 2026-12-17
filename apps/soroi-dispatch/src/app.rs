@@ -331,6 +331,8 @@ pub struct App {
     pub updating: bool,
     update_rx: Receiver<Update>,
     update_tx: Sender<Update>,
+    /// Logins that wait for you to sign in again in the browser.
+    pub signing_in: HashSet<String>,
     /// When the last update check started. None: never.
     update_at: Option<Instant>,
     pub demo: bool,
@@ -492,6 +494,7 @@ impl App {
             updating: false,
             update_rx,
             update_tx,
+            signing_in: HashSet::new(),
             update_at: None,
             demo: opts.demo,
             toast: None,
@@ -1537,7 +1540,9 @@ impl App {
     /// Sends "continue" to a turn that stopped early, for example on the usage limit or a lost connection.
     pub fn go_on(&mut self, id: u64) {
         let Some(t) = self.task(id) else { return };
-        if !t.started() {
+        if t.signed_out() && !self.in_turn(id) {
+            self.sign_in(id);
+        } else if !t.started() {
             self.start(id);
         } else if !t.job.is_empty() {
             self.take_over(id);
@@ -1551,6 +1556,25 @@ impl App {
             }
             self.deliver(id, "continue".into());
         }
+    }
+
+    /// Runs `claude auth login` for the task's login. Once you have signed in, the task goes on.
+    fn sign_in(&mut self, id: u64) {
+        let Some(t) = self.task(id) else { return };
+        let account = self.account_of(t).clone();
+        let wait = format!("Sign in to {} in the browser. The task goes on after that.", account.shown());
+        if !self.signing_in.insert(account.name.clone()) {
+            self.say(&wait);
+            return;
+        }
+        self.say(&wait);
+        let (tx, ctx, program, home) =
+            (self.update_tx.clone(), self.ctx.clone(), self.settings.program(), self.home.clone());
+        std::thread::spawn(move || {
+            let result = accounts::sign_in(&program, &account, &home);
+            let _ = tx.send(Update::SignedIn { login: account.name, task: id, result });
+            ctx.request_repaint();
+        });
     }
 
     /// Done means the whole task is ready, so only you put a card there.
@@ -1920,6 +1944,26 @@ impl App {
                         Err(e) => self.say(&format!("Claude Code did not update: {e}")),
                     }
                 }
+                Update::SignedIn { login, task, result } => {
+                    self.signing_in.remove(&login);
+                    if let Err(e) = result {
+                        self.say(&format!("Sign-in to {login} did not finish: {}", format::line(&e, 120)));
+                        continue;
+                    }
+                    self.dirty = true;
+                    let mut goes_on = false;
+                    for t in self.board.tasks.iter_mut().filter(|t| t.account == login && t.signed_out()) {
+                        t.push(Kind::Note, &format!("Signed in to {login} again"));
+                        if t.id == task {
+                            goes_on = true;
+                        } else {
+                            t.set(Column::NeedsYou, Need::Failed, "Signed in again. Ctrl R goes on.");
+                        }
+                    }
+                    if goes_on {
+                        self.go_on(task);
+                    }
+                }
             }
         }
         if self.demo || self.updating || self.update_at.is_some_and(|at| at.elapsed() < Duration::from_secs(3600)) {
@@ -2147,6 +2191,9 @@ impl App {
                     t.set(Column::NeedsYou, Need::Question, "Stopped. Reply to go on.");
                     stopped = stopping;
                 } else if let Some(why) = limited.filter(|_| error) {
+                    t.set(Column::NeedsYou, Need::Failed, &why);
+                } else if crate::model::signed_out(&text) {
+                    let why = format!("{} is signed out. Ctrl R signs in again.", t.account);
                     t.set(Column::NeedsYou, Need::Failed, &why);
                 } else if error && text.trim().is_empty() {
                     t.set(Column::NeedsYou, Need::Failed, "Claude Code reported an error. Reply to try again.");
@@ -2976,6 +3023,8 @@ enum Update {
     Found(Option<String>),
     /// `claude update` ended.
     Done(Result<(), String>),
+    /// `claude auth login` for a login ended. `task` is the one you signed in from.
+    SignedIn { login: String, task: u64, result: Result<(), String> },
 }
 
 /// Takes a key press with exactly these modifiers. egui's own `consume_key` also matches with Shift held.
