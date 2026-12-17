@@ -252,10 +252,10 @@ fn smooth(ui: &mut Ui, id: Id, add: impl FnOnce(&mut Ui)) {
     ui.allocate_exact_size(vec2(w, h), Sense::hover());
 }
 
-/// The files that download now, then the latest finished ones: name, a bar, the size, the speed and the
+/// At most five rows: the files that download now, then the latest finished ones. Each row has the name, a bar, the size, the speed and the
 /// percent. Rows keep the order the files started in, so they do not jump between frames.
 fn downloads(ui: &mut Ui, t: &Theme, p: &Progress) {
-    let slots = p.items.len().clamp(1, 5);
+    let slots = p.downloads.len().clamp(1, 5);
     let mut rows: Vec<usize> = (0..p.downloads.len()).filter(|&i| p.downloads[i].pct < 100).take(slots).collect();
     let room = slots - rows.len();
     rows.extend((0..p.downloads.len()).rev().filter(|&i| p.downloads[i].pct == 100).take(room));

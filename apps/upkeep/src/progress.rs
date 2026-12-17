@@ -254,11 +254,8 @@ impl Progress {
         }
         if s != self.stage {
             self.step = None;
-            // A file row left from the download stage would show for the rest of the job.
-            if self.stage == Stage::Download {
-                self.downloads.clear();
-                self.total = None;
-            }
+            // The file rows show until the job moves on, so they would stay for the rest of the job.
+            self.end_downloads();
         }
         self.stage = s;
         true
@@ -341,9 +338,15 @@ impl Progress {
         }
     }
 
-    /// The view shows the file rows: in the download stage, and while a source file of a build downloads.
+    /// The view shows the file rows from the first bar until the downloads end. Finished files stay, so
+    /// AUR sources, which download one after another, do not close and open the rows for each file.
     pub fn downloading(&self) -> bool {
-        (self.stage == Stage::Download && !self.downloads.is_empty()) || self.downloads.iter().any(|d| d.pct < 100)
+        !self.downloads.is_empty()
+    }
+
+    fn end_downloads(&mut self) {
+        self.downloads.clear();
+        self.total = None;
     }
 
     pub fn feed(&mut self, line: &str) {
@@ -457,6 +460,7 @@ impl Progress {
             }
             self.fetching = None;
             self.go(Stage::Build);
+            self.end_downloads();
             self.step = None;
             self.start(&name, State::Built);
         }
@@ -466,6 +470,10 @@ impl Progress {
             return;
         }
         if self.stage == Stage::Build && l.starts_with("==> ") {
+            // makepkg alone downloads the sources inside the build.
+            if l.starts_with("==> Extracting sources") {
+                self.end_downloads();
+            }
             self.now = l.trim_start_matches("==> ").trim_end_matches("...").to_string();
             return;
         }
@@ -690,6 +698,23 @@ mod tests {
         p.feed("==> Making package: soroi-headroom-bin 0.5.1-1 (Tue Dec 15 00:30:00 2026)");
         p.feed("==> Checking runtime dependencies...");
         assert_eq!((p.stage, p.items[0].state), (Stage::Build, State::Active));
+        assert!(!p.downloading());
+    }
+
+    /// Two AUR packages: yay fetches their sources one after another. Both rows stay until the builds start.
+    #[test]
+    fn aur_downloads_stay_until_the_build() {
+        let mut p = Progress::new(Plan::Aur);
+        let done = |f: &str| parse_curl("100  6.03M 100  6.03M   0      0  4.89M      0   00:01   00:01              0", f).unwrap();
+        for (pkg, file) in [("soroi-dayglass-bin", "dayglass.tar.gz"), ("soroi-dispatch-bin", "dispatch.tar.gz")] {
+            p.feed(&format!("==> Making package: {pkg} 0.1.0-1 (Thu Dec 17 23:24:00 2026)"));
+            p.feed("==> Retrieving sources...");
+            p.bar(done(file));
+            assert!(p.downloading());
+        }
+        assert_eq!(p.downloads.len(), 2);
+        p.feed("==> Making package: soroi-dayglass-bin 0.1.0-1 (Thu Dec 17 23:24:10 2026)");
+        p.feed("==> Checking runtime dependencies...");
         assert!(!p.downloading());
     }
 
