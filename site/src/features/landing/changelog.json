@@ -1248,6 +1248,11 @@
   ],
   "moorings": [
     {
+      "version": "0.4.3",
+      "date": "2026-12-18",
+      "changes": []
+    },
+    {
       "version": "0.4.2",
       "date": "2026-12-15",
       "changes": []
