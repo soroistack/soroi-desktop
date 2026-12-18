@@ -112,6 +112,13 @@ pub fn open_command(program: &str, account: &Account, folder: &Path) -> Result<S
         env = format!("CLAUDE_CONFIG_DIR={} ", quote(&d.to_string_lossy()));
     }
     let line = format!("cd {} && {env}{} /limit-reset", quote(&folder.to_string_lossy()), quote(program));
+    // A plain `claude` login must not take Dispatch's own CLAUDE_CONFIG_DIR, if it has one.
+    let line = if account.dir.is_none() { format!("unset CLAUDE_CONFIG_DIR; {line}") } else { line };
+    terminal(&line)
+}
+
+/// Opens a terminal that runs `line` in sh. Returns the terminal's name.
+pub fn terminal(line: &str) -> Result<String, String> {
     if cfg!(target_os = "macos") {
         let script = format!(
             "tell application \"Terminal\" to do script \"{}\"\ntell application \"Terminal\" to activate",
@@ -119,12 +126,10 @@ pub fn open_command(program: &str, account: &Account, folder: &Path) -> Result<S
         );
         return run("osascript", &["-e".into(), script]).map(|()| "Terminal".into());
     }
-    // A plain `claude` login must not take Dispatch's own CLAUDE_CONFIG_DIR, if it has one.
-    let shell = if account.dir.is_none() { format!("unset CLAUDE_CONFIG_DIR; {line}") } else { line };
     let Some(term) = soroi_desktop_terminal::find() else {
-        return Err(format!("No terminal found. Run this yourself: {}", shell.trim_start_matches("unset CLAUDE_CONFIG_DIR; ")));
+        return Err(format!("No terminal found. Run this yourself: {line}"));
     };
-    let argv = term.run(&["sh".into(), "-c".into(), shell]);
+    let argv = term.run(&["sh".into(), "-c".into(), line.into()]);
     run(&argv[0], &argv[1..]).map(|()| term.name().to_string())
 }
 
@@ -140,7 +145,7 @@ fn run(program: &str, args: &[String]) -> Result<(), String> {
 }
 
 /// Single quotes for sh.
-fn quote(s: &str) -> String {
+pub fn quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 

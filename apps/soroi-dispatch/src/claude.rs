@@ -31,10 +31,12 @@ ready for a check and marks the task done only when all of it is ready, so name 
 still open (like the release) in the result line.\n\
 When the user can look at what you made (a page, a UI change, a picture, a document), add one line \
 for each thing to look at, at most 3, just before the last line:\n\
-preview: <URL or absolute file path>\n\
+preview: <URL, absolute file path or shell command>\n\
 Give the URL of a running dev server or of the deployed page, or the path of the HTML file, \
-document or report, when there is one. Give a PNG screenshot only for a small visual change with \
-nothing else to open. Your newest preview lines replace all older ones, so repeat one that still \
+document or report, when there is one. For a desktop app, CLI or TUI, give the shell command that \
+starts it: Dispatch runs it in a terminal in the task's folder. Give a PNG screenshot only for a \
+small visual change with nothing else to open. Put the newest thing first: the user's preview key \
+opens the first line. Your newest preview lines replace all older ones, so repeat one that still \
 counts. Point only at what already exists: a preview line never needs an extra tool, skill or \
 review step. Leave it out when there is nothing to look at.\n\
 When you learn that the task belongs to an issue or ticket (from the user, a branch name, a commit, \

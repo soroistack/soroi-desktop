@@ -574,15 +574,31 @@ impl App {
             .clone()
     }
 
-    /// Opens the task's newest preview in the browser or the default viewer. A page beats a picture.
+    /// Opens the first of Claude's newest preview lines. Claude puts the newest thing first.
     pub fn open_preview(&mut self, id: u64) {
-        match self.task(id).and_then(|t| crate::model::main_preview(&t.previews).cloned()) {
-            Some(p) => {
-                views::markdown::open(&p);
-                self.say(&format!("Opening {}", format::line(&p, 60)));
-            }
+        let shots = self.task(id).map(|t| t.previews.clone()).unwrap_or_default();
+        match shots.first() {
+            Some(p) => self.open_shot(id, p, &shots),
             None => self.say("Claude gave no preview for this task"),
         }
+    }
+
+    /// Opens one preview line of `shots`: a command in a terminal in the task's folder, a picture
+    /// in a folder with only the pictures of `shots`, anything else in the browser or default app.
+    pub fn open_shot(&mut self, id: u64, p: &str, shots: &[String]) {
+        if crate::model::is_command(p) {
+            let cwd = self.task(id).map(|t| t.cwd.to_string_lossy().to_string()).unwrap_or_default();
+            // The shell stays open after the command, so its output stays readable.
+            let line = format!("cd {} && {p}; exec \"${{SHELL:-sh}}\"", crate::resets::quote(&cwd));
+            match crate::resets::terminal(&line) {
+                Ok(term) => self.say(&format!("Running {} in {term}", format::line(p, 50))),
+                Err(e) => self.say(&e),
+            }
+            return;
+        }
+        let at = crate::model::is_image(p).then(|| picture_set(id, p, shots)).flatten();
+        views::markdown::open(&at.map_or(p.to_string(), |a| a.to_string_lossy().to_string()));
+        self.say(&format!("Opening {}", format::line(p, 60)));
     }
 
     pub fn usage(&self, account: &str) -> Option<Usage> {
@@ -3026,6 +3042,27 @@ fn preview_dir(id: u64) -> Option<std::path::PathBuf> {
     let dir = cache_dir("previews", id)?;
     std::fs::create_dir_all(&dir).ok()?;
     Some(dir)
+}
+
+/// Links the pictures of `shots` into `previews/<id>/latest`, numbered in Claude's order, so the
+/// image viewer pages only through them and not through older screenshots. Returns the link to `p`.
+fn picture_set(id: u64, p: &str, shots: &[String]) -> Option<std::path::PathBuf> {
+    let dir = cache_dir("previews", id)?.join("latest");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).ok()?;
+    let mut opened = None;
+    for (i, s) in shots.iter().filter(|s| crate::model::is_image(s)).enumerate() {
+        let from = std::path::Path::new(s);
+        let Some(name) = from.file_name() else { continue };
+        let to = dir.join(format!("{}-{}", i + 1, name.to_string_lossy()));
+        if std::fs::hard_link(from, &to).is_err() && std::fs::copy(from, &to).is_err() {
+            continue;
+        }
+        if s == p {
+            opened = Some(to);
+        }
+    }
+    opened
 }
 
 /// Reads a PNG file into an image egui can show. None for other files and for huge pictures.

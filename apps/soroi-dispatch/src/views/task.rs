@@ -276,7 +276,7 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
                     let shots = crate::model::previews(&e.text);
                     if !shots.is_empty() {
                         ui.add_space(10.0);
-                        previews(ui, t, &shots, app);
+                        previews(ui, t, &shots, app, task.id);
                     }
                 }
                 Kind::Tool => tool(ui, t, &e.text),
@@ -346,7 +346,7 @@ fn working(ui: &mut Ui, t: &Theme, task: &Task) {
 }
 
 /// What Claude gave to look at: PNG files as pictures, the rest as links. A click opens it.
-fn previews(ui: &mut Ui, t: &Theme, shots: &[String], app: &mut App) {
+fn previews(ui: &mut Ui, t: &Theme, shots: &[String], app: &mut App, id: u64) {
     egui::Frame::NONE.fill(t.surface).corner_radius(10).inner_margin(Margin::same(12)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 8.0;
@@ -361,16 +361,22 @@ fn previews(ui: &mut Ui, t: &Theme, shots: &[String], app: &mut App) {
                 let img = egui::Image::new(&tex).fit_to_exact_size(size * scale).corner_radius(6);
                 let resp = ui.add(img.sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand);
                 if resp.clicked() {
-                    super::markdown::open(p);
+                    app.open_shot(id, p, shots);
                 }
             }
-            let shown = if p.starts_with('/') { format::tilde(std::path::Path::new(p)) } else { p.clone() };
+            let shown = if p.starts_with('/') {
+                format::tilde(std::path::Path::new(p))
+            } else if crate::model::is_command(p) {
+                format!("$ {p}")
+            } else {
+                p.clone()
+            };
             let link = RichText::new(format!("{shown}  \u{2197}"))
                 .font(font(W::Mono, SMALL))
                 .color(t.readable(t.iris, t.surface));
             let resp = ui.add(egui::Label::new(link).sense(Sense::click()).truncate());
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                super::markdown::open(p);
+                app.open_shot(id, p, shots);
             }
         }
     });
