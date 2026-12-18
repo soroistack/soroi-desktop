@@ -390,7 +390,7 @@ fn tool(ui: &mut Ui, t: &Theme, text: &str) {
     });
 }
 
-/// Code Mode tool calls in one row: `Code Mode  12 tools  Edit 5 · Bash 5 · Read 2`. Hover lists them.
+/// Code Mode tool calls in one row: `Code Mode  12 tools  Edit 5 · Bash 5 · Read 2`.
 fn script(ui: &mut Ui, t: &Theme, text: &str) {
     let lines: Vec<&str> = text.lines().collect();
     let mut counts: Vec<(&str, usize)> = Vec::new();
@@ -404,24 +404,17 @@ fn script(ui: &mut Ui, t: &Theme, text: &str) {
     counts.sort_by_key(|c| std::cmp::Reverse(c.1));
     let n = lines.len();
     let by_tool = counts.iter().map(|(name, c)| format!("{name} {c}")).collect::<Vec<_>>().join(" · ");
-    let frame =
-        egui::Frame::NONE.fill(t.surface).corner_radius(8).inner_margin(Margin::symmetric(12, 8)).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            let mut job = egui::text::LayoutJob::default();
-            let mono = |w, c| egui::TextFormat::simple(font(w, SMALL), c);
-            job.append("Code Mode", 0.0, mono(W::MonoMedium, t.readable(t.iris, t.surface)));
-            let count = format!("{n} tool{}", if n == 1 { "" } else { "s" });
-            job.append(&count, SMALL * 1.2, mono(W::MonoMedium, t.text));
-            job.append(&by_tool, SMALL * 1.2, mono(W::Mono, t.muted));
-            job.wrap.max_width = ui.available_width();
-            ui.label(job);
-        });
-    let shown = lines.len().saturating_sub(40);
-    let mut list = lines[shown..].join("\n");
-    if shown > 0 {
-        list = format!("{shown} more before\n{list}");
-    }
-    frame.response.on_hover_text(list);
+    egui::Frame::NONE.fill(t.surface).corner_radius(8).inner_margin(Margin::symmetric(12, 8)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let mut job = egui::text::LayoutJob::default();
+        let mono = |w, c| egui::TextFormat::simple(font(w, SMALL), c);
+        job.append("Code Mode", 0.0, mono(W::MonoMedium, t.readable(t.iris, t.surface)));
+        let count = format!("{n} tool{}", if n == 1 { "" } else { "s" });
+        job.append(&count, SMALL * 1.2, mono(W::MonoMedium, t.text));
+        job.append(&by_tool, SMALL * 1.2, mono(W::Mono, t.muted));
+        job.wrap.max_width = ui.available_width();
+        ui.label(job);
+    });
 }
 
 fn you(ui: &mut Ui, t: &Theme, app: &mut App, text: &str) -> Rect {
