@@ -3052,6 +3052,16 @@
   ],
   "tailor": [
     {
+      "version": "0.7.1",
+      "date": "2026-12-18",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Open the terminal picked in Tailor, else Tether, in all apps"
+        }
+      ]
+    },
+    {
       "version": "0.7.0",
       "date": "2026-12-15",
       "changes": [
