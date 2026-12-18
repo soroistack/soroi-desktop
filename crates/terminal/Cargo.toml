@@ -1,0 +1,11 @@
+[package]
+name = "soroi-desktop-terminal"
+version = "0.1.0"
+description = "Finds the terminal the Soroi Desktop apps open"
+publish = false
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+dirs.workspace = true

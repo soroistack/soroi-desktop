@@ -668,6 +668,7 @@ dependencies = [
  "serde_json",
  "soroi-desktop-mac",
  "soroi-desktop-report",
+ "soroi-desktop-terminal",
  "soroi-desktop-theme",
 ]
 
@@ -950,6 +951,7 @@ dependencies = [
  "sevenz-rust2",
  "soroi-desktop-mac",
  "soroi-desktop-report",
+ "soroi-desktop-terminal",
  "soroi-desktop-theme",
  "tar",
  "ureq",
@@ -2648,6 +2650,7 @@ dependencies = [
  "serde_json",
  "soroi-desktop-mac",
  "soroi-desktop-report",
+ "soroi-desktop-terminal",
  "soroi-desktop-theme",
  "tokio",
 ]
@@ -4569,6 +4572,7 @@ dependencies = [
  "serde_json",
  "soroi-desktop-mac",
  "soroi-desktop-report",
+ "soroi-desktop-terminal",
  "soroi-desktop-theme",
 ]
 
@@ -7405,6 +7409,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "soroi-desktop-terminal"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+]
+
+[[package]]
 name = "soroi-desktop-theme"
 version = "0.1.0"
 dependencies = [
@@ -7423,6 +7434,7 @@ dependencies = [
  "png",
  "serde_json",
  "soroi-desktop-report",
+ "soroi-desktop-terminal",
  "soroi-desktop-theme",
  "ureq",
 ]
@@ -8100,6 +8112,7 @@ dependencies = [
  "soroi-desktop-keys",
  "soroi-desktop-mac",
  "soroi-desktop-report",
+ "soroi-desktop-terminal",
  "soroi-desktop-theme",
 ]
 
@@ -8760,6 +8773,7 @@ dependencies = [
  "png",
  "serde_json",
  "soroi-desktop-report",
+ "soroi-desktop-terminal",
  "soroi-desktop-theme",
 ]
 

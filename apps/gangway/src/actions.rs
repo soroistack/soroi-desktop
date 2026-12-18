@@ -87,46 +87,9 @@ fn in_terminal(argv: &[String], _terminal: &str) -> Result<(), String> {
 
 #[cfg(not(target_os = "macos"))]
 fn in_terminal(argv: &[String], terminal: &str) -> Result<(), String> {
-    let own = std::env::var("TERMINAL").unwrap_or_default();
-    let known = [
-        terminal,
-        own.as_str(),
-        "xdg-terminal-exec",
-        "kitty",
-        "ghostty",
-        "foot",
-        "alacritty",
-        "wezterm",
-        "konsole",
-        "gnome-terminal",
-        "ptyxis",
-        "xterm",
-    ];
-    for t in known.iter().filter(|t| !t.trim().is_empty()) {
-        let mut words = crate::config::words(t);
-        let bin = words.remove(0);
-        if !crate::sources::on_path(&bin) && !std::path::Path::new(&bin).is_file() {
-            continue;
-        }
-        let mut full = vec![bin.clone()];
-        full.extend(words);
-        full.extend(run_flag(&bin).iter().map(|s| s.to_string()));
-        full.extend(argv.iter().cloned());
-        return detached(&full);
-    }
-    Err("No terminal found. Set terminal= in ~/.config/gangway/settings, or $TERMINAL.".into())
-}
-
-/// What a terminal wants before the command it runs.
-#[cfg(not(target_os = "macos"))]
-fn run_flag(bin: &str) -> &'static [&'static str] {
-    let name = std::path::Path::new(bin).file_name().and_then(|n| n.to_str()).unwrap_or(bin);
-    match name {
-        "kitty" | "foot" | "xdg-terminal-exec" => &[],
-        "wezterm" => &["start", "--"],
-        "gnome-terminal" | "ptyxis" | "kgx" => &["--"],
-        _ => &["-e"],
-    }
+    use soroi_desktop_terminal as term;
+    let t = term::parse(terminal).or_else(term::find).ok_or(term::MISSING)?;
+    detached(&t.run(argv))
 }
 
 /// Starts a program that outlives this window.
@@ -147,13 +110,6 @@ fn detached(argv: &[String]) -> Result<(), String> {
 
 #[cfg(all(test, not(target_os = "macos")))]
 mod tests {
-    #[test]
-    fn terminal_flags() {
-        assert!(super::run_flag("/usr/bin/kitty").is_empty());
-        assert_eq!(super::run_flag("alacritty"), ["-e"]);
-        assert_eq!(super::run_flag("wezterm"), ["start", "--"]);
-    }
-
     #[test]
     fn ssh_waits_only_on_its_own_errors() {
         let v = super::ssh_argv(&["web".into()]);

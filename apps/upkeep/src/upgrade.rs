@@ -2,37 +2,17 @@
 //! The terminal stays for people who want to answer pacman's questions themselves.
 #![cfg_attr(target_os = "macos", allow(dead_code, unused_imports))]
 
-use std::path::Path;
 use std::process::Command;
 use std::sync::mpsc::{self, Receiver};
 
 use eframe::egui;
 
-use crate::check::system;
 
 pub struct Terminal {
     pub name: String,
-    prog: String,
-    /// Arguments that go before the command, like `-e`.
-    before: Vec<&'static str>,
+    /// The terminal and its arguments, up to the command.
+    argv: Vec<String>,
 }
-
-fn args_for(name: &str) -> Option<Vec<&'static str>> {
-    Some(match name {
-        "kitty" => vec!["--title", "Upkeep"],
-        "foot" => vec!["--title", "Upkeep"],
-        "alacritty" => vec!["--title", "Upkeep", "-e"],
-        "ghostty" | "konsole" | "xterm" | "urxvt" | "st" | "terminator" | "tilix" => vec!["-e"],
-        "wezterm" => vec!["start", "--"],
-        // Without --wait, gnome-terminal returns at once and the check runs too early.
-        "gnome-terminal" => vec!["--wait", "--"],
-        "xfce4-terminal" => vec!["--disable-server", "-x"],
-        _ => return None,
-    })
-}
-
-const KNOWN: [&str; 12] =
-    ["kitty", "foot", "alacritty", "ghostty", "wezterm", "konsole", "gnome-terminal", "xfce4-terminal", "tilix", "terminator", "urxvt", "xterm"];
 
 /// macOS: every Homebrew job runs in the background, so Upkeep opens no terminal.
 #[cfg(target_os = "macos")]
@@ -40,18 +20,21 @@ pub fn find() -> Option<Terminal> {
     None
 }
 
-/// `$TERMINAL` first, then the common terminals in order.
 #[cfg(not(target_os = "macos"))]
 pub fn find() -> Option<Terminal> {
-    if let Ok(t) = std::env::var("TERMINAL") {
-        let prog = t.split_whitespace().next().unwrap_or_default().to_string();
-        let name = Path::new(&prog).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        if !name.is_empty() && (system::has(&prog) || Path::new(&prog).is_file()) {
-            let before = args_for(&name).unwrap_or_else(|| vec!["-e"]);
-            return Some(Terminal { name, prog, before });
-        }
-    }
-    KNOWN.iter().find(|n| system::has(n)).map(|n| Terminal { name: n.to_string(), prog: n.to_string(), before: args_for(n).unwrap_or_default() })
+    let t = soroi_desktop_terminal::find()?;
+    let name = t.name().to_string();
+    // Without --wait, gnome-terminal returns at once and the check runs too early.
+    let extra: &[&str] = match name.as_str() {
+        "kitty" | "foot" | "alacritty" => &["--title", "Upkeep"],
+        "gnome-terminal" => &["--wait"],
+        "xfce4-terminal" => &["--disable-server"],
+        _ => &[],
+    };
+    let mut argv = t.open();
+    argv.extend(extra.iter().map(|s| s.to_string()));
+    argv.extend(t.flag);
+    Some(Terminal { name, argv })
 }
 
 /// The shell script the terminal runs. It keeps the window open so the person can read the result.
@@ -65,8 +48,8 @@ pub fn script(cmd: &str, what: &str) -> String {
 
 /// Opens the terminal with `cmd`. The receiver gets the exit code when the window closes.
 pub fn run(term: &Terminal, cmd: &str, what: &str, ctx: egui::Context) -> Result<Receiver<Option<i32>>, String> {
-    let mut c = Command::new(&term.prog);
-    c.args(&term.before).arg("sh").arg("-c").arg(script(cmd, what));
+    let mut c = Command::new(&term.argv[0]);
+    c.args(&term.argv[1..]).arg("sh").arg("-c").arg(script(cmd, what));
     let mut child = c.spawn().map_err(|e| format!("cannot open {}: {e}", term.name))?;
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {

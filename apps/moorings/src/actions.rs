@@ -161,10 +161,9 @@ fn terminal(dir: &Path) -> Result<(), String> {
 
 #[cfg(not(target_os = "macos"))]
 fn terminal(dir: &Path) -> Result<(), String> {
-    let own = std::env::var("TERMINAL").unwrap_or_default();
-    let known = ["xdg-terminal-exec", own.as_str(), "kitty", "ghostty", "foot", "alacritty", "wezterm", "konsole"];
-    let found = known.iter().filter(|b| !b.is_empty()).find(|b| detached(b, &[], Some(dir)).is_ok());
-    found.map(|_| ()).ok_or_else(|| "no terminal found, set $TERMINAL".into())
+    let argv = soroi_desktop_terminal::find().ok_or(soroi_desktop_terminal::MISSING)?.open();
+    let args: Vec<&str> = argv[1..].iter().map(String::as_str).collect();
+    detached(&argv[0], &args, Some(dir))
 }
 
 #[cfg(test)]

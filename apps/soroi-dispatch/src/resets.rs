@@ -121,32 +121,11 @@ pub fn open_command(program: &str, account: &Account, folder: &Path) -> Result<S
     }
     // A plain `claude` login must not take Dispatch's own CLAUDE_CONFIG_DIR, if it has one.
     let shell = if account.dir.is_none() { format!("unset CLAUDE_CONFIG_DIR; {line}") } else { line };
-    let sh = || vec!["sh".to_string(), "-c".to_string(), shell.clone()];
-    for term in terminals() {
-        let args: Vec<String> = match term.as_str() {
-            "kitty" | "foot" | "xdg-terminal-exec" => sh(),
-            "wezterm" => [vec!["start".into(), "--".into()], sh()].concat(),
-            "gnome-terminal" => [vec!["--".into()], sh()].concat(),
-            _ => [vec!["-e".into()], sh()].concat(),
-        };
-        if run(&term, &args).is_ok() {
-            return Ok(term);
-        }
-    }
-    Err(format!("No terminal found. Run this yourself: {}", shell.trim_start_matches("unset CLAUDE_CONFIG_DIR; ")))
-}
-
-/// `$TERMINAL` first, then common terminals.
-fn terminals() -> Vec<String> {
-    let mut v: Vec<String> = std::env::var("TERMINAL").ok().filter(|t| !t.trim().is_empty()).into_iter().collect();
-    for t in
-        ["xdg-terminal-exec", "kitty", "ghostty", "foot", "alacritty", "wezterm", "konsole", "gnome-terminal", "xterm"]
-    {
-        if !v.iter().any(|x| x == t) {
-            v.push(t.to_string());
-        }
-    }
-    v
+    let Some(term) = soroi_desktop_terminal::find() else {
+        return Err(format!("No terminal found. Run this yourself: {}", shell.trim_start_matches("unset CLAUDE_CONFIG_DIR; ")));
+    };
+    let argv = term.run(&["sh".into(), "-c".into(), shell]);
+    run(&argv[0], &argv[1..]).map(|()| term.name().to_string())
 }
 
 fn run(program: &str, args: &[String]) -> Result<(), String> {

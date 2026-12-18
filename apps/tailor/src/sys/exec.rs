@@ -1,9 +1,5 @@
 //! Turns a desktop file's Exec key into one shell command for a Hyprland bind.
 
-use std::path::Path;
-
-use super::has;
-
 /// The command that starts an app with no files. Apps that ask for a terminal get one.
 pub fn command(exec: &str, name: &str, icon: &str, in_terminal: bool) -> String {
     let mut args = argv(exec, name, icon);
@@ -78,24 +74,9 @@ fn quote(arg: &str) -> String {
     if !arg.is_empty() && arg.chars().all(plain) { arg.to_string() } else { format!("'{}'", arg.replace('\'', "'\\''")) }
 }
 
-/// xdg-terminal-exec, then $TERMINAL, then a known terminal, each with the flag it needs before a command.
+/// The terminal and the flag it needs before a command.
 fn terminal() -> Vec<String> {
-    if has("xdg-terminal-exec") {
-        return vec!["xdg-terminal-exec".into()];
-    }
-    let known = ["kitty", "foot", "alacritty", "ghostty", "wezterm", "konsole", "gnome-terminal", "xterm"];
-    let term = std::env::var("TERMINAL")
-        .ok()
-        .filter(|t| !t.trim().is_empty())
-        .or_else(|| known.iter().find(|t| has(t)).map(|t| t.to_string()))
-        .unwrap_or_else(|| "xterm".into());
-    let flags: &[&str] = match Path::new(&term).file_name().and_then(|n| n.to_str()) {
-        Some("kitty" | "foot") => &[],
-        Some("wezterm") => &["start", "--"],
-        Some("gnome-terminal") => &["--"],
-        _ => &["-e"],
-    };
-    std::iter::once(term.clone()).chain(flags.iter().map(|f| f.to_string())).collect()
+    soroi_desktop_terminal::find().map_or_else(|| vec!["xterm".into(), "-e".into()], |t| t.run(&[]))
 }
 
 #[cfg(test)]

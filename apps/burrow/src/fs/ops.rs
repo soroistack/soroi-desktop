@@ -322,27 +322,14 @@ pub fn open_terminal(dir: &Path) -> Result<String, String> {
     Ok(term)
 }
 
-/// The terminal to open: `$TERMINAL` first, then common ones in order.
-#[cfg(not(target_os = "macos"))]
-pub fn terminal() -> Option<String> {
-    let env = std::env::var("TERMINAL").ok().filter(|t| !t.is_empty());
-    let known = ["kitty", "foot", "alacritty", "wezterm", "ghostty", "gnome-terminal", "konsole", "xfce4-terminal", "xterm"];
-    env.into_iter().chain(known.iter().map(|s| s.to_string())).find(|t| on_path(t))
-}
-
-#[cfg(not(target_os = "macos"))]
-fn on_path(bin: &str) -> bool {
-    let Some(paths) = std::env::var_os("PATH") else { return false };
-    std::env::split_paths(&paths).any(|d| d.join(bin).is_file())
-}
-
 #[cfg(not(target_os = "macos"))]
 pub fn open_terminal(dir: &Path) -> Result<String, String> {
-    let term = terminal().ok_or("No terminal found. Set $TERMINAL.")?;
-    let mut cmd = Command::new(&term);
-    cmd.current_dir(dir);
+    let term = soroi_desktop_terminal::find().ok_or(soroi_desktop_terminal::MISSING)?;
+    let argv = term.open();
+    let mut cmd = Command::new(&argv[0]);
+    cmd.args(&argv[1..]).current_dir(dir);
     detach(cmd)?;
-    Ok(term)
+    Ok(term.name().to_string())
 }
 
 #[cfg(test)]

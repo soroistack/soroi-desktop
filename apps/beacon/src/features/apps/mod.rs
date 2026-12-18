@@ -19,7 +19,7 @@ pub struct Launch {
 }
 
 pub fn launch(l: &Launch) -> Result<(), String> {
-    let argv = if l.terminal { spawn::in_terminal(&l.argv) } else { l.argv.clone() };
+    let argv = if l.terminal { spawn::in_terminal(&l.argv)? } else { l.argv.clone() };
     spawn::detached(&argv, l.dir.as_deref(), &[])
 }
 
