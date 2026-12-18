@@ -1543,6 +1543,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.26.2",
+      "date": "2026-12-18",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Drop code mode tool list on hover"
+        }
+      ]
+    },
+    {
       "version": "0.26.1",
       "date": "2026-12-17",
       "changes": [
