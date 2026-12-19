@@ -236,11 +236,11 @@ hand it to a browser chat with this command, with a brief on stdin:\n\
 {} --spawn --browser <<'EOF'\n\
 <the brief>\n\
 EOF\n\
-It runs in the background as its own card, with Claude in Chrome and without Code Mode. It cannot see this chat, \
+It runs in the background, off the board, with Claude in Chrome and without Code Mode. It cannot see this chat, \
 so the brief must stand alone: the URLs, what to do or find, and exactly what to report back. Its last message comes \
 back to this chat as a message from the user once it ends with a result or failed line. Meanwhile go on with what \
-does not need it, or end the turn with \"waiting: browser chat\". A login, CAPTCHA or question there goes to the \
-user on its own card.",
+does not need it, or end the turn with \"waiting: browser chat\". A login, CAPTCHA or question there shows up for \
+the user as its own card.",
         program.display()
     )
 }

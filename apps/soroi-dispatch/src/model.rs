@@ -273,6 +273,14 @@ impl Task {
         self.column == Column::NeedsYou && self.need == Need::Failed && self.job.is_empty() && !own_fail
     }
 
+    /// A browser chat runs in the background of the chat that made it, so the board shows it only
+    /// when it needs you. Once that chat is gone or done, it is a card of its own.
+    pub fn in_background(&self, parent: Option<&Task>) -> bool {
+        self.browser
+            && !matches!(self.need, Need::Ask | Need::Question | Need::Failed)
+            && parent.is_some_and(|p| !p.archived && p.column != Column::Done)
+    }
+
     /// The last turn ended because the login's sign-in expired. Notes after it, like "Signed in
     /// again", end that.
     pub fn signed_out(&self) -> bool {
@@ -693,6 +701,19 @@ pub fn tool_summary(tool: &str, input: &Value, cwd: &std::path::Path) -> String 
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn browser_chat_shows_only_when_it_needs_you() {
+        let parent = Task::new(1, "p", PathBuf::from("/tmp"), "p");
+        let mut b = Task::new(2, "b", PathBuf::from("/tmp"), "b");
+        (b.browser, b.from) = (true, 1);
+        b.set(Column::Working, Need::None, "");
+        assert!(b.in_background(Some(&parent)));
+        b.set(Column::NeedsYou, Need::Question, "Solve the CAPTCHA");
+        assert!(!b.in_background(Some(&parent)));
+        b.set(Column::Working, Need::None, "");
+        assert!(!b.in_background(None));
+    }
 
     #[test]
     fn retag_images_counts_on() {

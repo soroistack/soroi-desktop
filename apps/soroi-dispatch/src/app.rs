@@ -550,7 +550,7 @@ impl App {
     }
 
     pub fn visible(&self) -> Vec<&Task> {
-        self.board.tasks.iter().filter(|t| !t.archived).collect()
+        self.board.tasks.iter().filter(|t| !t.archived && !t.in_background(self.task(t.from))).collect()
     }
 
     /// The login new tasks use: the one named in Settings, else the first one found.
@@ -2335,15 +2335,23 @@ impl App {
             self.remove(id);
         }
         if let Some((parent, text)) = report {
-            self.report_back(parent, text);
+            self.report_back(id, parent, text);
         }
     }
 
-    /// Sends a browser chat's result to the chat that made it, which goes on from there.
-    fn report_back(&mut self, parent: u64, text: String) {
+    /// Sends a browser chat's result to the chat that made it, which goes on from there. The browser
+    /// chat is then archived: it was a background task of that chat.
+    fn report_back(&mut self, id: u64, parent: u64, text: String) {
         let Some(p) = self.task_mut(parent).filter(|p| !p.archived && p.column != Column::Done) else { return };
         p.push(Kind::You, &text);
         self.deliver(parent, text);
+        self.end_run(id);
+        if let Some(t) = self.task_mut(id) {
+            t.archived = true;
+        }
+        if self.screen == Screen::Task(id) {
+            self.screen = Screen::Board;
+        }
     }
 
     fn save_now(&mut self) {
