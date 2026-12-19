@@ -1650,7 +1650,6 @@ impl App {
                 t.push(Kind::Note, &reply);
                 self.dirty = true;
             }
-            self.say(&format::line(&reply, 120));
         }
     }
 
@@ -1873,7 +1872,6 @@ impl App {
         }
         if added > 0 {
             self.dirty = true;
-            self.say(&format!("Added {added} task{} from the inbox", if added == 1 { "" } else { "s" }));
         }
     }
 
@@ -2358,10 +2356,7 @@ impl App {
         if self.demo || !self.dirty {
             return;
         }
-        let added = store::take_newer(&mut self.board, self.disk);
-        if added > 0 {
-            self.say(&format!("Kept {added} task{} another Dispatch saved", if added == 1 { "" } else { "s" }));
-        }
+        store::take_newer(&mut self.board, self.disk);
         if let Err(e) = store::save(&self.board) {
             eprintln!("soroi-dispatch: cannot save tasks: {e}");
         }
