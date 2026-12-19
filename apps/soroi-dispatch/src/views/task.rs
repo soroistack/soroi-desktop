@@ -124,10 +124,13 @@ fn status(ui: &mut Ui, t: &Theme, task: &Task, usage: Option<Usage>) {
     let y = r.center().y;
     let x = context(p, t, task, pos2(r.max.x - 2.0, y));
     let gap = if x < r.max.x - 2.0 { 24.0 } else { 0.0 };
-    let mode = if task.browser { "Browser chat" } else { "Code Mode" };
-    let mode_end =
-        parts::text(p, pos2(r.min.x + 6.0, y), Align2::LEFT_CENTER, mode, W::MonoMedium, 11.0, t.subtle).max.x;
-    let left = if task.agents.is_empty() { mode_end + 16.0 } else { mode_end + 276.0 };
+    let mode_end = if task.browser {
+        parts::text(p, pos2(r.min.x + 6.0, y), Align2::LEFT_CENTER, "Browser chat", W::MonoMedium, 11.0, t.subtle).max.x
+            + 16.0
+    } else {
+        r.min.x + 6.0
+    };
+    let left = if task.agents.is_empty() { mode_end } else { mode_end + 260.0 };
     if let Some(u) = usage {
         limits(p, t, u, pos2(x - gap, y), left);
     }
@@ -142,7 +145,7 @@ fn status(ui: &mut Ui, t: &Theme, task: &Task, usage: Option<Usage>) {
         _ if n == 1 => ("1 sub-agent working  Ctrl G".to_string(), t.readable(t.iris, t.base)),
         b => (format!("{b} of {n} sub-agents working  Ctrl G"), t.readable(t.iris, t.base)),
     };
-    parts::text(p, pos2(mode_end + 16.0, y), Align2::LEFT_CENTER, &label, W::MonoMedium, 11.0, c);
+    parts::text(p, pos2(mode_end, y), Align2::LEFT_CENTER, &label, W::MonoMedium, 11.0, c);
 }
 
 /// The task login's limits, ending at `right_center`: `5h ▬▬▬ 16% 1h 30m  7d ▬▬▬ 45% Thu 10:00`.
@@ -396,7 +399,7 @@ fn tool(ui: &mut Ui, t: &Theme, text: &str) {
     });
 }
 
-/// Code Mode tool calls in one row: `Code Mode  12 tools  Edit 5 · Bash 5 · Read 2`.
+/// The tool calls of one script in one row: `12 tools  Edit 5 · Bash 5 · Read 2`.
 fn script(ui: &mut Ui, t: &Theme, text: &str) {
     let lines: Vec<&str> = text.lines().collect();
     let mut counts: Vec<(&str, usize)> = Vec::new();
@@ -414,9 +417,8 @@ fn script(ui: &mut Ui, t: &Theme, text: &str) {
         ui.set_width(ui.available_width());
         let mut job = egui::text::LayoutJob::default();
         let mono = |w, c| egui::TextFormat::simple(font(w, SMALL), c);
-        job.append("Code Mode", 0.0, mono(W::MonoMedium, t.readable(t.iris, t.surface)));
         let count = format!("{n} tool{}", if n == 1 { "" } else { "s" });
-        job.append(&count, SMALL * 1.2, mono(W::MonoMedium, t.text));
+        job.append(&count, 0.0, mono(W::MonoMedium, t.text));
         job.append(&by_tool, SMALL * 1.2, mono(W::Mono, t.muted));
         job.wrap.max_width = ui.available_width();
         ui.label(job);

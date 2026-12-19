@@ -1861,10 +1861,7 @@ impl App {
                 if let Some(t) = self.task_mut(id) {
                     t.push(Kind::Note, &format!("Made from #{} {}", parent.0, parent.1));
                     if t.browser {
-                        t.push(
-                            Kind::Note,
-                            "Browser chat: Claude in Chrome on, Code Mode off. Its result goes back there.",
-                        );
+                        t.push(Kind::Note, "Browser chat: Claude in Chrome on. Its result goes back there.");
                     }
                 }
             }
