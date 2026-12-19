@@ -1563,6 +1563,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.27.1",
+      "date": "2026-12-19",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Keep browser chats off the board while they run"
+        }
+      ]
+    },
+    {
       "version": "0.27.0",
       "date": "2026-12-18",
       "changes": [
