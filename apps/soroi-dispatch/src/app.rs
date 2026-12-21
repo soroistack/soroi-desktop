@@ -2701,6 +2701,12 @@ impl App {
     /// Loads the skills once you type `/` and resets the picker when the word changes. Runs every frame.
     fn tick_skills(&mut self, ctx: &egui::Context) {
         self.skills.poll();
+        // Settings shows the version behind the model alias.
+        if let Some(f) = &self.settings_form
+            && let Some(a) = self.accounts.iter().find(|a| a.name == f.account)
+        {
+            self.skills.want(&self.settings.program(), a, &self.home, ctx);
+        }
         let Some((_, text, account, folder)) = self.skill_box(ctx) else { return };
         if self.skill_hidden.as_ref().is_some_and(|h| *h != text) {
             self.skill_hidden = None;

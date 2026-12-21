@@ -1,6 +1,6 @@
 //! Skills and slash commands of a Claude Code login in a folder, for the `/` picker. A `claude -p`
-//! process answers the `initialize` control request with every command and its description, then
-//! ends. It never calls the model. `--strict-mcp-config` skips the MCP servers, so it takes well
+//! process answers the `initialize` control request with every command and its description, and
+//! the model each alias stands for, then ends. It never calls the model. `--strict-mcp-config` skips the MCP servers, so it takes well
 //! under a second.
 
 use std::collections::HashMap;
@@ -82,6 +82,12 @@ pub fn from_response(v: &Value) -> Vec<Skill> {
         .collect()
 }
 
+/// Reads the model ids from an `initialize` response, by alias: `opus` gives `claude-opus-5-5`.
+fn models_from(v: &Value) -> HashMap<String, String> {
+    let list = v.get("models").and_then(Value::as_array).into_iter().flatten();
+    list.filter_map(|m| Some((m.get("value")?.as_str()?.into(), m.get("resolvedModel")?.as_str()?.into()))).collect()
+}
+
 /// The word after `/` while you still type it: the text starts with `/` and has no space yet.
 /// Claude Code runs a skill only when the message starts with it.
 pub fn query(text: &str) -> Option<&str> {
@@ -124,18 +130,21 @@ enum Entry {
 }
 
 type Key = (String, PathBuf);
+type Loaded = (Vec<Skill>, HashMap<String, String>);
 
 /// Skill lists per login and folder. Each loads in its own thread.
 pub struct Catalog {
     lists: HashMap<Key, Entry>,
-    tx: Sender<(Key, Result<Vec<Skill>, String>)>,
-    rx: Receiver<(Key, Result<Vec<Skill>, String>)>,
+    /// Model ids by alias, per login.
+    models: HashMap<String, HashMap<String, String>>,
+    tx: Sender<(Key, Result<Loaded, String>)>,
+    rx: Receiver<(Key, Result<Loaded, String>)>,
 }
 
 impl Default for Catalog {
     fn default() -> Catalog {
         let (tx, rx) = mpsc::channel();
-        Catalog { lists: HashMap::new(), tx, rx }
+        Catalog { lists: HashMap::new(), models: HashMap::new(), tx, rx }
     }
 }
 
@@ -151,7 +160,10 @@ impl Catalog {
         if !stale {
             return;
         }
-        if !matches!(self.lists.get(&key), Some(Entry::Ready(..))) {
+        // The new time keeps the next frames from starting the same reload again.
+        if let Some(Entry::Ready(_, at)) = self.lists.get_mut(&key) {
+            *at = Instant::now();
+        } else {
             self.lists.insert(key.clone(), Entry::Loading);
         }
         let (tx, ctx, program, dir) = (self.tx.clone(), ctx.clone(), program.to_string(), account.dir.clone());
@@ -166,13 +178,21 @@ impl Catalog {
     pub fn poll(&mut self) {
         while let Ok((key, got)) = self.rx.try_recv() {
             let entry = match got {
-                Ok(list) => Entry::Ready(list, Instant::now()),
+                Ok((list, models)) => {
+                    self.models.insert(key.0.clone(), models);
+                    Entry::Ready(list, Instant::now())
+                }
                 // A failed reload keeps the list you had.
                 Err(_) if matches!(self.lists.get(&key), Some(Entry::Ready(..))) => continue,
                 Err(e) => Entry::Failed(e, Instant::now()),
             };
             self.lists.insert(key, entry);
         }
+    }
+
+    /// The model id an alias stands for on this login. None until a list has loaded.
+    pub fn model(&self, account: &str, alias: &str) -> Option<&str> {
+        self.models.get(account)?.get(alias).map(String::as_str)
     }
 
     pub fn get(&self, account: &str, folder: &Path) -> List<'_> {
@@ -184,7 +204,7 @@ impl Catalog {
     }
 }
 
-fn load(program: &str, config_dir: Option<&Path>, folder: &Path) -> Result<Vec<Skill>, String> {
+fn load(program: &str, config_dir: Option<&Path>, folder: &Path) -> Result<Loaded, String> {
     let mut child = crate::mcp::command(program, config_dir, folder)
         .args([
             "-p",
@@ -227,7 +247,7 @@ fn load(program: &str, config_dir: Option<&Path>, folder: &Path) -> Result<Vec<S
     if r.get("subtype").and_then(Value::as_str) == Some("error") {
         return Err(r.get("error").and_then(Value::as_str).unwrap_or("Claude Code could not list its skills").into());
     }
-    Ok(from_response(&r["response"]))
+    Ok((from_response(&r["response"]), models_from(&r["response"])))
 }
 
 #[cfg(test)]
@@ -253,6 +273,12 @@ mod tests {
         assert_eq!((l[1].description.as_str(), l[1].source.as_str()), ("Configure claude-hud", "claude-hud"));
         assert_eq!(l[2].source, "figma");
         assert_eq!((l[3].hint.as_str(), l[3].source.as_str()), ("[<target>]", "built-in"));
+    }
+
+    #[test]
+    fn reads_the_model_of_an_alias() {
+        let m = models_from(&json!({ "models": [{ "value": "opus", "resolvedModel": "claude-opus-5-5" }] }));
+        assert_eq!(m.get("opus").map(String::as_str), Some("claude-opus-5-5"));
     }
 
     #[test]

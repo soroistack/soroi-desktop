@@ -64,6 +64,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
     let accounts = app.accounts.clone();
     let app_resets = app.resets.clone();
     let Some(f) = &mut app.settings_form else { return };
+    let model_id = app.skills.model(&f.account, &f.model).unwrap_or(&f.model).to_string();
     let focus = std::mem::take(&mut f.focus);
     if focus && is_picker(f.row) {
         ctx.memory_mut(|m| m.stop_text_input());
@@ -115,9 +116,12 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         gap(ui);
 
         modal::label(ui, t, "Model");
-        let model = if f.model.is_empty() { "default" } else { f.model.as_str() };
-        let note = if f.model.is_empty() { "Claude Code's default for the login" } else { "--model for each turn" };
-        if picker(ui, t, f.row == MODEL_ROW, model, true, note) {
+        let (model, note) = if f.model.is_empty() {
+            ("default".to_string(), "Claude Code's default for the login".to_string())
+        } else {
+            (crate::format::model_name(&model_id), format!("--model {} for each turn", f.model))
+        };
+        if picker(ui, t, f.row == MODEL_ROW, &model, true, &note) {
             clicked = Some(MODEL_ROW);
         }
         gap(ui);
