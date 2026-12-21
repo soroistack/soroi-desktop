@@ -12,8 +12,8 @@ use eframe::egui;
 
 const USAGE: &str = "usage: tailor [--page <name>] [--theme <name>] [--demo]
 
-  --page    appearance (default), fonts, cursor, keyboard, shortcuts, pointer, display or apps
-            (shortcuts needs Hyprland with a hyprland.lua)
+  --page    appearance (default), fonts, cursor, keyboard, shortcuts, pointer, display, apps
+            or network (shortcuts needs Hyprland with a hyprland.lua)
   --theme   Tailor's own colors: system (default), rose-pine, rose-pine-moon, rose-pine-dawn,
             catppuccin-mocha, catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
   --demo    Shows made-up settings and changes nothing, for screenshots.
@@ -27,7 +27,7 @@ const USAGE: &str = "usage: tailor [--page <name>] [--theme <name>] [--demo]
 
 Every change applies at once. GTK settings go to gsettings and settings.ini, Qt settings to
 qt6ct, qt5ct and Kvantum, Hyprland settings to ~/.config/hypr/tailor.lua.
-Keys: Ctrl+1..8 or Ctrl+Up/Down switch pages, F5 reads everything again.";
+Keys: Ctrl+1..9 or Ctrl+Up/Down switch pages, F5 reads everything again.";
 
 /// Where crash and bug reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://5a0f20d9d3de119e9a6f7c41d3ff00ba@errors.soroi.dev/desktop-tailor";

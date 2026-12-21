@@ -21,6 +21,9 @@ Every change applies at once. There is no Apply button.
   external screens through `ddcutil`, and night light on a schedule or always on through
   `hyprsunset`. Lineup uses the same brightness code.
 - **Default apps**: web browser, files, terminal, text editor, images, video, music, PDF, spreadsheets, documents, Markdown and mail.
+- **Network**: the local IP addresses and DNS servers of each connection, and the public IP. Set your
+  own DNS servers for a connection, or go back to automatic. Needs NetworkManager. Tailor asks
+  Cloudflare (`1.1.1.1`) for the public IP when you open the page or click Check again, never in the background.
 
 ## Where settings go
 
@@ -34,6 +37,7 @@ Every change applies at once. There is no Apply button.
 | Shortcuts                       | `~/.config/hypr/tailor.lua`. The binds they replace stay in your config and come back when you remove one |
 | Night light                     | `~/.config/hypr/hyprsunset.conf`, and a `hyprsunset` autostart in `tailor.lua`                              |
 | Default apps                    | `~/.config/mimeapps.list`, and `~/.config/xdg-terminals.list` for the terminal                              |
+| DNS servers                     | The connection's NetworkManager profile, with `nmcli`. Applied without a reconnect                          |
 
 Tailor edits these files in place. Keys it does not own and comments stay as they are.
 
@@ -50,7 +54,7 @@ With `hyprland.conf` instead of `hyprland.lua`, Hyprland changes apply but last 
 
 ## Install
 
-Needs Hyprland, fontconfig and xdg-utils. Optional: `hyprsunset` for night light
+Needs Hyprland, fontconfig and xdg-utils. Optional: NetworkManager for the Network page, `hyprsunset` for night light
 (Tailor can install it), `qt6ct` and `kvantum` for Qt apps, `ddcutil` and the `i2c-dev` module for
 external screen brightness.
 
@@ -63,11 +67,11 @@ scripts/install.sh tailor
 
 ```
 tailor                     # opens on Appearance
-tailor --page keyboard     # appearance, fonts, cursor, keyboard, shortcuts, pointer, display or apps
+tailor --page keyboard     # appearance, fonts, cursor, keyboard, shortcuts, pointer, display, apps or network
 tailor --print             # prints the tailor.lua it would write from the current settings
 ```
 
-Keys: `Ctrl 1` to `Ctrl 8` or `Ctrl ↑` `Ctrl ↓` switch pages, `F5` reads everything again.
+Keys: `Ctrl 1` to `Ctrl 9` or `Ctrl ↑` `Ctrl ↓` switch pages, `F5` reads everything again.
 
 ## Development
 

@@ -39,6 +39,7 @@ pub enum Icon {
     Info,
     Laptop,
     Monitor,
+    Globe,
 }
 
 /// Paints an icon in a 16 px box scaled to `size`.
@@ -151,6 +152,11 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
             boxed(2.0, 3.0, 14.0, 11.0, 1.5);
             line(&[(8.0, 11.0), (8.0, 13.5)]);
             line(&[(5.0, 13.5), (11.0, 13.5)]);
+        }
+        Icon::Globe => {
+            p.circle_stroke(pt(8.0, 8.0), 6.0 * k, st);
+            p.add(Shape::ellipse_stroke(pt(8.0, 8.0), vec2(2.6, 6.0) * k, st));
+            line(&[(2.0, 8.0), (14.0, 8.0)]);
         }
     }
 }

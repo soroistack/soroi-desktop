@@ -5,6 +5,7 @@ mod display;
 mod fonts;
 mod keyboard;
 mod macos;
+mod network;
 mod pointer;
 pub mod popup;
 pub mod shortcuts;
@@ -59,6 +60,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                 Page::Pointer => pointer::show(ui, t, app),
                 Page::Display => display::show(ui, t, app),
                 Page::Apps => apps::show(ui, t, app),
+                Page::Network => network::show(ui, t, app),
             }
             ui.add_space(12.0);
         });

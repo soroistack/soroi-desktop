@@ -8114,6 +8114,7 @@ dependencies = [
  "soroi-desktop-report",
  "soroi-desktop-terminal",
  "soroi-desktop-theme",
+ "ureq",
 ]
 
 [[package]]

@@ -8,6 +8,7 @@ pub mod icons;
 pub mod ini;
 pub mod light;
 pub mod macos;
+pub mod network;
 pub mod qt;
 pub mod shortcuts;
 pub mod xkb;

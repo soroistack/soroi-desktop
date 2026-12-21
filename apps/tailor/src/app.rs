@@ -29,11 +29,21 @@ pub enum Page {
     Pointer,
     Display,
     Apps,
+    Network,
 }
 
 impl Page {
-    pub const ALL: [Page; 8] =
-        [Page::Appearance, Page::Fonts, Page::Cursor, Page::Keyboard, Page::Shortcuts, Page::Pointer, Page::Display, Page::Apps];
+    pub const ALL: [Page; 9] = [
+        Page::Appearance,
+        Page::Fonts,
+        Page::Cursor,
+        Page::Keyboard,
+        Page::Shortcuts,
+        Page::Pointer,
+        Page::Display,
+        Page::Apps,
+        Page::Network,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -45,6 +55,7 @@ impl Page {
             Page::Pointer => "Mouse and touchpad",
             Page::Display => "Brightness and night light",
             Page::Apps => "Default apps",
+            Page::Network => "Network",
         }
     }
 
@@ -58,6 +69,7 @@ impl Page {
             Page::Pointer => "pointer",
             Page::Display => "display",
             Page::Apps => "apps",
+            Page::Network => "network",
         }
     }
 
@@ -71,6 +83,7 @@ impl Page {
             Page::Pointer => Icon::Mouse,
             Page::Display => Icon::Sun,
             Page::Apps => Icon::Grid,
+            Page::Network => Icon::Globe,
         }
     }
 }
@@ -83,6 +96,14 @@ pub enum Popup {
     App(crate::sys::apps::Cat),
     /// An app for a new shortcut, with its keys when they are known.
     Launch(Option<String>),
+}
+
+/// This computer's address on the internet. Asked once each time the Network page opens.
+pub enum PublicIp {
+    Unasked,
+    Asking,
+    Known(String),
+    Failed(String),
 }
 
 #[derive(Default)]
@@ -156,6 +177,10 @@ pub struct App {
     pub draft: Option<Draft>,
     open_popup: Option<String>,
     last_brightness: Instant,
+    pub public_ip: PublicIp,
+    /// The DNS field while the user edits it: the connection's UUID and the text.
+    pub dns_edit: Option<(String, String)>,
+    last_network: Instant,
     pub demo: bool,
     home: PathBuf,
     /// When the last save finished. The header shows "Saved" for a moment.
@@ -204,6 +229,9 @@ impl App {
             draft: None,
             open_popup: opts.popup,
             last_brightness: Instant::now() - Duration::from_secs(1),
+            public_ip: PublicIp::Unasked,
+            dns_edit: None,
+            last_network: Instant::now(),
             demo: opts.demo,
             home,
             saved_at: None,
@@ -255,13 +283,52 @@ impl App {
             Ok(()) => self.saved_at = Some(Instant::now()),
             Err(detail) => {
                 self.mac = crate::sys::macos::read();
-                self.toast = Some(Toast { ok: false, title: "Could not save".into(), detail, at: Instant::now() });
+                self.fail(&detail);
             }
         }
     }
 
+    pub fn fail(&mut self, detail: &str) {
+        self.toast = Some(Toast { ok: false, title: "Could not save".into(), detail: detail.into(), at: Instant::now() });
+    }
+
+    /// Reads the connections again every 3 seconds while the Network page shows.
+    pub fn watch_network(&mut self, ctx: &egui::Context) {
+        const EVERY: Duration = Duration::from_secs(3);
+        if self.demo {
+            return;
+        }
+        if !self.busy && self.last_network.elapsed() >= EVERY {
+            self.last_network = Instant::now();
+            let _ = self.tx.send(Job::Network);
+        }
+        ctx.request_repaint_after(EVERY);
+    }
+
+    pub fn look_up_public_ip(&mut self) {
+        self.public_ip = PublicIp::Asking;
+        let _ = self.tx.send(Job::PublicIp);
+    }
+
+    /// Sets a connection's DNS servers. An empty list goes back to automatic.
+    pub fn set_dns(&mut self, uuid: &str, device: &str, servers: Vec<String>) {
+        let in_use = if self.demo && servers.is_empty() { vec![crate::demo::ROUTER.into()] } else { servers.clone() };
+        self.change(
+            |x| {
+                if let Ok(n) = &mut x.network
+                    && let Some(c) = n.connections.iter_mut().find(|c| c.uuid.as_deref() == Some(uuid))
+                {
+                    c.own_dns = servers.clone();
+                    c.dns = in_use;
+                }
+            },
+            Change::Dns { uuid: uuid.into(), device: device.into(), servers: servers.clone() },
+        );
+    }
+
     pub fn refresh(&mut self) {
         self.busy = true;
+        self.public_ip = PublicIp::Unasked;
         let _ = self.tx.send(Job::Read);
     }
 
@@ -378,6 +445,13 @@ impl App {
                         s.screens.extend(list);
                     }
                 }
+                Msg::Network(n) => {
+                    // A read from before a change still has the old servers.
+                    if let Some(s) = self.snap.as_mut().filter(|_| !self.busy) {
+                        s.network = n;
+                    }
+                }
+                Msg::PublicIp(res) => self.public_ip = res.map_or_else(PublicIp::Failed, PublicIp::Known),
                 Msg::Done { ok, title, detail, reread } => {
                     self.busy = false;
                     if reread {
@@ -418,6 +492,10 @@ impl App {
         if self.page != Page::Shortcuts {
             self.draft = None;
         }
+        if self.page != Page::Network {
+            self.dns_edit = None;
+            self.public_ip = PublicIp::Unasked;
+        }
         if let Some(d) = self.draft.as_mut().filter(|d| d.listening && self.popup.is_none()) {
             let keep = ctx.input_mut(|i| d.record(&mut i.events));
             if !keep {
@@ -435,6 +513,8 @@ impl App {
                 self.popup = None;
             } else if self.draft.is_some() {
                 self.draft = None;
+            } else if self.dns_edit.is_some() {
+                self.dns_edit = None;
             } else {
                 self.theme_menu = false;
             }
@@ -455,7 +535,8 @@ impl App {
                 self.page = pages[(i + step).clamp(0, pages.len() as i32 - 1) as usize];
             }
         }
-        for (page, key) in pages.into_iter().zip([K::Num1, K::Num2, K::Num3, K::Num4, K::Num5, K::Num6, K::Num7, K::Num8]) {
+        let digits = [K::Num1, K::Num2, K::Num3, K::Num4, K::Num5, K::Num6, K::Num7, K::Num8, K::Num9];
+        for (page, key) in pages.into_iter().zip(digits) {
             if press(key, Modifiers::COMMAND) {
                 self.page = page;
             }

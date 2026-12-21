@@ -19,6 +19,7 @@ dirs.workspace = true
 eframe.workspace = true
 png.workspace = true
 serde_json.workspace = true
+ureq = { version = "3.5.2", default-features = false, features = ["rustls"] }
 resvg = { version = "0.50.0", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]

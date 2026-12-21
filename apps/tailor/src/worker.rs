@@ -10,6 +10,7 @@ use crate::state::{self, Snapshot};
 use crate::sys::apps::Cat;
 use crate::sys::hypr::{self, Input, Provider, Sidecar};
 use crate::sys::light::{self, Control, Night};
+use crate::sys::network::{self, Network};
 use crate::sys::{Paths, gtk, qt, run, shortcuts};
 
 #[derive(Clone, Debug)]
@@ -29,10 +30,13 @@ pub enum Change {
     /// The shortcuts are in the sidecar.
     Shortcuts,
     InstallSunset,
+    Dns { uuid: String, device: String, servers: Vec<String> },
 }
 
 pub enum Job {
     Read,
+    Network,
+    PublicIp,
     Apply { change: Change, sidecar: Box<Sidecar> },
 }
 
@@ -40,6 +44,8 @@ pub enum Msg {
     Snapshot(Box<Snapshot>),
     /// External screens come later: DDC reads are slow.
     Screens(Vec<light::Screen>),
+    Network(Result<Network, String>),
+    PublicIp(Result<String, String>),
     Done { ok: bool, title: String, detail: String, reread: bool },
 }
 
@@ -67,6 +73,15 @@ pub fn spawn(ctx: egui::Context, paths: Paths, demo: bool) -> (Sender<Job>, Rece
                         send(Msg::Snapshot(Box::new(s)));
                         send(Msg::Screens(light::externals()));
                     }
+                    Job::Network => send(Msg::Network(network::read())),
+                    // On its own thread: a slow network must not hold back a save.
+                    Job::PublicIp => {
+                        let (out, ctx) = (out.clone(), ctx.clone());
+                        std::thread::spawn(move || {
+                            let _ = out.send(Msg::PublicIp(if demo { Ok(demo::PUBLIC_IP.into()) } else { network::public_ip() }));
+                            ctx.request_repaint();
+                        });
+                    }
                     Job::Apply { change, sidecar } => {
                         let quiet = matches!(change, Change::Brightness(..) | Change::NightPreview(_));
                         let reread = !demo && matches!(change, Change::InstallSunset | Change::Shortcuts);
@@ -91,7 +106,7 @@ fn coalesce(batch: Vec<Job>) -> Vec<Job> {
         let replace = out.iter().rposition(|j| match (j, &job) {
             (Job::Apply { change: Change::Brightness(a, _), .. }, Job::Apply { change: Change::Brightness(b, _), .. }) => a == b,
             (Job::Apply { change: Change::NightPreview(_), .. }, Job::Apply { change: Change::NightPreview(_), .. }) => true,
-            (Job::Read, Job::Read) => true,
+            (Job::Read, Job::Read) | (Job::Network, Job::Network) => true,
             _ => false,
         });
         match replace {
@@ -199,6 +214,9 @@ pub fn apply(paths: &Paths, provider: Provider, change: &Change, sidecar: &Sidec
                 light::restart_sunset(provider, &night)?;
             }
             Ok("hyprsunset is installed".into())
+        }
+        Change::Dns { uuid, device, servers } => {
+            if live { network::set_dns(uuid, device, servers) } else { Ok(String::new()) }
         }
     }
 }

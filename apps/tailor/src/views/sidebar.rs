@@ -43,14 +43,27 @@ fn summary(page: Page, s: &Snapshot) -> String {
             let set = s.apps.iter().filter(|c| c.current.is_some()).count();
             format!("{set} of {} set", s.apps.len())
         }
+        Page::Network => match &s.network {
+            Err(_) => "No NetworkManager".into(),
+            Ok(n) => match n.connections.first() {
+                None => "Not connected".into(),
+                Some(c) => {
+                    let ip = c.ip4.first().or(c.ip6.first()).map_or("no address", String::as_str);
+                    format!("{ip} · {}", if c.own_dns.is_empty() { "automatic DNS" } else { "own DNS" })
+                }
+            },
+        },
     }
 }
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     ui.spacing_mut().item_spacing.y = 2.0;
-    for (n, page) in app.pages().into_iter().enumerate() {
+    let pages = app.pages();
+    // At the smallest window size the rows shrink, so the last page stays in view.
+    let h = ((ui.available_height() + 2.0) / pages.len() as f32 - 2.0).min(54.0);
+    for (n, page) in pages.into_iter().enumerate() {
         let on = app.page == page;
-        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 54.0), Sense::click());
+        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::click());
         let resp = resp.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(format!("Ctrl+{}", n + 1));
         let hover = motion::toggle(ui.ctx(), resp.id.with("hover"), resp.hovered());
         let p = ui.painter().clone();

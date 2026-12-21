@@ -2,10 +2,10 @@
 Type=Application
 Name=Tailor
 GenericName=Settings
-Comment=Themes, fonts, cursor, keyboard, touchpad, brightness, night light and default apps
+Comment=Themes, fonts, cursor, keyboard, touchpad, brightness, night light, default apps, IP addresses and DNS
 Exec=tailor
 Icon=tailor
 Terminal=false
 Categories=Settings;DesktopSettings;
-Keywords=settings;appearance;theme;gtk;qt;kvantum;icons;fonts;cursor;keyboard;layout;touchpad;mouse;brightness;night light;default apps;hyprland;
+Keywords=settings;appearance;theme;gtk;qt;kvantum;icons;fonts;cursor;keyboard;layout;touchpad;mouse;brightness;night light;default apps;hyprland;config;configuration;preferences;network;dns;ip;
 StartupWMClass=tailor

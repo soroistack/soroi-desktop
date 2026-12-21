@@ -7,6 +7,7 @@ use crate::sys::gtk::{self, Theme};
 use crate::sys::hypr::{self, Input, Provider, Sidecar};
 use crate::sys::icons::{self, IconTheme};
 use crate::sys::light::{self, Night, Screen};
+use crate::sys::network::{self, Network};
 use crate::sys::qt::{self, KvTheme};
 use crate::sys::shortcuts::{self, Bind, Shortcut};
 use crate::sys::xkb::Catalog;
@@ -40,6 +41,8 @@ pub struct Snapshot {
     pub binds: Vec<Bind>,
     pub installed: std::sync::Arc<Vec<App>>,
     pub xkb: std::sync::Arc<Catalog>,
+    /// The error text when NetworkManager does not answer.
+    pub network: Result<Network, String>,
 }
 
 impl Snapshot {
@@ -99,6 +102,7 @@ pub fn read(paths: &Paths) -> Snapshot {
         shortcuts,
         installed: std::sync::Arc::new(apps::launchable(&all_apps)),
         xkb: std::sync::Arc::new(Catalog::load()),
+        network: network::read(),
         gtk,
     }
 }

@@ -121,6 +121,10 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
         paths: ["~/.config/mimeapps.list", "~/.config/xdg-terminals.list"],
         holds: "Default apps, and the default terminal.",
       },
+      {
+        paths: ["/etc/NetworkManager/system-connections/"],
+        holds: "Your own DNS servers for a connection, set with `nmcli`. NetworkManager writes the file, not Tailor.",
+      },
     ],
   },
   standby: {

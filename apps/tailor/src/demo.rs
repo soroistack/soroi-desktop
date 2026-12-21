@@ -5,11 +5,15 @@ use crate::state::Snapshot;
 use crate::sys::gtk::{self, Hinting, Scheme, Smoothing, Swatch, Theme};
 use crate::sys::hypr::{Input, Provider};
 use crate::sys::light::{Control, Mode, Night, Screen, State};
+use crate::sys::network::{Connection, Network};
 use crate::sys::qt::{self, Style};
 use crate::sys::xkb::Catalog;
 use crate::sys::shortcuts::{Bind, Shortcut};
 use crate::sys::{Paths, apps, cursor, fonts, icons};
 use crate::worker::Change;
+
+pub const PUBLIC_IP: &str = "203.0.113.24";
+pub const ROUTER: &str = "192.168.1.1";
 
 fn sw(bg: u32, fg: u32, accent: u32, view: u32) -> Option<Swatch> {
     let c = |v: u32| [(v >> 16) as u8, (v >> 8) as u8, v as u8];
@@ -116,6 +120,31 @@ pub fn snapshot() -> Snapshot {
         binds,
         installed: std::sync::Arc::new(installed),
         xkb: std::sync::Arc::new(Catalog::load()),
+        network: Ok(Network {
+            connections: vec![
+                Connection {
+                    name: "Home".into(),
+                    uuid: Some("demo-wifi".into()),
+                    device: "wlan0".into(),
+                    kind: "Wi-Fi".into(),
+                    ip4: vec!["192.168.1.20".into()],
+                    ip6: vec!["2001:db8:4a7::20".into()],
+                    dns: vec![ROUTER.into()],
+                    own_dns: Vec::new(),
+                },
+                Connection {
+                    name: "Dock".into(),
+                    uuid: Some("demo-wired".into()),
+                    device: "enp5s0".into(),
+                    kind: "Wired".into(),
+                    ip4: vec!["192.168.1.34".into()],
+                    ip6: Vec::new(),
+                    dns: vec!["1.1.1.1".into(), "9.9.9.9".into()],
+                    own_dns: vec!["1.1.1.1".into(), "9.9.9.9".into()],
+                },
+            ],
+            local_dns: None,
+        }),
     }
 }
 
