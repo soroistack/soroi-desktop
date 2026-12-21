@@ -536,6 +536,51 @@ mod tests {
         assert_eq!(spans("`cargo test`")[0].2, None);
     }
 
+    /// Runs one frame of a code block and returns what it copied.
+    fn frame(ctx: &egui::Context, text: &str, events: Vec<egui::Event>) -> Option<String> {
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(700.0, 600.0))),
+            events,
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| show(ui, &Theme::MAIN, text, 16.0, Color32::WHITE));
+        out.textures_delta.clear();
+        out.platform_output.commands.into_iter().find_map(|c| match c {
+            egui::OutputCommand::CopyText(s) => Some(s),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn copies_keep_every_tab() {
+        let rows = "a.one\t%1 tulemust\t%1 results\tРезультатов: %1\tRezultāti: %1\t\t\n\
+                    a.two\t1 tulemus\t1 result\t1 результат\t1 rezultāts\t\t\n\
+                    a.three\tEi leitud ühtegi tellimust.\tNo orders match your search.\tНе найдено.\tNeatbilst.\t\t";
+        let text = format!("```\n{rows}\n```");
+        let press = |p, pressed| egui::Event::PointerButton {
+            pos: p,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let ctx = egui::Context::default();
+        crate::theme::install(&ctx);
+        install_font(&ctx);
+        frame(&ctx, &text, vec![]);
+
+        let button = pos2(664.0, 18.0);
+        frame(&ctx, &text, vec![egui::Event::PointerMoved(button)]);
+        frame(&ctx, &text, vec![press(button, true)]);
+        assert_eq!(frame(&ctx, &text, vec![press(button, false)]).as_deref(), Some(rows));
+
+        let (from, to) = (pos2(13.0, 12.0), pos2(620.0, 300.0));
+        frame(&ctx, &text, vec![egui::Event::PointerMoved(from)]);
+        frame(&ctx, &text, vec![press(from, true)]);
+        frame(&ctx, &text, vec![egui::Event::PointerMoved(to)]);
+        frame(&ctx, &text, vec![press(to, false)]);
+        assert_eq!(frame(&ctx, &text, vec![egui::Event::Copy]).as_deref(), Some(rows));
+    }
+
     #[test]
     fn fits_table_columns() {
         assert_eq!(fit(&[50.0, 80.0], 300.0), vec![50.0, 80.0]);
