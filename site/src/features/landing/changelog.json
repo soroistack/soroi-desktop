@@ -1563,6 +1563,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.28.0",
+      "date": "2026-12-21",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show the model version in Dispatch settings"
+        }
+      ]
+    },
+    {
       "version": "0.27.3",
       "date": "2026-12-19",
       "changes": [
