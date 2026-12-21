@@ -1,12 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { AppSection } from "~/features/landing/AppSection";
 import { Ai } from "~/features/landing/Ai";
-import { APPS, GROUPS } from "~/features/landing/apps";
+import { AppsSection } from "~/features/landing/AppsSection";
 import { Account } from "~/features/landing/Account";
 import { Footer } from "~/features/landing/Footer";
-import { GroupHeading } from "~/features/landing/GroupHeading";
 import { Hero } from "~/features/landing/Hero";
+import { InstallSection } from "~/features/landing/InstallSection";
 import { LatestChanges } from "~/features/landing/LatestChanges";
 import { Nav } from "~/features/landing/Nav";
 import { Platforms } from "~/features/landing/Platforms";
@@ -22,32 +21,21 @@ export const Route = createFileRoute("/")({
 
 function Home() {
   return (
-    <div className="min-h-dvh bg-base font-sans">
+    <>
       <Nav />
-      <main>
+      <main className="mx-auto flex max-w-7xl flex-col gap-24 px-4 pb-10 sm:gap-32 sm:px-8">
         <Hero />
         <LatestChanges />
+        <AppsSection />
+        <InstallSection />
         <Setup />
         <Ai />
         <Platforms />
-        <div id="apps" className="scroll-mt-8">
-          {GROUPS.map((group) => {
-            const apps = APPS.filter((app) => app.group === group.id);
-            return (
-              <div key={group.id}>
-                <GroupHeading group={group} count={apps.length} />
-                {apps.map((app, i) => (
-                  <AppSection key={app.id} app={app} flip={i % 2 === 1} />
-                ))}
-              </div>
-            );
-          })}
-        </div>
         <Account />
         <Themes />
         <Soroi />
+        <Footer />
       </main>
-      <Footer />
-    </div>
+    </>
   );
 }

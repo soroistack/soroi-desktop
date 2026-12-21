@@ -1,35 +1,32 @@
 # Soroi Desktop site design
 
-Direction: plain, utilitarian product page that looks like the apps themselves. The screenshots carry
-the page. It is the Lookout site's design, widened to six apps.
+Direction: the same look as soroi.dev and the web app landings (`apps/site` and `packages/ui/src/landing` in
+the soroi repo). When their look changes, change this site too. The screenshots carry the app pages.
 
 ## Tokens
 
-- Colors: Rosé Pine tokens in `src/styles.css` (`base`, `surface`, `overlay`, `muted`, `subtle`, `text`,
-  `iris`, `foam`, `love`, `gold`, `rose`, `pine`, `hl-low`, `hl-med`, `hl-high`). Main on dark systems,
-  dawn on light ones. Iris is the only accent in the page chrome. The app icons bring their own colors.
-- Type: Geist (400 to 700) for text, Geist Mono for commands, labels and keys. Same fonts as the apps.
-- Radius: `rounded-2xl` for screenshots, the install box and the app index, `rounded-lg` for rows and buttons.
-- Shadow: `shadow-window`, tinted from the theme, only on screenshots and the install box.
-- Motion: one staggered `rise` on the hero app index (transform and opacity only), off with
-  `prefers-reduced-motion`. Hover moves the index arrow by `translate-x-1`.
+- Colors: the soroi.dev tokens in `src/styles.css` (`canvas`, `surface`, `raised`, `line`, `line-strong`, `fg`,
+  `fg-muted`, `fg-subtle`, `ink`), dark and light by system. No accent color: buttons use ink, and the app
+  icons and screenshots bring their own colors.
+- Type: Unbounded for headings, Instrument Sans for text, JetBrains Mono for commands and versions.
+- Radius: `rounded-panel` for cards and screenshots, `rounded-control` for buttons, rows and commands.
+- Panels differ from the page by shade, with no border. Thin `line` dividers stay in lists and under the header.
+- Links and buttons fade color in 150 ms (base layer).
 
 ## Layout
 
-- Hero: 7/5 grid. Headline, text and install box on the left, the app picker on the right (a checkbox,
-  the version and a link per app), grouped
-  (Everyday, System tools, Desktop) with each group's platforms as plain mono text, never pills.
-- "Linux and macOS" section right after the hero: which apps run where, and why.
-- The apps follow in the same groups. Each group opens with a heading band (`bg-surface`, title, count,
-  platforms, one sentence). One section per app, zig-zag on `lg` (text 5 columns, screenshot 7).
-  Portrait screenshots (Dayglass) are capped at `max-w-xs`. An app without a screenshot gets one text
-  column. Apps that run on macOS show a `brew install` line under the AUR line.
-- "No account", "Themes" and "All your dev tools, in one place" (what Soroi is, with a link to soroi.dev)
-  close the page. Facts are labelled `dl` lists with `divide-y`, never cards.
-
-- App pages (`/dayglass`, route `$app`): the same catalog entry, then the extra screenshots from
-  `more-shots.ts`, the install commands, the settings, the previous and next app, and the Soroi section. The
-  home page links to them from the app headings and the arrows of the picker.
+- Header: the soroi.dev header, with the Soroi mark (to soroi.dev), then Soroi Desktop. "Install" goes to
+  `#install` of the page you are on.
+- Hero: headline, text and two buttons on the left. On the right `AppFinder`, a search list like the soroi.dev
+  switcher (Ctrl+K, arrows, Enter). A click on a row opens the app's page, never a checkbox.
+- "The apps": one card per app in the groups Everyday, System tools and Desktop. The whole card opens the app's
+  page. It shows the first sentence of the app's summary and the top of its screenshot.
+- "Install" is the only place with checkboxes: tick apps, copy one command for all of them.
+- Every other block is a `Section`: heading and text in one column, content in the other two. Labelled facts are a
+  `FactList`, never cards.
+- App pages (`/dayglass`, route `$app`): name, summary, Install and the screenshot, "What you get", the extra
+  screenshots from `more-shots.ts`, the install commands, the settings, the changes, and links to the other apps.
+  A portrait screenshot (Dayglass) sits beside the text.
 - Settings (`#settings` on each app page, data in `settings.ts`): the settings file with every key, its
   default and meaning, an example when the README has one, and every other file the app reads or writes.
   Copy comes from the app's README and `settings.rs`. `pnpm check:settings` fails when a page and
@@ -53,4 +50,4 @@ the page. It is the Lookout site's design, widened to six apps.
   file with `site/scripts/changelog.ts`, so write commit subjects users can read.
 - Page URLs have no trailing slash. `/dayglass` and `/dayglass/` both answer with the page.
 
-Last updated: 2026-12-02, settings on the app pages.
+Last updated: 2026-12-21, the soroi.dev look.

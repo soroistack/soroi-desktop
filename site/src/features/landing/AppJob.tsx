@@ -4,14 +4,14 @@ import { REPO } from "./links";
 export function AppJob({ app }: { app: DesktopApp }) {
   const version = appVersion(app);
   return (
-    <p className="font-mono text-sm text-muted">
+    <p className="text-lg text-fg-subtle">
       {app.job}
       {version && (
         <>
-          {" · "}
+          {" "}
           <a
             href={`${REPO}/releases/tag/${appDir(app)}-v${version}`}
-            className="rounded hover:text-text focus-visible:outline-2 focus-visible:outline-iris"
+            className="font-mono text-sm hover:text-fg"
           >
             {version}
           </a>

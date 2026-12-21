@@ -1,31 +1,29 @@
-import { useState } from "react";
-
-import { AppIndex } from "./AppIndex";
+import { AppFinder } from "./AppFinder";
 import { APPS } from "./apps";
-import { InstallBox } from "./InstallBox";
+import { buttonClasses } from "./button-classes";
 
 export function Hero() {
-  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set(["dayglass", "lookout"]));
   return (
-    <section className="mx-auto max-w-6xl px-4 pt-10 pb-20 sm:px-6 sm:pt-16">
-      <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-16">
-        <div className="lg:col-span-7">
-          <h1 className="max-w-2xl text-5xl leading-tight font-bold tracking-tight text-balance sm:text-6xl">
-            Small desktop apps that stay out of your way.
-          </h1>
-          <p className="mt-6 max-w-xl text-lg leading-relaxed text-pretty text-subtle">
-            {APPS.length} apps for Linux and macOS, from a calendar and a system monitor to a lock screen. Each one does
-            one job, opens at once and follows your system theme. Every app runs on both systems.
-          </p>
-          <p className="mt-6 font-mono text-xs text-muted">Arch, Debian, Ubuntu and macOS · Free · MIT license · Rust · No account</p>
-          <div className="mt-10 max-w-xl lg:sticky lg:top-8">
-            <InstallBox picked={picked} />
-          </div>
+    <section className="grid grid-cols-1 items-center gap-12 pt-8 sm:pt-16 lg:grid-cols-[1fr_minmax(0,28rem)] lg:gap-16">
+      <div className="flex max-w-2xl flex-col gap-6">
+        <h1 className="font-display text-4xl leading-tight font-medium tracking-tight sm:text-6xl">
+          Small desktop apps that stay out of your way
+        </h1>
+        <p className="text-lg leading-8 text-pretty text-fg-muted">
+          {APPS.length} apps for Linux and macOS, from a calendar and a system monitor to a lock screen. Each one does
+          one job, opens at once and follows your system theme.
+        </p>
+        <div className="flex flex-wrap gap-3">
+          <a href="#install" className={buttonClasses("primary", "lg")}>
+            Install
+          </a>
+          <a href="#apps" className={buttonClasses("secondary", "lg")}>
+            See the apps
+          </a>
         </div>
-        <div className="lg:col-span-5 lg:pt-2">
-          <AppIndex picked={picked} onChange={setPicked} />
-        </div>
+        <p className="font-mono text-sm text-fg-subtle">Arch, Debian, Ubuntu and macOS. Free, no account.</p>
       </div>
+      <AppFinder />
     </section>
   );
 }

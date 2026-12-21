@@ -1,105 +1,140 @@
-@import "@fontsource/geist/400.css";
-@import "@fontsource/geist/500.css";
-@import "@fontsource/geist/600.css";
-@import "@fontsource/geist/700.css";
-@import "@fontsource/geist-mono/400.css";
-@import "@fontsource/geist-mono/500.css";
+@import "@fontsource-variable/unbounded";
+@import "@fontsource-variable/instrument-sans";
+@import "@fontsource-variable/jetbrains-mono";
 /* Scan only src/. Without this, Tailwind also scans dist/ in builds outside git (Dokkr), and the
    pre-rendered HTML then links a CSS file that the client build never wrote. */
 @import "tailwindcss" source("./");
 
-/* Rosé Pine main on dark systems and dawn on light ones, like the app's System theme. */
 :root {
-  --base: #faf4ed;
-  --surface: #fffaf3;
-  --overlay: #f2e9e1;
-  --muted: #9893a5;
-  --subtle: #797593;
-  --text: #575279;
-  --love: #b4637a;
-  --gold: #ea9d34;
-  --rose: #d7827e;
-  --pine: #286983;
-  --foam: #56949f;
-  --iris: #907aa9;
-  --hl-low: #f4ede8;
-  --hl-med: #dfdad9;
-  --hl-high: #cecacd;
-  --shadow: rgb(87 82 121 / 0.14);
+  --canvas: oklch(0.975 0.008 240);
+  --surface: oklch(1 0 0);
+  --raised: oklch(0.95 0.011 245);
+  --line: oklch(0.35 0.04 260 / 0.12);
+  --line-strong: oklch(0.35 0.04 260 / 0.24);
+  --fg: oklch(0.22 0.035 262);
+  --fg-muted: oklch(0.45 0.03 258);
+  --fg-subtle: oklch(0.6 0.025 255);
+  --ink: oklch(0.22 0.035 262);
+  --ink-fg: oklch(0.98 0.008 240);
+  --grid-line: oklch(0.35 0.04 260 / 0.07);
+  --menu-shadow: oklch(0.3 0.04 262 / 0.18);
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --base: #191724;
-    --surface: #1f1d2e;
-    --overlay: #26233a;
-    --muted: #6e6a86;
-    --subtle: #908caa;
-    --text: #e0def4;
-    --love: #eb6f92;
-    --gold: #f6c177;
-    --rose: #ebbcba;
-    --pine: #31748f;
-    --foam: #9ccfd8;
-    --iris: #c4a7e7;
-    --hl-low: #21202e;
-    --hl-med: #403d52;
-    --hl-high: #524f67;
-    --shadow: rgb(0 0 0 / 0.5);
+    --canvas: oklch(0.14 0.03 262);
+    --surface: oklch(0.18 0.032 262);
+    --raised: oklch(0.235 0.035 262);
+    --line: oklch(0.82 0.04 240 / 0.11);
+    --line-strong: oklch(0.82 0.04 240 / 0.22);
+    --fg: oklch(0.95 0.012 235);
+    --fg-muted: oklch(0.74 0.03 245);
+    --fg-subtle: oklch(0.56 0.03 250);
+    --ink: oklch(0.95 0.012 235);
+    --ink-fg: oklch(0.16 0.03 262);
+    --grid-line: oklch(0.82 0.04 240 / 0.05);
+    --menu-shadow: oklch(0.05 0.03 262 / 0.7);
     color-scheme: dark;
   }
 }
 
-@theme {
-  --color-base: var(--base);
+@theme inline {
+  --font-display: "Unbounded Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
+  --font-mono--font-feature-settings: "liga" 0, "calt" 0;
+
+  --text-title: 1.625rem;
+  --text-title--line-height: 1.2;
+
+  --radius-panel: 16px;
+  --radius-control: 10px;
+  --radius-chip: 6px;
+
+  --shadow-highlight: inset 0 1px 0 oklch(1 0 0 / 0.04);
+  --shadow-menu: 0 24px 64px -16px var(--menu-shadow), inset 0 1px 0 oklch(1 0 0 / 0.05);
+  --shadow-kbd: inset 0 -1px 0 var(--line-strong);
+
+  --color-canvas: var(--canvas);
   --color-surface: var(--surface);
-  --color-overlay: var(--overlay);
-  --color-muted: var(--muted);
-  --color-subtle: var(--subtle);
-  --color-text: var(--text);
-  --color-love: var(--love);
-  --color-gold: var(--gold);
-  --color-rose: var(--rose);
-  --color-pine: var(--pine);
-  --color-foam: var(--foam);
-  --color-iris: var(--iris);
-  --color-hl-low: var(--hl-low);
-  --color-hl-med: var(--hl-med);
-  --color-hl-high: var(--hl-high);
-  --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, monospace;
-  --shadow-window: 0 24px 64px -12px var(--shadow), 0 8px 24px -8px var(--shadow);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-ink: var(--ink);
+  --color-ink-fg: var(--ink-fg);
 }
 
-html {
-  background: var(--base);
-  color: var(--text);
-  -webkit-font-smoothing: antialiased;
-  scroll-behavior: smooth;
-}
-
-::selection {
-  background: color-mix(in srgb, var(--iris) 35%, transparent);
-}
-
-/* Staggered entry for the app list. Only transform and opacity move. */
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-
-.rise {
-  animation: rise 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .rise {
-    animation: none;
-  }
+@layer base {
   html {
-    scroll-behavior: auto;
+    -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    min-height: 100dvh;
+    background-color: var(--canvas);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+      linear-gradient(var(--grid-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+    background-size: 48px 48px;
+    background-position: -1px -1px;
+    mask-image: radial-gradient(ellipse 90% 60% at 50% 0%, black 30%, transparent 85%);
+  }
+
+  a,
+  button,
+  summary {
+    transition:
+      color 150ms,
+      background-color 150ms;
+  }
+
+  ::selection {
+    background: color-mix(in oklch, var(--fg) 18%, transparent);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--fg);
+    outline-offset: 2px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    ::before,
+    ::after {
+      transition-duration: 0.01ms !important;
+    }
   }
 }

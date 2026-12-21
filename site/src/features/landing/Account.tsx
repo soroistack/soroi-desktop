@@ -1,4 +1,6 @@
+import { FactList } from "./FactList";
 import { SOROI } from "./links";
+import { Section } from "./Section";
 
 const POINTS: [string, string][] = [
   ["Local", "Settings and caches stay in your home folder. Nothing about how you use the apps is collected."],
@@ -13,27 +15,20 @@ const POINTS: [string, string][] = [
 
 export function Account() {
   return (
-    <section id="account" className="scroll-mt-8 border-y border-hl-low bg-surface">
-      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-12 px-4 py-20 sm:px-6 lg:grid-cols-12 lg:gap-16">
-        <div className="lg:col-span-5">
-          <h2 className="text-3xl font-bold tracking-tight">No account</h2>
-          <p className="mt-4 max-w-xl text-lg leading-relaxed text-pretty text-subtle">
-            Every app works on its own, with nothing to sign up for. The apps that hold your data will also sync with{" "}
-            <a href={SOROI} className="font-semibold text-text underline decoration-hl-high underline-offset-4 hover:decoration-iris">
-              Soroi
-            </a>
-            , if you want them to.
-          </p>
-        </div>
-        <dl className="divide-y divide-hl-med border-y border-hl-med lg:col-span-7">
-          {POINTS.map(([label, text]) => (
-            <div key={label} className="flex gap-5 py-5">
-              <dt className="w-24 shrink-0 pt-0.5 font-mono text-sm text-iris">{label}</dt>
-              <dd className="leading-relaxed text-subtle">{text}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-    </section>
+    <Section
+      id="account"
+      title="No account"
+      text={
+        <p>
+          Every app works on its own, with nothing to sign up for. The apps that hold your data will also sync with{" "}
+          <a href={SOROI} className="text-fg underline underline-offset-4">
+            Soroi
+          </a>
+          , if you want them to.
+        </p>
+      }
+    >
+      <FactList facts={POINTS} />
+    </Section>
   );
 }

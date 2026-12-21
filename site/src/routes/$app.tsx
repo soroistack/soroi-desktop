@@ -38,11 +38,13 @@ function Page() {
   const app = findApp(Route.useParams().app);
   if (!app) return null;
   return (
-    <div className="min-h-dvh bg-base font-sans">
+    <>
       <Nav />
-      <AppPage app={app} />
-      <Soroi />
-      <Footer />
-    </div>
+      <main className="mx-auto flex max-w-7xl flex-col gap-24 px-4 pb-10 sm:gap-32 sm:px-8">
+        <AppPage app={app} />
+        <Soroi />
+        <Footer />
+      </main>
+    </>
   );
 }

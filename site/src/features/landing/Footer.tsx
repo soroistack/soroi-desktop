@@ -1,23 +1,27 @@
+import soroiLogo from "~/assets/soroi.svg";
 import { AUTH, REPO, SOROI } from "./links";
+
+const LINKS: [string, string][] = [
+  [SOROI, "Web apps"],
+  [REPO, "Source"],
+  [`${REPO}/releases`, "Releases"],
+  [AUTH, "Soroi Auth"],
+];
 
 export function Footer() {
   return (
-    <footer className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 border-t border-hl-low px-4 py-8 text-sm text-muted sm:px-6">
-      <span>Soroi Desktop · MIT license</span>
-      <div className="flex gap-6 font-medium">
-        <a href={REPO} className="rounded hover:text-text focus-visible:outline-2 focus-visible:outline-iris">
-          Source
-        </a>
-        <a href={`${REPO}/releases`} className="rounded hover:text-text focus-visible:outline-2 focus-visible:outline-iris">
-          Releases
-        </a>
-        <a href={AUTH} className="rounded hover:text-text focus-visible:outline-2 focus-visible:outline-iris">
-          Soroi Auth
-        </a>
-        <a href={SOROI} className="rounded hover:text-text focus-visible:outline-2 focus-visible:outline-iris">
-          Soroi
-        </a>
-      </div>
+    <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-6 text-sm text-fg-subtle">
+      <span className="flex items-center gap-2">
+        <img src={soroiLogo} alt="" className="size-5 rounded" />
+        Soroi Desktop. MIT license.
+      </span>
+      <span className="flex gap-5">
+        {LINKS.map(([href, label]) => (
+          <a key={href} href={href} className="hover:text-fg">
+            {label}
+          </a>
+        ))}
+      </span>
     </footer>
   );
 }

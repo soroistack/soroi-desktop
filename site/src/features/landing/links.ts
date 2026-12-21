@@ -3,7 +3,7 @@ export const REPO = "https://github.com/soroistack/soroi-desktop";
 /** The apt repository: GitHub Pages under our domain. The apt workflow publishes it. */
 export const APT_REPO = "https://apt.soroi.dev";
 export const SOROI = "https://soroi.dev";
-export const AUTH = "https://auth.kaarel.dev";
+export const AUTH = "https://auth.soroi.dev";
 
 export const THEMES = [
   { name: "Rosé Pine", key: "rose-pine", colors: ["#191724", "#c4a7e7", "#9ccfd8", "#eb6f92", "#f6c177"] },

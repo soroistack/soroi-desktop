@@ -1,11 +1,12 @@
 import { type DesktopApp, APPS } from "./apps";
 import { AppChanges } from "./AppChanges";
 import { AppConfig } from "./AppConfig";
-import { AppFacts } from "./AppFacts";
 import { AppInstall } from "./AppInstall";
 import { AppJob } from "./AppJob";
-import { AppWeb } from "./AppWeb";
+import { buttonClasses } from "./button-classes";
+import { FactList } from "./FactList";
 import { MORE_SHOTS } from "./more-shots";
+import { Section } from "./Section";
 import { Shot } from "./Shot";
 
 const isTall = (shot: { width: number; height: number }) => shot.height > shot.width;
@@ -15,58 +16,69 @@ export function AppPage({ app }: { app: DesktopApp }) {
   const before = APPS[at - 1];
   const after = APPS[at + 1];
   const more = MORE_SHOTS[app.id] ?? [];
+  const tall = app.shot && isTall(app.shot);
   return (
-    <main>
-      <section className="mx-auto max-w-6xl px-4 pt-10 pb-20 sm:px-6 sm:pt-16">
-        <div className={`grid grid-cols-1 items-center gap-12 lg:gap-16 ${app.shot ? "lg:grid-cols-12" : ""}`}>
-          <div className={app.shot ? "min-w-0 lg:col-span-5" : "max-w-2xl"}>
-            <div className="flex items-center gap-4">
-              <img src={app.icon} alt="" className="size-14" />
-              <div>
-                <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">{app.name}</h1>
-                <AppJob app={app} />
-              </div>
+    <>
+      <section
+        className={`grid grid-cols-1 gap-10 pt-10 sm:gap-14 sm:pt-20 ${tall ? "items-center lg:grid-cols-[1fr_minmax(0,24rem)]" : ""}`}
+      >
+        <div className="flex max-w-3xl flex-col items-start gap-6">
+          <div className="flex items-center gap-5">
+            <img src={app.icon} alt="" className="size-14 shrink-0 sm:size-20" />
+            <div>
+              <h1 className="font-display text-4xl leading-tight font-medium tracking-tight sm:text-6xl">{app.name}</h1>
+              <AppJob app={app} />
             </div>
-            <p className="mt-6 max-w-xl text-lg leading-relaxed text-pretty text-subtle">{app.summary}</p>
-            <AppFacts facts={app.facts} />
-            <p className="mt-6 text-sm font-medium text-muted">{app.systems}</p>
-            <AppWeb app={app} />
           </div>
-          {app.shot && (
-            <div className={`min-w-0 lg:col-span-7 ${isTall(app.shot) ? "mx-auto w-full max-w-xs" : ""}`}>
-              <Shot {...app.shot} />
-            </div>
-          )}
+          <p className="max-w-2xl text-lg leading-8 text-pretty text-fg-muted">{app.summary}</p>
+          <div className="flex flex-wrap gap-3">
+            <a href="#install" className={buttonClasses("primary", "lg")}>
+              Install
+            </a>
+            {app.web && (
+              <a href={`https://${app.web}.soroi.dev`} className={buttonClasses("secondary", "lg")}>
+                Open {app.web}.soroi.dev
+              </a>
+            )}
+          </div>
+          <p className="font-mono text-sm text-fg-subtle">{app.systems}</p>
         </div>
-        {more.length > 0 && (
-          <div className="mt-16 grid grid-cols-1 items-center gap-8 md:grid-cols-2">
-            {more.map((shot) => (
-              <div key={shot.src} className={isTall(shot) ? "mx-auto w-full max-w-xs" : ""}>
-                <Shot {...shot} />
-              </div>
-            ))}
-          </div>
-        )}
+        {app.shot && <Shot {...app.shot} />}
       </section>
+      <Section title="What you get">
+        <FactList facts={app.facts} />
+      </Section>
+      {more.length > 0 && (
+        <section aria-label="Screenshots" className={`grid grid-cols-1 items-center gap-8 ${more.length > 1 ? "md:grid-cols-2" : ""}`}>
+          {more.map((shot) => (
+            <div key={shot.src} className={isTall(shot) ? "mx-auto w-full max-w-xs" : ""}>
+              <Shot {...shot} />
+            </div>
+          ))}
+        </section>
+      )}
       <AppInstall app={app} />
       <AppConfig app={app} />
       <AppChanges app={app} />
-      <nav aria-label="Other apps" className="mx-auto grid max-w-6xl grid-cols-2 gap-4 px-4 py-10 sm:px-6">
+      <nav aria-label="Other apps" className="grid grid-cols-3 items-end gap-4">
         {before ? (
-          <a href={`/${before.id}`} className="rounded-lg focus-visible:outline-2 focus-visible:outline-iris">
-            <span className="block text-sm text-muted">Previous app</span>
-            <span className="font-semibold hover:text-iris">{before.name}</span>
+          <a href={`/${before.id}`} className="group">
+            <span className="block text-sm text-fg-subtle">Previous app</span>
+            <span className="font-medium transition-colors group-hover:text-fg-muted">{before.name}</span>
           </a>
         ) : (
           <span />
         )}
+        <a href="/#apps" className="text-center font-medium hover:text-fg-muted">
+          All apps
+        </a>
         {after && (
-          <a href={`/${after.id}`} className="rounded-lg text-right focus-visible:outline-2 focus-visible:outline-iris">
-            <span className="block text-sm text-muted">Next app</span>
-            <span className="font-semibold hover:text-iris">{after.name}</span>
+          <a href={`/${after.id}`} className="group text-right">
+            <span className="block text-sm text-fg-subtle">Next app</span>
+            <span className="font-medium transition-colors group-hover:text-fg-muted">{after.name}</span>
           </a>
         )}
       </nav>
-    </main>
+    </>
   );
 }
