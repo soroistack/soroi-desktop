@@ -610,6 +610,11 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       { key: "sort", default: "name", meaning: "The column to sort by: `name`, `size`, `kind` or `modified`." },
       { key: "desc", default: "false", meaning: "`true` reverses the order." },
       { key: "hidden", default: "false", meaning: "`true` shows hidden files." },
+      {
+        key: "clean_downloads",
+        default: "false",
+        meaning: "`true` moves items in Downloads that did not change for 30 days to the trash, each time Burrow opens.",
+      },
       { key: "view", default: "list", meaning: "`grid` shows folders as a grid of thumbnails." },
       {
         key: "server",

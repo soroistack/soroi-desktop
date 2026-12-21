@@ -17,6 +17,9 @@ left, the folder in the middle, a preview and the details of what you select on 
   through the grid. Burrow remembers the view you used last.
 - **Safe changes.** Delete moves to the freedesktop trash, the same one your other file managers use,
   and `Ctrl+Z` puts it back. Copies never overwrite: a taken name gets ` (copy)`.
+- **Clean Downloads.** Turn on "Clean up Downloads" in Settings (the gear), and each time Burrow opens it
+  moves what did not change for 30 days from Downloads to the trash. A folder stays while anything in it
+  is newer, and hidden items stay too. `Ctrl+Z` puts everything back.
 - **Archives.** Right-click a zip, tar, 7z, rar or iso to extract it here, into its own folder, or to a
   folder you open. An archive with one folder inside lands as that folder, a loose pile gets a folder
   named after the archive. "Compress to zip" packs the selection. Zip, tar (gz, xz, zst, bz2, lz) and 7z

@@ -8,6 +8,8 @@ pub struct Settings {
     pub theme: Choice,
     /// Sends a report to Soroi Errors after a crash. Bug reports are always sent by hand.
     pub crash_reports: bool,
+    /// Moves old items from Downloads to the trash each time Burrow opens.
+    pub clean_downloads: bool,
     pub sort: SortKey,
     pub desc: bool,
     pub hidden: bool,
@@ -26,6 +28,7 @@ impl Default for Settings {
         Settings {
             theme: Choice::System,
             crash_reports: true,
+            clean_downloads: false,
             sort: SortKey::Name,
             desc: false,
             hidden: false,
@@ -62,6 +65,7 @@ impl Settings {
                 "server" if !v.is_empty() => s.servers.push(v.to_string()),
                 "files_server" if !v.is_empty() => s.files_server = v.to_string(),
                 "crash_reports" => s.crash_reports = v.trim() != "false",
+                "clean_downloads" => s.clean_downloads = v == "true",
                 // An empty `place=` line keeps an empty list apart from the defaults.
                 "place" => {
                     let list = s.places.get_or_insert_with(Vec::new);
@@ -77,9 +81,10 @@ impl Settings {
 
     fn serialize(&self) -> String {
         let mut out = format!(
-            "theme={}\ncrash_reports={}\nsort={}\ndesc={}\nhidden={}\nview={}\n",
+            "theme={}\ncrash_reports={}\nclean_downloads={}\nsort={}\ndesc={}\nhidden={}\nview={}\n",
             self.theme.key(),
             self.crash_reports,
+            self.clean_downloads,
             self.sort.key(),
             self.desc,
             self.hidden,
@@ -121,6 +126,7 @@ mod tests {
     fn settings_round_trip() {
         let s = Settings {
             theme: Choice::Fixed(Palette::Nord), crash_reports: false,
+            clean_downloads: true,
             sort: SortKey::Modified,
             desc: true,
             hidden: true,

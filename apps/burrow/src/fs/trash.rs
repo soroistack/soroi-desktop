@@ -11,6 +11,9 @@ use std::process::{Command, Stdio};
 
 use crate::date;
 
+/// How long an item in Downloads stays unchanged before `put_old` takes it.
+pub const OLD_DAYS: i64 = 30;
+
 #[derive(Clone, Debug)]
 pub struct Trash {
     pub root: PathBuf,
@@ -88,6 +91,27 @@ impl Trash {
             return Ok(Trashed { from: path.to_path_buf(), stored: Some(name) });
         }
         Err("The trash has too many items with this name".into())
+    }
+
+    /// Moves the items of `dir` that did not change for `OLD_DAYS` to the trash. Hidden items stay.
+    /// Returns what moved and the first error.
+    pub fn put_old(&self, dir: &Path, now: i64) -> (Vec<Trashed>, Option<String>) {
+        let since = now - OLD_DAYS * 86_400;
+        let mut done = Vec::new();
+        let mut failed = None;
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') || changed_since(&e.path(), since) {
+                continue;
+            }
+            match self.put(&e.path()) {
+                Ok(t) => done.push(t),
+                Err(err) => {
+                    failed.get_or_insert(format!("{name}: {err}"));
+                }
+            }
+        }
+        (done, failed)
     }
 
     /// Where a trashed item came from, read from its info file.
@@ -183,6 +207,20 @@ fn finder(script: &str) -> Result<String, String> {
     soroi_desktop_mac::run("osascript", &["-e", "tell application \"Finder\"", "-e", script, "-e", "end tell"])
 }
 
+/// True when the item, or anything in it, changed after `since`. What cannot be read counts as changed.
+fn changed_since(path: &Path, since: i64) -> bool {
+    let Ok(m) = std::fs::symlink_metadata(path) else { return true };
+    // A download or a moved file can keep an old modified time. Its ctime says when it arrived here.
+    if m.mtime().max(m.ctime()) >= since {
+        return true;
+    }
+    if !m.is_dir() {
+        return false;
+    }
+    let Ok(rd) = std::fs::read_dir(path) else { return true };
+    rd.flatten().any(|e| changed_since(&e.path(), since))
+}
+
 /// `report.pdf` becomes `report.2.pdf`, like GLib names duplicates.
 fn numbered(name: &str, n: usize) -> String {
     match name.rsplit_once('.') {
@@ -243,6 +281,34 @@ mod tests {
         assert_eq!(trash.restore(&name).unwrap(), file);
         assert_eq!(trash.empty().unwrap(), 1);
         assert!(trash.origin(&again).is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn put_old_keeps_what_is_new_or_in_use() {
+        let dir = std::env::temp_dir().join(format!("burrow-old-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let dl = dir.join("Downloads");
+        std::fs::create_dir_all(dl.join("project/src")).unwrap();
+        std::fs::create_dir_all(dl.join("unpacked")).unwrap();
+        for f in ["old.pdf", ".hidden", "project/src/main.rs", "unpacked/a.txt"] {
+            std::fs::write(dl.join(f), "x").unwrap();
+        }
+        let trash = Trash { root: dir.join("Trash"), finder: false };
+        // An old modified time alone does not make a file that just arrived old.
+        let f = std::fs::File::open(dl.join("old.pdf")).unwrap();
+        f.set_modified(std::time::UNIX_EPOCH).unwrap();
+        assert!(trash.put_old(&dl, date::now()).0.is_empty());
+
+        let later = date::now() + (OLD_DAYS + 1) * 86_400;
+        let f = std::fs::File::open(dl.join("project/src/main.rs")).unwrap();
+        f.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(later as u64)).unwrap();
+        let (done, failed) = trash.put_old(&dl, later);
+        let mut names: Vec<_> = done.into_iter().filter_map(|t| t.stored).collect();
+        names.sort();
+        assert_eq!(names, ["old.pdf", "unpacked"]);
+        assert_eq!(failed, None);
+        assert!(dl.join("project/src/main.rs").exists() && dl.join(".hidden").exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

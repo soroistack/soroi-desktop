@@ -14,7 +14,7 @@ use std::path::PathBuf;
 #[cfg(feature = "ui")]
 pub use dialog::BugDialog;
 #[cfg(feature = "ui")]
-pub use rows::{Rows, bug_row, crash_toggle, rows};
+pub use rows::{Rows, bug_row, crash_toggle, rows, switch_row};
 
 /// Where the panic hook keeps reports until the next start sends them: `~/.local/state/<app>/`.
 fn state_dir(app: &str) -> Option<PathBuf> {

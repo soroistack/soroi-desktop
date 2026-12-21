@@ -12,9 +12,10 @@ use eframe::egui::{
 
 use crate::fs::archive;
 use crate::fs::ops::{self, JobKind, JobMsg};
-use crate::fs::trash::{Trash, Trashed};
+use crate::fs::trash::{self, Trash, Trashed};
 use crate::fs::{self, Entry, SortKey, Tab};
 use crate::clipboard;
+use crate::date;
 use crate::format;
 use crate::net::{self, Net};
 use crate::remote;
@@ -246,6 +247,8 @@ pub struct App {
     pub extract_to: Option<Vec<PathBuf>>,
     pub password: Option<PasswordAsk>,
     last_trash: Vec<Trashed>,
+    /// What the cleanup of Downloads moved, and its first error.
+    cleaning: Option<Receiver<(Vec<Trashed>, Option<String>)>>,
     select_after: Vec<String>,
     rename_after: Option<String>,
     typeahead: (String, Instant),
@@ -349,6 +352,7 @@ impl App {
             extract_to: None,
             password: None,
             last_trash: Vec::new(),
+            cleaning: None,
             select_after: opts.select.or(select).into_iter().collect(),
             rename_after: None,
             typeahead: (String::new(), Instant::now()),
@@ -373,6 +377,7 @@ impl App {
             title: String::new(),
         };
         app.load(&cc.egui_ctx);
+        app.clean_downloads(&cc.egui_ctx);
         if let Some(q) = opts.search {
             app.open_search(&cc.egui_ctx);
             if let Some(s) = &mut app.search {
@@ -935,6 +940,27 @@ impl App {
         }
     }
 
+    /// None when user-dirs.dirs names the home folder as Downloads, which means there is no such folder.
+    fn downloads(&self) -> Option<PathBuf> {
+        let dir = if self.demo { Some(self.home.join("Downloads")) } else { dirs::download_dir() };
+        dir.filter(|d| !self.home.starts_with(d))
+    }
+
+    /// Moves old downloads to the trash on a thread, when Settings has it on. The result arrives in `poll`.
+    fn clean_downloads(&mut self, ctx: &egui::Context) {
+        if !self.settings.clean_downloads || self.picking() || self.cleaning.is_some() {
+            return;
+        }
+        let Some(dir) = self.downloads() else { return };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (bin, ctx) = (self.trash.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(bin.put_old(&dir, date::now()));
+            ctx.request_repaint();
+        });
+        self.cleaning = Some(rx);
+    }
+
     pub fn restore_selected(&mut self, ctx: &egui::Context) {
         let names: Vec<String> = self.selected().iter().map(|e| e.name.clone()).collect();
         let mut last = None;
@@ -1238,6 +1264,19 @@ impl App {
             if let (Err(e), Some(c)) = (r, &self.clip) {
                 eprintln!("burrow: clipboard helper: {e}");
                 copy_fallback(ctx, &c.paths, c.cut, &c.text);
+            }
+        }
+        if let Some(Ok((done, failed))) = self.cleaning.as_ref().map(Receiver::try_recv) {
+            self.cleaning = None;
+            if let Some(e) = failed {
+                self.toast(false, "Cannot clean up all of Downloads", &e);
+            } else if !done.is_empty() {
+                let undo = if done.iter().all(|t| t.stored.is_some()) { "Ctrl+Z puts them back" } else { "" };
+                self.toast(true, &format!("Moved {} to the trash", format::count(done.len(), "old download", "old downloads")), undo);
+            }
+            if !done.is_empty() {
+                self.last_trash = done;
+                self.reload(ctx);
             }
         }
         self.pick_frame(ctx);
@@ -1658,6 +1697,9 @@ impl App {
         let mut crash = self.settings.crash_reports;
         let mut reports = soroi_desktop_report::Rows::default();
         let mut soroi_act = None;
+        let mut clean = self.settings.clean_downloads;
+        let mut clean_toggled = false;
+        let has_downloads = self.downloads().is_some();
         let area = egui::Area::new(Id::unique("theme-menu"))
             .order(Order::Foreground)
             .pivot(Align2::RIGHT_TOP)
@@ -1692,6 +1734,10 @@ impl App {
                     }
                     let (sep, _) = ui.allocate_exact_size(vec2(300.0, 9.0), Sense::hover());
                     p.hline(sep.x_range().shrink(8.0), sep.center().y, Stroke::new(1.0, t.hl_med));
+                    if has_downloads {
+                        let note = format!("Items unchanged for {} days go to the trash", trash::OLD_DAYS);
+                        clean_toggled = soroi_desktop_report::switch_row(ui, t, &mut clean, "Clean up Downloads", &note, 300.0);
+                    }
                     reports = soroi_desktop_report::rows(ui, t, &mut crash, 300.0);
                 });
             });
@@ -1700,6 +1746,15 @@ impl App {
         }
         if reports.toggled {
             self.change(|s| s.crash_reports = crash);
+        }
+        if clean_toggled {
+            // The demo never saves this, so a try there cannot clean the real folder later.
+            if self.demo {
+                self.settings.clean_downloads = clean;
+            } else {
+                self.change(|s| s.clean_downloads = clean);
+            }
+            self.clean_downloads(ctx);
         }
         match soroi_act {
             Some(views::soroi::Act::Connect) => {

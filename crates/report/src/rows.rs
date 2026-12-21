@@ -36,7 +36,16 @@ fn row(ui: &mut Ui, t: &Theme, width: f32, label: &str, note: &str) -> (Rect, Re
 /// "Send crash reports" with a switch. Flips `on` on click, applies it at once and returns true.
 pub fn crash_toggle(ui: &mut Ui, t: &Theme, on: &mut bool, width: f32) -> bool {
     let note = if *on { "After a crash, the next start sends it" } else { "Nothing is sent by itself" };
-    let (rect, resp) = row(ui, t, width, "Send crash reports", note);
+    let toggled = switch_row(ui, t, on, "Send crash reports", note, width);
+    if toggled {
+        crate::set_enabled(*on);
+    }
+    toggled
+}
+
+/// A row with a switch. Flips `on` on click and returns true.
+pub fn switch_row(ui: &mut Ui, t: &Theme, on: &mut bool, label: &str, note: &str, width: f32) -> bool {
+    let (rect, resp) = row(ui, t, width, label, note);
     let k = motion::toggle(ui.ctx(), resp.id.with("on"), *on);
     let sw = Rect::from_center_size(pos2(rect.max.x - 25.0, rect.center().y), vec2(30.0, 18.0));
     let p = ui.painter();
@@ -45,10 +54,8 @@ pub fn crash_toggle(ui: &mut Ui, t: &Theme, on: &mut bool, width: f32) -> bool {
     p.circle_filled(pos2(sw.min.x + 9.0 + k * 12.0, sw.center().y), 6.0, knob);
     if resp.clicked() {
         *on = !*on;
-        crate::set_enabled(*on);
-        return true;
     }
-    false
+    resp.clicked()
 }
 
 /// "Report a bug". Returns true on click.
