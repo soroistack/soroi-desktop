@@ -20,6 +20,9 @@ const FRESH: Duration = Duration::from_secs(120);
 /// A Claude Code that has not answered in this time is ended.
 const LOAD_WAIT: Duration = Duration::from_secs(30);
 
+/// Opens Dispatch's own MCP window. Claude Code cannot show its `/mcp` screen here.
+pub const MCP: &str = "mcp";
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Skill {
     pub name: String,
@@ -72,13 +75,17 @@ impl Skill {
 }
 
 /// Reads the commands from an `initialize` response. Names with `__` are Claude Code's own plumbing.
+/// Dispatch's `/mcp` comes first, so `/mcp` picks it before the prompts of a server (`mcp__...`).
 pub fn from_response(v: &Value) -> Vec<Skill> {
-    v.get("commands")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .map(Skill::from)
-        .filter(|s| !s.name.is_empty() && !s.name.starts_with("__"))
+    let mcp = Skill {
+        name: MCP.into(),
+        description: "See your MCP servers, connect, sign in, add or remove one".into(),
+        source: "Dispatch".into(),
+        ..Skill::default()
+    };
+    let list = v.get("commands").and_then(Value::as_array).into_iter().flatten().map(Skill::from);
+    std::iter::once(mcp)
+        .chain(list.filter(|s| !s.name.is_empty() && !s.name.starts_with("__") && s.name != MCP))
         .collect()
 }
 
@@ -262,13 +269,15 @@ mod tests {
             { "name": "simplify", "description": "Clean up.", "argumentHint": "[<target>]", "builtin": true },
             { "name": "code-review", "description": "Review.", "aliases": ["review"], "builtin": true },
             { "name": "__remote-workflow", "description": "", "builtin": true },
+            { "name": "mcp__linear__find", "description": "Find a file." },
+            { "name": "mcp", "description": "Manage MCP servers", "builtin": true },
         ]}))
     }
 
     #[test]
     fn reads_the_commands() {
-        let l = list();
-        assert_eq!(l.len(), 5);
+        let l = &list()[1..];
+        assert_eq!(l.len(), 6);
         assert_eq!((l[0].description.as_str(), l[0].source.as_str()), ("Side-by-side review.", "user"));
         assert_eq!((l[1].description.as_str(), l[1].source.as_str()), ("Configure claude-hud", "claude-hud"));
         assert_eq!(l[2].source, "figma");
@@ -296,6 +305,8 @@ mod tests {
         assert_eq!(names("figma-u"), ["figma:figma-use"]);
         assert_eq!(names("rev"), ["code-review"]);
         assert_eq!(names("s"), ["simplify", "claude-hud:setup", "figma:figma-use"]);
-        assert_eq!(names("").len(), 5);
+        assert_eq!(names("mcp"), ["mcp", "mcp__linear__find"]);
+        assert_eq!(matching(&l, "mcp")[0].source, "Dispatch");
+        assert_eq!(names("").len(), 7);
     }
 }

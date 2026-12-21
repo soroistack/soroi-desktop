@@ -71,8 +71,11 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App, menu: SkillMenu, anch
             }
             let (r, _) = ui.allocate_exact_size(vec2(w - 12.0, FOOT_H), Sense::hover());
             let p = ui.painter().with_clip_rect(r);
-            let enter =
-                if menu.skills.get(menu.selected).is_some_and(|s| s.hint.is_empty()) { "Send" } else { "Insert" };
+            let enter = match menu.skills.get(menu.selected) {
+                Some(s) if s.name == crate::skills::MCP => "Open",
+                Some(s) if s.hint.is_empty() => "Send",
+                _ => "Insert",
+            };
             let keys = [("Up Down", "Choose"), ("Tab", "Insert"), ("Enter", enter), ("Esc", "Close")];
             parts::hints(&p, t, r.left_center() + vec2(10.0, 2.0), &keys);
             let count = format!("{} of {}", menu.selected + 1, n);

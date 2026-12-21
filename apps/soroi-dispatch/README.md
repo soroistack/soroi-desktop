@@ -201,8 +201,8 @@ after Claude Code deletes old logs.
 
 ## MCP servers
 
-`m` (`Ctrl+M` in the task view) shows the MCP servers of a login, like `/mcp` in Claude Code: each
-server's state (tools, needs sign-in, failed, off) and where it runs. From the board it shows the
+`m` (`Ctrl+M` in the task view), or `/mcp` as a message, shows the MCP servers of a login, like `/mcp`
+in Claude Code: each server's state (tools, needs sign-in, failed, off) and where it runs. From the board it shows the
 default login in the start folder, from a task that task's login and folder. `Tab` goes to the next login.
 
 | Key      | Does                                                                          |

@@ -788,6 +788,14 @@ impl App {
             f.error = Some("Write what Claude should do".into());
             return;
         }
+        if is_mcp(&f.prompt) {
+            let name = f.account.clone();
+            self.new = None;
+            drop_new_images();
+            let account = self.accounts.iter().find(|a| a.name == name).unwrap_or_else(|| self.default_account());
+            self.show_mcp(&account.clone(), &dir);
+            return;
+        }
         if !dir.is_dir() {
             f.error = Some(format!("The start folder {} is missing. Change it in Settings.", format::tilde(&dir)));
             return;
@@ -1024,6 +1032,10 @@ impl App {
             Some(t) if t.cwd.is_dir() => (self.account_of(t).clone(), t.cwd.clone()),
             _ => (self.default_account().clone(), self.settings.folder_path()),
         };
+        self.show_mcp(&account, &folder);
+    }
+
+    fn show_mcp(&mut self, account: &Account, folder: &std::path::Path) {
         self.mcp_form = Some(McpForm {
             row: 0,
             adding: None,
@@ -1033,7 +1045,7 @@ impl App {
             scroll: false,
             select: None,
         });
-        self.start_mcp(&account, &folder);
+        self.start_mcp(account, folder);
     }
 
     fn start_mcp(&mut self, account: &Account, folder: &std::path::Path) {
@@ -1271,6 +1283,10 @@ impl App {
             return;
         }
         self.drafts.remove(&id);
+        if is_mcp(&text) {
+            self.open_mcp(Some(id));
+            return;
+        }
         if self.task(id).is_some_and(|t| t.ask.is_some()) {
             self.answer(id, Answer::Deny(text));
             return;
@@ -1325,7 +1341,7 @@ impl App {
         let ask = self.task(id).is_some_and(|t| t.ask.is_some());
         let in_turn = self.in_turn(id);
         self.reply(id);
-        if ask || !in_turn {
+        if ask || !in_turn || self.mcp_form.is_some() {
             return;
         }
         let held = self.waiting.get(&id).is_some_and(|w| w.iter().any(|(u, _)| !self.pulling.contains(u)));
@@ -2988,6 +3004,11 @@ fn add_tag(text: &mut String, n: usize) {
         text.push(' ');
     }
     text.push_str(&format!("[Image #{n}] "));
+}
+
+/// A message of only `/mcp` opens the MCP window and never goes to Claude.
+fn is_mcp(text: &str) -> bool {
+    text.trim().strip_prefix('/') == Some(crate::skills::MCP)
 }
 
 /// Removes images pasted into a Create task form that was closed or sent.
