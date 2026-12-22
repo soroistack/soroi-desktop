@@ -1593,6 +1593,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.30.0",
+      "date": "2026-12-22",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show the done column as a live graph in Dispatch"
+        }
+      ]
+    },
+    {
       "version": "0.29.1",
       "date": "2026-12-22",
       "changes": [
