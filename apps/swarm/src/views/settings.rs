@@ -60,7 +60,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         heading(ui, t, "Search sources");
         for e in Engine::ALL {
             let (r, resp) = ui.allocate_exact_size(vec2(w, 48.0), Sense::click());
-            label(ui, t, r, e.label(), e.about());
+            label(ui, t, r.with_max_x(r.max.x - 46.0), e.label(), e.about());
             let sw = Rect::from_center_size(pos2(r.max.x - 17.0, r.center().y), vec2(34.0, 20.0));
             let on = app.settings.engine(e);
             let flip = super::at(ui, sw, e.key(), Layout::left_to_right(Align::Center), |ui| parts::switch(ui, t, on));
@@ -72,8 +72,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         let mut remove = None;
         for (i, s) in app.settings.sources.iter().enumerate() {
             let (r, _) = ui.allocate_exact_size(vec2(w, 48.0), Sense::hover());
-            let url = parts::fit(ui.painter(), &s.url, W::Medium, 11.5, w - 60.0);
-            label(ui, t, r, &s.name, &url);
+            label(ui, t, r.with_max_x(r.max.x - 60.0), &s.name, &s.url);
             let b = Rect::from_center_size(pos2(r.max.x - 15.0, r.center().y), vec2(30.0, 30.0));
             let x = super::at(ui, b, ("src", i), Layout::left_to_right(Align::Center), |ui| {
                 parts::icon_button(ui, t, Icon::X, None)
@@ -108,15 +107,17 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
 
 fn label(ui: &Ui, t: &Theme, r: Rect, name: &str, note: &str) {
     let p = ui.painter();
-    parts::text(p, pos2(r.min.x, r.center().y - 8.0), Align2::LEFT_CENTER, name, W::SemiBold, 13.0, t.text);
-    parts::text(p, pos2(r.min.x, r.center().y + 9.0), Align2::LEFT_CENTER, note, W::Medium, 11.5, t.muted);
+    let name = parts::fit(p, name, W::SemiBold, 13.0, r.width());
+    let note = parts::fit(p, note, W::Medium, 11.5, r.width());
+    parts::text(p, pos2(r.min.x, r.center().y - 8.0), Align2::LEFT_CENTER, &name, W::SemiBold, 13.0, t.text);
+    parts::text(p, pos2(r.min.x, r.center().y + 9.0), Align2::LEFT_CENTER, &note, W::Medium, 11.5, t.muted);
 }
 
 /// A labelled field. Returns true when it should apply: Enter or focus left.
 fn text_row(ui: &mut Ui, t: &Theme, name: &str, note: &str, id: &str, text: &mut String, hint: &str) -> bool {
     let w = ui.available_width();
     let (r, _) = ui.allocate_exact_size(vec2(w, 50.0), Sense::hover());
-    label(ui, t, r, name, note);
+    label(ui, t, r.with_max_x(r.min.x + LABEL_W - 8.0), name, note);
     let fr = Rect::from_min_max(pos2(r.min.x + LABEL_W, r.min.y + 7.0), pos2(r.max.x, r.max.y - 7.0));
     let resp = field(ui, t, fr, Id::unique(id), text, hint, None, t.surface);
     resp.lost_focus()
@@ -170,7 +171,7 @@ fn players(ui: &mut Ui, t: &Theme, app: &mut App) {
     let w = ui.available_width();
     let (r, _) = ui.allocate_exact_size(vec2(w, 40.0), Sense::hover());
     label(ui, t, r, "Play in", "Streams start while the file downloads");
-    let cols = 3;
+    let cols = if w < 440.0 { 2 } else { 3 };
     let cw = (w - (cols - 1) as f32 * 6.0) / cols as f32;
     for chunk in choices.chunks(cols) {
         let (r, _) = ui.allocate_exact_size(vec2(w, 40.0), Sense::hover());
@@ -211,7 +212,7 @@ fn themes(ui: &mut Ui, t: &Theme, app: &mut App) {
         .chain(Palette::ALL.iter().map(|p| (Choice::Fixed(*p), p.label())))
         .collect();
     let w = ui.available_width();
-    let cols = 4;
+    let cols = if w < 440.0 { 2 } else { 4 };
     let cw = (w - (cols - 1) as f32 * 6.0) / cols as f32;
     for chunk in choices.chunks(cols) {
         let (r, _) = ui.allocate_exact_size(vec2(w, 40.0), Sense::hover());

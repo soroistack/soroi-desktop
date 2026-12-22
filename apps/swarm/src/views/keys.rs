@@ -1,8 +1,8 @@
-use eframe::egui::{self, Align2, CornerRadius, Id, Margin, Order, Sense, pos2, vec2};
+use eframe::egui::{self, Align2, CornerRadius, Id, Margin, Order, ScrollArea, Sense, pos2, vec2};
 
 use crate::app::App;
 use crate::theme::parts;
-use crate::theme::{Theme, W};
+use crate::theme::{Theme, W, layout};
 
 pub const GROUPS: &[(&str, &[(&str, &str)])] = &[
     (
@@ -55,12 +55,14 @@ pub fn overlay(ctx: &egui::Context, t: &Theme, app: &mut App) {
             app.show_keys = false;
         }
     });
-    // Two columns: Everywhere and Search on the left, Downloads on the right.
-    let col = 360.0;
+    // Two columns: Everywhere and Search on the left, Downloads on the right. A narrow window has one.
     let gap = 30.0;
-    let w = col * 2.0 + gap;
+    let one = screen.width() < 820.0;
+    let col = if one { layout::dialog_width(ctx, 360.0) } else { 360.0 };
+    let w = if one { col } else { col * 2.0 + gap };
     let rows = |g: &[usize]| g.iter().map(|&i| 30.0 + GROUPS[i].1.len() as f32 * 21.0).sum::<f32>();
-    let h = rows(&[0, 2]).max(rows(&[1]));
+    let h = if one { rows(&[0, 1, 2]) } else { rows(&[0, 2]).max(rows(&[1])) };
+    let columns: &[(f32, &[usize])] = if one { &[(0.0, &[0, 1, 2])] } else { &[(0.0, &[0, 2]), (col + gap, &[1])] };
     egui::Area::new(Id::unique("keys")).order(Order::Foreground).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(
         ctx,
         |ui| {
@@ -69,23 +71,28 @@ pub fn overlay(ctx: &egui::Context, t: &Theme, app: &mut App) {
                 let (r, _) = ui.allocate_exact_size(vec2(w, 26.0), Sense::hover());
                 parts::text(&p, r.left_center(), Align2::LEFT_CENTER, "Keyboard shortcuts", W::Bold, 15.0, t.text);
                 parts::text(&p, r.right_center(), Align2::RIGHT_CENTER, "Esc", W::MonoMedium, 11.0, t.muted);
-                let (body, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
-                for (x, groups) in [(body.min.x, [0, 2].as_slice()), (body.min.x + col + gap, [1].as_slice())] {
-                    let mut y = body.min.y;
-                    for &g in groups {
-                        let (group, keys) = GROUPS[g];
-                        y += 10.0;
-                        parts::text(&p, pos2(x, y + 10.0), Align2::LEFT_CENTER, group, W::Bold, 12.0, t.subtle);
-                        y += 20.0;
-                        for (k, what) in keys {
-                            let c = y + 10.5;
-                            parts::text(&p, pos2(x, c), Align2::LEFT_CENTER, k, W::MonoMedium, 11.5, t.iris);
-                            let what = parts::fit(&p, what, W::Medium, 12.0, col - 110.0);
-                            parts::text(&p, pos2(x + 110.0, c), Align2::LEFT_CENTER, &what, W::Medium, 12.0, t.text);
-                            y += 21.0;
+                ScrollArea::vertical().max_height(screen.height() - 120.0).show(ui, |ui| {
+                    let p = ui.painter().clone();
+                    let (body, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
+                    for &(dx, groups) in columns {
+                        let x = body.min.x + dx;
+                        let mut y = body.min.y;
+                        for &g in groups {
+                            let (group, keys) = GROUPS[g];
+                            y += 10.0;
+                            parts::text(&p, pos2(x, y + 10.0), Align2::LEFT_CENTER, group, W::Bold, 12.0, t.subtle);
+                            y += 20.0;
+                            for (k, what) in keys {
+                                let c = y + 10.5;
+                                parts::text(&p, pos2(x, c), Align2::LEFT_CENTER, k, W::MonoMedium, 11.5, t.iris);
+                                let what = parts::fit(&p, what, W::Medium, 12.0, col - 110.0);
+                                let at = pos2(x + 110.0, c);
+                                parts::text(&p, at, Align2::LEFT_CENTER, &what, W::Medium, 12.0, t.text);
+                                y += 21.0;
+                            }
                         }
                     }
-                }
+                });
             });
         },
     );

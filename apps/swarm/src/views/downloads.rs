@@ -48,11 +48,20 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let n = app.snap.torrents.len();
     let busy = app.snap.torrents.iter().filter(|x| x.state == State::Downloading).count();
     let sub = match (n, busy) {
+        // The icon rail has no room for the error.
+        _ if super::compact(ui) && app.snap.error.is_some() => {
+            format!("Torrents are off: {}", app.snap.error.as_deref().unwrap_or_default())
+        }
         (0, _) => "Magnet links, torrent files and streams".to_string(),
         (_, 0) => format!("{n} torrent{}", if n == 1 { "" } else { "s" }),
         _ => format!("{busy} downloading \u{b7} {}", fmt::speed(app.snap.down)),
     };
     ui.allocate_ui_with_layout(vec2(ui.available_width(), 48.0), Layout::left_to_right(Align::Min), |ui| {
+        if super::compact(ui) {
+            ui.spacing_mut().item_spacing.x = 0.0;
+        }
+        let room = ui.available_width() - 220.0;
+        let sub = parts::fit(ui.painter(), &sub, W::Medium, 12.5, room);
         title(ui, t, "Downloads", &sub);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let labels: Vec<&str> = Filter::ALL.iter().map(|f| f.label()).collect();
@@ -121,6 +130,7 @@ fn rows(ui: &mut Ui, t: &Theme, app: &mut App) {
             parts::text(&painter, pos2(x, rect.min.y + 22.0), Align2::LEFT_CENTER, &name, W::SemiBold, 13.5, t.text);
             let dots = ".".repeat((ui.input(|i| i.time) * 2.0) as usize % 4);
             let msg = format!("Getting the torrent info from peers{dots}");
+            let msg = parts::fit(&painter, &msg, W::Medium, 12.0, rect.width() - 100.0);
             parts::text(&painter, pos2(x, rect.min.y + 42.0), Align2::LEFT_CENTER, &msg, W::Medium, 12.0, t.muted);
             spinner(&painter, t, pos2(rect.min.x + 26.0, rect.center().y), ui.input(|i| i.time) as f32);
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(60));
@@ -244,7 +254,8 @@ fn empty(ui: &mut Ui, t: &Theme, app: &mut App) {
     let head = if app.filter == Filter::All { "Nothing downloads yet" } else { "Nothing here" };
     parts::text(&p, c + vec2(0.0, 58.0), Align2::CENTER_CENTER, head, W::Bold, 17.0, t.text);
     let line = "Paste a magnet link, drop a .torrent file here, or search";
-    parts::text(&p, c + vec2(0.0, 84.0), Align2::CENTER_CENTER, line, W::Medium, 13.0, t.muted);
+    let line = parts::fit(&p, line, W::Medium, 13.0, drop.width() - 24.0);
+    parts::text(&p, c + vec2(0.0, 84.0), Align2::CENTER_CENTER, &line, W::Medium, 13.0, t.muted);
     let br = Rect::from_center_size(c + vec2(0.0, 124.0), vec2(220.0, 34.0));
     super::at(ui, br, "empty", Layout::left_to_right(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 8.0;

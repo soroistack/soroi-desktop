@@ -803,6 +803,7 @@ impl App {
             .interactable(false)
             .show(ctx, |ui| {
                 ui.set_opacity(alpha);
+                ui.set_max_width(ctx.content_rect().width() - 24.0);
                 parts::float_frame(t).inner_margin(Margin { left: 14, right: 16, top: 10, bottom: 10 }).show(
                     ui,
                     |ui| {
@@ -817,7 +818,7 @@ impl App {
                                 let d = egui::RichText::new(&toast.detail)
                                     .font(theme::font(W::Medium, 12.0))
                                     .color(t.subtle);
-                                ui.label(d);
+                                ui.add(egui::Label::new(d).truncate());
                             }
                         });
                     },

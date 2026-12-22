@@ -15,15 +15,24 @@ use crate::theme::parts::{self, Icon};
 use crate::theme::{Theme, W, font, motion};
 
 const RAIL_W: f32 = 212.0;
+/// Below this window width the rail shows icons only.
+const COMPACT: f32 = 720.0;
+
+pub fn compact(ui: &Ui) -> bool {
+    ui.ctx().content_rect().width() < COMPACT
+}
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let rect = ui.available_rect_before_wrap();
     ui.allocate_rect(rect, Sense::hover());
-    let rail = Rect::from_min_size(rect.min, vec2(RAIL_W, rect.height()));
+    let compact = compact(ui);
+    let rail = Rect::from_min_size(rect.min, vec2(if compact { 56.0 } else { RAIL_W }, rect.height()));
     let main = Rect::from_min_max(pos2(rail.max.x, rect.min.y), rect.max);
     ui.painter().rect_filled(rail, CornerRadius::ZERO, t.surface);
-    ui.scope_builder(UiBuilder::new().max_rect(rail.shrink2(vec2(14.0, 18.0))), |ui| rail_ui(ui, t, app));
-    let inner = Rect::from_min_max(main.min + vec2(28.0, 20.0), main.max - vec2(24.0, 18.0));
+    let pad = if compact { 10.0 } else { 14.0 };
+    ui.scope_builder(UiBuilder::new().max_rect(rail.shrink2(vec2(pad, 18.0))), |ui| rail_ui(ui, t, app, compact));
+    let (left, right) = if compact { (14.0, 12.0) } else { (28.0, 24.0) };
+    let inner = Rect::from_min_max(main.min + vec2(left, 20.0), main.max - vec2(right, 18.0));
     ui.scope_builder(UiBuilder::new().max_rect(inner), |ui| match app.page {
         Page::Downloads => downloads::show(ui, t, app),
         Page::Search => search::show(ui, t, app),
@@ -32,12 +41,17 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     keys::overlay(ui.ctx(), t, app);
 }
 
-fn rail_ui(ui: &mut Ui, t: &Theme, app: &mut App) {
+fn rail_ui(ui: &mut Ui, t: &Theme, app: &mut App, compact: bool) {
     let p = ui.painter().clone();
     let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
-    let mark = Rect::from_min_size(pos2(head.min.x + 4.0, head.center().y - 13.0), vec2(26.0, 26.0));
+    let mark = Rect::from_min_size(
+        pos2(head.min.x + if compact { 5.0 } else { 4.0 }, head.center().y - 13.0),
+        vec2(26.0, 26.0),
+    );
     parts::brand(&p, t, mark);
-    parts::text(&p, pos2(mark.max.x + 10.0, head.center().y), Align2::LEFT_CENTER, "Swarm", W::Bold, 16.0, t.text);
+    if !compact {
+        parts::text(&p, pos2(mark.max.x + 10.0, head.center().y), Align2::LEFT_CENTER, "Swarm", W::Bold, 16.0, t.text);
+    }
     ui.add_space(20.0);
     let running = app.snap.torrents.iter().filter(|t| t.state.running() && !t.finished()).count();
     let items = [
@@ -46,20 +60,34 @@ fn rail_ui(ui: &mut Ui, t: &Theme, app: &mut App) {
         (Page::Settings, Icon::Gear, "Settings", None, "Ctrl 3"),
     ];
     for (page, ic, label, badge, key) in items {
-        if nav(ui, t, ic, label, badge.as_deref(), app.page == page).on_hover_text(key).clicked() {
+        let on = app.page == page;
+        let resp = if compact {
+            nav(ui, t, ic, "", None, on).on_hover_text(format!("{label} ({key})"))
+        } else {
+            nav(ui, t, ic, label, badge.as_deref(), on).on_hover_text(key)
+        };
+        if resp.clicked() {
             app.page = page;
         }
         ui.add_space(2.0);
     }
     let bottom = ui.max_rect().max.y;
     let x = ui.max_rect().min.x + 8.0;
-    let kr = Rect::from_min_max(pos2(x - 8.0, bottom - 92.0), pos2(ui.max_rect().max.x, bottom - 60.0));
+    let lift = if compact { 0.0 } else { 60.0 };
+    let kr = Rect::from_min_max(pos2(x - 8.0, bottom - lift - 32.0), pos2(ui.max_rect().max.x, bottom - lift));
     let kresp = ui.interact(kr, ui.scope_id().with("keys"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
     let kc = if kresp.hovered() { t.text } else { t.muted };
-    parts::text(&p, pos2(x, kr.center().y), Align2::LEFT_CENTER, "Shortcuts", W::Medium, 12.0, kc);
-    parts::text(&p, pos2(kr.max.x - 8.0, kr.center().y), Align2::RIGHT_CENTER, "?", W::MonoMedium, 11.5, t.muted);
-    if kresp.clicked() {
+    if compact {
+        parts::text(&p, kr.center(), Align2::CENTER_CENTER, "?", W::MonoMedium, 13.0, kc);
+    } else {
+        parts::text(&p, pos2(x, kr.center().y), Align2::LEFT_CENTER, "Shortcuts", W::Medium, 12.0, kc);
+        parts::text(&p, pos2(kr.max.x - 8.0, kr.center().y), Align2::RIGHT_CENTER, "?", W::MonoMedium, 11.5, t.muted);
+    }
+    if kresp.on_hover_text("Shortcuts").clicked() {
         app.show_keys = true;
+    }
+    if compact {
+        return;
     }
     let s = &app.snap;
     if let Some(e) = &s.error {

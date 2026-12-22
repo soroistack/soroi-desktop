@@ -5,7 +5,7 @@ use crate::app::{App, Page, QUERY_ID};
 use crate::fmt;
 use crate::search::Hit;
 use crate::theme::parts::{self, Btn, Icon};
-use crate::theme::{Theme, W, motion};
+use crate::theme::{Theme, W, layout, motion};
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let names: Vec<&str> = app.settings.engines().iter().map(|e| e.label()).collect();
@@ -83,8 +83,9 @@ fn hint(ui: &mut Ui, t: &Theme, app: &mut App) {
         ("A magnet link pasted here adds the torrent.", t.muted),
     ];
     for (l, c) in lines {
-        let (r, _) = ui.allocate_exact_size(vec2(w, 22.0), Sense::hover());
-        parts::text(&p, r.center(), Align2::CENTER_CENTER, l, W::Medium, 13.0, c);
+        let top = ui.available_rect_before_wrap().center_top();
+        let bottom = layout::centered(&p, top + vec2(0.0, 11.0), l, W::Medium, 13.0, c, w);
+        ui.allocate_exact_size(vec2(w, (bottom - top.y).max(22.0)), Sense::hover());
     }
     ui.add_space(12.0);
     let (r, _) = ui.allocate_exact_size(vec2(w, 34.0), Sense::hover());
@@ -111,8 +112,8 @@ fn row(ui: &mut Ui, t: &Theme, app: &mut App, i: usize, h: &Hit) {
     let p = ui.painter().clone();
     let fill = t.base.lerp_to_gamma(t.surface, 0.55 + 0.45 * hover).lerp_to_gamma(t.overlay, sel);
     p.rect_filled(rect, CornerRadius::same(10), fill);
-    let btn_w = 196.0;
-    let stats_w = 170.0;
+    let narrow = rect.width() < 560.0;
+    let (btn_w, stats_w) = if narrow { (84.0, 100.0) } else { (196.0, 170.0) };
     let x0 = rect.min.x + 16.0;
     let tw = rect.max.x - btn_w - stats_w - x0;
     let title = parts::fit(&p, &h.title, W::SemiBold, 13.5, tw);
@@ -143,13 +144,18 @@ fn row(ui: &mut Ui, t: &Theme, app: &mut App, i: usize, h: &Hit) {
     super::at(ui, br, ("hit", i), layout, |ui| {
         ui.set_opacity(hover);
         ui.spacing_mut().item_spacing.x = 6.0;
-        if parts::button(ui, t, "Download", Btn::Primary, Some(Icon::Down), None).on_hover_text("Enter").clicked() {
+        let (get, play) = if narrow {
+            (parts::icon_button(ui, t, Icon::Down, Some(t.iris)), parts::icon_button(ui, t, Icon::Play, None))
+        } else {
+            (
+                parts::button(ui, t, "Download", Btn::Primary, Some(Icon::Down), None),
+                parts::button(ui, t, "Play", Btn::Secondary, Some(Icon::Play), None),
+            )
+        };
+        if get.on_hover_text(if narrow { "Download (Enter)" } else { "Enter" }).clicked() {
             app.add(&h.link, false);
         }
-        if parts::button(ui, t, "Play", Btn::Secondary, Some(Icon::Play), None)
-            .on_hover_text("Adds it and streams the video while it downloads (P)")
-            .clicked()
-        {
+        if play.on_hover_text("Adds it and streams the video while it downloads (P)").clicked() {
             app.add(&h.link, true);
         }
     });
