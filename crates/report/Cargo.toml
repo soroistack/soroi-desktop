@@ -1,18 +1,20 @@
 [package]
 name = "soroi-desktop-report"
 version = "0.1.0"
-description = "Crash reports and bug reports to Soroi Errors, shared by the Soroi Desktop apps"
+description = "Crash reports, bug reports and ideas for the Soroi team, shared by the Soroi Desktop apps"
 publish = false
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
 [features]
-# The settings rows and the "Report a bug" dialog. CLI apps leave it out.
-ui = ["dep:eframe", "dep:soroi-desktop-theme"]
+# The settings rows and the "Send feedback" dialog. CLI apps leave it out.
+ui = ["dep:eframe", "dep:serde_json", "dep:soroi-desktop-theme", "dep:ureq"]
 
 [dependencies]
 dirs.workspace = true
 eframe = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
 soroi-desktop-theme = { workspace = true, optional = true }
 soroi-errors.workspace = true
+ureq = { version = "3.5.2", default-features = false, features = ["rustls"], optional = true }

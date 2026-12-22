@@ -7408,8 +7408,10 @@ version = "0.1.0"
 dependencies = [
  "dirs",
  "eframe",
+ "serde_json",
  "soroi-desktop-theme",
  "soroi-errors",
+ "ureq",
 ]
 
 [[package]]
