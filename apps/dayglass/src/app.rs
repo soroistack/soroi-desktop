@@ -1166,7 +1166,8 @@ impl eframe::App for App {
             .inner_margin(Margin::same(16))
             .show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
-                if self.full {
+                // A narrow window has the layout of the popover.
+                if self.full && ui.ctx().content_rect().width() >= 900.0 {
                     views::full::show(ui, &t, self, &list);
                     return;
                 }

@@ -135,7 +135,7 @@ fn main() -> Result<(), String> {
             [400.0, 700.0]
         })
         .with_min_inner_size(if opts.full {
-            [900.0, 580.0]
+            [480.0, 560.0]
         } else {
             [360.0, 560.0]
         });
