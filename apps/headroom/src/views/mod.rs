@@ -38,6 +38,7 @@ fn title(p: &Painter, t: &Theme, left_center: Pos2, max: f32, name: &str, sub: &
 
 /// Brand and title on the left. On the right the free space of the shown disk, then the buttons.
 /// The result screen adds the Disks button and the progress of a background scan.
+/// A narrow window shows the free space and the progress in a row of their own.
 pub fn topbar(ui: &mut Ui, t: &Theme, app: &mut App, name: &str, sub: &str) {
     let result = matches!(app.screen, Screen::Result);
     let scanning = matches!(app.screen, Screen::Scanning(_));
@@ -46,7 +47,9 @@ pub fn topbar(ui: &mut Ui, t: &Theme, app: &mut App, name: &str, sub: &str) {
     let mark = Rect::from_min_size(pos2(row.min.x, row.center().y - 15.0), vec2(30.0, 30.0));
     parts::brand(&p, t, mark);
 
-    let ui = &mut ui.new_child(UiBuilder::new().max_rect(row).layout(Layout::right_to_left(Align::Center)));
+    let narrow = row.width() < 640.0;
+    let page = ui;
+    let ui = &mut page.new_child(UiBuilder::new().max_rect(row).layout(Layout::right_to_left(Align::Center)));
     ui.spacing_mut().item_spacing.x = 10.0;
     let theme = parts::icon_button(ui, t, Icon::Gear, app.theme_menu).on_hover_text("Settings");
     app.theme_button = theme.rect;
@@ -54,9 +57,13 @@ pub fn topbar(ui: &mut Ui, t: &Theme, app: &mut App, name: &str, sub: &str) {
         app.theme_menu = !app.theme_menu;
     }
     if !scanning {
-        let hint = parts::key_hint("Ctrl R");
         let tip = if result { "Scan this folder again and read the free space (F5)" } else { "Read the disks again (F5)" };
-        if parts::button(ui, t, "Refresh", parts::Btn::Secondary, Some(Icon::Refresh), Some(&hint)).on_hover_text(tip).clicked() {
+        let refresh = if narrow {
+            parts::icon_button(ui, t, Icon::Refresh, false)
+        } else {
+            parts::button(ui, t, "Refresh", parts::Btn::Secondary, Some(Icon::Refresh), Some(&parts::key_hint("Ctrl R")))
+        };
+        if refresh.on_hover_text(tip).clicked() {
             app.refresh(ui.ctx());
         }
     }
@@ -65,11 +72,24 @@ pub fn topbar(ui: &mut Ui, t: &Theme, app: &mut App, name: &str, sub: &str) {
     {
         app.open_disks();
     }
+    if !narrow {
+        status(ui, t, app);
+    }
+    let left = mark.max.x + 12.0;
+    title(&p, t, pos2(left, row.center().y), ui.min_rect().min.x - left - 24.0, name, sub);
+    if narrow {
+        let (row, _) = page.allocate_exact_size(vec2(page.available_width(), 40.0), Sense::hover());
+        status(&mut page.new_child(UiBuilder::new().max_rect(row).layout(Layout::right_to_left(Align::Center))), t, app);
+    }
+}
+
+fn status(ui: &mut Ui, t: &Theme, app: &App) {
+    let p = ui.painter().clone();
     if let Some(d) = app.disk.clone() {
         ui.add_space(14.0);
         free_space(ui, t, &d);
     }
-    if result && let Some(bg) = &app.background {
+    if matches!(app.screen, Screen::Result) && let Some(bg) = &app.background {
         let files = bg.progress.files.load(std::sync::atomic::Ordering::Relaxed);
         let label = format!("Updating · {}", crate::format::count(files, "file", "files"));
         let ts = parts::text_size(&p, &label, W::Medium, 12.0);
@@ -77,8 +97,6 @@ pub fn topbar(ui: &mut Ui, t: &Theme, app: &mut App, name: &str, sub: &str) {
         let tr = parts::text(&p, r.right_center(), Align2::RIGHT_CENTER, &label, W::Medium, 12.0, t.muted);
         spinner(&p, ui.input(|i| i.time), pos2(tr.min.x - 12.0, tr.center().y), 6.0, t.iris);
     }
-    let left = mark.max.x + 12.0;
-    title(&p, t, pos2(left, row.center().y), ui.min_rect().min.x - left - 24.0, name, sub);
 }
 
 /// Free space on the disk that holds the shown folder: the number, then a usage bar under it.
