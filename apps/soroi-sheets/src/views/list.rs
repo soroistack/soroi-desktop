@@ -2,7 +2,7 @@ use eframe::egui::{Align2, CornerRadius, CursorIcon, Id, Rect, ScrollArea, Sense
 
 use crate::app::App;
 use crate::theme::parts::{self, Btn, Icon};
-use crate::theme::{Theme, W};
+use crate::theme::{Theme, W, font, layout};
 use crate::views::when;
 
 const WIDTH: f32 = 760.0;
@@ -20,7 +20,9 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         Some(a) if !a.workspace.is_empty() => format!("Saved on this computer and synced with {}.", a.workspace),
         _ => "Saved on this computer. Connect Soroi in Settings to use them on the web too.".to_string(),
     };
-    parts::text(&p, head.left_top() + vec2(0.0, 38.0), Align2::LEFT_TOP, &sub, W::Regular, 13.0, t.subtle);
+    let sub = p.layout(sub, font(W::Regular, 13.0), t.subtle, w);
+    let head = head.with_max_y(head.max.y + sub.size().y - sub.rows[0].height());
+    p.galley(head.left_top() + vec2(0.0, 38.0), sub, t.subtle);
     let mut new = false;
     let mut import = false;
     let ctx = ui.ctx().clone();
@@ -83,11 +85,15 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                     open = Some(wb.id.clone());
                 }
                 parts::icon(&p, pos2(row.min.x + 26.0, row.center().y), Icon::Grid, 16.0, t.iris);
-                let title = parts::text(&p, pos2(row.min.x + 46.0, row.center().y), Align2::LEFT_CENTER, &wb.title, W::Medium, 14.0, t.text);
-                if wb.sync.base.is_none() && app.account.is_some() {
-                    parts::tag(&p, t, pos2(title.max.x + 10.0, row.center().y), "Not synced yet", t.gold, false);
+                let time = parts::text(&p, pos2(folder.min.x - 14.0, row.center().y), Align2::RIGHT_CENTER, &when(wb.updated), W::Medium, 12.0, t.muted);
+                let unsynced = wb.sync.base.is_none() && app.account.is_some();
+                let room = time.min.x - row.min.x - 58.0 - if unsynced { 120.0 } else { 0.0 };
+                let title = layout::cut(&p, &wb.title, W::Medium, 14.0, t.text, room);
+                let at = Align2::LEFT_CENTER.anchor_size(pos2(row.min.x + 46.0, row.center().y), title.size());
+                p.galley(at.min, title, t.text);
+                if unsynced {
+                    parts::tag(&p, t, pos2(at.max.x + 10.0, row.center().y), "Not synced yet", t.gold, false);
                 }
-                parts::text(&p, pos2(folder.min.x - 14.0, row.center().y), Align2::RIGHT_CENTER, &when(wb.updated), W::Medium, 12.0, t.muted);
                 if has_files {
                     let f = ui.interact(folder, Id::unique(("reveal", &wb.id)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
                     if f.hovered() {

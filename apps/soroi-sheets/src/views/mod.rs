@@ -12,7 +12,7 @@ use eframe::egui::{
 
 use crate::app::{App, SyncStatus};
 use crate::theme::parts::{self, Icon};
-use crate::theme::{Theme, W, font};
+use crate::theme::{Theme, W, font, layout};
 
 pub const TOP_H: f32 = 52.0;
 
@@ -75,6 +75,27 @@ fn top_bar(ui: &mut Ui, t: &Theme, app: &mut App) {
     let mark = Rect::from_center_size(pos2(r.min.x + 32.0, r.center().y), vec2(24.0, 24.0));
     parts::brand(&p, mark);
     let name = parts::text(&p, pos2(mark.max.x + 10.0, r.center().y), Align2::LEFT_CENTER, "Sheets", W::SemiBold, 15.0, t.text);
+    let gear = Rect::from_center_size(pos2(r.max.x - 32.0, r.center().y), vec2(29.0, 29.0));
+    let open = ui.scope_builder(UiBuilder::new().max_rect(gear), |ui| parts::icon_button(ui, t, Icon::Gear, app.settings_open)).inner;
+    if open.on_hover_text("Settings").clicked() {
+        app.settings_open = true;
+    }
+    let failed = matches!(app.sync_status, SyncStatus::Failed(_));
+    let line = sync_line(app);
+    // A narrow window keeps the row for the title. Settings has the sync line too.
+    let room = match r.width() < 700.0 && app.view.is_some() {
+        true if failed => 130.0,
+        true => 0.0,
+        false => gear.min.x - name.max.x - 40.0,
+    };
+    let color = if failed { t.readable(t.love, t.base) } else { t.muted };
+    let mut right = gear.min.x - 12.0;
+    if room > 0.0 {
+        let g = layout::cut(&p, &line, W::Medium, 12.0, color, room);
+        let at = Align2::RIGHT_CENTER.anchor_size(pos2(right, r.center().y), g.size());
+        p.galley(at.min, g, color);
+        right = at.min.x - 12.0;
+    }
     let home = Rect::from_min_max(pos2(mark.min.x - 4.0, r.min.y + 8.0), pos2(name.max.x + 4.0, r.max.y - 8.0));
     let resp = ui.interact(home, Id::unique("home"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
     if app.view.is_some() {
@@ -83,7 +104,7 @@ fn top_bar(ui: &mut Ui, t: &Theme, app: &mut App) {
             app.close();
         }
         parts::text(&p, pos2(name.max.x + 14.0, r.center().y), Align2::LEFT_CENTER, "/", W::Regular, 15.0, t.muted);
-        let title_rect = Rect::from_min_size(pos2(name.max.x + 28.0, r.center().y - 15.0), vec2(360.0, 30.0));
+        let title_rect = Rect::from_min_size(pos2(name.max.x + 28.0, r.center().y - 15.0), vec2(360.0f32.min(right - name.max.x - 28.0), 30.0));
         let mut done = false;
         if let Some(v) = &mut app.view {
             let out = ui.put(
@@ -103,14 +124,6 @@ fn top_bar(ui: &mut Ui, t: &Theme, app: &mut App) {
             app.rename_book();
         }
     }
-    let gear = Rect::from_center_size(pos2(r.max.x - 32.0, r.center().y), vec2(29.0, 29.0));
-    let open = ui.scope_builder(UiBuilder::new().max_rect(gear), |ui| parts::icon_button(ui, t, Icon::Gear, app.settings_open)).inner;
-    if open.on_hover_text("Settings").clicked() {
-        app.settings_open = true;
-    }
-    let line = sync_line(app);
-    let color = if matches!(app.sync_status, SyncStatus::Failed(_)) { t.readable(t.love, t.base) } else { t.muted };
-    parts::text(&p, pos2(gear.min.x - 12.0, r.center().y), Align2::RIGHT_CENTER, &line, W::Medium, 12.0, color);
 }
 
 /// A thin vertical line between toolbar groups.
@@ -126,12 +139,13 @@ pub fn toast(ctx: &egui::Context, t: &Theme, ok: bool, text: &str, alpha: f32) {
         .interactable(false)
         .show(ctx, |ui| {
             ui.set_opacity(alpha);
+            ui.set_max_width(ctx.content_rect().width() - 24.0);
             parts::float_frame(t).inner_margin(Margin { left: 14, right: 16, top: 10, bottom: 10 }).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
                     let (ic, c) = if ok { (Icon::Check, t.foam) } else { (Icon::X, t.love) };
                     parts::icon(ui.painter(), r.center(), ic, 15.0, c);
-                    ui.label(egui::RichText::new(text).font(font(W::Medium, 13.0)).color(t.text));
+                    ui.add(egui::Label::new(egui::RichText::new(text).font(font(W::Medium, 13.0)).color(t.text)).wrap());
                 });
             });
         });

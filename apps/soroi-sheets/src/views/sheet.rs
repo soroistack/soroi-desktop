@@ -12,12 +12,16 @@ use crate::theme::{Theme, W, font};
 use crate::views::{grid, separator};
 
 const TOOL_H: f32 = 46.0;
+/// The height of the second toolbar row in a window narrower than `WRAP`.
+const ROW_H: f32 = 34.0;
+const WRAP: f32 = 740.0;
 const BAR_H: f32 = 36.0;
 const TABS_H: f32 = 38.0;
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let r = ui.max_rect();
-    let tool = Rect::from_min_size(r.min, vec2(r.width(), TOOL_H));
+    let wrap = r.width() < WRAP;
+    let tool = Rect::from_min_size(r.min, vec2(r.width(), if wrap { TOOL_H + ROW_H } else { TOOL_H }));
     let bar = Rect::from_min_size(pos2(r.min.x, tool.max.y), vec2(r.width(), BAR_H));
     let tabs = Rect::from_min_max(pos2(r.min.x, r.max.y - TABS_H), r.max);
     let body = Rect::from_min_max(pos2(r.min.x, bar.max.y), pos2(r.max.x, tabs.min.y));
@@ -25,7 +29,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     p.rect_filled(tool.union(bar), 0.0, t.base);
     p.line_segment([bar.left_top(), bar.right_top()], Stroke::new(1.0, t.hl_low));
     p.line_segment([bar.left_bottom(), bar.right_bottom()], Stroke::new(1.0, t.hl_low));
-    ui.scope_builder(UiBuilder::new().max_rect(tool.shrink2(vec2(16.0, 8.0))), |ui| toolbar(ui, t, app));
+    ui.scope_builder(UiBuilder::new().max_rect(tool.shrink2(vec2(16.0, 8.0))), |ui| toolbar(ui, t, app, wrap));
     ui.scope_builder(UiBuilder::new().max_rect(bar), |ui| formula_bar(ui, t, app));
     ui.scope_builder(UiBuilder::new().max_rect(body), |ui| grid::show(ui, t, app));
     p.rect_filled(tabs, 0.0, t.base);
@@ -38,62 +42,79 @@ fn tool(ui: &mut Ui, t: &Theme, ic: Icon, on: bool, enabled: bool, tip: &str) ->
     resp.on_hover_text(tip).clicked()
 }
 
-fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
-    let ctx = ui.ctx().clone();
+fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App, wrap: bool) {
+    let r = ui.max_rect();
+    if wrap {
+        let (first, second) = r.split_top_bottom_at_y(r.max.y - ROW_H);
+        ui.scope_builder(UiBuilder::new().max_rect(first), |ui| ui.horizontal_centered(|ui| format_tools(ui, t, app)));
+        ui.scope_builder(UiBuilder::new().max_rect(second), |ui| ui.horizontal_centered(|ui| sheet_tools(ui, t, app)));
+    } else {
+        ui.horizontal_centered(|ui| {
+            format_tools(ui, t, app);
+            separator(ui, t);
+            sheet_tools(ui, t, app);
+        });
+    }
+}
+
+fn format_tools(ui: &mut Ui, t: &Theme, app: &mut App) {
     let (can_undo, can_redo) = app.view.as_ref().map_or((false, false), |v| (v.can_undo(), v.can_redo()));
     let f = app.active_format();
     let k = parts::key_hint;
-    ui.horizontal_centered(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
-        if tool(ui, t, Icon::Undo, false, can_undo, &format!("Undo ({})", k("Ctrl+Z"))) {
-            app.undo(false);
+    ui.spacing_mut().item_spacing.x = 4.0;
+    if tool(ui, t, Icon::Undo, false, can_undo, &format!("Undo ({})", k("Ctrl+Z"))) {
+        app.undo(false);
+    }
+    if tool(ui, t, Icon::Redo, false, can_redo, &format!("Redo ({})", k("Ctrl+Y"))) {
+        app.undo(true);
+    }
+    separator(ui, t);
+    if tool(ui, t, Icon::Bold, f.bold, true, &format!("Bold ({})", k("Ctrl+B"))) {
+        app.toggle_bold();
+    }
+    if tool(ui, t, Icon::Italic, f.italic, true, &format!("Italic ({})", k("Ctrl+I"))) {
+        app.toggle_italic();
+    }
+    for &align in format::Align::ALL {
+        let (ic, tip) = match align {
+            format::Align::Left => (Icon::AlignLeft, "Align left"),
+            format::Align::Center => (Icon::AlignCenter, "Align center"),
+            format::Align::Right => (Icon::AlignRight, "Align right"),
+        };
+        let on = f.align == Some(align);
+        if tool(ui, t, ic, on, true, tip) {
+            app.set_format(|c| c.align = (!on).then_some(align));
         }
-        if tool(ui, t, Icon::Redo, false, can_redo, &format!("Redo ({})", k("Ctrl+Y"))) {
-            app.undo(true);
-        }
-        separator(ui, t);
-        if tool(ui, t, Icon::Bold, f.bold, true, &format!("Bold ({})", k("Ctrl+B"))) {
-            app.toggle_bold();
-        }
-        if tool(ui, t, Icon::Italic, f.italic, true, &format!("Italic ({})", k("Ctrl+I"))) {
-            app.toggle_italic();
-        }
-        for &align in format::Align::ALL {
-            let (ic, tip) = match align {
-                format::Align::Left => (Icon::AlignLeft, "Align left"),
-                format::Align::Center => (Icon::AlignCenter, "Align center"),
-                format::Align::Right => (Icon::AlignRight, "Align right"),
-            };
-            let on = f.align == Some(align);
-            if tool(ui, t, ic, on, true, tip) {
-                app.set_format(|c| c.align = (!on).then_some(align));
-            }
-        }
-        number_menu(ui, t, app, f.number_format);
-        fill_menu(ui, t, app, f.fill);
-        if tool(ui, t, Icon::ClearFormat, false, true, "Clear formatting") {
-            app.clear_format();
-        }
-        separator(ui, t);
-        if tool(ui, t, Icon::RowAdd, false, true, "Insert rows above") {
-            app.edit_lines(Axis::Row, true);
-        }
-        if tool(ui, t, Icon::RowDel, false, true, "Delete the selected rows") {
-            app.edit_lines(Axis::Row, false);
-        }
-        if tool(ui, t, Icon::ColAdd, false, true, "Insert columns to the left") {
-            app.edit_lines(Axis::Col, true);
-        }
-        if tool(ui, t, Icon::ColDel, false, true, "Delete the selected columns") {
-            app.edit_lines(Axis::Col, false);
-        }
-        separator(ui, t);
-        if tool(ui, t, Icon::Import, false, true, &format!("Open an .xlsx, .ods or .csv file as a new sheet ({})", k("Ctrl+O"))) {
-            app.pick_file(&ctx);
-        }
-        file_menu(ui, t, app);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| share_menu(ui, t, app));
-    });
+    }
+    number_menu(ui, t, app, f.number_format);
+    fill_menu(ui, t, app, f.fill);
+    if tool(ui, t, Icon::ClearFormat, false, true, "Clear formatting") {
+        app.clear_format();
+    }
+}
+
+fn sheet_tools(ui: &mut Ui, t: &Theme, app: &mut App) {
+    let ctx = ui.ctx().clone();
+    let k = parts::key_hint;
+    ui.spacing_mut().item_spacing.x = 4.0;
+    if tool(ui, t, Icon::RowAdd, false, true, "Insert rows above") {
+        app.edit_lines(Axis::Row, true);
+    }
+    if tool(ui, t, Icon::RowDel, false, true, "Delete the selected rows") {
+        app.edit_lines(Axis::Row, false);
+    }
+    if tool(ui, t, Icon::ColAdd, false, true, "Insert columns to the left") {
+        app.edit_lines(Axis::Col, true);
+    }
+    if tool(ui, t, Icon::ColDel, false, true, "Delete the selected columns") {
+        app.edit_lines(Axis::Col, false);
+    }
+    separator(ui, t);
+    if tool(ui, t, Icon::Import, false, true, &format!("Open an .xlsx, .ods or .csv file as a new sheet ({})", k("Ctrl+O"))) {
+        app.pick_file(&ctx);
+    }
+    file_menu(ui, t, app);
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| share_menu(ui, t, app));
 }
 
 /// One row of a toolbar menu, with a check mark on the chosen one.
