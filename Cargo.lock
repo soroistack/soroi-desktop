@@ -619,22 +619,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bandstand"
-version = "0.1.0"
-dependencies = [
- "dirs",
- "eframe",
- "image",
- "png",
- "serde_json",
- "sha2",
- "soroi-desktop-report",
- "soroi-desktop-theme",
- "ureq",
- "zbus",
-]
-
-[[package]]
 name = "base16ct"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3740,6 +3724,22 @@ dependencies = [
  "cfg-if",
  "futures-util",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "jukebox"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "eframe",
+ "image",
+ "png",
+ "serde_json",
+ "sha2",
+ "soroi-desktop-report",
+ "soroi-desktop-theme",
+ "ureq",
+ "zbus",
 ]
 
 [[package]]

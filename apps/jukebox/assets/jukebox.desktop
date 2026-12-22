@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Jukebox
+GenericName=Music Player
+Comment=A small player for Spotify: search, playlists, the queue and devices from the keyboard
+Exec=jukebox
+Icon=jukebox
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=music;spotify;player;song;playlist;queue;connect;
+StartupWMClass=jukebox

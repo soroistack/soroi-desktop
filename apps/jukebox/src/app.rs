@@ -1,0 +1,881 @@
+use std::collections::{HashMap, HashSet};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::time::{Duration, Instant};
+
+use eframe::egui::{self, Align2, Id, Key as K, Margin, Modifiers, Order, Sense, Ui, vec2};
+
+use crate::api::Api;
+use crate::art::Covers;
+use crate::model::{Cmd, Collection, Device, Event, LIKED, Now, Start, Track};
+use crate::settings::Settings;
+use crate::theme::parts::{self, Icon};
+use crate::theme::{self, Choice, Palette, Theme, W};
+use crate::{auth, demo, player, views};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Page {
+    Now,
+    Search,
+    /// The liked songs, a playlist or an album, by its key.
+    List(String),
+    Settings,
+}
+
+#[derive(Default)]
+pub struct Options {
+    pub theme: Option<Choice>,
+    pub demo: bool,
+    pub page: Option<Page>,
+}
+
+impl Options {
+    pub fn parse(args: &[String]) -> Result<Options, String> {
+        let mut o = Options::default();
+        let mut it = args.iter();
+        while let Some(a) = it.next() {
+            let mut value = || it.next().cloned().ok_or(format!("{a} needs a value"));
+            match a.as_str() {
+                "--theme" => o.theme = Some(Choice::from_key(&value()?).ok_or("unknown theme")?),
+                "--demo" => o.demo = true,
+                "--page" => {
+                    o.page = Some(match value()?.as_str() {
+                        "now" => Page::Now,
+                        "search" => Page::Search,
+                        "liked" => Page::List(LIKED.into()),
+                        "settings" => Page::Settings,
+                        _ => return Err("--page is now, search, liked or settings".into()),
+                    })
+                }
+                _ => return Err(format!("unknown argument {a}")),
+            }
+        }
+        Ok(o)
+    }
+}
+
+struct Toast {
+    ok: bool,
+    title: String,
+    detail: String,
+    at: Instant,
+}
+
+/// The songs of a list that have loaded so far.
+#[derive(Default)]
+pub struct Songs {
+    pub tracks: Vec<Track>,
+    pub total: usize,
+    pub loading: bool,
+    pub error: Option<String>,
+}
+
+#[derive(Default)]
+pub struct Search {
+    pub query: String,
+    /// The query the results belong to.
+    pub ran: String,
+    pub tracks: Vec<Track>,
+    pub albums: Vec<Collection>,
+    pub show_albums: bool,
+    pub waiting: bool,
+    pub error: Option<String>,
+    /// When the typed query runs. Each key press moves it.
+    due: Option<Instant>,
+    id: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PickKind {
+    Devices,
+    Playlists,
+}
+
+/// The floating list of devices or playlists.
+pub struct Picker {
+    pub kind: PickKind,
+    pub filter: String,
+    pub at: usize,
+}
+
+pub struct App {
+    pub demo: bool,
+    pub settings: Settings,
+    pub client_id: String,
+    pub page: Page,
+    /// The page an album was opened from.
+    pub back: Option<Page>,
+    cmd: Sender<Cmd>,
+    events: Receiver<Event>,
+    pub connected: bool,
+    pub name: String,
+    pub signing: Option<auth::Pending>,
+    signed: (Sender<auth::Outcome>, Receiver<auth::Outcome>),
+    pub now: Now,
+    pub queue: Vec<Track>,
+    pub devices: Vec<Device>,
+    pub playlists: Vec<Collection>,
+    pub album: Option<Collection>,
+    pub lists: HashMap<String, Songs>,
+    /// Songs known to be in the liked songs.
+    pub saved: HashSet<String>,
+    pub search: Search,
+    pub focus_query: bool,
+    /// The selected row of the page.
+    pub pick: Option<usize>,
+    /// Scrolls to the selected row once, after a key moved it.
+    pub reveal: bool,
+    /// The scroll offset and the height of the list, from the last frame.
+    pub scroll: (f32, f32),
+    pub picker: Option<Picker>,
+    /// What to play once the person picks a device.
+    waiting: Option<Start>,
+    /// The volume to go back to after a mute.
+    unmute: u8,
+    pub covers: Covers,
+    system_palette: Option<Palette>,
+    applied: Option<Theme>,
+    pub bug: soroi_desktop_report::BugDialog,
+    toast: Option<Toast>,
+    pub show_keys: bool,
+}
+
+pub const QUERY_ID: &str = "jukebox-query";
+pub const CLIENT_ID: &str = "jukebox-client";
+pub const FILTER_ID: &str = "jukebox-filter";
+const SEARCH_DELAY: Duration = Duration::from_millis(400);
+/// The most songs one play request names. Playlists and albums have no limit, because Spotify gets their URI.
+const PLAY_MAX: usize = 100;
+
+impl App {
+    pub fn new(cc: &eframe::CreationContext<'_>, opts: Options) -> App {
+        let ctx = &cc.egui_ctx;
+        theme::install(ctx);
+        let mut settings = if opts.demo { Settings::default() } else { Settings::load() };
+        if let Some(c) = opts.theme {
+            settings.theme = c;
+        }
+        let refresh = auth::load().filter(|_| !opts.demo && !settings.client_id.is_empty());
+        let connected = opts.demo || refresh.is_some();
+        let (tx, events) = mpsc::channel();
+        let cmd = if opts.demo {
+            demo::spawn(ctx.clone(), tx)
+        } else {
+            player::spawn(ctx.clone(), refresh.map(|r| Api::new(&settings.client_id, r)), tx)
+        };
+        let mut app = App {
+            demo: opts.demo,
+            client_id: settings.client_id.clone(),
+            settings,
+            page: Page::Now,
+            back: None,
+            cmd,
+            events,
+            connected,
+            name: String::new(),
+            signing: None,
+            signed: mpsc::channel(),
+            now: Now::default(),
+            queue: Vec::new(),
+            devices: Vec::new(),
+            playlists: Vec::new(),
+            album: None,
+            lists: HashMap::new(),
+            saved: HashSet::new(),
+            search: Search::default(),
+            focus_query: false,
+            pick: None,
+            reveal: false,
+            scroll: (0.0, 0.0),
+            picker: None,
+            waiting: None,
+            unmute: 50,
+            covers: Covers::new(ctx),
+            system_palette: theme::detect_system(),
+            applied: None,
+            bug: Default::default(),
+            toast: None,
+            show_keys: false,
+        };
+        if connected {
+            app.send(Cmd::LoadPlaylists);
+        }
+        app.open(opts.page.unwrap_or(Page::Now));
+        app
+    }
+
+    /// Sends a command, and shows its effect at once.
+    pub fn send(&mut self, c: Cmd) {
+        self.now.apply(&c);
+        let _ = self.cmd.send(c);
+    }
+
+    pub fn palette(&self, ctx: &egui::Context) -> Palette {
+        match self.settings.theme {
+            Choice::Fixed(p) => p,
+            Choice::System => self.system_palette.unwrap_or_else(|| match ctx.system_theme() {
+                Some(egui::Theme::Light) => Palette::RosePineDawn,
+                _ => Palette::RosePine,
+            }),
+        }
+    }
+
+    pub fn set_theme(&mut self, c: Choice) {
+        self.settings.theme = c;
+        self.save();
+    }
+
+    pub fn save(&self) {
+        if !self.demo {
+            self.settings.save();
+        }
+    }
+
+    // Sign-in
+
+    pub fn connect(&mut self, ctx: &egui::Context) {
+        let id = self.client_id.trim().to_string();
+        if self.demo {
+            (self.connected, self.name) = (true, "Demo".into());
+            return self.toast(true, "Connected", "the demo signs in to nothing");
+        }
+        // Spotify's client ids are 32 hex digits. This catches a pasted client secret label or URL.
+        if id.len() != 32 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return self.toast(false, "Not a client id", "it has 32 letters and digits, on your app's page at Spotify");
+        }
+        self.settings.client_id = id.clone();
+        self.save();
+        // The old wait has to let go of the port first.
+        self.signing = None;
+        match auth::start(&id, ctx.clone(), self.signed.0.clone()) {
+            Ok(p) => self.signing = Some(p),
+            Err(e) => self.toast(false, "Cannot start the sign-in", &e),
+        }
+    }
+
+    fn take_sign_in(&mut self, ctx: &egui::Context) {
+        let Ok(outcome) = self.signed.1.try_recv() else { return };
+        self.signing = None;
+        match outcome.map(|t| t.refresh) {
+            Ok(Some(refresh)) => {
+                auth::save(&refresh);
+                self.restart(ctx, Some(refresh));
+                self.send(Cmd::LoadPlaylists);
+                self.toast(true, "Connected to Spotify", "");
+                self.open(Page::Now);
+            }
+            Ok(None) => self.toast(false, "Not connected", "Spotify sent no refresh token"),
+            Err(e) => self.toast(false, "Not connected", &e),
+        }
+    }
+
+    /// Forgets the sign-in and everything that came with it.
+    pub fn disconnect(&mut self, ctx: &egui::Context) {
+        if self.demo {
+            (self.connected, self.name) = (false, String::new());
+            return;
+        }
+        auth::forget();
+        self.restart(ctx, None);
+    }
+
+    fn restart(&mut self, ctx: &egui::Context, refresh: Option<String>) {
+        self.connected = refresh.is_some();
+        self.name.clear();
+        self.now = Now::default();
+        self.queue.clear();
+        self.devices.clear();
+        self.playlists.clear();
+        self.album = None;
+        self.lists.clear();
+        self.saved.clear();
+        self.search = Search::default();
+        self.covers = Covers::new(ctx);
+        let (tx, events) = mpsc::channel();
+        self.events = events;
+        self.cmd = player::spawn(ctx.clone(), refresh.map(|r| Api::new(&self.settings.client_id, r)), tx);
+    }
+
+    // Pages and lists
+
+    pub fn open(&mut self, page: Page) {
+        if let Page::List(key) = &page {
+            let key = key.clone();
+            if self.connected && !self.lists.contains_key(&key) {
+                self.load(&key, 0);
+            }
+        }
+        if page == Page::Search {
+            self.focus_query = true;
+        }
+        if page != self.page {
+            self.pick = None;
+            self.scroll.0 = 0.0;
+            self.back = None;
+        }
+        self.page = page;
+    }
+
+    pub fn open_album(&mut self, album: Collection) {
+        let from = self.page.clone();
+        let key = album.uri.clone();
+        self.album = Some(album);
+        self.open(Page::List(key));
+        self.back = Some(from);
+    }
+
+    fn load(&mut self, key: &str, offset: usize) {
+        let l = self.lists.entry(key.into()).or_default();
+        (l.loading, l.error) = (true, None);
+        self.send(Cmd::Load { key: key.into(), offset });
+    }
+
+    /// Loads the next page when the end of what has loaded comes near.
+    pub fn load_more(&mut self, key: &str, last_row: usize) {
+        let Some(l) = self.lists.get(key) else { return };
+        let have = l.tracks.len();
+        if !l.loading && l.error.is_none() && have < l.total && last_row + 20 >= have {
+            self.load(key, have);
+        }
+    }
+
+    pub fn reload(&mut self) {
+        if !self.connected {
+            return;
+        }
+        self.send(Cmd::LoadPlaylists);
+        if let Page::List(key) = &self.page {
+            let key = key.clone();
+            self.lists.remove(&key);
+            self.load(&key, 0);
+        }
+    }
+
+    pub fn collection(&self, key: &str) -> Option<&Collection> {
+        self.album.as_ref().filter(|a| a.uri == key).or(self.playlists.iter().find(|p| p.uri == key))
+    }
+
+    /// The songs the page lists.
+    pub fn tracks(&self) -> &[Track] {
+        match &self.page {
+            Page::Now => &self.queue,
+            Page::Search if !self.search.show_albums => &self.search.tracks,
+            Page::List(key) => self.lists.get(key).map_or(&[], |l| &l.tracks),
+            _ => &[],
+        }
+    }
+
+    fn rows(&self) -> usize {
+        if self.page == Page::Search && self.search.show_albums {
+            self.search.albums.len()
+        } else {
+            self.tracks().len()
+        }
+    }
+
+    /// Plays a row, or opens it when it is an album.
+    pub fn activate(&mut self, row: usize) {
+        if self.page == Page::Search
+            && self.search.show_albums
+            && let Some(a) = self.search.albums.get(row)
+        {
+            return self.open_album(a.clone());
+        }
+        let Some(t) = self.tracks().get(row).cloned() else { return };
+        if t.uri.is_empty() {
+            return self.toast(false, "Not available", "Spotify removed this song");
+        }
+        match self.page.clone() {
+            Page::Now => self.send(Cmd::Skip(row + 1)),
+            Page::List(key) if key != LIKED => {
+                self.send(Cmd::Start(Start { context: Some(key), at: Some(t.uri), ..Default::default() }))
+            }
+            Page::List(_) => self.play_liked(row),
+            _ => self.send(Cmd::Start(Start { uris: vec![t.uri], ..Default::default() })),
+        }
+        self.pick = Some(row);
+    }
+
+    /// The Web API has no URI for the liked songs, so it gets the songs from this row on.
+    fn play_liked(&mut self, row: usize) {
+        let uris = self.tracks().iter().skip(row).map(|t| t.uri.clone()).filter(|u| !u.is_empty());
+        let uris: Vec<String> = uris.take(PLAY_MAX).collect();
+        if !uris.is_empty() {
+            self.send(Cmd::Start(Start { uris, ..Default::default() }));
+        }
+    }
+
+    /// Plays the whole list of the page from the top.
+    pub fn play_all(&mut self, key: &str) {
+        if key == LIKED {
+            self.play_liked(0);
+        } else {
+            self.send(Cmd::Start(Start { context: Some(key.into()), ..Default::default() }));
+        }
+    }
+
+    pub fn toggle_play(&mut self) {
+        self.send(if self.now.playing { Cmd::Pause } else { Cmd::Play });
+    }
+
+    pub fn seek_by(&mut self, ms: i64) {
+        if let Some(len) = self.now.track.as_ref().map(|t| t.ms) {
+            self.send(Cmd::Seek(self.now.position().saturating_add_signed(ms).min(len)));
+        }
+    }
+
+    pub fn set_volume(&mut self, v: u8) {
+        if self.now.volume.is_none() {
+            return self.toast(false, "No volume control", "this device sets its own volume");
+        }
+        self.send(Cmd::Volume(v.min(100)));
+    }
+
+    pub fn toggle_mute(&mut self) {
+        let v = self.now.volume.unwrap_or(0);
+        if v > 0 {
+            self.unmute = v;
+        }
+        self.set_volume(if v > 0 { 0 } else { self.unmute });
+    }
+
+    pub fn toggle_saved(&mut self, uri: &str) {
+        if !self.connected {
+            return self.toast(false, "Not saved", "connect Spotify in Settings first");
+        }
+        let on = !self.saved.contains(uri);
+        self.set_saved(uri, on);
+        self.send(Cmd::Save { uri: uri.into(), on });
+    }
+
+    fn set_saved(&mut self, uri: &str, on: bool) {
+        if on {
+            self.saved.insert(uri.into());
+        } else {
+            self.saved.remove(uri);
+        }
+    }
+
+    pub fn enqueue(&mut self, t: Track) {
+        if !t.uri.is_empty() {
+            self.send(Cmd::Enqueue(t));
+        }
+    }
+
+    pub fn open_picker(&mut self, kind: PickKind) {
+        if !self.connected {
+            return self.toast(false, "Not connected", "connect Spotify in Settings first");
+        }
+        self.waiting = None;
+        if kind == PickKind::Devices {
+            self.send(Cmd::LoadDevices);
+        }
+        let at = match kind {
+            PickKind::Devices => self.devices.iter().position(|d| d.active).unwrap_or(0),
+            PickKind::Playlists => 0,
+        };
+        self.picker = Some(Picker { kind, filter: String::new(), at });
+    }
+
+    /// The playlists the picker shows, after its filter.
+    pub fn picked_playlists(&self) -> Vec<Collection> {
+        let f = self.picker.as_ref().map(|p| p.filter.trim().to_lowercase()).unwrap_or_default();
+        self.playlists.iter().filter(|p| p.name.to_lowercase().contains(&f)).cloned().collect()
+    }
+
+    /// Takes the row of the picker, and closes it.
+    pub fn choose(&mut self, row: usize) {
+        let Some(kind) = self.picker.as_ref().map(|p| p.kind) else { return };
+        match kind {
+            PickKind::Devices => {
+                let Some(d) = self.devices.get(row).cloned() else { return };
+                self.toast(true, "Playing on", &d.name);
+                let cmd = match self.waiting.take() {
+                    Some(s) => Cmd::Start(Start { on: Some(d.id), ..s }),
+                    None => Cmd::Device(d.id),
+                };
+                self.send(cmd);
+            }
+            PickKind::Playlists => {
+                let Some(p) = self.picked_playlists().get(row).cloned() else { return };
+                self.open(Page::List(p.uri));
+            }
+        }
+        self.picker = None;
+    }
+
+    // Search
+
+    /// Runs the query a moment after the last key press.
+    pub fn query_changed(&mut self) {
+        self.search.due = Some(Instant::now() + SEARCH_DELAY);
+    }
+
+    fn run_due_search(&mut self, ctx: &egui::Context) {
+        let Some(due) = self.search.due else { return };
+        let left = due.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            self.run_search();
+        } else {
+            ctx.request_repaint_after(left);
+        }
+    }
+
+    pub fn run_search(&mut self) {
+        let s = &mut self.search;
+        s.due = None;
+        let text = s.query.trim().to_string();
+        if text == s.ran {
+            return;
+        }
+        s.id += 1;
+        s.ran = text.clone();
+        s.error = None;
+        s.waiting = !text.is_empty();
+        self.pick = None;
+        if text.is_empty() {
+            s.tracks.clear();
+            s.albums.clear();
+        } else {
+            let id = s.id;
+            self.send(Cmd::Find { id, text });
+        }
+    }
+
+    // Events
+
+    fn take_events(&mut self, ctx: &egui::Context) {
+        let events: Vec<Event> = self.events.try_iter().collect();
+        for e in events {
+            match e {
+                Event::Now(n) => self.now = *n,
+                Event::Queue(q) => self.queue = q,
+                Event::Devices(d) => self.devices = d,
+                Event::Playlists(p) => self.playlists = p,
+                Event::Songs { key, offset, mut tracks, total } => {
+                    // The songs of an album come without the album.
+                    if let Some(a) = self.album.as_ref().filter(|a| a.uri == key) {
+                        for t in &mut tracks {
+                            (t.album, t.art) = (a.name.clone(), a.art.clone());
+                        }
+                    }
+                    if key == LIKED {
+                        self.saved.extend(tracks.iter().map(|t| t.uri.clone()).filter(|u| !u.is_empty()));
+                    }
+                    let l = self.lists.entry(key).or_default();
+                    if offset == l.tracks.len() {
+                        // An empty page ends the list, also when the total says there is more.
+                        l.total = if tracks.is_empty() { offset } else { total };
+                        l.tracks.extend(tracks);
+                    }
+                    l.loading = false;
+                }
+                Event::SongsFailed { key, error } => {
+                    let l = self.lists.entry(key).or_default();
+                    (l.loading, l.error) = (false, Some(error));
+                }
+                Event::Found { id, tracks, albums } if id == self.search.id => {
+                    let s = &mut self.search;
+                    (s.tracks, s.albums, s.waiting) = (tracks, albums, false);
+                }
+                Event::FindFailed { id, error } if id == self.search.id => {
+                    (self.search.waiting, self.search.error) = (false, Some(error));
+                }
+                Event::Found { .. } | Event::FindFailed { .. } => {}
+                Event::Saved { uri, on } => {
+                    let changed = self.saved.contains(&uri) != on;
+                    self.set_saved(&uri, on);
+                    // The liked songs load again when they show next, unless the person looks at them now.
+                    if changed && self.page != Page::List(LIKED.into()) {
+                        self.lists.remove(LIKED);
+                    }
+                }
+                Event::Name(n) => self.name = n,
+                Event::SignedOut => {
+                    if self.connected {
+                        self.disconnect(ctx);
+                        self.toast(false, "Spotify ended the sign-in", "connect again in Settings");
+                    }
+                }
+                Event::NoDevice(start) => {
+                    self.open_picker(PickKind::Devices);
+                    self.waiting = start;
+                    self.toast(false, "Nothing plays yet", "pick the device to play on");
+                }
+                Event::Done { title, detail } => self.toast(true, &title, &detail),
+                Event::Failed { title, detail } => self.toast(false, &title, &detail),
+            }
+        }
+    }
+
+    pub fn toast(&mut self, ok: bool, title: &str, detail: &str) {
+        self.toast = Some(Toast { ok, title: title.into(), detail: detail.into(), at: Instant::now() });
+    }
+
+    // Keys
+
+    fn keys(&mut self, ctx: &egui::Context) {
+        if self.bug.is_open() {
+            return;
+        }
+        let press = |k: K, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
+        let plain = |k: K| press(k, Modifiers::NONE);
+        if self.show_keys {
+            if plain(K::Escape) || plain(K::F1) || plain(K::Questionmark) {
+                self.show_keys = false;
+            }
+            return;
+        }
+        if self.picker.is_some() {
+            return self.picker_keys(ctx);
+        }
+        if plain(K::F1) {
+            self.show_keys = true;
+        }
+        for (k, page) in [
+            (K::Num1, Page::Now),
+            (K::Num2, Page::Search),
+            (K::Num3, Page::List(LIKED.into())),
+            (K::Num4, Page::Settings),
+        ] {
+            if press(k, Modifiers::COMMAND) {
+                self.open(page);
+            }
+        }
+        if press(K::F, Modifiers::COMMAND) {
+            self.open(Page::Search);
+        }
+        if press(K::R, Modifiers::COMMAND) || plain(K::F5) {
+            self.reload();
+        }
+        let query = Id::unique(QUERY_ID);
+        let focused = ctx.memory(|m| m.focused());
+        if focused == Some(query) {
+            if plain(K::ArrowDown) && self.rows() > 0 {
+                (self.pick, self.reveal) = (Some(0), true);
+                ctx.memory_mut(|m| m.surrender_focus(query));
+            }
+            return;
+        }
+        if focused == Some(Id::unique(CLIENT_ID)) {
+            return;
+        }
+        // Tab moves between the buttons. There Space and Enter press the button.
+        if let Some(id) = focused {
+            if ctx.input(|i| i.key_pressed(K::Space) || i.key_pressed(K::Enter)) {
+                return;
+            }
+            if ctx.input(|i| i.key_pressed(K::Escape) || i.key_pressed(K::ArrowDown) || i.key_pressed(K::ArrowUp)) {
+                ctx.memory_mut(|m| m.surrender_focus(id));
+            }
+        }
+        if plain(K::Questionmark) {
+            self.show_keys = true;
+        }
+        if plain(K::Slash) {
+            self.open(Page::Search);
+        }
+        if plain(K::P) {
+            self.open_picker(PickKind::Playlists);
+        }
+        if plain(K::D) {
+            self.open_picker(PickKind::Devices);
+        }
+        self.player_keys(ctx);
+        self.row_keys(ctx);
+    }
+
+    fn picker_keys(&mut self, ctx: &egui::Context) {
+        let plain = |k: K| ctx.input_mut(|i| i.consume_key(Modifiers::NONE, k));
+        let rows = match self.picker.as_ref().map(|p| p.kind) {
+            Some(PickKind::Devices) => self.devices.len(),
+            _ => self.picked_playlists().len(),
+        };
+        if plain(K::Escape) {
+            self.picker = None;
+            return;
+        }
+        let Some(p) = &mut self.picker else { return };
+        if plain(K::ArrowDown) && p.at + 1 < rows {
+            p.at += 1;
+        }
+        if plain(K::ArrowUp) {
+            p.at = p.at.saturating_sub(1);
+        }
+        p.at = p.at.min(rows.saturating_sub(1));
+        let at = p.at;
+        if plain(K::Enter) {
+            self.choose(at);
+        }
+    }
+
+    fn player_keys(&mut self, ctx: &egui::Context) {
+        let press = |k: K, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
+        let plain = |k: K| press(k, Modifiers::NONE);
+        if press(K::ArrowRight, Modifiers::COMMAND) || plain(K::N) {
+            self.send(Cmd::Next);
+        }
+        if press(K::ArrowLeft, Modifiers::COMMAND) || plain(K::B) {
+            self.send(Cmd::Prev);
+        }
+        for (k, step) in [(K::ArrowRight, 5000), (K::ArrowLeft, -5000)] {
+            if press(k, Modifiers::SHIFT) {
+                self.seek_by(step * 6);
+            } else if plain(k) {
+                self.seek_by(step);
+            }
+        }
+        if plain(K::Space) {
+            self.toggle_play();
+        }
+        let volume = self.now.volume.unwrap_or(0);
+        if plain(K::Plus) || plain(K::Equals) {
+            self.set_volume(volume + 5);
+        }
+        if plain(K::Minus) {
+            self.set_volume(volume.saturating_sub(5));
+        }
+        if plain(K::M) {
+            self.toggle_mute();
+        }
+        if plain(K::S) {
+            self.send(Cmd::Shuffle(!self.now.shuffle));
+        }
+        if plain(K::R) {
+            self.send(Cmd::Repeat(self.now.repeat.next()));
+        }
+    }
+
+    fn row_keys(&mut self, ctx: &egui::Context) {
+        let plain = |k: K| ctx.input_mut(|i| i.consume_key(Modifiers::NONE, k));
+        let rows = self.rows();
+        for (k, step) in [
+            (K::ArrowDown, 1),
+            (K::J, 1),
+            (K::ArrowUp, -1),
+            (K::K, -1),
+            (K::Home, -100_000),
+            (K::End, 100_000),
+            (K::PageDown, 8),
+            (K::PageUp, -8),
+        ] {
+            if !plain(k) || rows == 0 {
+                continue;
+            }
+            // Up from the first result goes back to typing.
+            if self.page == Page::Search && self.pick == Some(0) && step == -1 {
+                (self.pick, self.focus_query) = (None, true);
+                return;
+            }
+            self.pick = Some(match self.pick {
+                None => (step.max(1) - 1).min(rows as isize - 1) as usize,
+                Some(i) => (i as isize + step).clamp(0, rows as isize - 1) as usize,
+            });
+            self.reveal = true;
+        }
+        if self.page == Page::Search && plain(K::A) {
+            self.search.show_albums = !self.search.show_albums;
+            self.pick = (self.rows() > 0).then_some(0);
+        }
+        if plain(K::Escape) || plain(K::Backspace) {
+            match self.back.take() {
+                Some(page) => {
+                    self.open(page);
+                    self.focus_query = false;
+                }
+                None if self.page == Page::Search && self.pick.is_some() => self.focus_query = true,
+                None => {}
+            }
+            self.pick = None;
+            return;
+        }
+        if plain(K::Enter)
+            && let Some(i) = self.pick
+        {
+            return self.activate(i);
+        }
+        // Without a selected row, these work on the song that plays.
+        let row = self.pick.and_then(|i| self.tracks().get(i).cloned());
+        let Some(t) = row.clone().or(self.now.track.clone()) else { return };
+        if plain(K::L) {
+            self.toggle_saved(&t.uri);
+        }
+        if plain(K::Q) && row.is_some() {
+            self.enqueue(t);
+        }
+    }
+
+    fn show_toast(&mut self, ctx: &egui::Context, t: &Theme) {
+        let Some(toast) = &self.toast else { return };
+        let age = toast.at.elapsed().as_secs_f32();
+        let life = if toast.ok { 3.0 } else { 6.0 };
+        if age > life {
+            self.toast = None;
+            return;
+        }
+        if age < 0.12 || age > life - 0.3 {
+            ctx.request_repaint();
+        } else {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
+        let enter = 1.0 - (1.0 - (age / 0.12).clamp(0.0, 1.0)).powi(3);
+        let alpha = ((life - age) / 0.3).clamp(0.0, 1.0) * enter;
+        egui::Area::new(Id::unique("toast"))
+            .order(Order::Foreground)
+            .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -88.0 + 8.0 * (1.0 - enter)))
+            .interactable(false)
+            .show(ctx, |ui| {
+                ui.set_opacity(alpha);
+                parts::float_frame(t).inner_margin(Margin { left: 14, right: 16, top: 10, bottom: 10 }).show(
+                    ui,
+                    |ui| {
+                        ui.horizontal(|ui| {
+                            let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+                            let (ic, c) = if toast.ok { (Icon::Check, t.foam) } else { (Icon::X, t.love) };
+                            parts::icon(ui.painter(), r.center(), ic, 15.0, c);
+                            ui.label(
+                                egui::RichText::new(&toast.title).font(theme::font(W::SemiBold, 13.0)).color(t.text),
+                            );
+                            if !toast.detail.is_empty() {
+                                let d = egui::RichText::new(&toast.detail)
+                                    .font(theme::font(W::Medium, 12.0))
+                                    .color(t.subtle);
+                                ui.label(d);
+                            }
+                        });
+                    },
+                );
+            });
+    }
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        let t = self.palette(&ctx).theme();
+        if self.applied != Some(t) {
+            let v = t.visuals();
+            ctx.set_visuals_of(egui::Theme::Dark, v.clone());
+            ctx.set_visuals_of(egui::Theme::Light, v);
+            self.applied = Some(t);
+        }
+        crate::theme::window::title_bar(ui, &t, "Jukebox");
+        self.take_events(&ctx);
+        self.take_sign_in(&ctx);
+        self.run_due_search(&ctx);
+        self.covers.take(&ctx);
+        self.keys(&ctx);
+        egui::Frame::NONE.fill(t.base).show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            views::show(ui, &t, self);
+        });
+        self.bug.show(&ctx, &t);
+        self.show_toast(&ctx, &t);
+        if self.now.playing {
+            ctx.request_repaint_after(Duration::from_millis(500));
+        }
+    }
+
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        self.applied.unwrap_or(Theme::MAIN).base.to_normalized_gamma_f32()
+    }
+}

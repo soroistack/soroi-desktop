@@ -1,0 +1,24 @@
+[package]
+name = "jukebox"
+version = "0.1.0"
+edition.workspace = true
+description = "A small player for Spotify: now playing, search, playlists, the queue and devices, all from the keyboard"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["music", "player", "mpris", "egui", "wayland"]
+categories = ["gui", "multimedia::audio"]
+
+[dependencies]
+soroi-desktop-report = { workspace = true, features = ["ui"] }
+soroi-desktop-theme.workspace = true
+dirs.workspace = true
+eframe.workspace = true
+png.workspace = true
+serde_json.workspace = true
+image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
+sha2 = "0.11.3"
+ureq = { version = "3.5.2", default-features = false, features = ["rustls", "gzip"] }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+zbus = { version = "5.19.0", default-features = false, features = ["blocking-api", "async-io"] }
