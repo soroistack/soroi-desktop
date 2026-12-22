@@ -74,7 +74,7 @@ fn themes(ui: &mut Ui, t: &Theme, app: &mut App) {
         .chain(Palette::ALL.iter().map(|p| (Choice::Fixed(*p), p.label())))
         .collect();
     let w = ui.available_width();
-    let cols = 4;
+    let cols = if w < 560.0 { 2 } else { 4 };
     let cw = (w - (cols - 1) as f32 * 6.0) / cols as f32;
     for chunk in choices.chunks(cols) {
         let (r, _) = ui.allocate_exact_size(vec2(w, 40.0), Sense::hover());
