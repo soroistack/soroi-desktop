@@ -22,8 +22,10 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
                     (None, n) => format!("{n} changes"),
                 };
                 label(ui, &msg, W::SemiBold, 13.0, t.text);
-                let hint = if app.needs_root() { "Apply asks for your password" } else { "Nothing changes until you apply" };
-                label(ui, hint, W::Medium, 12.0, t.muted);
+                if ctx.content_rect().width() >= 600.0 {
+                    let hint = if app.needs_root() { "Apply asks for your password" } else { "Nothing changes until you apply" };
+                    label(ui, hint, W::Medium, 12.0, t.muted);
+                }
                 ui.add_space(12.0);
                 if app.busy.is_some() {
                     let (r, _) = ui.allocate_exact_size(vec2(20.0, 28.0), Sense::hover());

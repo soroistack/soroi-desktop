@@ -58,7 +58,7 @@ fn main() -> Result<(), String> {
         .with_title("Standby")
         .with_app_id("standby")
         .with_inner_size([1180.0, 860.0])
-        .with_min_inner_size([620.0, 560.0]);
+        .with_min_inner_size([480.0, 480.0]);
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);

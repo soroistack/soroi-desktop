@@ -22,24 +22,25 @@ fn hint(step: Step) -> &'static str {
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let Some(snap) = app.snap.clone() else { return };
     card(ui, t, Icon::Moon, "When idle", "Timers since the last key press or mouse move", |ui| {
-        header(ui, t, snap.on_ac);
+        let col = if ui.available_width() < 480.0 { 112.0 } else { COL };
+        header(ui, t, snap.on_ac, col);
         let live = app.live().map(|c| c.idle).unwrap_or_default();
         // macOS has timers for the screen and for sleep only.
         let steps: &[Step] = if cfg!(target_os = "macos") { &[Step::ScreenOff, Step::Suspend] } else { &Step::ALL };
         for &step in steps {
             let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::hover());
-            let text_w = r.width() - 2.0 * COL - GAP - 8.0;
+            let text_w = r.width() - 2.0 * col - GAP - 8.0;
             clipped(ui, pos2(r.min.x, r.center().y - 8.0), step.label(), W::Medium, 13.0, t.text, text_w);
             clipped(ui, pos2(r.min.x, r.center().y + 10.0), hint(step), W::Medium, 11.5, t.muted, text_w);
             for src in Source::ALL {
-                let x = if src == Source::Plugged { r.max.x - 2.0 * COL - GAP } else { r.max.x - COL };
-                let cell = eframe::egui::Rect::from_min_size(pos2(x, r.center().y - 15.0), vec2(COL, 30.0));
+                let x = if src == Source::Plugged { r.max.x - 2.0 * col - GAP } else { r.max.x - col };
+                let cell = eframe::egui::Rect::from_min_size(pos2(x, r.center().y - 15.0), vec2(col, 30.0));
                 let secs = app.draft.idle.get(step, src);
                 let changed = secs != live.get(step, src);
                 let free = app.busy.is_none();
                 let dir = ui
                     .scope_builder(eframe::egui::UiBuilder::new().max_rect(cell), |ui| {
-                        parts::stepper(ui, t, &duration(secs), free && secs != 30, free && secs != 0, changed, COL)
+                        parts::stepper(ui, t, &duration(secs), free && secs != 30, free && secs != 0, changed, col)
                     })
                     .inner;
                 if dir != 0 {
@@ -62,15 +63,15 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     });
 }
 
-fn header(ui: &mut Ui, t: &Theme, on_ac: Option<bool>) {
+fn header(ui: &mut Ui, t: &Theme, on_ac: Option<bool>, col: f32) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
     let p = ui.painter();
     for (src, name, ic) in [(Source::Plugged, "Plugged in", Icon::Plug), (Source::Battery, "On battery", Icon::Battery)] {
-        let x = if src == Source::Plugged { r.max.x - 2.0 * COL - GAP } else { r.max.x - COL };
+        let x = if src == Source::Plugged { r.max.x - 2.0 * col - GAP } else { r.max.x - col };
         let now = on_ac == Some(src == Source::Plugged);
         let c = if now { t.iris } else { t.subtle };
         let ts = parts::text_size(p, name, W::SemiBold, 12.0);
-        let left = x + (COL - ts.x - 20.0) / 2.0;
+        let left = x + (col - ts.x - 20.0) / 2.0;
         parts::icon(p, pos2(left + 7.0, r.center().y), ic, 14.0, c);
         parts::text(p, pos2(left + 20.0, r.center().y), Align2::LEFT_CENTER, name, W::SemiBold, 12.0, c);
     }
