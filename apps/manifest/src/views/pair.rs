@@ -8,9 +8,8 @@ use crate::app::App;
 use crate::hw::build::bt_kind;
 use crate::pairing::{Nearby, Phase, Prompt, State};
 use crate::theme::parts::{self, Btn, Icon};
-use crate::theme::{Theme, W, font};
+use crate::theme::{Theme, W, font, layout};
 
-const WIDTH: f32 = 460.0;
 const ROW_H: f32 = 50.0;
 
 /// What a click in the window asks for. They run after drawing.
@@ -32,7 +31,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         .backdrop_color(backdrop)
         .frame(parts::float_frame(t).inner_margin(Margin::same(20)))
         .show(ctx, |ui| {
-            ui.set_width(WIDTH);
+            ui.set_width(layout::dialog_width(ctx, 460.0));
             ui.spacing_mut().item_spacing.y = 0.0;
             header(ui, t, &st, &mut acts);
             ui.add_space(16.0);
@@ -71,7 +70,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
 }
 
 fn header(ui: &mut Ui, t: &Theme, st: &State, acts: &mut Vec<Do>) {
-    let (row, _) = ui.allocate_exact_size(vec2(WIDTH, 40.0), Sense::hover());
+    let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::hover());
     let p = ui.painter().clone();
     let tile = Rect::from_min_size(row.min, vec2(40.0, 40.0));
     p.rect_filled(tile, CornerRadius::same(10), Theme::tint(t.iris, 0.14));
@@ -134,7 +133,7 @@ fn body(ui: &mut Ui, t: &Theme, st: &State, unnamed: bool, pin: &mut String, act
     let rows: Vec<&Nearby> = st.nearby.iter().filter(|d| d.named || unnamed).collect();
     let busy = st.busy_address();
     if rows.is_empty() {
-        let (r, _) = ui.allocate_exact_size(vec2(WIDTH, 120.0), Sense::hover());
+        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 120.0), Sense::hover());
         let p = ui.painter();
         p.rect_stroke(r, CornerRadius::same(8), Stroke::new(1.0, t.hl_med), StrokeKind::Inside);
         parts::text(p, r.center() - vec2(0.0, 9.0), Align2::CENTER_CENTER, "Nothing found yet", W::SemiBold, 13.0, t.subtle);
@@ -237,13 +236,13 @@ fn prompt_card(ui: &mut Ui, t: &Theme, prompt: &Prompt, name: &str, pin: &mut St
     ui.add_space(14.0);
     match prompt {
         Prompt::Confirm(code) | Prompt::Show(code) => {
-            let (r, _) = ui.allocate_exact_size(vec2(WIDTH, 76.0), Sense::hover());
+            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 76.0), Sense::hover());
             ui.painter().rect_filled(r, CornerRadius::same(10), t.surface);
             let spaced = if code.len() == 6 { format!("{} {}", &code[..3], &code[3..]) } else { code.clone() };
             parts::text(ui.painter(), r.center(), Align2::CENTER_CENTER, &spaced, W::MonoMedium, 34.0, t.text);
         }
         Prompt::EnterPin | Prompt::EnterPasskey => {
-            let (r, _) = ui.allocate_exact_size(vec2(WIDTH, 38.0), Sense::hover());
+            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::hover());
             let id = Id::unique("pair-pin");
             let hint = if *prompt == Prompt::EnterPin { "PIN" } else { "Passkey" };
             let resp = field(ui, t, r, id, pin, hint, Icon::Keyboard);
@@ -256,7 +255,7 @@ fn prompt_card(ui: &mut Ui, t: &Theme, prompt: &Prompt, name: &str, pin: &mut St
         }
     }
     ui.add_space(16.0);
-    ui.allocate_ui_with_layout(vec2(WIDTH, 30.0), Layout::right_to_left(Align::Center), |ui| {
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), 30.0), Layout::right_to_left(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         match prompt {
             Prompt::Confirm(_) => {
@@ -288,7 +287,7 @@ fn prompt_card(ui: &mut Ui, t: &Theme, prompt: &Prompt, name: &str, pin: &mut St
 
 fn banner(ui: &mut Ui, t: &Theme, title: &str, detail: &str) {
     egui::Frame::NONE.fill(Theme::tint(t.love, 0.12)).corner_radius(8).inner_margin(Margin::symmetric(14, 10)).show(ui, |ui| {
-        ui.set_width(WIDTH - 28.0);
+        ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 3.0;
         ui.label(RichText::new(title).font(font(W::SemiBold, 13.0)).color(t.readable(t.love, t.overlay)));
         ui.add(Label::new(RichText::new(detail).font(font(W::Medium, 12.0)).color(t.subtle)).wrap());

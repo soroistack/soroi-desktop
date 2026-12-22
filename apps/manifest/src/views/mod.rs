@@ -4,34 +4,22 @@ pub mod pair;
 pub mod theme_menu;
 mod topbar;
 
-use eframe::egui::{Align2, Color32, CornerRadius, Rect, Sense, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, pos2, vec2};
+use eframe::egui::{Align2, Color32, CornerRadius, Rect, Sense, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, pos2};
 
 use crate::app::App;
 use crate::hw::{Kind, Status};
 use crate::theme::parts::{self, Icon};
-use crate::theme::{Theme, W, font};
+use crate::theme::{Theme, W, font, layout};
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     topbar::show(ui, t, app);
     ui.add_space(16.0);
     let rect = ui.available_rect_before_wrap();
     ui.allocate_rect(rect, Sense::hover());
-    let gap = 14.0;
     let list_w = (rect.width() * 0.42).clamp(380.0, 540.0);
-    let left = Rect::from_min_size(rect.min, vec2(list_w, rect.height()));
-    let right = Rect::from_min_max(pos2(left.max.x + gap, rect.min.y), rect.max);
+    let (left, right) = layout::split(rect, list_w, 14.0, 400.0);
     ui.scope_builder(UiBuilder::new().max_rect(left), |ui| list::show(ui, t, app));
     ui.scope_builder(UiBuilder::new().max_rect(right), |ui| detail::show(ui, t, app));
-}
-
-/// Page name in Bold 20 with a muted subtitle on the same baseline.
-pub fn title(ui: &mut Ui, t: &Theme, name: &str, sub: &str) {
-    let p = ui.painter().clone();
-    let ns = parts::text_size(&p, name, W::Bold, 20.0);
-    let ss = parts::text_size(&p, sub, W::Medium, 12.0);
-    let (r, _) = ui.allocate_exact_size(vec2(ns.x + 10.0 + ss.x, ns.y.max(30.0)), Sense::hover());
-    let n = parts::text(&p, r.left_center(), Align2::LEFT_CENTER, name, W::Bold, 20.0, t.text);
-    parts::text(&p, pos2(n.max.x + 10.0, n.bottom() - 1.0), Align2::LEFT_BOTTOM, sub, W::Medium, 12.0, t.muted);
 }
 
 /// A framed one-line text field with a leading icon. Returns the edit's response.
