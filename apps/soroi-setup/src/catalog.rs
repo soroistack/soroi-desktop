@@ -224,6 +224,15 @@ pub const APPS: &[App] = &[
         note: None,
     },
     App {
+        name: "bough",
+        label: "Bough",
+        about: "Git graph",
+        packaged: true,
+        runs: Runs::Anywhere,
+        wire: &[],
+        note: None,
+    },
+    App {
         name: "moorings",
         label: "Moorings",
         about: "Dev servers that run on this computer",

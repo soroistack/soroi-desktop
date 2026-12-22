@@ -895,6 +895,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "bough"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "eframe",
+ "libc",
+ "png",
+ "soroi-desktop-report",
+ "soroi-desktop-theme",
+]
+
+[[package]]
 name = "brotli-decompressor"
 version = "6.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

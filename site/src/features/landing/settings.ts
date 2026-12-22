@@ -147,6 +147,15 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     writes: true,
     keys: [{ key: "theme", default: "system" }, CRASH_REPORTS],
   },
+  bough: {
+    file: "~/.config/bough/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      CRASH_REPORTS,
+      { key: "recent", default: "", meaning: "One line per repository you opened, newest first. Bough keeps the last 12." },
+    ],
+  },
   moorings: {
     file: "~/.config/moorings/settings",
     writes: true,

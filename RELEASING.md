@@ -59,6 +59,7 @@ one prefix: `soroi-setup`, `soroi-notes`.
 | Standby     | `soroi-standby`, `soroi-standby-bin`       | `standby`     |
 | Backdrop    | `soroi-backdrop`, `soroi-backdrop-bin`     | `backdrop`    |
 | Moorings    | `soroi-moorings`, `soroi-moorings-bin`     | `moorings`    |
+| Bough       | `soroi-bough`, `soroi-bough-bin`           | `bough`       |
 | Gangway     | `soroi-gangway`, `soroi-gangway-bin`       | `gangway`     |
 | Swarm       | `soroi-swarm`, `soroi-swarm-bin`           | `swarm`       |
 | Mailroom    | `soroi-mailroom`, `soroi-mailroom-bin`     | `mailroom`    |
