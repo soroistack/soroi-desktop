@@ -53,7 +53,7 @@ fn main() -> Result<(), String> {
         .with_title("Lookout")
         .with_app_id("lookout")
         .with_inner_size([1360.0, 860.0])
-        .with_min_inner_size([960.0, 600.0]);
+        .with_min_inner_size([480.0, 480.0]);
     // macOS shows it in the Dock and X11 in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);

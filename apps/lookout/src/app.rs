@@ -476,7 +476,7 @@ impl App {
             .backdrop_color(t.shade(110))
             .frame(parts::float_frame(t).fill(t.surface).corner_radius(12).inner_margin(Margin::same(20)).shadow(t.shadow()))
             .show(ctx, |ui| {
-                ui.set_width(380.0);
+                ui.set_width(theme::layout::dialog_width(ctx, 380.0));
                 ui.spacing_mut().item_spacing.y = 6.0;
                 ui.label(egui::RichText::new(title).font(theme::font(W::SemiBold, 16.0)).color(t.text));
                 ui.horizontal(|ui| {
@@ -530,6 +530,7 @@ impl App {
             .interactable(false)
             .show(ctx, |ui| {
                 ui.set_opacity(alpha);
+                ui.set_max_width(ctx.content_rect().width() - 24.0);
                 parts::float_frame(t).inner_margin(Margin { left: 14, right: 16, top: 10, bottom: 10 }).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         let p = ui.painter().clone();
@@ -537,7 +538,7 @@ impl App {
                         let (ic, c) = if toast.ok { (Icon::Check, t.foam) } else { (Icon::X, t.love) };
                         parts::icon(&p, r.center(), ic, 15.0, c);
                         ui.label(egui::RichText::new(&toast.title).font(theme::font(W::SemiBold, 13.0)).color(t.text));
-                        ui.label(egui::RichText::new(&toast.detail).font(theme::font(W::MonoMedium, 12.0)).color(t.subtle));
+                        ui.add(egui::Label::new(egui::RichText::new(&toast.detail).font(theme::font(W::MonoMedium, 12.0)).color(t.subtle)).truncate());
                     });
                 });
             });
@@ -599,7 +600,7 @@ impl eframe::App for App {
         self.take_samples();
         self.keys(&ctx);
 
-        Frame::NONE.fill(t.base).inner_margin(Margin { left: 24, right: 24, top: 18, bottom: 18 }).show(ui, |ui| {
+        Frame::NONE.fill(t.base).inner_margin(theme::layout::page_margin(ui)).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             views::processes::show(ui, &t, self);
         });
