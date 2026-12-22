@@ -479,10 +479,8 @@ impl eframe::App for App {
         Frame::NONE
             .fill(t.base)
             .inner_margin(Margin {
-                left: 24,
-                right: 24,
-                top: 18,
                 bottom: 0,
+                ..theme::layout::page_margin(ui)
             })
             .show(ui, |ui| {
                 ui.set_min_size(ui.available_size());

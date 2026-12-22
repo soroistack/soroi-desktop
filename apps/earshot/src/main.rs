@@ -47,7 +47,7 @@ fn main() -> Result<(), String> {
         .with_title("Earshot")
         .with_app_id("earshot")
         .with_inner_size([1180.0, 760.0])
-        .with_min_inner_size([760.0, 480.0]);
+        .with_min_inner_size([480.0, 480.0]);
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);
