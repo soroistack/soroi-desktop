@@ -520,6 +520,29 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       },
     ],
   },
+  chat: {
+    file: "~/.config/soroi-chat/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      { key: "notifications", default: "true", meaning: "`true` shows a desktop notification for mentions and direct messages while Chat runs." },
+      {
+        key: "server",
+        default: "https://chat.soroi.dev",
+        meaning: "The Soroi Chat server that Connect uses. Set it in the window before you connect.",
+      },
+    ],
+    files: [
+      {
+        paths: ["~/.config/soroi-chat/account"],
+        holds: "The Soroi server and API token, after you connect. Only you can read it.",
+      },
+      {
+        paths: ["~/.cache/soroi-chat/"],
+        holds: "Pictures, emojis and opened files from the server. Disconnect removes them.",
+      },
+    ],
+  },
   photos: {
     file: "~/.config/soroi-photos/settings",
     writes: true,

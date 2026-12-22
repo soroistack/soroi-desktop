@@ -66,6 +66,7 @@ one prefix: `soroi-setup`, `soroi-notes`.
 | Tidings     | `soroi-tidings`, `soroi-tidings-bin`       | `tidings`     |
 | Soroi Setup | `soroi-setup`, `soroi-setup-bin`           | `soroi-setup` |
 | Notes       | `soroi-notes`, `soroi-notes-bin`           | `soroi-notes` |
+| Chat        | `soroi-chat`, `soroi-chat-bin`             | `soroi-chat`  |
 | Dispatch    | `soroi-dispatch`, `soroi-dispatch-bin`     | `soroi-dispatch` |
 | Soroi MCP   | `soroi-mcp`, `soroi-mcp-bin`               | `soroi-mcp`   |
 

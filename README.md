@@ -4,7 +4,7 @@ Small, fast desktop apps for Linux and macOS, from [Soroi](https://soroi.dev). E
 opens at once and follows your GTK theme, or uses one of the shared palettes: Rosé Pine (main,
 moon, dawn), Catppuccin Mocha and Latte, Tokyo Night, Gruvbox Dark, Nord and Dracula.
 
-No app needs an account. Apps that hold your data, like the calendar, work with local files and
+Only Chat and Photos need an account. Apps that hold your data, like the calendar, work with local files and
 other services on their own. Sign in with Soroi to sync them with your Soroi workspace.
 
 | App                             | What it does                                                      |
@@ -40,6 +40,7 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [PDF](apps/soroi-pdf)           | PDFs: read, mark up, fill in forms, rearrange pages, Soroi sync   |
 | [Time](apps/soroi-time)         | A timer for your hours in the tray or menu bar, Soroi Time sync   |
 | [Photos](apps/soroi-photos)     | Backs up photo folders to Soroi Photos from the tray, upload only |
+| [Chat](apps/soroi-chat)         | Channels and direct messages of your Soroi workspace, live        |
 | [Secrets](apps/soroi-secrets)   | Passwords and API keys, end-to-end encrypted, fill on request     |
 | [soroi-setup](apps/soroi-setup) | First-run setup: apps, desktop shortcuts and autostart, a theme   |
 

@@ -1,6 +1,7 @@
 import backdropIcon from "~/assets/icons/backdrop.svg";
 import beaconIcon from "~/assets/icons/beacon.svg";
 import burrowIcon from "~/assets/icons/burrow.svg";
+import chatIcon from "~/assets/icons/chat.svg";
 import tetherIcon from "~/assets/icons/tether.svg";
 import dayglassIcon from "~/assets/icons/dayglass.svg";
 import dispatchIcon from "~/assets/icons/dispatch.svg";
@@ -33,6 +34,7 @@ import uplinkIcon from "~/assets/icons/uplink.svg";
 import viewfinderIcon from "~/assets/icons/viewfinder.svg";
 import beaconShot from "~/assets/screenshots/beacon.png";
 import burrowShot from "~/assets/screenshots/burrow.png";
+import chatShot from "~/assets/screenshots/chat.png";
 import tetherShot from "~/assets/screenshots/tether.png";
 import dayglassShot from "~/assets/screenshots/dayglass.png";
 import dispatchShot from "~/assets/screenshots/dispatch.png";
@@ -665,6 +667,31 @@ export const APPS: DesktopApp[] = [
     dir: "soroi-photos",
     install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-photos`,
     web: "photos",
+  },
+  {
+    id: "chat",
+    name: "Chat",
+    job: "Team chat",
+    group: "both",
+    summary:
+      "The channels and direct messages of your Soroi workspace, in a window of their own instead of a browser tab. It needs a Soroi account, because the chats live on the server.",
+    facts: [
+      ["Live", "New messages, edits, reactions and unread counts show at once. What you send without a connection goes out when it is back."],
+      ["Notifications", "A desktop notification for mentions and direct messages. A click opens the message's channel."],
+      ["Keyboard", "Ctrl+K jumps to a channel or a person. Up picks a message, then one key reacts, replies, edits or copies."],
+      ["Files", "Drop, paste or pick files up to 50 MB. Pictures open large in the window, other files in their own app."],
+    ],
+    icon: chatIcon,
+    shot: {
+      src: chatShot,
+      alt: "Chat: a design channel with a screenshot, reactions, a numbered list, a file and a quote, next to the channels and direct messages",
+      width: 1600,
+      height: 1058,
+    },
+    systems: "Linux and macOS",
+    dir: "soroi-chat",
+    install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-chat`,
+    web: "chat",
   },
   {
     id: "tether",

@@ -20,7 +20,8 @@ export function Account() {
       title="No account"
       text={
         <p>
-          Every app works on its own, with nothing to sign up for. The apps that hold your data will also sync with{" "}
+          The apps work on their own, with nothing to sign up for. Only Chat and Photos need a Soroi account, because
+          they work with what is there. The apps that hold your data will also sync with{" "}
           <a href={SOROI} className="text-fg underline underline-offset-4">
             Soroi
           </a>

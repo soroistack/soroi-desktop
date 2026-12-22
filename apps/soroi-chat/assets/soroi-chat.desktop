@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Chat
+GenericName=Chat
+Comment=Channels and direct messages of your Soroi workspace
+Exec=soroi-chat
+Icon=soroi-chat
+Terminal=false
+Categories=Network;InstantMessaging;
+Keywords=chat;messages;team;channels;soroi;
+StartupWMClass=soroi-chat

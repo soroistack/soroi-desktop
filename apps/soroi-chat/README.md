@@ -1,1 +1,65 @@
 # Chat
+
+The channels and direct messages of your Soroi workspace in a native window: Rust, egui and the themes of
+the other Soroi Desktop apps. It shows the same chats as [Soroi Chat](https://chat.soroi.dev) on the web. The
+chats live on the server, so Chat needs a Soroi account and a connection.
+
+![Chat](assets/demo-screenshot.webp)
+
+- **Channels and people**: the sidebar has your channels and direct messages. A dot means new messages, a number
+  counts mentions and direct messages. `Ctrl K` jumps to a channel or a person. All channels lists the ones to join.
+- **Writing**: the same formatting as on the web: `**bold**`, `_italic_`, `~~strike~~`, `` `code` ``, code blocks,
+  quotes, lists and `[links](https://…)`. `@` suggests people and `:` suggests emojis. `Enter` sends,
+  `Shift Enter` starts a new line.
+- **Reactions and threads**: the buttons on a message react, reply, copy, edit and delete. Your workspace's own
+  emojis work too.
+- **Files**: drop, paste or pick files up to 50 MB. A picture opens in the window. Other files open in their own
+  app. Files that can run code go to Downloads instead.
+- **Live**: messages, edits, reactions and unread counts change at once. A message you send without a connection
+  goes out when it is back.
+- **Notifications**: for mentions and direct messages, while Chat runs. A click opens the channel. Turn them off in
+  Settings.
+
+## Keyboard
+
+`Ctrl /` lists every shortcut. On macOS `Cmd` replaces `Ctrl`.
+
+| Keys                            | What they do                            |
+| ------------------------------- | --------------------------------------- |
+| `Ctrl K`, `Ctrl N`              | Jump to a chat, new direct message      |
+| `Alt Up`, `Alt Down`            | Previous, next chat                     |
+| `Alt Shift Up`, `Alt Shift Down` | Previous, next unread chat             |
+| `Up` in an empty field          | Pick a message                          |
+| then `R`, `T`, `E`, `C`, `O`, `Del` | React, thread, edit, copy, open, delete |
+| `Page Up`, `Page Down`          | Scroll                                  |
+
+## Soroi sign-in
+
+**Connect to Soroi** listens on a random port of `127.0.0.1` and opens `<server>/desktop` in the browser. There you
+confirm, and Soroi Chat makes an API token (`ch_…`) for your current workspace, valid for 365 days. The browser
+hands it to the app, which keeps it in `~/.config/soroi-chat/account`, readable only by you. **Disconnect** forgets
+the token and removes the saved pictures and files in `~/.cache/soroi-chat/`.
+
+The default server is `https://chat.soroi.dev`. Change it on the first screen, with `--server`, or with
+`SOROI_CHAT_URL`. Local development: `http://chat.soroi.localhost:3205`.
+
+## Build and run
+
+In the repository root:
+
+```
+cargo run -p soroi-chat                   # your workspace
+cargo run -p soroi-chat -- --demo         # made-up chats in memory
+scripts/install.sh soroi-chat             # binary, desktop file and icons for your user
+```
+
+## Tests
+
+`cargo test -p soroi-chat` runs the text, emoji, API and sign-in tests, and the client against the demo chats. One
+test needs a running server and a token. It writes to the channel `general` and removes its messages again:
+
+```
+SOROI_CHAT_TEST_URL=http://chat.soroi.localhost:3205 SOROI_CHAT_TEST_TOKEN=ch_… cargo test -p soroi-chat -- --ignored
+```
+
+The emoji pictures come from [Noto Emoji](https://github.com/googlefonts/noto-emoji) (Apache License 2.0).
