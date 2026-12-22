@@ -345,6 +345,8 @@ pub struct App {
     pub focus_search: bool,
     /// Sidebar sections that are folded: branches, remotes, tags, stashes.
     pub folded: [bool; 4],
+    /// The branch list is in the place of the graph. Only in a narrow window.
+    pub refs_open: bool,
 
     pub modal: Option<Modal>,
     pub theme_menu: bool,
@@ -390,6 +392,7 @@ impl App {
             search: Search::default(),
             focus_search: false,
             folded: [false; 4],
+            refs_open: false,
             modal: None,
             theme_menu: false,
             theme_button: Rect::NOTHING,
