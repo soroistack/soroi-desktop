@@ -3,6 +3,7 @@
 use chrono::{Local, TimeZone};
 use eframe::egui::{Align2, CornerRadius, CursorIcon, Id, Rect, Sense, Shape, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 
+use crate::api::ApiError;
 use crate::backend::file_path;
 use crate::client::{Client, Cursor, Pending};
 use crate::files::size_label;
@@ -418,10 +419,11 @@ pub fn pending(ui: &mut Ui, t: &Theme, c: &Client, p: &Pending, compact: bool, a
         files: p.files.clone(),
         ..Default::default()
     };
-    let mut note = "Sending…".to_string();
-    if let Some(e) = &p.failed {
-        note = format!("Not sent. {e}");
-    }
+    let note = match &p.failed {
+        None => "Sending…".to_string(),
+        Some(ApiError::Network(_)) => "Not sent yet. It goes out when the connection is back.".to_string(),
+        Some(e) => format!("Not sent. {e}"),
+    };
     // The mark-up of a pending message has names, not ids. The server turns them into mentions.
     m.deleted = false;
     ui.scope(|ui| {

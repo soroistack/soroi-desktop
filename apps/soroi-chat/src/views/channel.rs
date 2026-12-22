@@ -120,10 +120,12 @@ fn messages(ui: &mut Ui, t: &Theme, c: &Client, list: &[Message], line: Option<i
         if new_day && let Some(d) = d {
             separator(ui, t, &day_label(d), false);
         }
-        let new = !lined && line.is_some_and(|l| m.seq > l) && m.author != c.me && last.is_some();
+        let first_new = !lined && line.is_some_and(|l| m.seq > l) && m.author != c.me;
+        lined |= first_new;
+        // Without a read message above, the line would say nothing.
+        let new = first_new && last.is_some();
         if new {
             separator(ui, t, "New", true);
-            lined = true;
         }
         let compact = !new_day
             && !new
@@ -141,6 +143,15 @@ fn messages(ui: &mut Ui, t: &Theme, c: &Client, list: &[Message], line: Option<i
     {
         let compact = last.is_some_and(|(l, _)| l.author == c.me && p.at - l.at < TOGETHER && l.bot.is_none());
         message::pending(ui, t, c, p, compact, actions);
+    }
+}
+
+/// Page Up and Page Down scroll the thread when it is open, else the channel.
+fn page_keys(ui: &mut Ui) {
+    let hit = |k: egui::Key| ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, k));
+    let pages = f32::from(hit(egui::Key::PageUp)) - f32::from(hit(egui::Key::PageDown));
+    if pages != 0.0 {
+        ui.scroll_with_delta(vec2(0.0, pages * ui.clip_rect().height() * 0.85));
     }
 }
 
@@ -333,6 +344,9 @@ fn list(ui: &mut Ui, t: &Theme, c: &mut Client, id: &str, actions: &mut Vec<Acti
     }
     let out = area.show(ui, |ui| {
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+        if c.thread.is_none() {
+            page_keys(ui);
+        }
         // A short list sits at the bottom, next to the composer.
         let before = ui.data(|d| d.get_temp::<f32>(salt.with("height"))).unwrap_or(0.0);
         ui.add_space((height - before).max(12.0));
@@ -419,6 +433,7 @@ fn thread(ui: &mut Ui, t: &Theme, c: &mut Client, narrow: bool, actions: &mut Ve
         .stick_to_bottom(true)
         .show(&mut u, |ui| {
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+            page_keys(ui);
             ui.add_space(8.0);
             let Some(first) = &th.first else { return };
             row(

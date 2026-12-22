@@ -24,7 +24,7 @@ impl std::fmt::Display for ApiError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ApiError::Unauthorized => write!(f, "Connect to Soroi again."),
-            ApiError::Network(e) => write!(f, "No connection: {e}"),
+            ApiError::Network(_) => write!(f, "No connection."),
             ApiError::Server(e) => write!(f, "{e}"),
         }
     }

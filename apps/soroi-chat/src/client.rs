@@ -56,7 +56,7 @@ pub struct Pending {
     pub out: Outgoing,
     pub at: i64,
     pub files: Vec<Attachment>,
-    pub failed: Option<String>,
+    pub failed: Option<ApiError>,
 }
 
 /// The message picked with the keyboard.
@@ -695,6 +695,9 @@ impl Client {
         match s {
             Signal::Online => {
                 self.online = true;
+                let unsent = |p: &&Pending| matches!(p.failed, Some(ApiError::Network(_)));
+                let ids: Vec<_> = self.pending.iter().filter(unsent).map(|p| p.out.id.clone()).collect();
+                ids.iter().for_each(|id| self.retry(id));
                 self.refresh();
             }
             Signal::Offline => self.online = false,
@@ -774,7 +777,8 @@ impl Client {
         match w {
             Write::Send(out) => {
                 if let Some(p) = self.pending.iter_mut().find(|p| p.out.id == out.id) {
-                    p.failed = Some(e.to_string());
+                    eprintln!("soroi-chat: send: {e:?}");
+                    p.failed = Some(e);
                 }
             }
             Write::MarkRead(..) => eprintln!("soroi-chat: mark read: {e}"),

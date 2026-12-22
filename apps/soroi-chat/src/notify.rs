@@ -49,7 +49,9 @@ mod imp {
         hints.insert("desktop-entry", Value::from(n.icon));
         hints.insert("urgency", Value::from(1u8));
         // A timeout of -1 lets the desktop decide how long it stays.
-        let args = (n.app, 0u32, n.icon, n.title.as_str(), n.body.as_str(), actions, hints, -1i32);
+        // The body is markup, so text that other people wrote must not become tags or links.
+        let body = n.body.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+        let args = (n.app, 0u32, n.icon, n.title.as_str(), body.as_str(), actions, hints, -1i32);
         let reply = session()?
             .call_method(Some(NAME), PATH, Some(NAME), "Notify", &args)
             .map_err(|e| e.to_string())?;

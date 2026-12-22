@@ -117,7 +117,6 @@ fn push_line(ctx: &Context, job: &mut Job, t: &Theme, c: &Client, line: &Line, c
         let mut part = Part::Text;
         if let Some(href) = link {
             f.color = t.readable(t.iris, t.base);
-            f.underline = Stroke::new(1.0, f.color.gamma_multiply(0.5));
             part = Part::Link(href.clone());
         }
         match kind {
@@ -182,22 +181,28 @@ fn galley(ui: &mut Ui, t: &Theme, c: &Client, id: Id, job: Job, at: Pos2, action
                 let min = at + row.pos.to_vec2() + vec2(g.pos.x, (LINE - EMOJI) / 2.0);
                 picture(ui, t, c, e, Rect::from_min_size(min, Vec2::splat(EMOJI)).shrink(1.0));
             }
-            // Code and names get a soft tile behind them.
-            let tile = match parts.get(s) {
-                Some(Part::Code) => Some(t.hl_med),
-                Some(Part::Person(id)) => Some(Theme::tint(if *id == c.me { t.gold } else { t.iris }, 0.14)),
-                _ => None,
+            // Code and names get a soft tile behind them. Links get a line, closer than egui draws it.
+            let (tile, link) = match parts.get(s) {
+                Some(Part::Code) => (Some(t.hl_med), false),
+                Some(Part::Person(id)) => (Some(Theme::tint(if *id == c.me { t.gold } else { t.iris }, 0.14)), false),
+                Some(Part::Link(_)) => (None, true),
+                _ => (None, false),
             };
-            if let Some(fill) = tile.filter(|_| s != last) {
+            if s != last && (link || tile.is_some()) {
                 let end = row.row.glyphs[i..]
                     .iter()
                     .enumerate()
                     .take_while(|(n, _)| part(from + i + n) == s)
                     .last();
                 let right = end.map_or(g.pos.x, |(_, g)| g.pos.x + g.advance_width);
-                let min = at + row.pos.to_vec2() + vec2(g.pos.x - 3.0, 2.0);
-                ui.painter()
-                    .rect_filled(Rect::from_min_size(min, vec2(right - g.pos.x + 6.0, LINE - 4.0)), 5.0, fill);
+                let min = at + row.pos.to_vec2() + vec2(g.pos.x, 0.0);
+                if let Some(fill) = tile {
+                    let r = Rect::from_min_size(min, vec2(right - g.pos.x, LINE)).expand2(vec2(2.0, -2.0));
+                    ui.painter().rect_filled(r, 5.0, fill);
+                } else {
+                    let line = Stroke::new(1.0, t.readable(t.iris, t.base).gamma_multiply(0.5));
+                    ui.painter().hline(min.x..=min.x + right - g.pos.x, min.y + g.pos.y + 2.5, line);
+                }
             }
             last = s;
         }
