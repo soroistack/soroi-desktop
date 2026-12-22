@@ -1,4 +1,4 @@
 Section: x11
 Depends: ${gui:Depends}
-Recommends: wl-clipboard
+Recommends: wl-clipboard, fonts-noto-color-emoji
 Description: fast keyboard launcher: apps, calculator, system commands and Claude

@@ -9,6 +9,7 @@ use eframe::egui::{self, ColorImage, Event, Key, Modifiers, Rect, Ui, UiBuilder,
 use crate::features::apps::icons::Icons;
 use crate::features::claude::{self, Chat};
 use crate::features::clipboard::{self, page::ClipPage};
+use crate::features::emoji::{self, page::EmojiPage};
 use crate::features::{apps, calc, system, themes, web};
 use crate::items::{Action, Item, Page, Run};
 use crate::platform::{instance, spawn};
@@ -30,6 +31,7 @@ pub struct Options {
     pub page: Option<String>,
     pub ask: Option<String>,
     pub clipboard: bool,
+    pub emoji: bool,
     pub stay: bool,
 }
 
@@ -47,6 +49,7 @@ impl Options {
                 "--ask" => o.ask = Some(value()?),
                 "--actions" => o.actions = true,
                 "--clipboard" => o.clipboard = true,
+                "--emoji" => o.emoji = true,
                 "--stay" => o.stay = true,
                 _ => return Err(format!("unknown argument {a}")),
             }
@@ -60,6 +63,7 @@ enum View {
     Chat(Chat),
     Theme { original: Choice, selected: usize },
     Clipboard(ClipPage),
+    Emoji(EmojiPage),
 }
 
 struct Confirm {
@@ -124,6 +128,7 @@ pub fn preload() -> Preload {
     let mut items = apps::items(&apps::desktop::scan());
     items.extend(system::items());
     items.push(clipboard::item());
+    items.push(emoji::item());
     Preload { items, usage: Usage::load(), system_palette: theme::detect_system() }
 }
 
@@ -179,6 +184,7 @@ impl App {
             Some("chat") => app.view = View::Chat(if shot { Chat::demo() } else { Chat::default() }),
             Some("theme") => app.open_page(Page::Theme),
             Some("clipboard") => app.view = View::Clipboard(ClipPage::demo()),
+            Some("emoji") => app.view = View::Emoji(EmojiPage::demo()),
             Some("confirm") => {
                 app.confirm = system::items().into_iter().find(|i| i.id == "system:shutdown").and_then(|i| {
                     match &i.actions[0].run {
@@ -203,6 +209,9 @@ impl App {
         }
         if opts.clipboard {
             app.open_page(Page::Clipboard);
+        }
+        if opts.emoji {
+            app.open_page(Page::Emoji);
         }
         if !app.query.is_empty() {
             search_bar::cursor_to_end(ctx, &app.query);
@@ -233,6 +242,12 @@ impl App {
     }
 
     fn rebuild(&mut self) {
+        // ":" opens the emoji picker, and ":heart" searches it.
+        if let Some(rest) = self.query.strip_prefix(':').map(String::from) {
+            self.query.clear();
+            self.open_page(Page::Emoji);
+            self.input = rest;
+        }
         let q = self.query.trim().to_string();
         let now = usage::now();
         let mut sections = Vec::new();
@@ -304,6 +319,10 @@ impl App {
             View::Clipboard(page) => {
                 page.current().map(|e| (clipboard::page::title(&e.text), clipboard::actions(e))).unwrap_or_default()
             }
+            View::Emoji(page) => page
+                .current()
+                .map(|e| (e.name.to_string(), emoji::actions(e, self.settings.emoji_tone)))
+                .unwrap_or_default(),
         }
     }
 
@@ -358,6 +377,18 @@ impl App {
                     page.replace(clipboard::delete(&text));
                 }
             }
+            Run::Emoji { base, text, paste } => {
+                emoji::remember(base);
+                crate::platform::clipboard::copy(ctx, &text);
+                if paste {
+                    crate::platform::paste::after_close();
+                }
+                self.close = true;
+            }
+            Run::SkinTone(tone) => {
+                self.settings.emoji_tone = tone;
+                self.settings.save();
+            }
             Run::ClearClipboard => {
                 if let View::Clipboard(page) = &mut self.view {
                     page.replace(clipboard::clear());
@@ -378,6 +409,10 @@ impl App {
             Page::Clipboard => {
                 self.input.clear();
                 self.view = View::Clipboard(ClipPage::load());
+            }
+            Page::Emoji => {
+                self.input.clear();
+                self.view = View::Emoji(EmojiPage::load());
             }
         }
     }
@@ -455,9 +490,9 @@ impl App {
             View::Root => self.count(),
             View::Theme { .. } => self.theme_options(ctx).len(),
             View::Clipboard(page) => page.len(),
-            View::Chat(_) => 0,
+            View::Chat(_) | View::Emoji(_) => 0,
         };
-        if !matches!(self.view, View::Chat(_)) {
+        if !matches!(self.view, View::Chat(_) | View::Emoji(_)) {
             let page = 8;
             for (m, k, step) in [
                 (Modifiers::NONE, Key::ArrowDown, 1),
@@ -553,6 +588,39 @@ impl App {
                     }
                 }
             }
+            View::Emoji(page) => {
+                for (m, k, step) in [
+                    (Modifiers::NONE, Key::ArrowDown, 1),
+                    (Modifiers::NONE, Key::ArrowUp, -1),
+                    (Modifiers::CTRL, Key::N, 1),
+                    (Modifiers::CTRL, Key::P, -1),
+                    (Modifiers::NONE, Key::PageDown, 6),
+                    (Modifiers::NONE, Key::PageUp, -6),
+                ] {
+                    if press(m, k) {
+                        page.move_rows(step);
+                    }
+                }
+                for (k, step) in [(Key::ArrowRight, 1), (Key::ArrowLeft, -1)] {
+                    if press(Modifiers::NONE, k) {
+                        page.move_by(step);
+                    }
+                }
+                if press(Modifiers::NONE, Key::Escape) {
+                    if self.input.is_empty() {
+                        self.back();
+                    } else {
+                        self.input.clear();
+                    }
+                } else if let Some(e) = page.current() {
+                    let mut acts = emoji::actions(e, self.settings.emoji_tone).into_iter();
+                    let keys =
+                        [(Modifiers::NONE, Key::Enter), (Modifiers::CTRL, Key::Enter), (Modifiers::CTRL, Key::T)];
+                    if let Some(a) = keys.iter().position(|&(m, k)| press(m, k)).and_then(|i| acts.nth(i)) {
+                        self.run(ctx, a.run, None);
+                    }
+                }
+            }
         }
     }
 
@@ -626,6 +694,10 @@ impl App {
                     let b = search_bar::show(ui, t, &mut self.input, "Search clipboard history", true, None, focus);
                     (false, b.back)
                 }
+                View::Emoji(_) => {
+                    let b = search_bar::show(ui, t, &mut self.input, "Search emojis", true, None, focus);
+                    (false, b.back)
+                }
             })
             .inner;
         if let View::Clipboard(page) = &mut self.view {
@@ -642,6 +714,9 @@ impl App {
         }
         if self.dirty {
             self.rebuild();
+        }
+        if let View::Emoji(page) = &mut self.view {
+            page.set_filter(&self.input);
         }
 
         ui.scope_builder(UiBuilder::new().max_rect(body), |ui| match &mut self.view {
@@ -679,6 +754,22 @@ impl App {
                     self.run(&ctx, Run::Copy(text), None);
                 }
             }
+            View::Emoji(page) => {
+                let picked = emoji::page::show(ui, t, page, self.settings.emoji_tone);
+                if let Some(i) = picked.hovered.or(picked.clicked) {
+                    page.selected = i;
+                }
+                let run = match picked.tone {
+                    Some(tone) => Some(Run::SkinTone(tone)),
+                    None => picked.clicked.and(page.current()).map(|e| {
+                        let copy = ui.input(|i| i.modifiers.ctrl);
+                        emoji::actions(e, self.settings.emoji_tone).swap_remove(copy as usize).run
+                    }),
+                };
+                if let Some(run) = run {
+                    self.run(&ctx, run, None);
+                }
+            }
             View::Theme { selected, .. } => {
                 let selected = *selected;
                 let opts = self.theme_options(&ctx);
@@ -703,6 +794,7 @@ impl App {
             View::Chat(_) => ("Ask Claude", Some("Send".to_string())),
             View::Theme { .. } => ("Themes", Some("Use Theme".to_string())),
             View::Clipboard(page) => ("Clipboard History", page.current().map(|_| "Copy".to_string())),
+            View::Emoji(page) => ("Emoji Picker", page.current().map(|_| "Paste".to_string())),
         };
         let has_actions = !self.current_actions().1.is_empty();
         let toast = self.toast.as_ref().map(|x| footer::Toast { ok: x.ok, title: &x.title, detail: &x.detail });

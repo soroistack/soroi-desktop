@@ -37,6 +37,7 @@ pub enum Icon {
     Open,
     Folder,
     Clipboard,
+    Smile,
 }
 
 /// Points on a circle arc in the 16 px icon grid. Angles in degrees, 0 is right, 90 is down.
@@ -150,6 +151,12 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
             rect(5.75, 1.75, 10.25, 4.5, 1.0);
             line(&[(6.0, 8.0), (10.0, 8.0)]);
             line(&[(6.0, 10.75), (9.0, 10.75)]);
+        }
+        Icon::Smile => {
+            p.circle_stroke(pt(8.0, 8.0), 5.75 * k, st);
+            p.circle_filled(pt(6.0, 6.6), 0.9 * k, c);
+            p.circle_filled(pt(10.0, 6.6), 0.9 * k, c);
+            line(&arc(8.0, 8.2, 2.9, 20.0, 160.0));
         }
     }
 }

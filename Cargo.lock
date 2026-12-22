@@ -659,6 +659,7 @@ version = "0.6.2"
 dependencies = [
  "dirs",
  "eframe",
+ "epaint",
  "libc",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -670,6 +671,8 @@ dependencies = [
  "soroi-desktop-report",
  "soroi-desktop-terminal",
  "soroi-desktop-theme",
+ "wayland-client",
+ "wayland-protocols-misc",
 ]
 
 [[package]]
@@ -2757,6 +2760,7 @@ dependencies = [
  "hashbrown 0.17.2",
  "log",
  "peniko",
+ "png",
  "skrifa 0.44.0",
  "smallvec",
  "vello_common 0.2.0",
@@ -8931,6 +8935,7 @@ dependencies = [
  "guillotiere",
  "log",
  "peniko",
+ "png",
  "smallvec",
  "thiserror 2.0.21",
 ]
@@ -8961,6 +8966,7 @@ dependencies = [
  "bytemuck",
  "glifo 0.3.0",
  "hashbrown 0.17.2",
+ "png",
  "vello_common 0.2.0",
 ]
 

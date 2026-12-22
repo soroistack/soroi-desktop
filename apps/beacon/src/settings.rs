@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use crate::features::emoji::TONES;
 use crate::theme::Choice;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -7,6 +8,8 @@ pub struct Settings {
     pub theme: Choice,
     /// Sends a report to Soroi Errors after a crash. Bug reports are always sent by hand.
     pub crash_reports: bool,
+    /// An index into `TONES`.
+    pub emoji_tone: usize,
     pub claude: Claude,
 }
 
@@ -25,6 +28,7 @@ impl Default for Settings {
         Settings {
             theme: Choice::System,
             crash_reports: true,
+            emoji_tone: 0,
             claude: Claude {
                 binary: "claude".into(),
                 model: "haiku".into(),
@@ -57,6 +61,7 @@ impl Settings {
                 "claude_model" if !v.is_empty() => s.claude.model = v,
                 "claude_effort" if !v.is_empty() => s.claude.effort = v,
                 "claude_config_dir" => s.claude.config_dir = v,
+                "emoji_tone" => s.emoji_tone = TONES.iter().position(|(key, ..)| *key == v).unwrap_or(0),
                 "crash_reports" => s.crash_reports = v.trim() != "false",
                 _ => {}
             }
@@ -67,9 +72,10 @@ impl Settings {
     fn serialize(&self) -> String {
         let c = &self.claude;
         format!(
-            "theme={}\ncrash_reports={}\nclaude_binary={}\nclaude_model={}\nclaude_effort={}\nclaude_config_dir={}\n",
+            "theme={}\ncrash_reports={}\nemoji_tone={}\nclaude_binary={}\nclaude_model={}\nclaude_effort={}\nclaude_config_dir={}\n",
             self.theme.key(),
             self.crash_reports,
+            TONES[self.emoji_tone].0,
             c.binary,
             c.model,
             c.effort,
@@ -99,7 +105,7 @@ mod tests {
 
     #[test]
     fn settings_round_trip() {
-        let mut s = Settings { theme: Choice::Fixed(Palette::Nord), ..Settings::default() };
+        let mut s = Settings { theme: Choice::Fixed(Palette::Nord), emoji_tone: 3, ..Settings::default() };
         s.claude.model = "sonnet".into();
         s.claude.config_dir = "~/.claude-personal".into();
         assert_eq!(Settings::parse(&s.serialize()), s);

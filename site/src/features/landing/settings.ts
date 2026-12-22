@@ -318,6 +318,11 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     keys: [
       { key: "theme", default: "system" },
       CRASH_REPORTS,
+      {
+        key: "emoji_tone",
+        default: "default",
+        meaning: "The skin tone: `light`, `medium-light`, `medium`, `medium-dark` or `dark`.",
+      },
       { key: "claude_binary", default: "claude", meaning: "The Claude Code CLI." },
       { key: "claude_model", default: "haiku", meaning: "The `--model` for answers." },
       { key: "claude_effort", default: "low", meaning: "The `--effort` for answers." },
@@ -333,6 +338,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
         paths: ["~/.local/state/beacon/clipboard"],
         holds: "The clipboard history: the last 300 texts, up to 256 KB each. Only you can read it.",
       },
+      { paths: ["~/.local/state/beacon/emoji"], holds: "The emojis you used last, so they come first." },
     ],
   },
   skyline: {

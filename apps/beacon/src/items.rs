@@ -73,6 +73,7 @@ impl Action {
 pub enum Page {
     Theme,
     Clipboard,
+    Emoji,
 }
 
 #[derive(Clone, Debug)]
@@ -96,6 +97,15 @@ pub enum Run {
     /// Removes this text from the clipboard history.
     DeleteClip(String),
     ClearClipboard,
+    /// Copies the emoji, closes the window and pastes it into the app that had the focus.
+    Emoji {
+        /// Without a skin tone. The list of used emojis keeps this one.
+        base: &'static str,
+        text: String,
+        paste: bool,
+    },
+    /// Uses this entry of `emoji::TONES` from now on.
+    SkinTone(usize),
     /// Opens the "Report a bug" dialog.
     ReportBug,
     /// Turns crash reports on or off.

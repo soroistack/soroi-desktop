@@ -11,7 +11,7 @@ use eframe::egui;
 
 use platform::instance;
 
-const USAGE: &str = "usage: beacon [--theme <name>] [--query <text> | --ask <text> | --clipboard]
+const USAGE: &str = "usage: beacon [--theme <name>] [--query <text> | --ask <text> | --clipboard | --emoji]
        beacon --clipboard-watch
 
 Opens the launcher. Run it again while it is open to close it, so one key can toggle it.
@@ -22,6 +22,7 @@ Opens the launcher. Run it again while it is open to close it, so one key can to
   --ask     Opens a Claude chat and asks this question.
   --clipboard
             Opens the clipboard history.
+  --emoji   Opens the emoji picker.
   --clipboard-watch
             Records each text you copy, for the clipboard history. Start it once at login.
   --stay    Stays open when another window takes the focus.
@@ -91,5 +92,6 @@ fn main() -> Result<(), String> {
     if owns_socket {
         instance::release();
     }
+    platform::paste::run();
     result
 }
