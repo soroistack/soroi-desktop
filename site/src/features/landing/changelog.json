@@ -3127,6 +3127,16 @@
   ],
   "tailor": [
     {
+      "version": "0.8.0",
+      "date": "2026-12-22",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add network page to Tailor and find it with config in Beacon"
+        }
+      ]
+    },
+    {
       "version": "0.7.1",
       "date": "2026-12-18",
       "changes": [
