@@ -17,7 +17,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         .backdrop_color(t.shade(110))
         .frame(parts::float_frame(t).fill(t.surface).corner_radius(12).inner_margin(Margin::same(20)).shadow(t.shadow()))
         .show(ctx, |ui| {
-            ui.set_width(420.0);
+            ui.set_width(crate::theme::layout::dialog_width(ctx, 420.0));
             ui.spacing_mut().item_spacing.y = 8.0;
             ui.label(egui::RichText::new(format!("\u{201c}{name}\u{201d} is locked")).font(font(W::SemiBold, 16.0)).color(t.text));
             let (body, color) = if ask.wrong { ("That password did not work. Try again.", t.love) } else { ("Type its password to extract it.", t.subtle) };

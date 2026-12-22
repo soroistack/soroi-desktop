@@ -10,33 +10,43 @@ pub mod sidebar;
 pub mod soroi;
 pub mod topbar;
 
-use eframe::egui::{Color32, CornerRadius, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, pos2, vec2};
+use eframe::egui::{Area, Color32, CornerRadius, Id, Order, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, pos2, vec2};
 
 use crate::app::App;
 use crate::fs::{Entry, Kind};
 use crate::theme::Theme;
 use crate::theme::parts::{self, Icon};
 
+/// Below this window width the sidebar folds away behind a button, and the path gets its own row.
+pub const NARROW: f32 = 700.0;
+
+const SIDE_W: f32 = 212.0;
+
 /// Sidebar on the left, then the toolbar, the file table and the details panel.
-pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
-    topbar::show(ui, t, app);
-    ui.add_space(14.0);
+pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, narrow: bool) {
+    topbar::show(ui, t, app, narrow);
+    ui.add_space(if narrow { 8.0 } else { 14.0 });
     let mut rect = ui.available_rect_before_wrap();
     ui.allocate_rect(rect, Sense::hover());
     let picking = app.picking();
     if picking {
-        let bar = Rect::from_min_max(pos2(rect.min.x, rect.max.y - pick::H), rect.max);
+        let bar = Rect::from_min_max(pos2(rect.min.x, rect.max.y - pick::height(rect.width())), rect.max);
         rect.max.y = bar.min.y - 12.0;
         pick::show(ui, t, app, bar);
     }
     if app.extract_to.is_some() && !picking {
-        let bar = Rect::from_min_max(pos2(rect.min.x, rect.max.y - extract::H), rect.max);
+        let bar = Rect::from_min_max(pos2(rect.min.x, rect.max.y - extract::height(rect.width())), rect.max);
         rect.max.y = bar.min.y - 12.0;
         extract::show(ui, t, app, bar);
     }
-    let side_r = Rect::from_min_size(rect.min, vec2(212.0, rect.height()));
-    let main = Rect::from_min_max(pos2(side_r.max.x + 14.0, rect.min.y), rect.max);
-    sidebar::show(ui, t, app, side_r);
+    let side_r = Rect::from_min_size(rect.min, vec2(SIDE_W, rect.height()));
+    let main = if narrow {
+        folded_sidebar(ui, t, app, side_r);
+        rect
+    } else {
+        sidebar::show(ui, t, app, side_r);
+        Rect::from_min_max(pos2(side_r.max.x + 14.0, rect.min.y), rect.max)
+    };
     let tool_r = Rect::from_min_size(main.min, vec2(main.width(), 36.0));
     let searching = app.search.is_some();
     let toolbar = if searching { search::toolbar } else { files::toolbar };
@@ -54,6 +64,24 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let table_r = Rect::from_min_max(body.min, pos2(det_r.min.x - 12.0, body.max.y));
     table(ui, t, app, table_r);
     details::show(ui, t, app, det_r);
+}
+
+/// The sidebar over the files, after a click on its button. A new folder, Esc or a click next to it closes it.
+fn folded_sidebar(ui: &Ui, t: &Theme, app: &mut App, rect: Rect) {
+    if app.side_open.as_ref() != Some(&app.dir) {
+        app.side_open = None;
+        return;
+    }
+    let area = Area::new(Id::unique("burrow-sidebar")).order(Order::Middle).fixed_pos(rect.min).show(ui.ctx(), |ui| {
+        ui.allocate_rect(rect, Sense::click());
+        ui.painter().add(t.shadow().as_shape(rect, CornerRadius::same(10)));
+        sidebar::show(ui, t, app, rect);
+    });
+    // The button in the top bar sits above `rect` and closes it by itself.
+    let next_to_it = |p: Pos2| p.y > rect.min.y && !area.response.rect.contains(p);
+    if ui.input(|i| i.pointer.any_click() && i.pointer.interact_pos().is_some_and(next_to_it)) {
+        app.side_open = None;
+    }
 }
 
 /// Width of the table and details area below which the details panel hides. About a 1240 px window.

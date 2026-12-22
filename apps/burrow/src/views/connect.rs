@@ -19,7 +19,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         .backdrop_color(t.shade(110))
         .frame(parts::float_frame(t).fill(t.surface).corner_radius(12).inner_margin(Margin::same(20)).shadow(t.shadow()))
         .show(ctx, |ui| {
-            ui.set_width(440.0);
+            ui.set_width(crate::theme::layout::dialog_width(ctx, 440.0));
             ui.spacing_mut().item_spacing.y = 8.0;
             ui.label(egui::RichText::new("Connect to server").font(font(W::SemiBold, 16.0)).color(t.text));
             let a = field(ui, t, "Address", &mut d.address, false, "smb://nas/photos");

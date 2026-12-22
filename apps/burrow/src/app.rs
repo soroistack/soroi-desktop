@@ -268,6 +268,8 @@ pub struct App {
     system_palette: Option<Palette>,
     applied: Option<Theme>,
     pub theme_menu: bool,
+    /// The folder where the person opened the folded sidebar of a narrow window. Another folder closes it.
+    pub side_open: Option<PathBuf>,
     pub bug: soroi_desktop_report::BugDialog,
     pub theme_button: Rect,
     /// Tab arrives through `raw_input_hook`, before egui can use it to move the keyboard focus.
@@ -368,6 +370,7 @@ impl App {
             system_palette: theme::detect_system(),
             applied: None,
             theme_menu: opts.theme_menu,
+            side_open: None,
             bug: Default::default(),
             theme_button: Rect::NOTHING,
             tab_pressed: false,
@@ -1517,6 +1520,9 @@ impl App {
         if self.search.is_none() && press(Key::G, Modifiers::COMMAND) {
             self.toggle_grid();
         }
+        if self.side_open.is_some() && press(Key::Escape, Modifiers::NONE) {
+            self.side_open = None;
+        }
         let search = Id::unique(SEARCH_ID);
         if ctx.memory(|m| m.has_focus(search)) {
             if press(Key::Escape, Modifiers::NONE) {
@@ -1804,7 +1810,7 @@ impl App {
             .backdrop_color(t.shade(110))
             .frame(parts::float_frame(t).fill(t.surface).corner_radius(12).inner_margin(Margin::same(20)).shadow(t.shadow()))
             .show(ctx, |ui| {
-                ui.set_width(420.0);
+                ui.set_width(theme::layout::dialog_width(ctx, 420.0));
                 ui.spacing_mut().item_spacing.y = 6.0;
                 ui.label(egui::RichText::new(title).font(theme::font(W::SemiBold, 16.0)).color(t.text));
                 ui.label(egui::RichText::new(body).font(theme::font(W::Regular, 13.0)).color(t.subtle));
@@ -1864,6 +1870,7 @@ impl App {
             .interactable(false)
             .show(ctx, |ui| {
                 ui.set_opacity(alpha);
+                ui.set_max_width(ctx.content_rect().width() - 24.0);
                 parts::float_frame(t).inner_margin(Margin { left: 14, right: 16, top: 10, bottom: 10 }).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         let p = ui.painter().clone();
@@ -1872,7 +1879,7 @@ impl App {
                         parts::icon(&p, r.center(), ic, 15.0, c);
                         ui.label(egui::RichText::new(&toast.title).font(theme::font(W::SemiBold, 13.0)).color(t.text));
                         if !toast.detail.is_empty() {
-                            ui.label(egui::RichText::new(&toast.detail).font(theme::font(W::Medium, 12.0)).color(t.subtle));
+                            ui.add(egui::Label::new(egui::RichText::new(&toast.detail).font(theme::font(W::Medium, 12.0)).color(t.subtle)).truncate());
                         }
                     });
                 });
@@ -1958,9 +1965,10 @@ impl eframe::App for App {
         self.poll(&ctx);
         self.keys(&ctx);
 
-        Frame::NONE.fill(t.base).inner_margin(Margin { left: 20, right: 20, top: 16, bottom: 18 }).show(ui, |ui| {
+        let narrow = ui.available_width() < views::NARROW;
+        Frame::NONE.fill(t.base).inner_margin(if narrow { Margin::same(12) } else { Margin { left: 20, right: 20, top: 16, bottom: 18 } }).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
-            views::show(ui, &t, self);
+            views::show(ui, &t, self, narrow);
         });
         if self.theme_menu {
             self.theme_popup(&ctx, &t);

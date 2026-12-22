@@ -55,6 +55,7 @@ pub enum Icon {
     Cloud,
     Grid,
     List,
+    Sidebar,
 }
 
 /// Paints an icon in a 16 px box scaled to `size`.
@@ -149,6 +150,10 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
             for (x, y) in [(2.5, 2.5), (9.0, 2.5), (2.5, 9.0), (9.0, 9.0)] {
                 closed(&[(x, y), (x + 4.5, y), (x + 4.5, y + 4.5), (x, y + 4.5)]);
             }
+        }
+        Icon::Sidebar => {
+            closed(&[(2.0, 3.0), (14.0, 3.0), (14.0, 13.0), (2.0, 13.0)]);
+            line(&[(6.5, 3.0), (6.5, 13.0)]);
         }
         Icon::List => {
             for y in [4.0, 8.0, 12.0] {
@@ -292,7 +297,11 @@ pub fn kbd(p: &Painter, t: &Theme, left_center: Pos2, s: &str) -> Rect {
 /// Segmented control with an optional kbd hint after it. Returns the index the user clicked.
 pub fn segmented(ui: &mut Ui, t: &Theme, id: &str, options: &[&str], active: usize) -> Option<usize> {
     let p = ui.painter().clone();
-    let widths: Vec<f32> = options.iter().map(|o| text_size(&p, o, W::SemiBold, 12.0).x + 24.0).collect();
+    let texts: Vec<f32> = options.iter().map(|o| text_size(&p, o, W::SemiBold, 12.0).x).collect();
+    // The space around each option shrinks when the row is too narrow.
+    let n = options.len() as f32;
+    let pad = ((ui.available_width() - 4.0 - 2.0 * n - texts.iter().sum::<f32>()) / n).clamp(10.0, 24.0);
+    let widths: Vec<f32> = texts.iter().map(|w| w + pad).collect();
     let item_h = text_size(&p, "Ag", W::SemiBold, 12.0).y + 10.0;
     let total = vec2(widths.iter().sum::<f32>() + 2.0 * (options.len() as f32 - 1.0) + 6.0, item_h + 6.0);
     let (rect, _) = ui.allocate_exact_size(total, Sense::hover());

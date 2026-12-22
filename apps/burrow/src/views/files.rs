@@ -13,7 +13,7 @@ use crate::date;
 use crate::format;
 use crate::fs::{Entry, SortKey, Tab, archive, ops};
 use crate::theme::parts::{self, Btn, Icon};
-use crate::theme::{Theme, W, font};
+use crate::theme::{self, Theme, W, font};
 
 pub const ROW_H: f32 = 30.0;
 pub const HEAD_H: f32 = 36.0;
@@ -35,15 +35,22 @@ const COLS: [Col; 4] = [
     Col { key: SortKey::Modified, title: "Modified", width: 92.0, right: false },
 ];
 
+/// A narrow table leaves out the kind, which the icon shows too. It gets no width.
 fn layout(rect: Rect) -> ([f32; 4], [f32; 4]) {
-    let fixed: f32 = COLS.iter().map(|c| c.width).sum::<f32>() + GAP * 3.0 + PAD * 2.0;
     let mut ws = COLS.map(|c| c.width);
-    ws[0] = (rect.width() - fixed).max(120.0);
+    let mut free = rect.width() - ws.iter().sum::<f32>() - GAP * 3.0 - PAD * 2.0;
+    if free < 180.0 {
+        free += ws[2] + GAP;
+        ws[2] = 0.0;
+    }
+    ws[0] = free.max(120.0);
     let mut xs = [0.0; 4];
     let mut x = rect.left() + PAD;
     for i in 0..4 {
         xs[i] = x;
-        x += ws[i] + GAP;
+        if ws[i] > 0.0 {
+            x += ws[i] + GAP;
+        }
     }
     (xs, ws)
 }
@@ -63,6 +70,8 @@ fn sort_layout(p: &egui::Painter, rect: Rect) -> ([f32; 4], [f32; 4]) {
 
 /// Below this width the tabs and a full filter box do not fit side by side.
 const COMPACT_TOOLBAR: f32 = 760.0;
+/// Below this width the tabs show no counts.
+const COUNTS: f32 = 540.0;
 
 pub fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     let compact = rect.width() < COMPACT_TOOLBAR;
@@ -82,22 +91,27 @@ pub fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
         .iter()
         .map(|tab| {
             let n = visible.iter().filter(|e| tab.shows(e)).count();
-            if n == 0 { tab.label().to_string() } else { format!("{}  {n}", tab.label()) }
+            if n == 0 || rect.width() < COUNTS { tab.label().to_string() } else { format!("{}  {n}", tab.label()) }
         })
         .collect();
     let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
     let on = Tab::ALL.iter().position(|x| *x == app.tab).unwrap_or(0);
-    if let Some(i) = parts::segmented(ui, t, "tabs", &refs, on) {
-        app.set_tab(Tab::ALL[i]);
-    }
     if compact {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if parts::icon_button(ui, t, Icon::Search, false).on_hover_text("Filter this folder (/)").clicked() {
                 app.table.focus_search = true;
             }
             view_button(ui, t, app);
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                if let Some(i) = parts::segmented(ui, t, "tabs", &refs, on) {
+                    app.set_tab(Tab::ALL[i]);
+                }
+            });
         });
         return;
+    }
+    if let Some(i) = parts::segmented(ui, t, "tabs", &refs, on) {
+        app.set_tab(Tab::ALL[i]);
     }
     let p = ui.painter().clone();
     let ks = parts::kbd_size(&p, "Tab");
@@ -203,7 +217,7 @@ pub fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     let (xs, ws) = if grid { sort_layout(&p, rect) } else { layout(rect) };
     let mut acts = Vec::new();
 
-    for (i, c) in COLS.iter().enumerate() {
+    for (i, c) in COLS.iter().enumerate().filter(|(i, _)| ws[*i] > 0.0) {
         let cell = Rect::from_min_size(pos2(xs[i], head.min.y), vec2(ws[i], HEAD_H));
         let on = c.key == app.settings.sort;
         let resp = ui.interact(cell, Id::unique(("head", i)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
@@ -241,9 +255,10 @@ pub fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
 
     if let Some(msg) = empty_message(app) {
         let (head, sub) = msg;
-        empty(ui, t, body, &head, &sub);
+        let bottom = empty(ui, t, body, &head, &sub);
         if app.listing.error.is_some() {
-            let btn = Rect::from_center_size(body.center() + vec2(0.0, 52.0), vec2(150.0, 30.0));
+            let y = (bottom + 24.0).max(body.center().y + 52.0);
+            let btn = Rect::from_center_size(pos2(body.center().x, y), vec2(150.0, 30.0));
             let mut child = ui.new_child(UiBuilder::new().max_rect(btn).layout(Layout::top_down(Align::Center)));
             if parts::button(&mut child, t, "Go to Home", Btn::Secondary, Some(Icon::Home), Some("Alt Home")).clicked() {
                 let home = app.home.clone();
@@ -542,10 +557,13 @@ fn empty_message(app: &App) -> Option<(String, String)> {
     Some(("Only hidden files here".into(), "Press Ctrl+H to show them.".into()))
 }
 
-fn empty(ui: &mut Ui, t: &Theme, body: Rect, head: &str, sub: &str) {
+/// A heading and a line under it in the middle of an empty table. Returns the bottom of the text.
+pub(super) fn empty(ui: &Ui, t: &Theme, body: Rect, head: &str, sub: &str) -> f32 {
     let p = ui.painter();
-    parts::text(p, body.center() - vec2(0.0, 12.0), Align2::CENTER_CENTER, head, W::SemiBold, 14.0, t.text);
-    parts::text(p, body.center() + vec2(0.0, 12.0), Align2::CENTER_CENTER, sub, W::Medium, 12.0, t.muted);
+    let w = body.width() - 32.0;
+    let g = theme::layout::cut(p, head, W::SemiBold, 14.0, t.text, w);
+    p.galley(Align2::CENTER_CENTER.anchor_size(body.center() - vec2(0.0, 12.0), g.size()).min, g, t.text);
+    theme::layout::centered(p, body.center() + vec2(0.0, 12.0), sub, W::Medium, 12.0, t.muted, w)
 }
 
 fn sort_arrow(p: &egui::Painter, c: egui::Pos2, desc: bool, color: Color32) {
@@ -604,7 +622,9 @@ fn paint_row(ui: &Ui, t: &Theme, r: Rect, e: &Entry, on: bool, cursor: bool, hov
         parts::text(p, pos2(xs[1] + ws[1], mid), Align2::RIGHT_CENTER, &format::size(e.size), W::Mono, 12.0, sub);
     }
     let kind = if e.broken { "Broken link".to_string() } else { e.kind.describe(e.base()) };
-    let clip = Rect::from_min_max(pos2(xs[2], r.min.y), pos2(xs[2] + ws[2], r.max.y));
-    parts::text(&p.with_clip_rect(clip), pos2(xs[2], mid), Align2::LEFT_CENTER, &kind, W::Medium, 12.0, sub);
+    if ws[2] > 0.0 {
+        let clip = Rect::from_min_max(pos2(xs[2], r.min.y), pos2(xs[2] + ws[2], r.max.y));
+        parts::text(&p.with_clip_rect(clip), pos2(xs[2], mid), Align2::LEFT_CENTER, &kind, W::Medium, 12.0, sub);
+    }
     parts::text(p, pos2(xs[3], mid), Align2::LEFT_CENTER, &date::short(e.modified, now), W::Medium, 12.0, sub);
 }

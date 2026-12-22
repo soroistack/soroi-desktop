@@ -104,7 +104,7 @@ fn main() -> Result<(), String> {
         .with_title("Burrow")
         .with_app_id("burrow")
         .with_inner_size([1360.0, 860.0])
-        .with_min_inner_size([820.0, 520.0])
+        .with_min_inner_size([480.0, 480.0])
         .with_drag_and_drop(true);
     if opts.pick.is_some() {
         viewport = pick::viewport(viewport);
