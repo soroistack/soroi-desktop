@@ -4,7 +4,7 @@ use eframe::egui::{
 use soroi_desktop_keys as keys;
 
 use super::apps::app_icon;
-use super::{page_head, para, section, wrapped};
+use super::{NARROW_ROW, page_head, para, section, wrapped};
 use crate::app::{App, Popup};
 use crate::draft::{Draft, MODS};
 use crate::state::Snapshot;
@@ -98,9 +98,12 @@ pub fn save(app: &mut App) {
 }
 
 fn own_row(ui: &mut Ui, t: &Theme, app: &mut App, s: &Snapshot, i: usize, sc: &Shortcut, act: &mut Option<Act>) {
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 56.0), Sense::hover());
+    // In a narrow window the key and the buttons go under the name.
+    let narrow = ui.available_width() < NARROW_ROW;
+    let (full, _) = ui.allocate_exact_size(vec2(ui.available_width(), if narrow { 94.0 } else { 56.0 }), Sense::hover());
+    let r = Rect::from_min_size(full.min, vec2(full.width(), 56.0));
     let p = ui.painter().clone();
-    p.rect_filled(r, CornerRadius::same(8), t.overlay);
+    p.rect_filled(full, CornerRadius::same(8), t.overlay);
     let found = s.installed.iter().find(|a| a.id == sc.app);
     let name = found.map_or_else(|| sc.app.trim_end_matches(".desktop").to_string(), |a| a.name.clone());
     let icon_r = Rect::from_center_size(pos2(r.min.x + 30.0, r.center().y), vec2(30.0, 30.0));
@@ -115,8 +118,11 @@ fn own_row(ui: &mut Ui, t: &Theme, app: &mut App, s: &Snapshot, i: usize, sc: &S
         None => (sc.command.clone(), t.muted),
     };
     let color = t.readable(color, t.overlay);
-    let tools = Rect::from_min_max(pos2(r.max.x - 136.0, r.min.y), r.max);
-    let left = caps(ui, t, pos2(tools.min.x - 10.0, r.center().y), &keys::parts(&sc.keys), true);
+    let tools = Rect::from_min_max(pos2(r.max.x - 136.0, full.max.y - if narrow { 48.0 } else { 56.0 }), full.max);
+    let mut left = caps(ui, t, pos2(tools.min.x - 10.0, tools.center().y), &keys::parts(&sc.keys), true);
+    if narrow {
+        left = r.max.x;
+    }
     let x = r.min.x + 56.0;
     line(&p, pos2(x, r.center().y - 9.0), &name, W::SemiBold, 13.0, t.text, left - x - 12.0);
     line(&p, pos2(x, r.center().y + 9.0), &note, W::Medium, 11.0, color, left - x - 12.0);
@@ -179,8 +185,11 @@ fn editor(ui: &mut Ui, t: &Theme, app: &mut App, s: &Snapshot, act: &mut Option<
     };
     let color = t.readable(color, t.overlay);
     let width = ui.available_width();
-    let note_g = wrapped(ui, &note, W::Medium, 12.0, color, width - 260.0);
-    let h = 110.0 + (note_g.size().y - 16.0).max(0.0);
+    // In a narrow window the keys go under the name, and the buttons under the note.
+    let narrow = width < NARROW_ROW;
+    let (keys_y, foot_h) = if narrow { (44.0, 40.0) } else { (0.0, 0.0) };
+    let note_g = wrapped(ui, &note, W::Medium, 12.0, color, width - if narrow { 40.0 } else { 260.0 });
+    let h = 110.0 + keys_y + foot_h + (note_g.size().y - 16.0).max(0.0);
     let (r, _) = ui.allocate_exact_size(vec2(width, h), Sense::hover());
     let p = ui.painter().clone();
     p.rect(r, CornerRadius::same(8), t.overlay, Stroke::new(1.5, t.iris), StrokeKind::Inside);
@@ -189,8 +198,10 @@ fn editor(ui: &mut Ui, t: &Theme, app: &mut App, s: &Snapshot, act: &mut Option<
     }
     let icon_r = Rect::from_center_size(pos2(r.min.x + 30.0, r.min.y + 32.0), vec2(30.0, 30.0));
     app_icon(ui, t, app, icon_r, Some((found.as_ref().map_or("", |a| a.icon.as_str()), &name)));
-    let pick = Rect::from_min_max(pos2((r.min.x + 200.0).min(r.max.x - 364.0), r.min.y + 12.0), pos2(r.max.x - 12.0, r.min.y + 52.0));
-    line(&p, pos2(r.min.x + 56.0, r.min.y + 32.0), &name, W::SemiBold, 13.0, t.text, pick.min.x - r.min.x - 66.0);
+    let pick_x = if narrow { r.min.x + 16.0 } else { (r.min.x + 200.0).min(r.max.x - 364.0) };
+    let pick = Rect::from_min_max(pos2(pick_x, r.min.y + 12.0 + keys_y), pos2(r.max.x - 12.0, r.min.y + 52.0 + keys_y));
+    let name_end = if narrow { r.max.x } else { pick_x };
+    line(&p, pos2(r.min.x + 56.0, r.min.y + 32.0), &name, W::SemiBold, 13.0, t.text, name_end - r.min.x - 66.0);
     ui.scope_builder(UiBuilder::new().max_rect(pick).layout(Layout::left_to_right(Align::Center)), |ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         for (i, (_, label)) in MODS.iter().enumerate() {
@@ -203,7 +214,7 @@ fn editor(ui: &mut Ui, t: &Theme, app: &mut App, s: &Snapshot, act: &mut Option<
             d.listening = !d.listening;
         }
     });
-    p.galley(pos2(r.min.x + 20.0, r.min.y + 76.0), note_g, color);
+    p.galley(pos2(r.min.x + 20.0, r.min.y + 76.0 + keys_y), note_g, color);
     let foot = Rect::from_min_max(pos2(r.max.x - 230.0, r.max.y - 48.0), pos2(r.max.x - 12.0, r.max.y - 8.0));
     ui.scope_builder(UiBuilder::new().max_rect(foot).layout(Layout::right_to_left(Align::Center)), |ui| {
         ui.spacing_mut().item_spacing.x = 8.0;

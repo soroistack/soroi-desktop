@@ -17,22 +17,26 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         para(ui, t, "No screen here has a brightness Tailor can change.");
     }
     for (i, sc) in s.screens.iter().enumerate() {
-        let ctrl_w = ui.available_width() - super::LABEL_W - 12.0;
+        // In a narrow row the control goes under the name.
+        let narrow = ui.available_width() < super::NARROW_ROW;
+        let (ctrl_x, under) = if narrow { (46.0, 44.0) } else { (super::LABEL_W, 0.0) };
+        let ctrl_w = ui.available_width() - ctrl_x - 12.0;
         let why = match &sc.state {
             State::Blocked(why) => Some(wrapped(ui, why, W::Medium, 12.0, t.muted, ctrl_w)),
             State::Ready { .. } => None,
         };
         let h = why.as_ref().map_or(60.0, |g| (g.size().y + 24.0).max(60.0));
-        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
+        let (full, _) = ui.allocate_exact_size(vec2(ui.available_width(), under + h), Sense::hover());
         let p = ui.painter().clone();
-        p.rect_filled(r, CornerRadius::same(8), t.overlay);
+        p.rect_filled(full, CornerRadius::same(8), t.overlay);
+        let r = if narrow { Rect::from_min_size(full.min, vec2(full.width(), 60.0)) } else { full };
         let ic = if sc.internal { Icon::Laptop } else { Icon::Monitor };
         parts::icon(&p, pos2(r.min.x + 24.0, r.center().y), ic, 18.0, t.subtle);
         parts::text(&p, pos2(r.min.x + 46.0, r.center().y - 9.0), Align2::LEFT_CENTER, &sc.label, W::SemiBold, 13.0, t.text);
         parts::text(&p, pos2(r.min.x + 46.0, r.center().y + 9.0), Align2::LEFT_CENTER, &sc.detail, W::Medium, 11.0, t.muted);
-        let ctrl = Rect::from_min_max(pos2(r.min.x + super::LABEL_W, r.min.y), pos2(r.max.x - 12.0, r.max.y));
+        let ctrl = Rect::from_min_max(full.min + vec2(ctrl_x, under), full.max - vec2(12.0, 0.0));
         match (why, sc.percent()) {
-            (Some(g), _) => p.galley(pos2(ctrl.min.x, r.center().y - g.size().y / 2.0), g, t.muted),
+            (Some(g), _) => p.galley(pos2(ctrl.min.x, ctrl.center().y - g.size().y / 2.0), g, t.muted),
             (None, Some(percent)) => {
                 ui.scope_builder(UiBuilder::new().max_rect(ctrl).layout(eframe::egui::Layout::left_to_right(eframe::egui::Align::Center)), |ui| {
                     parts::icon(ui.painter(), ui.cursor().min + vec2(8.0, 30.0), Icon::Sun, 12.0, t.muted);

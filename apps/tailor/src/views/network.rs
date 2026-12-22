@@ -136,7 +136,7 @@ fn plain(ui: &mut Ui, t: &Theme, s: &str) {
 }
 
 fn label(ui: &mut Ui, s: &str, w: W, c: Color32) {
-    let size = vec2(parts::text_size(ui.painter(), s, w, 12.5).x + 4.0, 26.0);
+    let size = vec2((parts::text_size(ui.painter(), s, w, 12.5).x + 4.0).min(ui.max_rect().width()), 26.0);
     ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
         ui.add(Label::new(RichText::new(s).font(font(w, 12.5)).color(c)).selectable(true));
     });

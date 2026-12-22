@@ -3,7 +3,7 @@ use eframe::egui::{Align, Align2, Layout, Sense, Ui, pos2, vec2};
 use crate::app::App;
 use crate::sys::hypr::Provider;
 use crate::theme::parts::{self, Icon};
-use crate::theme::{Theme, W};
+use crate::theme::{Theme, W, layout};
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let sub = match &app.snap {
@@ -22,12 +22,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         let (mark, _) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::hover());
         parts::brand(ui.painter(), t, mark);
         ui.add_space(12.0);
-        let p = ui.painter().clone();
-        let ns = parts::text_size(&p, "Settings", W::Bold, 20.0);
-        let ss = parts::text_size(&p, &sub, W::Medium, 12.0);
-        let (r, _) = ui.allocate_exact_size(vec2(ns.x + 10.0 + ss.x, 30.0), Sense::hover());
-        let n = parts::text(&p, r.left_center(), Align2::LEFT_CENTER, "Settings", W::Bold, 20.0, t.text);
-        parts::text(&p, pos2(n.max.x + 10.0, n.bottom() - 1.0), Align2::LEFT_BOTTOM, &sub, W::Medium, 12.0, t.muted);
+        layout::title(ui, t, "Settings", &sub, 170.0);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             let theme = parts::icon_button(ui, t, Icon::Gear, app.theme_menu).on_hover_text("Settings");
