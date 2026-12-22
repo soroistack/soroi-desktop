@@ -4,13 +4,13 @@ pub mod viewer;
 
 use eframe::egui::{
     self, Align2, CornerRadius, CursorIcon, Frame, Id, Key, Margin, Modifiers, Order, Rect, Sense, TextEdit, Ui, UiBuilder,
-    pos2, vec2,
+    Vec2, pos2, vec2,
 };
 
 use crate::app::{App, Ask, Origin, SyncStatus, Then, Tool};
 use crate::files::Purpose;
 use crate::theme::parts::{self, Btn, Icon};
-use crate::theme::{Theme, W, font};
+use crate::theme::{Theme, W, font, layout};
 
 pub const TOP_H: f32 = 52.0;
 
@@ -52,7 +52,8 @@ pub fn message(ui: &mut Ui, t: &Theme, ic: Icon, title: &str, line: &str) {
     let p = ui.painter();
     parts::icon(p, c - vec2(0.0, 34.0), ic, 26.0, t.muted);
     parts::text(p, c, Align2::CENTER_CENTER, title, W::SemiBold, 15.0, t.text);
-    let galley = ui.fonts_mut(|f| f.layout(line.to_string(), font(W::Regular, 13.0), t.subtle, 460.0));
+    let width = 460.0f32.min(ui.max_rect().width() - 48.0);
+    let galley = ui.fonts_mut(|f| f.layout(line.to_string(), font(W::Regular, 13.0), t.subtle, width));
     let at = pos2(c.x - galley.size().x / 2.0, c.y + 16.0);
     ui.painter().galley(at, galley, t.subtle);
 }
@@ -65,6 +66,7 @@ fn top_bar(ui: &mut Ui, t: &Theme, app: &mut App) {
     let name = parts::text(&p, pos2(mark.max.x + 10.0, r.center().y), Align2::LEFT_CENTER, "PDF", W::SemiBold, 15.0, t.text);
     let home = Rect::from_min_max(pos2(mark.min.x - 4.0, r.min.y + 8.0), pos2(name.max.x + 4.0, r.max.y - 8.0));
     let resp = ui.interact(home, Id::unique("home"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+    let narrow = r.width() < 700.0;
     let mut right_edge = r.max.x - 32.0;
     let gear = Rect::from_center_size(pos2(right_edge, r.center().y), vec2(29.0, 29.0));
     let open = ui.scope_builder(UiBuilder::new().max_rect(gear), |ui| parts::icon_button(ui, t, Icon::Gear, app.settings_open)).inner;
@@ -76,17 +78,32 @@ fn top_bar(ui: &mut Ui, t: &Theme, app: &mut App) {
         let area = Rect::from_min_max(pos2(right_edge - 200.0, r.min.y + 10.0), pos2(right_edge, r.max.y - 10.0));
         let b = ui
             .scope_builder(UiBuilder::new().max_rect(area).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
+                if narrow {
+                    return parts::icon_button(ui, t, Icon::Open, false);
+                }
                 parts::button(ui, t, "Open in browser", Btn::Ghost, Some(Icon::Open), None)
             })
             .inner;
         if b.on_hover_text("Opens this PDF in Soroi PDF on the web").clicked() {
             crate::signin::open_url(&url);
         }
-        right_edge -= parts::text_size(&p, "Open in browser", W::SemiBold, 12.0).x + 56.0 + 12.0;
+        right_edge -= if narrow { 41.0 } else { parts::text_size(&p, "Open in browser", W::SemiBold, 12.0).x + 56.0 + 12.0 };
     }
+    let failed = matches!(app.sync_status, SyncStatus::Failed(_));
     let line = sync_line(app);
-    let color = if matches!(app.sync_status, SyncStatus::Failed(_)) { t.readable(t.love, t.surface) } else { t.muted };
-    let status = parts::text(&p, pos2(right_edge, r.center().y), Align2::RIGHT_CENTER, &line, W::Medium, 12.0, color);
+    let color = if failed { t.readable(t.love, t.surface) } else { t.muted };
+    // A narrow window keeps the row for the name of the PDF. Settings has the sync line too.
+    let room = match narrow && app.doc.is_some() {
+        true if failed => 130.0,
+        true => 0.0,
+        false => right_edge - name.max.x - 28.0,
+    };
+    let mut status = Rect::from_min_size(pos2(right_edge, r.center().y), Vec2::ZERO);
+    if room > 0.0 {
+        let g = layout::cut(&p, &line, W::Medium, 12.0, color, room);
+        status = Align2::RIGHT_CENTER.anchor_size(status.min, g.size());
+        p.galley(status.min, g, color);
+    }
     let Some(doc) = &app.doc else { return };
     resp.clone().on_hover_text("All PDFs");
     let dirty = doc.dirty();
@@ -104,7 +121,9 @@ fn top_bar(ui: &mut Ui, t: &Theme, app: &mut App) {
     }
     parts::text(&p, pos2(name.max.x + 14.0, r.center().y), Align2::LEFT_CENTER, "/", W::Regular, 15.0, t.muted);
     let left = name.max.x + 28.0;
-    let width = (status.min.x - 24.0 - left).clamp(80.0, 420.0);
+    let tag_w = if dirty { 84.0 } else { 0.0 };
+    let room = (status.min.x - 24.0 - left - tag_w).max(80.0);
+    let width = room.min(420.0);
     let title_rect = Rect::from_min_size(pos2(left, r.center().y - 15.0), vec2(width, 30.0));
     let mut title_end = left;
     if let Some(id) = library {
@@ -139,7 +158,9 @@ fn top_bar(ui: &mut Ui, t: &Theme, app: &mut App) {
         }
     } else {
         let shown = app.doc.as_ref().map_or(String::new(), |d| d.name.clone());
-        let r2 = parts::text(&p, title_rect.left_center(), Align2::LEFT_CENTER, &shown, W::Medium, 15.0, t.text);
+        let shown = layout::cut(&p, &shown, W::Medium, 15.0, t.text, room);
+        let r2 = Align2::LEFT_CENTER.anchor_size(title_rect.left_center(), shown.size());
+        p.galley(r2.min, shown, t.text);
         title_end = r2.max.x;
         if let Some(path) = path {
             ui.interact(r2, Id::unique("pdf-path"), Sense::hover()).on_hover_text(path);
@@ -163,12 +184,13 @@ pub fn toast(ctx: &egui::Context, t: &Theme, ok: bool, text: &str, alpha: f32) {
         .interactable(false)
         .show(ctx, |ui| {
             ui.set_opacity(alpha);
+            ui.set_max_width(ctx.content_rect().width() - 24.0);
             Frame::NONE.fill(t.overlay).corner_radius(10).shadow(t.shadow_sm()).inner_margin(Margin { left: 14, right: 16, top: 10, bottom: 10 }).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
                     let (ic, c) = if ok { (Icon::Check, t.foam) } else { (Icon::X, t.love) };
                     parts::icon(ui.painter(), r.center(), ic, 15.0, c);
-                    ui.label(egui::RichText::new(text).font(font(W::Medium, 13.0)).color(t.text));
+                    ui.add(egui::Label::new(egui::RichText::new(text).font(font(W::Medium, 13.0)).color(t.text)).wrap());
                 });
             });
         });

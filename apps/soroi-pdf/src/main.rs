@@ -61,7 +61,7 @@ fn main() -> Result<(), String> {
         .with_title("PDF")
         .with_app_id("soroi-pdf")
         .with_inner_size([1360.0, 900.0])
-        .with_min_inner_size([720.0, 460.0])
+        .with_min_inner_size([480.0, 460.0])
         .with_drag_and_drop(true);
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {

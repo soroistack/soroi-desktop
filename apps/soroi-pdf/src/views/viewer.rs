@@ -17,6 +17,8 @@ use crate::theme::{Theme, W, font};
 use crate::views::{message, separator};
 
 const BAR_H: f32 = 46.0;
+/// The height each extra toolbar row adds when the toolbar wraps.
+const ROW_H: f32 = 34.0;
 const RAIL_W: f32 = 168.0;
 const THUMB_W: f32 = 104.0;
 const GAP: f32 = 18.0;
@@ -102,22 +104,55 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         message(ui, t, Icon::Page, "Opening…", &d.name.clone());
         return;
     }
-    let bar = Rect::from_min_size(full.min, vec2(full.width(), BAR_H));
-    ui.scope_builder(UiBuilder::new().max_rect(bar.shrink2(vec2(14.0, 0.0))).layout(Layout::left_to_right(Align::Center)), |ui| toolbar(ui, t, app));
-    let mut top = bar.max.y;
+    let rows: &[&[Tools]] = match full.width() {
+        w if w < 700.0 => &[&[edit_tools], &[page_tools, view_tools], &[]],
+        w if w < 1100.0 => &[&[edit_tools], &[page_tools, view_tools]],
+        _ => &[&[edit_tools, page_tools, view_tools]],
+    };
+    // The save buttons go on a row of their own when the first one has no room.
+    let files = if rows.len() == 3 { 2 } else { 0 };
+    let mut top = full.min.y;
+    for (i, groups) in rows.iter().enumerate() {
+        let h = if i == 0 { BAR_H } else { ROW_H };
+        let row = Rect::from_min_size(pos2(full.min.x + 14.0, top), vec2(full.width() - 28.0, h));
+        ui.scope_builder(UiBuilder::new().max_rect(row).layout(Layout::left_to_right(Align::Center)), |ui| {
+            ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
+            for (j, tools) in groups.iter().enumerate() {
+                if j > 0 {
+                    separator(ui, t);
+                }
+                tools(ui, t, app);
+            }
+            if i == files {
+                file_tools(ui, t, app);
+            }
+        });
+        top += h;
+    }
+    if rows.len() > 1 {
+        top += 6.0;
+    }
     if app.doc.as_ref().is_some_and(|d| d.locked) {
-        let r = Rect::from_min_size(pos2(full.min.x, top), vec2(full.width(), 32.0));
-        ui.painter().rect_filled(r, 0.0, Theme::tint(t.gold, 0.14));
         let line = "This PDF is protected. You can read, search and print it, but PDF cannot change it.";
-        parts::text(ui.painter(), pos2(r.min.x + 20.0, r.center().y), Align2::LEFT_CENTER, line, W::Medium, 12.5, t.readable(t.gold, t.base));
+        let c = t.readable(t.gold, t.base);
+        let line = ui.painter().layout(line.into(), font(W::Medium, 12.5), c, full.width() - 40.0);
+        let extra = line.size().y - line.rows[0].height();
+        let r = Rect::from_min_size(pos2(full.min.x, top), vec2(full.width(), 32.0 + extra));
+        ui.painter().rect_filled(r, 0.0, Theme::tint(t.gold, 0.14));
+        let at = Align2::LEFT_CENTER.anchor_size(pos2(r.min.x + 20.0, r.center().y), line.size());
+        ui.painter().galley(at.min, line, c);
         top = r.max.y;
     }
-    let rail = Rect::from_min_max(pos2(full.min.x, top), pos2(full.min.x + RAIL_W, full.max.y));
+    // A narrow window gives the room of the thumbnails to the page.
+    let rail_w = if full.width() < 640.0 { 0.0 } else { RAIL_W };
+    let rail = Rect::from_min_max(pos2(full.min.x, top), pos2(full.min.x + rail_w, full.max.y));
     let pages = Rect::from_min_max(pos2(rail.max.x, top), full.max);
     ui.painter().rect_filled(rail, 0.0, t.surface);
     ui.painter().rect_filled(pages, 0.0, t.base);
     let mut keep = HashSet::new();
-    ui.scope_builder(UiBuilder::new().max_rect(rail), |ui| thumbnails(ui, t, app, &mut keep));
+    if rail_w > 0.0 {
+        ui.scope_builder(UiBuilder::new().max_rect(rail), |ui| thumbnails(ui, t, app, &mut keep));
+    }
     ui.scope_builder(UiBuilder::new().max_rect(pages), |ui| page_view(ui, t, app, &mut keep));
     if app.doc.as_ref().is_some_and(|d| d.search.open) {
         search_bar(ui, t, app, pages);
@@ -153,20 +188,13 @@ fn swatches(ui: &mut Ui, t: &Theme, colors: &[Rgb], current: Rgb) -> Option<Rgb>
     out
 }
 
-fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
-    let ctx = ui.ctx().clone();
+type Tools = fn(&mut Ui, &Theme, &mut App);
+
+fn edit_tools(ui: &mut Ui, t: &Theme, app: &mut App) {
     let Some(d) = &app.doc else { return };
     let locked = d.locked;
     let (tool, hl, ink) = (d.tool, d.highlight, d.ink);
     let (can_undo, can_redo) = (d.history.can_undo(), d.history.can_redo());
-    let dirty = d.dirty();
-    let saving = d.saving;
-    let n = d.plan().pages.len();
-    let current = d.current;
-    let zoom = d.zoom;
-    let in_file = matches!(d.origin, Origin::File(_));
-    let many = d.targets().len() > 1;
-    ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
     ui.add_enabled_ui(!locked, |ui| {
         tool_button(ui, t, app, Icon::Pointer, Tool::Select, "Select text and fill in forms (V)");
         tool_button(ui, t, app, Icon::Highlight, Tool::Highlight, "Highlight text (H)");
@@ -193,7 +221,13 @@ fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
             app.redo();
         }
     });
-    separator(ui, t);
+}
+
+fn page_tools(ui: &mut Ui, t: &Theme, app: &mut App) {
+    let ctx = ui.ctx().clone();
+    let Some(d) = &app.doc else { return };
+    let locked = d.locked;
+    let many = d.targets().len() > 1;
     let which = if many { "the selected pages" } else { "this page" };
     ui.add_enabled_ui(!locked, |ui| {
         if parts::icon_button(ui, t, Icon::RotateLeft, false).on_hover_text(format!("Turn {which} left")).clicked() {
@@ -212,7 +246,13 @@ fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
     if parts::icon_button(ui, t, Icon::Split, false).on_hover_text(format!("Save {which} as a new PDF")).clicked() {
         app.extract();
     }
-    separator(ui, t);
+}
+
+fn view_tools(ui: &mut Ui, t: &Theme, app: &mut App) {
+    let Some(d) = &app.doc else { return };
+    let n = d.plan().pages.len();
+    let current = d.current;
+    let zoom = d.zoom;
     if parts::icon_button(ui, t, Icon::ZoomOut, false).on_hover_text("Zoom out").clicked() {
         zoom_by(app, 1.0 / 1.2);
     }
@@ -239,6 +279,14 @@ fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
         d.search.open = !d.search.open;
         d.search.focus = d.search.open;
     }
+}
+
+fn file_tools(ui: &mut Ui, t: &Theme, app: &mut App) {
+    let Some(d) = &app.doc else { return };
+    let locked = d.locked;
+    let dirty = d.dirty();
+    let saving = d.saving;
+    let in_file = matches!(d.origin, Origin::File(_));
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         ui.spacing_mut().item_spacing = vec2(6.0, 0.0);
         ui.add_enabled_ui(dirty && !saving && !locked, |ui| {
@@ -929,7 +977,7 @@ fn search_bar(ui: &mut Ui, t: &Theme, app: &mut App, pages: Rect) {
     } else {
         format!("{} of {count}", d.search.current + 1)
     };
-    egui::Area::new(Id::unique("search")).order(egui::Order::Foreground).fixed_pos(pos2(pages.max.x - 420.0, pages.min.y + 12.0)).show(&ctx, |ui| {
+    egui::Area::new(Id::unique("search")).order(egui::Order::Foreground).fixed_pos(pos2((pages.max.x - 420.0).max(pages.min.x + 12.0), pages.min.y + 12.0)).show(&ctx, |ui| {
         parts::float_frame(t).inner_margin(egui::Margin::symmetric(10, 6)).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing = vec2(4.0, 0.0);
