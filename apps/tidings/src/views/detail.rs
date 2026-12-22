@@ -43,7 +43,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     ui.scope_builder(UiBuilder::new().max_rect(inner), |ui| {
         header(ui, t, &n, app.daemon_runs(), app.busy > 0, &mut acts);
         ui.add_space(14.0);
-        ScrollArea::vertical().id_salt(("detail", &n.key)).auto_shrink([false, false]).show(ui, |ui| {
+        let scroll = ScrollArea::vertical().id_salt(("detail", &n.key)).auto_shrink([false, false]);
+        scroll.min_scrolled_height(0.0).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             message(ui, t, &n);
             ui.add_space(22.0);

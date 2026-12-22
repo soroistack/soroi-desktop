@@ -128,7 +128,7 @@ fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
     }
 }
 
-/// One chip per app, with its count and a mark for Silent and Blocked apps. Two rows, then "+N more".
+/// One chip per app, with its count and a mark for Silent and Blocked apps. Two rows, or one in a low window, then "+N more".
 fn chips(ui: &mut Ui, t: &Theme, app: &mut App) {
     let Some(snap) = &app.snap else { return };
     let apps = snap.apps();
@@ -151,7 +151,13 @@ fn chips(ui: &mut Ui, t: &Theme, app: &mut App) {
     let mut items: Vec<(Option<String>, String, usize, Rule)> = vec![(None, "All".into(), total, Rule::Show)];
     items.extend(apps.iter().map(|a| (Some(a.name.clone()), a.name.clone(), a.count, a.rule)));
     let more_w = 84.0;
-    let max_rows = if open { usize::MAX } else { 2 };
+    let max_rows = if open {
+        usize::MAX
+    } else if ui.available_height() < 200.0 {
+        1
+    } else {
+        2
+    };
     let mut placed: Vec<(Rect, usize)> = Vec::new();
     let (mut x, mut row) = (0.0, 0usize);
     for (i, (_, label, n, rule)) in items.iter().enumerate() {
