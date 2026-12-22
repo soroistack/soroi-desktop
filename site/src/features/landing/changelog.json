@@ -1446,6 +1446,16 @@
   ],
   "skyline": [
     {
+      "version": "0.5.0",
+      "date": "2026-12-22",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Notify when the internet returns by itself"
+        }
+      ]
+    },
+    {
       "version": "0.4.2",
       "date": "2026-12-15",
       "changes": [
