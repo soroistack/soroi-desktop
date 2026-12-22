@@ -13,35 +13,10 @@ use eframe::egui::{
 
 use crate::app::App;
 use crate::backend::Effect;
+use crate::settings::Mode;
 use crate::theme::parts::{self, Icon};
-use crate::theme::{Theme, W, motion};
+use crate::theme::{Theme, W, layout, motion};
 use crate::thumbs::{Size, Thumbs};
-
-/// Page name in Bold 20 with a muted subtitle on the same baseline.
-pub fn title(ui: &mut Ui, t: &Theme, name: &str, sub: &str) {
-    let p = ui.painter().clone();
-    let ns = parts::text_size(&p, name, W::Bold, 20.0);
-    let ss = parts::text_size(&p, sub, W::Medium, 12.0);
-    let (r, _) = ui.allocate_exact_size(vec2(ns.x + 10.0 + ss.x, ns.y.max(30.0)), Sense::hover());
-    let n = parts::text(
-        &p,
-        r.left_center(),
-        Align2::LEFT_CENTER,
-        name,
-        W::Bold,
-        20.0,
-        t.text,
-    );
-    parts::text(
-        &p,
-        pos2(n.max.x + 10.0, n.bottom() - 1.0),
-        Align2::LEFT_BOTTOM,
-        sub,
-        W::Medium,
-        12.0,
-        t.muted,
-    );
-}
 
 /// Section heading with a muted count.
 pub fn heading(ui: &mut Ui, t: &Theme, label: &str, note: &str) {
@@ -56,15 +31,10 @@ pub fn heading(ui: &mut Ui, t: &Theme, label: &str, note: &str) {
         13.0,
         t.text,
     );
-    parts::text(
-        p,
-        pos2(l.max.x + 8.0, r.center().y + 0.5),
-        Align2::LEFT_CENTER,
-        note,
-        W::Medium,
-        12.0,
-        t.muted,
-    );
+    let at = pos2(l.max.x + 8.0, r.center().y + 0.5);
+    let note = layout::cut(p, note, W::Medium, 12.0, t.muted, r.max.x - at.x);
+    let nr = Align2::LEFT_CENTER.anchor_size(at, note.size());
+    p.galley(nr.min, note, t.muted);
 }
 
 fn texture(thumbs: &mut Thumbs, path: &Path, big: bool) -> Option<TextureHandle> {
@@ -134,10 +104,16 @@ pub fn picture(
     );
 }
 
-/// The large preview, 16:9, at most 38 percent of the window height. A change plays the effect.
+/// The large preview, 16:9, at most 38 percent of the window height, or less when the sets are above it.
+/// A change plays the effect.
 pub fn hero(ui: &mut Ui, t: &Theme, app: &mut App, path: &Path, label: &str) {
     let w = ui.available_width();
-    let max_h = (ui.ctx().content_rect().height() * 0.38).max(200.0);
+    let screen = ui.ctx().content_rect().size();
+    let max_h = if app.settings.mode == Mode::Timed && screen.x < 720.0 {
+        screen.y * 0.24
+    } else {
+        (screen.y * 0.38).max(200.0)
+    };
     let h = (w * 9.0 / 16.0).min(max_h);
     let (rect, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
     if !reveal(ui, app, path, rect) {
@@ -289,8 +265,8 @@ pub fn chips(
     choices: &[(String, bool)],
 ) -> Option<usize> {
     let mut picked = None;
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 6.0;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
         let lw = parts::text_size(ui.painter(), label, W::Medium, 12.0).x;
         let (r, _) = ui.allocate_exact_size(vec2(lw + 32.0, 28.0), Sense::hover());
         parts::icon(
