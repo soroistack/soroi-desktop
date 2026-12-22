@@ -8,9 +8,12 @@ use crate::format;
 use crate::preview::Preview;
 use crate::store::{Addr, Mail};
 use crate::theme::parts::{self, Btn, Icon};
-use crate::theme::{Theme, W, font};
+use crate::theme::{Theme, W, font, layout};
 
 const LABEL_W: f32 = 74.0;
+/// A pane lower than this scrolls as a whole, and the mail gets `LOW_BODY` in it.
+const LOW: f32 = 380.0;
+const LOW_BODY: f32 = 300.0;
 /// Longer sources are cut in the window. The browser view and the API keep all of it.
 const MAX_SHOWN: usize = 300_000;
 
@@ -39,27 +42,38 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         return;
     };
     ui.scope_builder(UiBuilder::new().max_rect(inner), |ui| {
-        header(ui, t, &m, &mut acts);
-        ui.add_space(14.0);
-        let files: Vec<_> = m.files().cloned().collect();
-        if !files.is_empty() {
-            attachments(ui, t, &files, &mut acts);
-            ui.add_space(14.0);
+        if inner.height() < LOW {
+            ScrollArea::vertical().id_salt(("mail", &m.summary.id)).auto_shrink([false, false]).show(ui, |ui| {
+                mail(ui, t, app, &m, LOW_BODY, &mut acts);
+            });
+        } else {
+            mail(ui, t, app, &m, f32::INFINITY, &mut acts);
         }
-        tabs(ui, t, app, &m);
-        ui.add_space(12.0);
-        let width = ui.available_width();
-        ScrollArea::both().id_salt(("body", &m.summary.id, app.tab as u8)).auto_shrink([false, false]).show(ui, |ui| {
-            if app.tab == Tab::Preview && m.html.is_some() {
-                preview(ui, app, &m, width, &mut acts);
-            } else {
-                body(ui, t, app.tab, &m);
-            }
-            ui.add_space(12.0);
-        });
     });
     app.open = Some(m);
     run(ui, app, acts);
+}
+
+fn mail(ui: &mut Ui, t: &Theme, app: &mut App, m: &Mail, body_h: f32, acts: &mut Vec<Act>) {
+    header(ui, t, m, acts);
+    ui.add_space(14.0);
+    let files: Vec<_> = m.files().cloned().collect();
+    if !files.is_empty() {
+        attachments(ui, t, &files, acts);
+        ui.add_space(14.0);
+    }
+    tabs(ui, t, app, m);
+    ui.add_space(12.0);
+    let width = ui.available_width();
+    let scroll = ScrollArea::both().id_salt(("body", &m.summary.id, app.tab as u8));
+    scroll.max_height(body_h).auto_shrink([false, false]).show(ui, |ui| {
+        if app.tab == Tab::Preview && m.html.is_some() {
+            preview(ui, app, m, width, acts);
+        } else {
+            body(ui, t, app.tab, m);
+        }
+        ui.add_space(12.0);
+    });
 }
 
 fn run(ui: &Ui, app: &mut App, acts: Vec<Act>) {
@@ -121,6 +135,7 @@ fn people(ui: &mut Ui, t: &Theme, label: &str, list: &[Addr], acts: &mut Vec<Act
     if list.is_empty() || list.iter().all(|a| a.address.is_empty() && a.name.is_empty()) {
         return;
     }
+    let room = ui.available_width() - LABEL_W - 8.0;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(0.0, 4.0);
         let (r, _) = ui.allocate_exact_size(vec2(LABEL_W, 20.0), Sense::hover());
@@ -130,23 +145,18 @@ fn people(ui: &mut Ui, t: &Theme, label: &str, list: &[Addr], acts: &mut Vec<Act
             let name = if a.name.is_empty() { a.address.clone() } else { a.name.clone() };
             let addr = if a.name.is_empty() { String::new() } else { format!(" <{}>", a.address) };
             let comma = if i + 1 < list.len() { "," } else { "" };
-            let ns = parts::text_size(&p, &name, W::SemiBold, 12.5);
-            let as_ = parts::text_size(&p, &format!("{addr}{comma}"), W::Medium, 12.5);
-            let (r, resp) = ui.allocate_exact_size(vec2(ns.x + as_.x + 8.0, 20.0), Sense::click());
+            let name = layout::cut(&p, &name, W::SemiBold, 12.5, t.text, room);
+            let left = room - name.size().x;
+            let addr = layout::cut(&p, &format!("{addr}{comma}"), W::Medium, 12.5, t.subtle, left);
+            let size = vec2(name.size().x + addr.size().x + 8.0, 20.0);
+            let (r, resp) = ui.allocate_exact_size(size, Sense::click());
             let resp = resp.on_hover_cursor(CursorIcon::PointingHand).on_hover_text("Copy the address");
             if resp.hovered() {
                 p.rect_filled(r.expand2(vec2(3.0, 0.0)), CornerRadius::same(4), t.overlay);
             }
-            let n = parts::text(&p, r.left_center(), Align2::LEFT_CENTER, &name, W::SemiBold, 12.5, t.text);
-            parts::text(
-                &p,
-                n.right_center(),
-                Align2::LEFT_CENTER,
-                &format!("{addr}{comma}"),
-                W::Medium,
-                12.5,
-                t.subtle,
-            );
+            let n = Align2::LEFT_CENTER.anchor_size(r.left_center(), name.size());
+            p.galley(n.min, name, t.text);
+            p.galley(Align2::LEFT_CENTER.anchor_size(n.right_center(), addr.size()).min, addr, t.subtle);
             if resp.clicked() {
                 acts.push(Act::Copy(a.address.clone(), "the address"));
             }
@@ -156,14 +166,16 @@ fn people(ui: &mut Ui, t: &Theme, label: &str, list: &[Addr], acts: &mut Vec<Act
 }
 
 fn attachments(ui: &mut Ui, t: &Theme, files: &[crate::store::Part], acts: &mut Vec<Act>) {
+    let room = ui.available_width();
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
         for f in files {
             let p = ui.painter().clone();
             let size = format::bytes(f.size as u64);
-            let ns = parts::text_size(&p, &f.name, W::SemiBold, 12.0);
             let ss = parts::text_size(&p, &size, W::Medium, 11.0);
-            let w = 12.0 + 18.0 + ns.x + 8.0 + ss.x + 8.0 + 26.0;
+            let rest = 12.0 + 18.0 + 8.0 + ss.x + 8.0 + 26.0;
+            let name = layout::cut(&p, &f.name, W::SemiBold, 12.0, t.text, room - rest);
+            let w = rest + name.size().x;
             let (r, _) = ui.allocate_exact_size(vec2(w, 34.0), Sense::hover());
             let main = Rect::from_min_max(r.min, pos2(r.max.x - 30.0, r.max.y));
             let save = Rect::from_min_max(pos2(r.max.x - 30.0, r.min.y), r.max);
@@ -174,15 +186,8 @@ fn attachments(ui: &mut Ui, t: &Theme, files: &[crate::store::Part], acts: &mut 
             let hover = open.hovered() || dl.hovered();
             p.rect_filled(r, CornerRadius::same(8), if hover { t.hl_med } else { t.overlay });
             parts::icon(&p, pos2(r.min.x + 19.0, r.center().y), Icon::Clip, 13.0, t.subtle);
-            let n = parts::text(
-                &p,
-                pos2(r.min.x + 30.0, r.center().y),
-                Align2::LEFT_CENTER,
-                &f.name,
-                W::SemiBold,
-                12.0,
-                t.text,
-            );
+            let n = Align2::LEFT_CENTER.anchor_size(pos2(r.min.x + 30.0, r.center().y), name.size());
+            p.galley(n.min, name, t.text);
             parts::text(
                 &p,
                 pos2(n.max.x + 8.0, r.center().y + 0.5),
