@@ -2610,7 +2610,13 @@ impl App {
             }
             self.card_keys(ctx, id, true, None);
             if self.task(id).is_some_and(|t| t.ask.is_some()) {
+                let next = self.next_needing_you();
                 self.answer_keys(ctx, id);
+                // The answered card goes to Working. Stay in Needs you, on the next card there.
+                if next != Some(id) && self.task(id).is_some_and(|t| t.column == Column::Working) {
+                    self.selected = next;
+                    self.scroll_to_selected = true;
+                }
             }
         }
         for (k, dc, dr) in [
