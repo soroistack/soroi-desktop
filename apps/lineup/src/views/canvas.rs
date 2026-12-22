@@ -246,8 +246,11 @@ fn badge(p: &Painter, t: &Theme, right_center: Pos2, s: &str, c: Color32) -> Rec
 /// Screens that are off or mirror another one, as chips under the layout. A click selects one.
 fn off_strip(ui: &mut Ui, t: &Theme, app: &mut App, strip: Rect, names: &[String]) {
     let p = ui.painter_at(strip);
-    let lead = parts::text(&p, pos2(strip.min.x + 2.0, strip.center().y), Align2::LEFT_CENTER, "Not in the layout", W::Medium, 11.0, t.muted);
-    let mut x = lead.max.x + 12.0;
+    let mut x = strip.min.x;
+    if strip.width() >= 600.0 {
+        let at = pos2(strip.min.x + 2.0, strip.center().y);
+        x = parts::text(&p, at, Align2::LEFT_CENTER, "Not in the layout", W::Medium, 11.0, t.muted).max.x + 12.0;
+    }
     for n in names {
         let Some(m) = app.monitor(n) else { continue };
         let s = app.setup(n).cloned();
