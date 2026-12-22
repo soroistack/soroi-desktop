@@ -293,6 +293,13 @@ impl Task {
                 .is_some_and(|e| matches!(e.kind, Kind::Claude | Kind::Error) && signed_out(&e.text))
     }
 
+    /// Why the issue of this done card is still open: the note of the last try, if that try failed.
+    pub fn ticket_failed(&self) -> Option<&str> {
+        let mut since = self.log.iter().rev().take_while(|e| e.kind != Kind::Outcome);
+        let note = since.find(|e| e.kind == Kind::Note)?;
+        (self.column == Column::Done && note.text.starts_with(crate::ticket::FAILED)).then_some(note.text.as_str())
+    }
+
     pub fn new(id: u64, title: &str, cwd: PathBuf, prompt: &str) -> Task {
         let now = format::now();
         Task {
@@ -806,6 +813,17 @@ mod tests {
         assert!(t.cut_off());
         t.job = "abc".into();
         assert!(!t.cut_off());
+    }
+
+    #[test]
+    fn ticket_failed_until_a_try_works() {
+        let mut t = Task::new(1, "t", PathBuf::from("/tmp"), "p");
+        t.set(Column::Done, Need::None, "Ready");
+        assert_eq!(t.ticket_failed(), None);
+        t.push(Kind::Note, "Could not set KAA-1 to Done: no login");
+        assert_eq!(t.ticket_failed(), Some("Could not set KAA-1 to Done: no login"));
+        t.push(Kind::Note, "Set KAA-1 to Done.");
+        assert_eq!(t.ticket_failed(), None);
     }
 
     #[test]

@@ -239,7 +239,14 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
     let agents = app.selected.and_then(|id| app.task(id)).is_some_and(|t| !t.agents.is_empty());
     let go_on = app.selected.and_then(|id| app.task(id)).is_some_and(|t| t.cut_off() && !app.in_turn(t.id));
     let signed_out = app.selected.and_then(|id| app.task(id)).is_some_and(|t| t.signed_out() && !app.in_turn(t.id));
-    let go_on = if signed_out { Some("Sign in again") } else { go_on.then_some("Continue") };
+    let issue = app.selected.and_then(|id| app.task(id)).is_some_and(|t| app.ticket_failed(t).is_some());
+    let go_on = if signed_out {
+        Some("Sign in again")
+    } else if issue {
+        Some("Try the issue again")
+    } else {
+        go_on.then_some("Continue")
+    };
     let items: Vec<(&str, &str)> = match app.screen {
         Screen::Board => {
             let mut v = vec![("c", "Create"), ("Enter", "Open"), ("Tab", "Next that needs you"), ("/", "Search")];

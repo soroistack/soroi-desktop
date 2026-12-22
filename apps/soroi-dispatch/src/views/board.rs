@@ -211,7 +211,8 @@ fn card_list(ui: &mut Ui, t: &Theme, app: &App, cards: &[&Task]) -> (Option<u64>
     for task in cards {
         let selected = app.selected == Some(task.id);
         let login = several.then(|| app.account_of(task).shown());
-        let r = card(ui, t, task, selected, app.working(task.id), &at, login);
+        let issue = app.ticket_failed(task);
+        let r = card(ui, t, task, selected, app.working(task.id), &at, login, issue);
         if selected && app.scroll_to_selected {
             r.scroll_to_me(None);
         }
@@ -295,7 +296,8 @@ struct At {
     now: i64,
 }
 
-/// `login`: the task's login name, shown when there is more than one.
+/// `login`: the task's login name, shown when there is more than one. `issue`: why its issue is still open.
+#[allow(clippy::too_many_arguments)]
 fn card(
     ui: &mut Ui,
     t: &Theme,
@@ -304,14 +306,16 @@ fn card(
     running: bool,
     at: &At,
     login: Option<&str>,
+    issue: Option<&str>,
 ) -> eframe::egui::Response {
     let now = at.now;
     let w = ui.available_width();
     let p = ui.painter().clone();
     let text_w = w - PAD * 2.0;
     let title = parts::wrapped(&p, &task.title, W::SemiBold, 14.0, t.text, text_w, 2);
-    let color = state_color(t, task);
+    let color = if issue.is_some() { t.love } else { state_color(t, task) };
     let (status, sc) = match task.column {
+        _ if let Some(why) = issue => (why.to_string(), t.readable(color, t.surface)),
         _ if !task.started() => ("Not started. s sends it".to_string(), t.muted),
         Column::Working => (task.status.clone(), t.subtle),
         _ => (task.status.clone(), t.readable(color, t.surface)),
@@ -383,7 +387,7 @@ fn card(
         let ar = parts::text(&p, pos2(right, y + 7.0), Align2::RIGHT_CENTER, &label, W::SemiBold, 11.0, c);
         right = ar.min.x - 8.0;
     }
-    if task.need == Need::Failed {
+    if task.need == Need::Failed || issue.is_some() {
         let fr = parts::text(
             &p,
             pos2(right, y + 7.0),

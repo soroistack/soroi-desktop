@@ -310,6 +310,8 @@ pub struct App {
     /// Claude's reply after it set a done card's issue to Done.
     ticket_rx: Receiver<(u64, String)>,
     ticket_tx: Sender<(u64, String)>,
+    /// Done cards whose issue Dispatch sets to Done now.
+    closing: HashSet<u64>,
     /// When each chat's worktrees were last read from its transcript.
     worktrees_at: HashMap<u64, Instant>,
     worktrees_rx: Receiver<(u64, Vec<String>)>,
@@ -480,6 +482,7 @@ impl App {
             sweep_tx,
             ticket_rx,
             ticket_tx,
+            closing: HashSet::new(),
             worktrees_at: HashMap::new(),
             worktrees_rx,
             worktrees_tx,
@@ -1571,9 +1574,14 @@ impl App {
     }
 
     /// Sends "continue" to a turn that stopped early, for example on the usage limit or a lost connection.
+    /// On a done card whose issue is still open, it tries to set that issue to Done again.
     pub fn go_on(&mut self, id: u64) {
         let Some(t) = self.task(id) else { return };
-        if t.signed_out() && !self.in_turn(id) {
+        if t.column == Column::Done && (t.ticket_failed().is_some() || self.closing.contains(&id)) {
+            let msg = format!("Setting {} to Done", t.ticket);
+            self.close_ticket(id);
+            self.say(&msg);
+        } else if t.signed_out() && !self.in_turn(id) {
             self.sign_in(id);
         } else if !t.started() {
             self.start(id);
@@ -1649,19 +1657,34 @@ impl App {
         if let Some(t) = self.task(id).filter(|_| !demo) {
             crate::history::write(t);
             if self.settings.close_tickets && !t.ticket.is_empty() {
-                let (ticket, account, home) = (t.ticket.clone(), self.account_of(t).clone(), self.home.clone());
-                let (program, tx, ctx) = (self.settings.program(), self.ticket_tx.clone(), self.ctx.clone());
-                std::thread::spawn(move || {
-                    let _ = tx.send((id, crate::ticket::close(&program, &account, &home, &ticket)));
-                    ctx.request_repaint();
-                });
+                self.close_ticket(id);
             }
         }
         self.say("Marked done");
     }
 
+    /// Sets the card's Soroi issue to Done in the background.
+    fn close_ticket(&mut self, id: u64) {
+        let Some(t) = self.task(id) else { return };
+        let (ticket, account, home) = (t.ticket.clone(), self.account_of(t).clone(), self.home.clone());
+        if !self.closing.insert(id) {
+            return;
+        }
+        let (program, tx, ctx) = (self.settings.program(), self.ticket_tx.clone(), self.ctx.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send((id, crate::ticket::close(&program, &account, &home, &ticket)));
+            ctx.request_repaint();
+        });
+    }
+
+    /// Why the issue of this done card is still open. None while Dispatch tries again.
+    pub fn ticket_failed<'a>(&self, t: &'a Task) -> Option<&'a str> {
+        t.ticket_failed().filter(|_| !self.closing.contains(&t.id))
+    }
+
     fn take_tickets(&mut self) {
         while let Ok((id, reply)) = self.ticket_rx.try_recv() {
+            self.closing.remove(&id);
             if let Some(t) = self.task_mut(id) {
                 t.push(Kind::Note, &reply);
                 self.dirty = true;
@@ -1684,6 +1707,8 @@ impl App {
         let next = self
             .column(Column::Done)
             .into_iter()
+            // A card whose issue is still open stays, or nothing would remind you of it.
+            .filter(|t| t.ticket_failed().is_none())
             .filter(|t| now - t.entered >= i64::from(days) * 86_400 && !self.in_turn(t.id))
             .min_by_key(|t| t.entered)
             .map(|t| t.id);
