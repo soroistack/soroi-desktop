@@ -240,6 +240,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
         default: "7",
         meaning: "Days a card stays in Done before Dispatch cleans up after the task and deletes the card: `0`, `1`, `3`, `7` or `14`. `0`: never.",
       },
+      { key: "done_graph", default: "false", meaning: "Shows the live graph instead of the cards in the Done column. `v` on the board sets it." },
       {
         key: "config_dir",
         default: "",

@@ -39,6 +39,8 @@ pub struct Settings {
     pub cleanup_days: u32,
     /// Marking a card done sets its Soroi Issues ticket to Done, through the login's Soroi connector.
     pub close_tickets: bool,
+    /// The Done column shows the live graph instead of the done cards.
+    pub done_graph: bool,
 }
 
 impl Default for Settings {
@@ -57,6 +59,7 @@ impl Default for Settings {
             claude: String::new(),
             cleanup_days: 7,
             close_tickets: false,
+            done_graph: false,
         }
     }
 }
@@ -93,6 +96,7 @@ impl Settings {
                 "cleanup_days" => s.cleanup_days = v.parse().unwrap_or(s.cleanup_days),
                 "crash_reports" => s.crash_reports = v.trim() != "false",
                 "close_tickets" => s.close_tickets = v == "true",
+                "done_graph" => s.done_graph = v == "true",
                 _ => {}
             }
         }
@@ -101,7 +105,7 @@ impl Settings {
 
     fn serialize(&self) -> String {
         format!(
-            "theme={}\ncrash_reports={}\nfolder={}\naccount={}\naccounts={}\nnames={}\npermission_mode={}\nmodel={}\neffort={}\nclaude={}\ncleanup_days={}\nclose_tickets={}\n",
+            "theme={}\ncrash_reports={}\nfolder={}\naccount={}\naccounts={}\nnames={}\npermission_mode={}\nmodel={}\neffort={}\nclaude={}\ncleanup_days={}\nclose_tickets={}\ndone_graph={}\n",
             self.theme.key(),
             self.crash_reports,
             self.folder,
@@ -113,7 +117,8 @@ impl Settings {
             self.effort,
             self.claude,
             self.cleanup_days,
-            self.close_tickets
+            self.close_tickets,
+            self.done_graph
         )
     }
 
@@ -161,6 +166,7 @@ mod tests {
             claude: "~/.local/bin/claude".into(),
             cleanup_days: 3,
             close_tickets: true,
+            done_graph: true,
         };
         assert_eq!(Settings::parse(&s.serialize()), s);
         assert_eq!(Settings::parse("theme=neon\nfoo=bar"), Settings::default());

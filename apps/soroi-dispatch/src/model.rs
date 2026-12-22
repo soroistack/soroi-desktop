@@ -202,6 +202,8 @@ pub struct Task {
     /// One line under the title: what Claude does now, what it needs, or its result.
     pub status: String,
     pub log: Vec<Entry>,
+    /// Not saved: how many entries and script lines came in since Dispatch started. The live graph follows it.
+    pub pushed: usize,
     pub created: i64,
     pub updated: i64,
     /// When the card came into its column. The board sorts by it, so cards keep their place
@@ -322,6 +324,7 @@ impl Task {
             need: Need::Question,
             status: String::new(),
             log: Vec::new(),
+            pushed: 0,
             created: now,
             updated: now,
             entered: now,
@@ -403,6 +406,7 @@ impl Task {
             text.to_string()
         };
         self.log.push(Entry { kind, text });
+        self.pushed += 1;
         if self.log.len() > LOG_MAX {
             self.log.drain(..self.log.len() - LOG_MAX);
         }
@@ -414,6 +418,7 @@ impl Task {
             Some(e) if e.kind == Kind::Script && e.text.chars().count() < ENTRY_MAX => {
                 e.text.push('\n');
                 e.text.push_str(line.trim_end());
+                self.pushed += 1;
             }
             _ => self.push(Kind::Script, line),
         }

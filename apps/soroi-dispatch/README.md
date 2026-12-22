@@ -89,6 +89,7 @@ the letter also work on the board.
 | `Ctrl+C`     | `Ctrl+C`     | Copy the card's title                                           |
 | `Ctrl+Enter` | `Ctrl+Enter` | Mark the task done                                              |
 | `m`          | `Ctrl+M`     | MCP servers                                                     |
+| `v`          |              | Show the Done column as a live graph or as a list               |
 | `Shift+U`    |              | Update Claude Code (`claude update`) when a new version is out  |
 | `Shift+S`    |              | Stats: tasks done and token use per day                         |
 | `,`          | `Ctrl+,`     | Settings                                                        |
@@ -111,6 +112,16 @@ Down go on into the column below or above, and past the last card back to the fi
 board they wrap inside the column. Working lists the oldest card first; Needs you and Done list
 the newest first, so a card that just came in is on top. Cards keep their place while Claude
 works: a column changes order only when a card comes in or goes out.
+
+## Live graph
+
+`v` on the board, or a click on Graph over the Done column, swaps the done cards for a live git graph.
+Every open task is a branch that forks from main. Each file Claude changes with Edit or Write lands on it as a
+dot. Files that shell commands change do not show. A chat with no news for an hour leaves the graph, also when it
+waits for you, and comes back when it goes on. A branch turns to a thin line in the color of the card when the
+task waits for you, and it merges into main when you mark the task done. Sub-agents are branches of their task.
+The gold dot is you: it sits on the selected card's branch. A click on a branch or a line of text selects the
+card and a double click opens it.
 
 ## How it works
 
@@ -237,6 +248,7 @@ per line:
 | `effort`          |          | `--effort`: `low`, `medium`, `high`, `xhigh` or `max`. Empty: the login's own setting.   |
 | `claude`          |          | The Claude Code program. Empty: `claude` on your PATH.                                   |
 | `cleanup_days`    | `7`      | Days in Done before the cleanup: `0`, `1`, `3`, `7` or `14`. `0`: never.                  |
+| `done_graph`      | `false`  | Shows the live graph in the Done column. `v` on the board sets it.                       |
 
 ## Run
 

@@ -277,6 +277,10 @@ pub struct App {
     pub board_page: Option<Page>,
     /// Each board scroll area's position, view height and content height, from the last frame.
     pub board_views: HashMap<&'static str, (f32, f32, f32)>,
+    /// The live graph in the Done column.
+    pub graph: crate::graph::Graph,
+    /// The demo's last made-up step, so its graph moves.
+    demo_beat: u64,
     /// The transcript follows new text, because you are at its end.
     pub log_follow: bool,
     /// Which sent message the reply box shows while you go through them with Up and Down.
@@ -465,6 +469,8 @@ impl App {
             log_scroll: None,
             board_page: None,
             board_views: HashMap::new(),
+            graph: Default::default(),
+            demo_beat: 0,
             log_follow: true,
             history_at: None,
             last_in: HashMap::new(),
@@ -697,11 +703,27 @@ impl App {
             .find_map(|(ci, c)| self.column(*c).iter().position(|t| t.id == id).map(|row| (ci, row)))
     }
 
+    /// The columns that show cards. The live graph takes the place of the Done cards.
+    fn card_columns(&self) -> &'static [Column] {
+        if self.settings.done_graph { &[Column::Working, Column::NeedsYou] } else { &Column::ALL }
+    }
+
+    pub fn toggle_graph(&mut self) {
+        self.settings.done_graph = !self.settings.done_graph;
+        self.graph = Default::default();
+        if !self.demo {
+            self.settings.save();
+        }
+    }
+
     fn move_selection(&mut self, dc: isize, dr: isize) {
+        let columns = self.card_columns();
         let Some((ci, row)) = self.selected.and_then(|id| self.place(id)) else {
-            self.selected = self.visible().first().map(|t| t.id);
+            self.selected = columns.iter().find_map(|c| self.column(*c).first().map(|t| t.id));
             return;
         };
+        // A card you just marked done has no row under the graph, so any arrow goes back to the cards.
+        let (dc, dr) = if ci < columns.len() { (dc, dr) } else { (-1, 0) };
         if dr != 0 {
             let col = self.column(Column::ALL[ci]);
             let r = row as isize + dr;
@@ -712,7 +734,7 @@ impl App {
                 let step = self.per_row.max(1) as isize * dr.signum();
                 let mut c = ci as isize + step;
                 let mut found = None;
-                while (0..Column::ALL.len() as isize).contains(&c) {
+                while (0..columns.len() as isize).contains(&c) {
                     let next = self.column(Column::ALL[c as usize]);
                     found = if dr > 0 { next.first() } else { next.last() }.map(|t| t.id);
                     if found.is_some() {
@@ -721,7 +743,7 @@ impl App {
                     c += step;
                 }
                 // Past the last card: wrap to the first one, and back.
-                let all: Vec<u64> = Column::ALL.iter().flat_map(|c| self.column(*c)).map(|t| t.id).collect();
+                let all: Vec<u64> = columns.iter().flat_map(|c| self.column(*c)).map(|t| t.id).collect();
                 let wrap = if dr > 0 { all.first() } else { all.last() };
                 self.selected = found.or(wrap.copied());
             } else {
@@ -734,7 +756,7 @@ impl App {
                 self.last_in.insert(Column::ALL[ci], id);
             }
             let mut c = ci as isize + dc;
-            while (0..Column::ALL.len() as isize).contains(&c) {
+            while (0..columns.len() as isize).contains(&c) {
                 let to = Column::ALL[c as usize];
                 let col = self.column(to);
                 if !col.is_empty() {
@@ -2549,6 +2571,9 @@ impl App {
         if take(ctx, K::M, Modifiers::NONE) || take(ctx, K::M, Modifiers::COMMAND) {
             self.open_mcp(None);
         }
+        if take(ctx, K::V, Modifiers::NONE) {
+            self.toggle_graph();
+        }
         if let Some(p) = page_key(ctx) {
             self.board_page = Some(p);
         }
@@ -3274,6 +3299,13 @@ impl eframe::App for App {
             && self.task(id).is_none_or(|t| t.archived)
         {
             self.screen = Screen::Board;
+        }
+        if self.demo {
+            let beat = (ctx.input(|i| i.time) / 0.9) as u64;
+            if beat != self.demo_beat {
+                self.demo_beat = beat;
+                demo::step(&mut self.board, beat);
+            }
         }
         self.track_selection();
         self.keys(&ctx);
