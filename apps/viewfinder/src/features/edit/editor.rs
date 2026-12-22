@@ -13,7 +13,7 @@ use super::render;
 use crate::image::Image;
 use crate::shell::{self, Look, Shot};
 use crate::theme::parts::{self, Icon};
-use crate::theme::{Theme, W};
+use crate::theme::{Theme, W, layout};
 
 /// Mark colors from the Rosé Pine palette of the Soroi apps, iris first. Keys 1 to 8 pick them.
 pub const COLORS: [Color32; 8] = [
@@ -58,6 +58,12 @@ const TOOLS: [(Tool, Icon, &str, Key); 11] = [
 ];
 
 const BAR_H: f32 = 64.0;
+/// The height of the bar with two rows.
+const BAR2_H: f32 = 108.0;
+/// The width the tools, Copy and Save need in one row.
+const ONE_ROW: f32 = 780.0;
+/// The room for Copy and Save.
+const ACTIONS_W: f32 = 212.0;
 
 /// One mark of each kind, for screenshots and the export test.
 pub fn sample_marks(w: f32, h: f32) -> Vec<Mark> {
@@ -796,54 +802,62 @@ impl Editor {
             Some(Shape::Highlight { dark, .. }) => *dark,
             _ => self.dark,
         });
-        let pill = Rect::from_center_size(bar.center(), vec2(self.pill_w, 46.0));
+        let (tools, actions) = if bar.width() < ONE_ROW {
+            bar.split_top_bottom_at_fraction(0.5)
+        } else {
+            (bar, bar)
+        };
+        let two_rows = tools != actions;
+        // In the middle, or further left when Copy and Save need the room.
+        let keep = if two_rows { 0.0 } else { ACTIONS_W };
+        let x = tools
+            .center()
+            .x
+            .min(tools.right() - keep - self.pill_w / 2.0);
+        let place = Rect::from_center_size(pos2(x, tools.center().y), vec2(self.pill_w, 46.0));
         let mut swatch_btn = Rect::NOTHING;
-        let resp = ui.scope_builder(
-            UiBuilder::new()
-                .max_rect(pill)
-                .layout(Layout::left_to_right(Align::Center)),
-            |ui| {
-                egui::Frame::NONE
-                    .fill(t.surface)
-                    .stroke(Stroke::new(1.0, t.hl_med))
-                    .corner_radius(CornerRadius::same(12))
-                    .shadow(t.shadow_sm())
-                    .inner_margin(6)
-                    .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
-                        for (tool, ic, tip, _) in TOOLS {
-                            if parts::tool(ui, t, ic, self.tool == tool, tip).clicked() {
-                                self.set_tool(tool);
-                            }
-                        }
-                        parts::divider(ui, t);
-                        let r = match shade {
-                            Some(dark) => parts::shade_button(ui, t, dark, cur_size, self.palette),
-                            None => parts::color_button(ui, t, cur_color, cur_size, self.palette),
-                        };
-                        swatch_btn = r.rect;
-                        if r.clicked() {
-                            self.palette = !self.palette;
-                        }
-                        parts::divider(ui, t);
-                        let undo = parts::tool(ui, t, Icon::Undo, false, "Undo (Ctrl+Z)");
-                        if undo.clicked() && self.at > 0 {
-                            self.restore(self.at - 1);
-                        }
-                        let redo = parts::tool(ui, t, Icon::Redo, false, "Redo (Ctrl+Shift+Z)");
-                        if redo.clicked() && self.at + 1 < self.history.len() {
-                            self.restore(self.at + 1);
-                        }
-                    })
-                    .response
-                    .rect
-            },
-        );
-        self.pill_w = resp.inner.width();
+        let mut colors = |e: &mut Editor, ui: &mut Ui| {
+            let r = match shade {
+                Some(dark) => parts::shade_button(ui, t, dark, cur_size, e.palette),
+                None => parts::color_button(ui, t, cur_color, cur_size, e.palette),
+            };
+            swatch_btn = r.rect;
+            if r.clicked() {
+                e.palette = !e.palette;
+            }
+            parts::divider(ui, t);
+            let undo = parts::tool(ui, t, Icon::Undo, false, "Undo (Ctrl+Z)");
+            if undo.clicked() && e.at > 0 {
+                e.restore(e.at - 1);
+            }
+            let redo = parts::tool(ui, t, Icon::Redo, false, "Redo (Ctrl+Shift+Z)");
+            if redo.clicked() && e.at + 1 < e.history.len() {
+                e.restore(e.at + 1);
+            }
+        };
+        let used = pill(ui, t, place, |ui| {
+            for (tool, ic, tip, _) in TOOLS {
+                if parts::tool(ui, t, ic, self.tool == tool, tip).clicked() {
+                    self.set_tool(tool);
+                }
+            }
+            if !two_rows {
+                parts::divider(ui, t);
+                colors(self, ui);
+            }
+        });
+        self.pill_w = used.width();
+        if two_rows {
+            let left = Rect::from_min_size(
+                pos2(used.left(), actions.center().y - 23.0),
+                vec2(140.0, 46.0),
+            );
+            pill(ui, t, left, |ui| colors(self, ui));
+        }
 
         let right = Rect::from_min_max(
-            pos2(pill.right() + 12.0, bar.top()),
-            pos2(bar.right() - 16.0, bar.bottom()),
+            pos2(actions.right() - ACTIONS_W, actions.top()),
+            pos2(actions.right() - 16.0, actions.bottom()),
         );
         ui.scope_builder(
             UiBuilder::new()
@@ -973,7 +987,8 @@ impl Editor {
             _ => return,
         };
         let p = ui.painter();
-        let size = parts::text_size(p, text, W::Medium, 12.5) + vec2(24.0, 14.0);
+        let line = layout::cut(p, text, W::Medium, 12.5, t.text, canvas.width() - 48.0);
+        let size = line.size() + vec2(24.0, 14.0);
         let chip = Rect::from_center_size(pos2(canvas.center().x, canvas.bottom() - 28.0), size);
         p.add(t.shadow_sm().as_shape(chip, CornerRadius::same(10)));
         p.rect_filled(chip, CornerRadius::same(10), t.surface);
@@ -983,16 +998,32 @@ impl Editor {
             Stroke::new(1.0, t.hl_med),
             StrokeKind::Inside,
         );
-        parts::text(
-            p,
-            chip.center(),
-            Align2::CENTER_CENTER,
-            text,
-            W::Medium,
-            12.5,
-            t.text,
-        );
+        p.galley(chip.min + vec2(12.0, 7.0), line, t.text);
     }
+}
+
+/// A floating group of tools. Returns the place it took.
+fn pill(ui: &mut Ui, t: &Theme, place: Rect, add: impl FnOnce(&mut Ui)) -> Rect {
+    ui.scope_builder(
+        UiBuilder::new()
+            .max_rect(place)
+            .layout(Layout::left_to_right(Align::Center)),
+        |ui| {
+            egui::Frame::NONE
+                .fill(t.surface)
+                .stroke(Stroke::new(1.0, t.hl_med))
+                .corner_radius(CornerRadius::same(12))
+                .shadow(t.shadow_sm())
+                .inner_margin(6)
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing = vec2(2.0, 0.0);
+                    add(ui);
+                })
+                .response
+                .rect
+        },
+    )
+    .inner
 }
 
 impl eframe::App for Editor {
@@ -1015,7 +1046,8 @@ impl eframe::App for Editor {
 
         let all = ui.available_rect_before_wrap();
         ui.painter().rect_filled(all, CornerRadius::ZERO, t.base);
-        let bar = Rect::from_min_max(all.min, pos2(all.right(), all.top() + BAR_H));
+        let bar_h = if all.width() < ONE_ROW { BAR2_H } else { BAR_H };
+        let bar = Rect::from_min_max(all.min, pos2(all.right(), all.top() + bar_h));
         let canvas = Rect::from_min_max(pos2(all.left(), bar.bottom()), all.max);
         self.canvas(ui, &t, canvas);
         self.bar(ui, &t, bar, &painter);

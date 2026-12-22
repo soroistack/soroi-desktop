@@ -33,7 +33,7 @@ pub fn run(path: PathBuf, opts: Options) -> Result<(), String> {
         .with_title("Viewfinder")
         .with_app_id("viewfinder")
         .with_inner_size(size)
-        .with_min_inner_size([1000.0, 520.0]);
+        .with_min_inner_size([480.0, 480.0]);
     let slot = outcome.clone();
     let result = eframe::run_native(
         "Viewfinder",

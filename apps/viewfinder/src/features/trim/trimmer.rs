@@ -14,7 +14,7 @@ use crate::cli::Options;
 use crate::platform::{clipboard, notify, paths};
 use crate::shell::{Look, Shot};
 use crate::theme::parts::{self, Icon};
-use crate::theme::{Theme, W};
+use crate::theme::{Theme, W, layout};
 
 const BAR_H: f32 = 56.0;
 const TIMELINE_H: f32 = 112.0;
@@ -555,10 +555,22 @@ impl Trimmer {
         let small = |s: &str, x: f32, a: Align2, c: Color32| {
             parts::text(p, pos2(x, y), a, s, W::MonoMedium, 11.5, c)
         };
-        small(&fmt_time(self.from), xi, Align2::LEFT_CENTER, t.gold);
-        small(&fmt_time(self.to), xo, Align2::RIGHT_CENTER, t.gold);
-        small(&fmt_time(0.0), track.left(), Align2::LEFT_CENTER, t.muted);
-        small(&fmt_time(dur), track.right(), Align2::RIGHT_CENTER, t.muted);
+        // Under a short kept part its two times go outside of it. They hide the times of the whole video.
+        let (a, b) = if xo - xi < 100.0 {
+            let from = small(&fmt_time(self.from), xi, Align2::RIGHT_CENTER, t.gold);
+            let to = small(&fmt_time(self.to), xo, Align2::LEFT_CENTER, t.gold);
+            (from.left(), to.right())
+        } else {
+            small(&fmt_time(self.from), xi, Align2::LEFT_CENTER, t.gold);
+            small(&fmt_time(self.to), xo, Align2::RIGHT_CENTER, t.gold);
+            (xi, xo)
+        };
+        if a - track.left() > 50.0 {
+            small(&fmt_time(0.0), track.left(), Align2::LEFT_CENTER, t.muted);
+        }
+        if track.right() - b > 50.0 {
+            small(&fmt_time(dur), track.right(), Align2::RIGHT_CENTER, t.muted);
+        }
         parts::text(
             p,
             pos2(hx, track.top() - 18.0),
@@ -617,18 +629,7 @@ impl Trimmer {
                 if parts::tool(ui, t, Icon::Crop, self.cropping, "Crop the picture (C)").clicked() {
                     self.cropping = !self.cropping;
                 }
-                let len = self.to - self.from;
-                let (r, _) = ui.allocate_exact_size(vec2(220.0, 34.0), Sense::hover());
-                let keeps = format!("Keeps {:.1} s of {:.1} s", len, self.info.duration);
-                parts::text(
-                    ui.painter(),
-                    r.left_center() + vec2(8.0, 0.0),
-                    Align2::LEFT_CENTER,
-                    &keeps,
-                    W::Medium,
-                    13.0,
-                    t.subtle,
-                );
+                let left = ui.cursor().left() + 8.0;
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let label = match &self.exporting {
                         Some(ex) => format!(
@@ -646,6 +647,21 @@ impl Trimmer {
                     if parts::action(ui, t, Icon::Check, &label, key, true).clicked() {
                         self.save();
                     }
+                    // The timeline shows these times too, so a narrow window can leave them out.
+                    let len = self.to - self.from;
+                    let room = ui.cursor().right() - left;
+                    let p = ui.painter();
+                    let keeps = [
+                        format!("Keeps {len:.1} s of {:.1} s", self.info.duration),
+                        format!("Keeps {len:.1} s"),
+                    ];
+                    if let Some(s) = keeps
+                        .iter()
+                        .find(|s| parts::text_size(p, s, W::Medium, 13.0).x <= room)
+                    {
+                        let at = pos2(left, inner.center().y);
+                        parts::text(p, at, Align2::LEFT_CENTER, s, W::Medium, 13.0, t.subtle);
+                    }
                 });
             },
         );
@@ -661,15 +677,7 @@ impl Trimmer {
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_default();
-        parts::text(
-            p,
-            pos2(foot.left() + 16.0, y),
-            Align2::LEFT_CENTER,
-            &name,
-            W::MonoMedium,
-            11.5,
-            t.subtle,
-        );
+        let narrow = foot.width() < 860.0;
         let err = self
             .error
             .as_ref()
@@ -677,24 +685,32 @@ impl Trimmer {
             .map(|(e, _)| e.as_str());
         let (hint, c) = match err {
             Some(e) => (e, t.love),
+            None if self.cropping && narrow => {
+                ("Drag to crop. Delete clears, Enter finishes.", t.muted)
+            }
             None if self.cropping => (
                 "Drag on the video to crop it. Delete clears the crop, Enter or C finishes.",
                 t.muted,
             ),
+            None if narrow => ("Drag the yellow handles to cut.", t.muted),
             None => (
                 "Drag the yellow handles to cut. I and O set them at the play head. Arrows step one frame.",
                 t.muted,
             ),
         };
-        parts::text(
-            p,
-            pos2(foot.right() - 16.0, y),
-            Align2::RIGHT_CENTER,
-            hint,
-            W::Medium,
-            12.0,
-            c,
-        );
+        let hint = layout::cut(p, hint, W::Medium, 12.0, c, foot.width() - 32.0);
+        let at = Align2::RIGHT_CENTER.anchor_size(pos2(foot.right() - 16.0, y), hint.size());
+        p.galley(at.min, hint, c);
+        let room = at.left() - foot.left() - 32.0;
+        if room > 60.0 {
+            let name = layout::cut(p, &name, W::MonoMedium, 11.5, t.subtle, room);
+            let left = pos2(foot.left() + 16.0, y);
+            p.galley(
+                Align2::LEFT_CENTER.anchor_size(left, name.size()).min,
+                name,
+                t.subtle,
+            );
+        }
     }
 }
 
