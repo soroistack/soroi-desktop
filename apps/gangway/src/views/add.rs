@@ -3,9 +3,7 @@ use eframe::egui::{self, Align2, Color32, Id, Margin, Order, Rect, Sense, Ui, po
 use super::field;
 use crate::app::App;
 use crate::theme::parts::{self, Btn, Icon};
-use crate::theme::{Theme, W};
-
-const W_FORM: f32 = 460.0;
+use crate::theme::{Theme, W, layout};
 
 pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
     let screen = ctx.content_rect();
@@ -22,14 +20,15 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         .anchor(Align2::CENTER_CENTER, vec2(0.0, -20.0))
         .show(ctx, |ui| {
             parts::float_frame(t).inner_margin(Margin::same(22)).show(ui, |ui| {
-                ui.set_width(W_FORM);
+                ui.set_width(layout::dialog_width(ctx, 460.0));
                 ui.spacing_mut().item_spacing.y = 0.0;
                 let p = ui.painter().clone();
-                let (r, _) = ui.allocate_exact_size(vec2(W_FORM, 26.0), Sense::hover());
+                let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
                 parts::text(&p, r.left_center(), Align2::LEFT_CENTER, "Add a host", W::Bold, 17.0, t.text);
-                let (r, _) = ui.allocate_exact_size(vec2(W_FORM, 20.0), Sense::hover());
+                let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::hover());
                 let note = format!("Gangway adds a Host block at the end of {}", crate::format::tilde(&path));
-                parts::text(&p, r.left_center(), Align2::LEFT_CENTER, &note, W::Medium, 12.0, t.muted);
+                let g = layout::cut(&p, &note, W::Medium, 12.0, t.muted, r.width());
+                p.galley(Align2::LEFT_CENTER.anchor_size(r.left_center(), g.size()).min, g, t.muted);
                 ui.add_space(14.0);
                 let d = &mut form.draft;
                 let first = std::mem::take(&mut form.focus_first);
@@ -45,21 +44,15 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
                     row(ui, t, label, text, hint, ic, i == 0 && first);
                 }
                 ui.add_space(6.0);
-                let (r, _) = ui.allocate_exact_size(vec2(W_FORM, 22.0), Sense::hover());
+                let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
                 if let Some(e) = &form.error {
-                    parts::text(
-                        &p,
-                        r.left_center(),
-                        Align2::LEFT_CENTER,
-                        e,
-                        W::Medium,
-                        12.0,
-                        t.readable(t.love, t.overlay),
-                    );
+                    let c = t.readable(t.love, t.overlay);
+                    let g = layout::cut(&p, e, W::Medium, 12.0, c, r.width());
+                    p.galley(Align2::LEFT_CENTER.anchor_size(r.left_center(), g.size()).min, g, c);
                 }
                 ui.add_space(10.0);
                 ui.allocate_ui_with_layout(
-                    vec2(W_FORM, 32.0),
+                    vec2(ui.available_width(), 32.0),
                     egui::Layout::right_to_left(egui::Align::Center),
                     |ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
@@ -78,7 +71,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
 }
 
 fn row(ui: &mut Ui, t: &Theme, label: &str, text: &mut String, hint: &str, ic: Icon, focus: bool) {
-    let (r, _) = ui.allocate_exact_size(vec2(W_FORM, 44.0), Sense::hover());
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), Sense::hover());
     let p = ui.painter().clone();
     parts::text(&p, pos2(r.min.x, r.center().y), Align2::LEFT_CENTER, label, W::Medium, 12.0, t.subtle);
     let rect = Rect::from_min_max(pos2(r.min.x + 90.0, r.min.y + 5.0), pos2(r.max.x, r.max.y - 5.0));
