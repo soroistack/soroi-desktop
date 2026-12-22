@@ -20,7 +20,9 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         Some(a) if !a.workspace.is_empty() => format!("Saved on this computer and synced with {}.", a.workspace),
         _ => "Saved on this computer. Connect Soroi in Settings to use them on the web too.".to_string(),
     };
-    parts::text(&p, head.left_top() + vec2(0.0, 38.0), Align2::LEFT_TOP, &sub, W::Regular, 13.0, t.subtle);
+    let sub = p.layout(sub, font(W::Regular, 13.0), t.subtle, w);
+    let head = head.with_max_y(head.max.y + sub.size().y - sub.rows[0].height());
+    p.galley(head.left_top() + vec2(0.0, 38.0), sub, t.subtle);
     let mut new = false;
     let mut import = false;
     let ctx = ui.ctx().clone();
@@ -101,12 +103,14 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                     open = Some(wb.id.clone());
                 }
                 parts::icon(&p, pos2(row.min.x + 26.0, row.center().y), Icon::Doc, 16.0, t.iris);
-                let title = parts::text(&p, pos2(row.min.x + 46.0, row.center().y - 9.0), Align2::LEFT_CENTER, &wb.shown_title(), W::Medium, 14.0, if wb.title.trim().is_empty() { t.subtle } else { t.text });
+                let unsynced = wb.sync.base.is_none() && app.account.is_some();
+                let title = parts::fit(&p, &wb.shown_title(), W::Medium, 14.0, main.max.x - row.min.x - 126.0 - if unsynced { 120.0 } else { 0.0 });
+                let title = parts::text(&p, pos2(row.min.x + 46.0, row.center().y - 9.0), Align2::LEFT_CENTER, &title, W::Medium, 14.0, if wb.title.trim().is_empty() { t.subtle } else { t.text });
                 let excerpt = wb.excerpt();
                 let room = (main.max.x - row.min.x - 46.0 - 90.0).max(40.0);
                 let excerpt = parts::fit(&p, if excerpt.is_empty() { "Empty" } else { &excerpt }, W::Regular, 12.5, room);
                 parts::text(&p, pos2(row.min.x + 46.0, row.center().y + 10.0), Align2::LEFT_CENTER, &excerpt, W::Regular, 12.5, t.muted);
-                if wb.sync.base.is_none() && app.account.is_some() {
+                if unsynced {
                     parts::tag(&p, t, pos2(title.max.x + 10.0, title.center().y), "Not synced yet", t.gold, false);
                 }
                 parts::text(&p, pos2(bin.min.x - 14.0, row.center().y), Align2::RIGHT_CENTER, &when(wb.updated), W::Medium, 12.0, t.muted);

@@ -11,6 +11,8 @@ use crate::theme::{Theme, W, font};
 use crate::views::separator;
 
 const TOOL_H: f32 = 48.0;
+/// The height of one toolbar row when the toolbar wraps.
+const ROW_H: f32 = 34.0;
 
 /// The web app's text colours.
 const TEXT_COLORS: [&str; 12] = ["#000000", "#434343", "#666666", "#999999", "#c00000", "#e36c09", "#b8860b", "#2e7d32", "#00838f", "#1f4e9c", "#5b2c9e", "#ad1457"];
@@ -97,14 +99,19 @@ fn current(app: &App) -> Option<Current> {
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let r = ui.max_rect();
-    let tool = Rect::from_min_size(r.min, vec2(r.width(), TOOL_H));
+    let rows = match r.width() {
+        w if w < 680.0 => 3,
+        w if w < 1120.0 => 2,
+        _ => 1,
+    };
+    let tool = Rect::from_min_size(r.min, vec2(r.width(), TOOL_H + (rows - 1) as f32 * ROW_H));
     let body = Rect::from_min_max(pos2(r.min.x, tool.max.y), r.max);
     let p = ui.painter().clone();
     p.rect_filled(tool, 0.0, t.base);
     p.line_segment([tool.left_bottom(), tool.right_bottom()], Stroke::new(1.0, t.hl_low));
     let Some(cur) = current(app) else { return };
     let mut act = None;
-    ui.scope_builder(UiBuilder::new().max_rect(tool.shrink2(vec2(14.0, 8.0))), |ui| act = toolbar(ui, t, &cur, app));
+    ui.scope_builder(UiBuilder::new().max_rect(tool.shrink2(vec2(14.0, 8.0))), |ui| act = toolbar(ui, t, &cur, app, rows));
     let ctx = ui.ctx().clone();
     if let Some(a) = act {
         run(&ctx, app, a);
@@ -245,151 +252,195 @@ fn swatches(ui: &mut Ui, t: &Theme, colors: &[&str], current: Option<&str>, none
     picked
 }
 
-fn toolbar(ui: &mut Ui, t: &Theme, c: &Current, app: &App) -> Option<Act> {
+fn toolbar(ui: &mut Ui, t: &Theme, c: &Current, app: &App, rows: usize) -> Option<Act> {
+    type Tools = fn(&mut Ui, &Theme, &Current) -> Option<Act>;
+    let lines: &[&[Tools]] = match rows {
+        1 => &[&[block_tools, text_tools, list_tools]],
+        2 => &[&[block_tools], &[text_tools, list_tools]],
+        _ => &[&[block_tools], &[text_tools], &[list_tools]],
+    };
+    let files = if rows == 3 { 2 } else { 0 };
+    let r = ui.max_rect();
+    let mut act = None;
+    for (i, groups) in lines.iter().enumerate() {
+        let top = r.max.y - (rows - i) as f32 * ROW_H;
+        let line = if rows == 1 { r } else { Rect::from_min_size(pos2(r.min.x, top), vec2(r.width(), ROW_H)) };
+        ui.scope_builder(UiBuilder::new().max_rect(line), |ui| {
+            ui.horizontal_centered(|ui| {
+                ui.spacing_mut().item_spacing.x = 3.0;
+                for (j, tools) in groups.iter().enumerate() {
+                    if j > 0 {
+                        separator(ui, t);
+                    }
+                    act = tools(ui, t, c).or(act.take());
+                }
+                if i == files {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| act = file_tools(ui, t, c, app).or(act.take()));
+                }
+            });
+        });
+    }
+    act
+}
+
+fn block_tools(ui: &mut Ui, t: &Theme, c: &Current) -> Option<Act> {
     let k = parts::key_hint;
     let mut act = None;
     let mut set = |a: Act| act = Some(a);
-    ui.horizontal_centered(|ui| {
-        ui.spacing_mut().item_spacing.x = 3.0;
-        if tool(ui, t, Icon::Undo, false, c.can_undo, &format!("Undo ({})", k("Ctrl+Z"))) {
-            set(Act::Undo(false));
-        }
-        if tool(ui, t, Icon::Redo, false, c.can_redo, &format!("Redo ({})", k("Ctrl+Y"))) {
-            set(Act::Undo(true));
-        }
-        separator(ui, t);
-        let kind_label = KINDS.iter().find(|(_, kd)| std::mem::discriminant(kd) == std::mem::discriminant(&c.kind) && (!matches!(kd, Kind::Heading(_)) || *kd == c.kind)).map_or("List", |(l, _)| *l);
-        let resp = drop_button(ui, t, kind_label, 118.0).on_hover_text("Text style");
-        if let Some(kd) = menu(&resp, t, |ui| {
-            let mut out = None;
-            for (label, kd) in KINDS.iter() {
-                let (pt, _) = block_font(kd);
-                let f = crate::fonts::font_id(if matches!(kd, Kind::Code { .. }) { crate::fonts::MONO } else { 0 }, matches!(kd, Kind::Heading(3 | 4)), false, (pt * 1.05).clamp(12.0, 21.0));
-                if menu_row(ui, t, label, *kd == c.kind, Some(f)).clicked() {
-                    out = Some(kd.clone());
-                }
-            }
-            out
-        }) {
-            set(Act::Kind(kd));
-        }
-        let font_label = c.font.map_or("Mixed", |f| FONTS[f].0);
-        let resp = drop_button(ui, t, font_label, 128.0).on_hover_text("Font");
-        if let Some(f) = menu(&resp, t, |ui| {
-            let mut out = None;
-            for (i, (name, _)) in FONTS.iter().enumerate() {
-                let found = crate::fonts::faces().found[i];
-                let resp = menu_row(ui, t, name, c.font == Some(i), Some(crate::fonts::font_id(i, false, false, 14.0)));
-                let resp = if found { resp } else { resp.on_hover_text("Not on this computer. Docs shows a look-alike, the web and Word use the real font.") };
-                if resp.clicked() {
-                    out = Some(i);
-                }
-            }
-            out
-        }) {
-            set(Act::Font((f != crate::fonts::DEFAULT_FONT).then(|| Arc::from(CSS[f]))));
-        }
-        let size_label = c.size.map_or("–".to_string(), |s| format!("{s}"));
-        let resp = drop_button(ui, t, &size_label, 52.0).on_hover_text("Size");
-        if let Some(s) = menu(&resp, t, |ui| {
-            let mut out = None;
-            for s in FONT_SIZES {
-                if menu_row(ui, t, &format!("{s}"), c.size == Some(s), None).clicked() {
-                    out = Some(s);
-                }
-            }
-            out
-        }) {
-            let default = block_font(&c.kind).0;
-            set(Act::Size((s != default).then(|| Arc::from(format!("{s}pt")))));
-        }
-        separator(ui, t);
-        if tool(ui, t, Icon::Bold, c.bold, true, &format!("Bold ({})", k("Ctrl+B"))) {
-            set(Act::Toggle(|s| &mut s.bold));
-        }
-        if tool(ui, t, Icon::Italic, c.italic, true, &format!("Italic ({})", k("Ctrl+I"))) {
-            set(Act::Toggle(|s| &mut s.italic));
-        }
-        if tool(ui, t, Icon::Underline, c.underline, true, &format!("Underline ({})", k("Ctrl+U"))) {
-            set(Act::Toggle(|s| &mut s.underline));
-        }
-        if tool(ui, t, Icon::Strike, c.strike, true, &format!("Strikethrough ({})", k("Ctrl+Shift+S"))) {
-            set(Act::Toggle(|s| &mut s.strike));
-        }
-        let resp = ui.add(|ui: &mut Ui| {
-            let r = parts::icon_button(ui, t, Icon::TextColor, false);
-            let bar = Rect::from_center_size(r.rect.center() + vec2(0.0, 7.5), vec2(12.0, 2.5));
-            ui.painter().rect_filled(bar, 1.0, c.color.as_deref().and_then(color_of).unwrap_or(t.text));
-            r
-        });
-        if let Some(col) = menu(&resp.on_hover_text("Text colour"), t, |ui| swatches(ui, t, &TEXT_COLORS, c.color.as_deref(), "Default")) {
-            set(Act::Color(col));
-        }
-        let resp = ui.add(|ui: &mut Ui| parts::icon_button(ui, t, Icon::Fill, c.highlight.is_some()));
-        if let Some(h) = menu(&resp.on_hover_text("Highlight"), t, |ui| swatches(ui, t, &HIGHLIGHTS, c.highlight.as_deref(), "No highlight")) {
-            set(Act::Highlight(h));
-        }
-        if tool(ui, t, Icon::ClearFormat, false, true, &format!("Clear formatting ({})", k("Ctrl+\\"))) {
-            set(Act::Clear);
-        }
-        separator(ui, t);
-        for (al, ic, tip) in [
-            (None, Icon::AlignLeft, "Align left"),
-            (Some(TextAlign::Center), Icon::AlignCenter, "Center"),
-            (Some(TextAlign::Right), Icon::AlignRight, "Align right"),
-            (Some(TextAlign::Justify), Icon::AlignJustify, "Justify"),
-        ] {
-            let on = c.align.filter(|a| *a != TextAlign::Left) == al;
-            if tool(ui, t, ic, on, true, tip) {
-                set(Act::Align(al));
+    if tool(ui, t, Icon::Undo, false, c.can_undo, &format!("Undo ({})", k("Ctrl+Z"))) {
+        set(Act::Undo(false));
+    }
+    if tool(ui, t, Icon::Redo, false, c.can_redo, &format!("Redo ({})", k("Ctrl+Y"))) {
+        set(Act::Undo(true));
+    }
+    separator(ui, t);
+    let kind_label = KINDS.iter().find(|(_, kd)| std::mem::discriminant(kd) == std::mem::discriminant(&c.kind) && (!matches!(kd, Kind::Heading(_)) || *kd == c.kind)).map_or("List", |(l, _)| *l);
+    let resp = drop_button(ui, t, kind_label, 118.0).on_hover_text("Text style");
+    if let Some(kd) = menu(&resp, t, |ui| {
+        let mut out = None;
+        for (label, kd) in KINDS.iter() {
+            let (pt, _) = block_font(kd);
+            let f = crate::fonts::font_id(if matches!(kd, Kind::Code { .. }) { crate::fonts::MONO } else { 0 }, matches!(kd, Kind::Heading(3 | 4)), false, (pt * 1.05).clamp(12.0, 21.0));
+            if menu_row(ui, t, label, *kd == c.kind, Some(f)).clicked() {
+                out = Some(kd.clone());
             }
         }
-        separator(ui, t);
-        let list = |o: bool| matches!(c.kind, Kind::Item { ordered, .. } if ordered == o);
-        if tool(ui, t, Icon::Bullets, list(false), true, &format!("Bulleted list ({})", k("Ctrl+Shift+8"))) {
-            set(Act::List(false));
+        out
+    }) {
+        set(Act::Kind(kd));
+    }
+    let font_label = c.font.map_or("Mixed", |f| FONTS[f].0);
+    let resp = drop_button(ui, t, font_label, 128.0).on_hover_text("Font");
+    if let Some(f) = menu(&resp, t, |ui| {
+        let mut out = None;
+        for (i, (name, _)) in FONTS.iter().enumerate() {
+            let found = crate::fonts::faces().found[i];
+            let resp = menu_row(ui, t, name, c.font == Some(i), Some(crate::fonts::font_id(i, false, false, 14.0)));
+            let resp = if found { resp } else { resp.on_hover_text("Not on this computer. Docs shows a look-alike, the web and Word use the real font.") };
+            if resp.clicked() {
+                out = Some(i);
+            }
         }
-        if tool(ui, t, Icon::Numbers, list(true), true, &format!("Numbered list ({})", k("Ctrl+Shift+7"))) {
-            set(Act::List(true));
+        out
+    }) {
+        set(Act::Font((f != crate::fonts::DEFAULT_FONT).then(|| Arc::from(CSS[f]))));
+    }
+    let size_label = c.size.map_or("–".to_string(), |s| format!("{s}"));
+    let resp = drop_button(ui, t, &size_label, 52.0).on_hover_text("Size");
+    if let Some(s) = menu(&resp, t, |ui| {
+        let mut out = None;
+        for s in FONT_SIZES {
+            if menu_row(ui, t, &format!("{s}"), c.size == Some(s), None).clicked() {
+                out = Some(s);
+            }
         }
-        if tool(ui, t, Icon::PageBreak, false, true, &format!("Page break ({})", k("Ctrl+Enter"))) {
-            set(Act::PageBreak);
-        }
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = 3.0;
-            if let Some(on) = share_menu(ui, t, app, c.shared) {
-                set(Act::Share(on));
-            }
-            let resp = ui.add(|ui: &mut Ui| parts::icon_button(ui, t, Icon::Export, false)).on_hover_text("Download");
-            if let Some(pdf) = menu(&resp, t, |ui| {
-                let mut out = None;
-                if menu_row(ui, t, "Word (.docx)", false, None).clicked() {
-                    out = Some(false);
-                }
-                if menu_row(ui, t, &format!("PDF ({})", k("Ctrl+P")), false, None).clicked() {
-                    out = Some(true);
-                }
-                out
-            }) {
-                set(Act::Export(pdf));
-            }
-            if tool(ui, t, Icon::Import, false, true, &format!("Open a Word or Markdown file as a new document ({})", k("Ctrl+O"))) {
-                set(Act::Import);
-            }
-            let resp = drop_button(ui, t, c.page.label(), 70.0).on_hover_text("Paper size");
-            if let Some(s) = menu(&resp, t, |ui| {
-                let mut out = None;
-                for s in [PageSize::A4, PageSize::Letter] {
-                    if menu_row(ui, t, s.label(), c.page == s, None).clicked() {
-                        out = Some(s);
-                    }
-                }
-                out
-            }) {
-                set(Act::PageSize(s));
-            }
-        });
+        out
+    }) {
+        let default = block_font(&c.kind).0;
+        set(Act::Size((s != default).then(|| Arc::from(format!("{s}pt")))));
+    }
+    act
+}
+
+fn text_tools(ui: &mut Ui, t: &Theme, c: &Current) -> Option<Act> {
+    let k = parts::key_hint;
+    let mut act = None;
+    let mut set = |a: Act| act = Some(a);
+    if tool(ui, t, Icon::Bold, c.bold, true, &format!("Bold ({})", k("Ctrl+B"))) {
+        set(Act::Toggle(|s| &mut s.bold));
+    }
+    if tool(ui, t, Icon::Italic, c.italic, true, &format!("Italic ({})", k("Ctrl+I"))) {
+        set(Act::Toggle(|s| &mut s.italic));
+    }
+    if tool(ui, t, Icon::Underline, c.underline, true, &format!("Underline ({})", k("Ctrl+U"))) {
+        set(Act::Toggle(|s| &mut s.underline));
+    }
+    if tool(ui, t, Icon::Strike, c.strike, true, &format!("Strikethrough ({})", k("Ctrl+Shift+S"))) {
+        set(Act::Toggle(|s| &mut s.strike));
+    }
+    let resp = ui.add(|ui: &mut Ui| {
+        let r = parts::icon_button(ui, t, Icon::TextColor, false);
+        let bar = Rect::from_center_size(r.rect.center() + vec2(0.0, 7.5), vec2(12.0, 2.5));
+        ui.painter().rect_filled(bar, 1.0, c.color.as_deref().and_then(color_of).unwrap_or(t.text));
+        r
     });
+    if let Some(col) = menu(&resp.on_hover_text("Text colour"), t, |ui| swatches(ui, t, &TEXT_COLORS, c.color.as_deref(), "Default")) {
+        set(Act::Color(col));
+    }
+    let resp = ui.add(|ui: &mut Ui| parts::icon_button(ui, t, Icon::Fill, c.highlight.is_some()));
+    if let Some(h) = menu(&resp.on_hover_text("Highlight"), t, |ui| swatches(ui, t, &HIGHLIGHTS, c.highlight.as_deref(), "No highlight")) {
+        set(Act::Highlight(h));
+    }
+    if tool(ui, t, Icon::ClearFormat, false, true, &format!("Clear formatting ({})", k("Ctrl+\\"))) {
+        set(Act::Clear);
+    }
+    separator(ui, t);
+    for (al, ic, tip) in [
+        (None, Icon::AlignLeft, "Align left"),
+        (Some(TextAlign::Center), Icon::AlignCenter, "Center"),
+        (Some(TextAlign::Right), Icon::AlignRight, "Align right"),
+        (Some(TextAlign::Justify), Icon::AlignJustify, "Justify"),
+    ] {
+        let on = c.align.filter(|a| *a != TextAlign::Left) == al;
+        if tool(ui, t, ic, on, true, tip) {
+            set(Act::Align(al));
+        }
+    }
+    act
+}
+
+fn list_tools(ui: &mut Ui, t: &Theme, c: &Current) -> Option<Act> {
+    let k = parts::key_hint;
+    let mut act = None;
+    let mut set = |a: Act| act = Some(a);
+    let list = |o: bool| matches!(c.kind, Kind::Item { ordered, .. } if ordered == o);
+    if tool(ui, t, Icon::Bullets, list(false), true, &format!("Bulleted list ({})", k("Ctrl+Shift+8"))) {
+        set(Act::List(false));
+    }
+    if tool(ui, t, Icon::Numbers, list(true), true, &format!("Numbered list ({})", k("Ctrl+Shift+7"))) {
+        set(Act::List(true));
+    }
+    if tool(ui, t, Icon::PageBreak, false, true, &format!("Page break ({})", k("Ctrl+Enter"))) {
+        set(Act::PageBreak);
+    }
+    act
+}
+
+fn file_tools(ui: &mut Ui, t: &Theme, c: &Current, app: &App) -> Option<Act> {
+    let k = parts::key_hint;
+    let mut act = None;
+    let mut set = |a: Act| act = Some(a);
+    if let Some(on) = share_menu(ui, t, app, c.shared) {
+        set(Act::Share(on));
+    }
+    let resp = ui.add(|ui: &mut Ui| parts::icon_button(ui, t, Icon::Export, false)).on_hover_text("Download");
+    if let Some(pdf) = menu(&resp, t, |ui| {
+        let mut out = None;
+        if menu_row(ui, t, "Word (.docx)", false, None).clicked() {
+            out = Some(false);
+        }
+        if menu_row(ui, t, &format!("PDF ({})", k("Ctrl+P")), false, None).clicked() {
+            out = Some(true);
+        }
+        out
+    }) {
+        set(Act::Export(pdf));
+    }
+    if tool(ui, t, Icon::Import, false, true, &format!("Open a Word or Markdown file as a new document ({})", k("Ctrl+O"))) {
+        set(Act::Import);
+    }
+    let resp = drop_button(ui, t, c.page.label(), 70.0).on_hover_text("Paper size");
+    if let Some(s) = menu(&resp, t, |ui| {
+        let mut out = None;
+        for s in [PageSize::A4, PageSize::Letter] {
+            if menu_row(ui, t, s.label(), c.page == s, None).clicked() {
+                out = Some(s);
+            }
+        }
+        out
+    }) {
+        set(Act::PageSize(s));
+    }
     act
 }
 
