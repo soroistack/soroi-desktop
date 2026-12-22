@@ -242,7 +242,9 @@ pub fn show(ui: &mut Ui, body: &mut Body, input: &Input) -> Output {
         let highlight::Kind::Image(src) = &line.kind else { continue };
         out.sources.push(src.clone());
         let row = res.galley.pos_from_cursor(CCursor::new(char_index(text, line.start + line.prefix)));
-        let top = res.galley_pos + row.min.to_vec2() + vec2(0.0, highlight::IMAGE_LABEL + highlight::IMAGE_PAD * 0.5);
+        // A long label wraps. The last row of the line is the tall one.
+        let last = res.galley.pos_from_cursor(CCursor::new(char_index(text, line.end)));
+        let top = res.galley_pos + vec2(row.min.x, last.min.y) + vec2(0.0, highlight::IMAGE_LABEL + highlight::IMAGE_PAD * 0.5);
         let size = images.size(src, (width - row.min.x).max(80.0));
         images.paint(ui, t, src, Rect::from_min_size(top, size));
     }
