@@ -5,7 +5,7 @@ use eframe::egui::{
     self, Align, Align2, CornerRadius, CursorIcon, Frame, Id, Key, Layout, Margin, Modifiers, Response, RichText,
     Sense, Stroke, TextEdit, Ui, epaint::PathShape, vec2,
 };
-use soroi_desktop_theme::{Theme, W, font, motion};
+use soroi_desktop_theme::{Theme, W, font, layout, motion};
 
 #[derive(Default)]
 enum State {
@@ -74,7 +74,7 @@ impl BugDialog {
             .backdrop_color(t.shade(110))
             .frame(Frame::NONE.fill(t.surface).corner_radius(12).inner_margin(Margin::same(20)).shadow(t.shadow()))
             .show(ctx, |ui| {
-                ui.set_width(420.0);
+                ui.set_width(layout::dialog_width(ctx, 420.0));
                 ui.spacing_mut().item_spacing.y = 6.0;
                 if matches!(self.state, State::Sent) {
                     ui.vertical_centered(|ui| {
