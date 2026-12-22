@@ -6,7 +6,8 @@ use crate::model::{Cmd, Repeat, Track, time};
 use crate::theme::parts::{self, Icon};
 use crate::theme::{Theme, W, motion};
 
-const QUEUE_W: f32 = 340.0;
+const QUEUE_MIN: f32 = 340.0;
+const GAP: f32 = 28.0;
 /// The title, the seek line, the controls and the volume under the cover.
 const UNDER: f32 = 236.0;
 
@@ -20,15 +21,21 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         return;
     };
     let rect = ui.available_rect_before_wrap();
-    if rect.width() > 700.0 {
-        let left = Rect::from_min_max(rect.min, pos2(rect.max.x - QUEUE_W - 28.0, rect.max.y));
-        let side = left.width().min(left.height() - UNDER).clamp(120.0, 520.0);
-        let w = left.width().min(side.max(380.0));
-        let c = Rect::from_min_size(left.min, vec2(side, side));
+    let left = rect.width() - QUEUE_MIN - GAP;
+    // The cover takes the height that is left and the queue takes the width that is left.
+    if rect.width() > 700.0 && left + UNDER > rect.height() * 0.85 {
+        let side = left.min(rect.height() - UNDER).max(120.0);
+        let w = left.min(side.max(380.0));
+        let c = Rect::from_min_size(rect.min, vec2(side, side));
         cover(ui, t, app, &track.art.large, c);
-        let under = Rect::from_min_size(pos2(left.min.x, c.max.y + 20.0), vec2(w, UNDER - 20.0));
+        let under = Rect::from_min_size(pos2(rect.min.x, c.max.y + 20.0), vec2(w, UNDER - 20.0));
         controls(ui, t, app, &track, under);
-        queue(ui, t, app, Rect::from_min_max(pos2(rect.max.x - QUEUE_W, rect.min.y), rect.max));
+        queue(ui, t, app, Rect::from_min_max(pos2(rect.min.x + w + GAP, rect.min.y), rect.max));
+    } else if rect.width() > 700.0 {
+        let c = Rect::from_min_size(rect.min, vec2(UNDER - 20.0, UNDER - 20.0));
+        cover(ui, t, app, &track.art.large, c);
+        controls(ui, t, app, &track, Rect::from_min_max(pos2(c.max.x + GAP, c.min.y), pos2(rect.max.x, c.max.y)));
+        queue(ui, t, app, Rect::from_min_max(pos2(rect.min.x, c.max.y + 24.0), rect.max));
     } else {
         let c = Rect::from_min_size(rect.min, vec2(104.0, 104.0));
         cover(ui, t, app, &track.art.large, c);

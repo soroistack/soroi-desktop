@@ -281,7 +281,7 @@ fn track_row(ui: &mut Ui, t: &Theme, app: &mut App, i: usize, x: &Track, compact
     };
 
     let room = right - left - 12.0;
-    let wide = !compact && room > 460.0;
+    let wide = room > 460.0;
     let name_w = if wide { room * 0.58 } else { room };
     let name = parts::fit(&p, &x.name, W::SemiBold, 13.0, name_w);
     let by = parts::fit(&p, &x.artists, W::Medium, 12.0, name_w);
