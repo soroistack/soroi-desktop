@@ -13,7 +13,7 @@ use crate::app::{App, JobLog, Run};
 use crate::progress::{Progress, Stage, State};
 use crate::format;
 use crate::theme::parts::{self, Btn, Icon};
-use crate::theme::{Theme, W, font};
+use crate::theme::{Theme, W, font, layout};
 
 const WIDTH: f32 = 600.0;
 
@@ -41,7 +41,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         .backdrop_color(t.shade(110))
         .frame(Frame::NONE.fill(t.surface).corner_radius(14).inner_margin(Margin::same(24)).shadow(t.shadow()))
         .show(ctx, |ui| {
-            ui.set_width(WIDTH);
+            ui.set_width(layout::dialog_width(ctx, WIDTH));
             ui.spacing_mut().item_spacing.y = 0.0;
             head(ui, t, log, elapsed.as_deref(), &mut close);
             ui.add_space(22.0);

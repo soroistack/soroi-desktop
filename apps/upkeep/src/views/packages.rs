@@ -5,7 +5,7 @@ use eframe::egui::{
     vec2,
 };
 
-use super::{card, change_color, level_color, repo_color, side, tag_color, title, version_job};
+use super::{card, change_color, level_color, repo_color, side, table_and_side, tag_color, version_job};
 use crate::app::{App, Page, Run, SEARCH_ID};
 use crate::check::{Level, Pkg};
 use crate::date;
@@ -13,7 +13,7 @@ use crate::format;
 use crate::list::{SortKey, Tab};
 use crate::pm;
 use crate::theme::parts::{self, Btn, Icon};
-use crate::theme::{Theme, W, font};
+use crate::theme::{Theme, W, font, layout as rows};
 
 pub const ROW_H: f32 = 30.0;
 const HEAD_H: f32 = 38.0;
@@ -40,11 +40,23 @@ const COLS: [Col; 7] = [
 ];
 
 /// Left x and width of each column. Version gets up to 250 px, notes the rest.
+/// A narrow table leaves out download, repo and change, in that order. They get no width.
 fn layout(rect: Rect) -> ([f32; 7], [f32; 7]) {
     let mut ws = COLS.map(|c| c.width);
     ws[2] = super::repo_width();
-    let fixed: f32 = ws.iter().sum::<f32>() + GAP * 6.0 + PAD * 2.0;
-    let rest = (rect.width() - fixed).max(0.0);
+    let room = |ws: &[f32; 7]| {
+        let gaps = ws.iter().filter(|w| **w > 0.0).count() + 1;
+        rect.width() - ws.iter().sum::<f32>() - GAP * gaps as f32 - PAD * 2.0
+    };
+    for i in [5, 2, 4] {
+        if room(&ws) < 250.0 {
+            ws[i] = 0.0;
+        }
+    }
+    if room(&ws) < 250.0 {
+        ws[1] = 130.0;
+    }
+    let rest = room(&ws).max(0.0);
     let version = (rest - 140.0).clamp(150.0, 250.0);
     ws[3] = version;
     ws[6] = (rest - version).max(40.0);
@@ -52,7 +64,9 @@ fn layout(rect: Rect) -> ([f32; 7], [f32; 7]) {
     let mut x = rect.left() + PAD;
     for i in 0..7 {
         xs[i] = x;
-        x += ws[i] + GAP;
+        if ws[i] > 0.0 {
+            x += ws[i] + GAP;
+        }
     }
     (xs, ws)
 }
@@ -66,11 +80,13 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     ui.add_space(6.0);
     let rect = ui.available_rect_before_wrap();
     ui.allocate_rect(rect, Sense::hover());
-    let side_w = (rect.width() * 0.3).clamp(320.0, 420.0);
-    let side_r = Rect::from_min_max(pos2(rect.max.x - side_w, rect.min.y), rect.max);
-    let table_r = Rect::from_min_max(rect.min, pos2(side_r.min.x - 12.0, rect.max.y));
-    table(ui, t, app, table_r);
-    side::show(ui, t, app, side_r);
+    let (table_r, side_r) = table_and_side(rect, app.table.selected.is_some());
+    if let Some(r) = table_r {
+        table(ui, t, app, r);
+    }
+    if let Some(r) = side_r {
+        side::show(ui, t, app, r);
+    }
 }
 
 pub fn topbar(ui: &mut Ui, t: &Theme, app: &mut App) {
@@ -79,29 +95,17 @@ pub fn topbar(ui: &mut Ui, t: &Theme, app: &mut App) {
         sub.push(format!("last full upgrade {}", date::ago(when, date::now())));
     }
     let sub = sub.join(" · ");
+    let one_row = ui.available_width() >= 900.0;
     ui.allocate_ui_with_layout(vec2(ui.available_width(), 40.0), Layout::left_to_right(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         let (mark, _) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::hover());
         parts::brand(ui.painter(), t, mark);
         ui.add_space(12.0);
-        title(ui, t, &app.host, &sub);
-        ui.add_space(24.0);
-        let labels: Vec<String> = Page::ALL
-            .iter()
-            .map(|p| match (p, &app.report) {
-                (Page::Updates, Some(r)) if !r.pkgs.is_empty() => format!("{}  {}", p.label(), r.pkgs.len()),
-                _ => p.label().to_string(),
-            })
-            .collect();
-        let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
-        let on = Page::ALL.iter().position(|p| *p == app.page).unwrap_or(0);
-        if let Some(i) = parts::segmented(ui, t, "pages", &refs, on) {
-            app.set_page(Page::ALL[i]);
+        rows::title(ui, t, &app.host, &sub, if one_row { 440.0 } else { 90.0 });
+        if one_row {
+            ui.add_space(24.0);
+            pages(ui, t, app);
         }
-        ui.add_space(10.0);
-        let p = ui.painter().clone();
-        let (r, _) = ui.allocate_exact_size(parts::kbd_size(&p, "Tab"), Sense::hover());
-        parts::kbd(&p, t, r.left_center(), "Tab");
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             let theme = parts::icon_button(ui, t, Icon::Gear, app.theme_menu).on_hover_text("Settings");
@@ -114,9 +118,37 @@ pub fn topbar(ui: &mut Ui, t: &Theme, app: &mut App) {
             if refresh.clicked() {
                 app.check(ui.ctx());
             }
-            status(ui, t, app);
+            if one_row {
+                status(ui, t, app);
+            }
         });
     });
+    if !one_row {
+        ui.allocate_ui_with_layout(vec2(ui.available_width(), 32.0), Layout::left_to_right(Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            pages(ui, t, app);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| status(ui, t, app));
+        });
+    }
+}
+
+fn pages(ui: &mut Ui, t: &Theme, app: &mut App) {
+    let labels: Vec<String> = Page::ALL
+        .iter()
+        .map(|p| match (p, &app.report) {
+            (Page::Updates, Some(r)) if !r.pkgs.is_empty() => format!("{}  {}", p.label(), r.pkgs.len()),
+            _ => p.label().to_string(),
+        })
+        .collect();
+    let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
+    let on = Page::ALL.iter().position(|p| *p == app.page).unwrap_or(0);
+    if let Some(i) = parts::segmented(ui, t, "pages", &refs, on) {
+        app.set_page(Page::ALL[i]);
+    }
+    ui.add_space(10.0);
+    let p = ui.painter().clone();
+    let (r, _) = ui.allocate_exact_size(parts::kbd_size(&p, "Tab"), Sense::hover());
+    parts::kbd(&p, t, r.left_center(), "Tab");
 }
 
 fn status(ui: &mut Ui, t: &Theme, app: &App) {
@@ -137,9 +169,10 @@ fn status(ui: &mut Ui, t: &Theme, app: &App) {
         },
     };
     let p = ui.painter().clone();
-    let ts = parts::text_size(&p, &label, W::Medium, 12.0);
-    let (rect, _) = ui.allocate_exact_size(vec2(ts.x + 20.0, 20.0), Sense::hover());
-    let r = parts::text(&p, rect.right_center(), Align2::RIGHT_CENTER, &label, W::Medium, 12.0, t.muted);
+    let g = rows::cut(&p, &label, W::Medium, 12.0, t.muted, ui.available_width() - 32.0);
+    let (rect, _) = ui.allocate_exact_size(vec2(g.size().x + 20.0, 20.0), Sense::hover());
+    let r = Align2::RIGHT_CENTER.anchor_size(rect.right_center(), g.size());
+    p.galley(r.min, g, t.muted);
     match dot {
         Some(c) => {
             p.circle_filled(pos2(r.min.x - 11.5, r.center().y), 3.5, c);
@@ -159,18 +192,31 @@ pub fn spinner(p: &egui::Painter, time: f64, c: egui::Pos2, radius: f32, color: 
 }
 
 /// The verdict takes two parts of the row, packages, download and last upgrade one part each.
+/// In a narrow window the verdict gets its own row. When that window is low too, only the verdict stays.
 fn cards(ui: &mut Ui, t: &Theme, app: &mut App) {
     let w = ui.available_width();
     let gap = 12.0;
-    let unit = (w - 3.0 * gap) / 5.0;
-    let (row, _) = ui.allocate_exact_size(vec2(w, card::HEIGHT), Sense::hover());
-    let rects = [
-        Rect::from_min_size(row.min, vec2(2.0 * unit, row.height())),
-        Rect::from_min_size(row.min + vec2(2.0 * unit + gap, 0.0), vec2(unit, row.height())),
-        Rect::from_min_size(row.min + vec2(3.0 * unit + 2.0 * gap, 0.0), vec2(unit, row.height())),
-        Rect::from_min_size(row.min + vec2(4.0 * unit + 3.0 * gap, 0.0), vec2(unit, row.height())),
-    ];
+    let narrow = w < 900.0;
+    let low = narrow && ui.available_height() < 560.0;
+    let rects = if narrow {
+        let (h, unit) = (card::NARROW_HEIGHT, (w - 2.0 * gap) / 3.0);
+        let (row, _) = ui.allocate_exact_size(vec2(w, if low { h } else { 2.0 * h + gap }), Sense::hover());
+        let stat = |i: f32| Rect::from_min_size(row.min + vec2(i * (unit + gap), h + gap), vec2(unit, h));
+        [Rect::from_min_size(row.min, vec2(w, h)), stat(0.0), stat(1.0), stat(2.0)]
+    } else {
+        let unit = (w - 3.0 * gap) / 5.0;
+        let (row, _) = ui.allocate_exact_size(vec2(w, card::HEIGHT), Sense::hover());
+        [
+            Rect::from_min_size(row.min, vec2(2.0 * unit, row.height())),
+            Rect::from_min_size(row.min + vec2(2.0 * unit + gap, 0.0), vec2(unit, row.height())),
+            Rect::from_min_size(row.min + vec2(3.0 * unit + 2.0 * gap, 0.0), vec2(unit, row.height())),
+            Rect::from_min_size(row.min + vec2(4.0 * unit + 3.0 * gap, 0.0), vec2(unit, row.height())),
+        ]
+    };
     verdict(ui, t, app, rects[0]);
+    if low {
+        return;
+    }
     let Some(r) = &app.report else {
         for rect in &rects[1..] {
             ui.painter().rect_filled(*rect, CornerRadius::same(card::RADIUS), t.surface);
@@ -191,7 +237,11 @@ fn cards(ui: &mut Ui, t: &Theme, app: &mut App) {
             corner: if attention > 0 { format!("{attention} flagged") } else { String::new() },
             value: r.pkgs.len().to_string(),
             value_color: t.text,
-            sub: if !pm::aur() { format!("{} updates · {new} new", r.pkgs.len() - new) } else { format!("{repo} repo · {aur} AUR · {new} new") },
+            sub: match (pm::aur(), narrow) {
+                (false, _) => format!("{} updates · {new} new", r.pkgs.len() - new),
+                (true, true) => format!("{repo} repo · {aur} AUR"),
+                (true, false) => format!("{repo} repo · {aur} AUR · {new} new"),
+            },
             level: 0.0,
             level_color: t.foam,
         },
@@ -324,7 +374,8 @@ fn verdict(ui: &mut Ui, t: &Theme, app: &mut App, r: Rect) {
 
 fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
     let mut search_rect = Rect::NOTHING;
-    ui.allocate_ui_with_layout(vec2(ui.available_width(), 48.0), Layout::left_to_right(Align::Center), |ui| {
+    let narrow = ui.available_width() < 720.0;
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), if narrow { 32.0 } else { 48.0 }), Layout::left_to_right(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
         let tabs = Tab::tabs();
         let labels: Vec<String> = tabs
@@ -339,11 +390,16 @@ fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
         if let Some(i) = parts::segmented(ui, t, "tabs", &refs, on) {
             app.set_tab(tabs[i]);
         }
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let (r, _) = ui.allocate_exact_size(vec2(300.0, 32.0), Sense::hover());
-            search_rect = r;
-        });
+        if !narrow {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let (r, _) = ui.allocate_exact_size(vec2(300.0, 32.0), Sense::hover());
+                search_rect = r;
+            });
+        }
     });
+    if narrow {
+        search_rect = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::hover()).0;
+    }
     search(ui, t, app, search_rect);
 }
 
@@ -354,10 +410,13 @@ fn search(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     }
 }
 
-pub fn empty(ui: &mut Ui, t: &Theme, body: Rect, head: &str, sub: &str) {
+/// A heading and a line under it in the middle of an empty table. Returns the bottom of the text.
+pub fn empty(ui: &mut Ui, t: &Theme, body: Rect, head: &str, sub: &str) -> f32 {
     let p = ui.painter();
-    parts::text(p, body.center() - vec2(0.0, 12.0), Align2::CENTER_CENTER, head, W::SemiBold, 14.0, t.text);
-    parts::text(p, body.center() + vec2(0.0, 12.0), Align2::CENTER_CENTER, sub, W::Medium, 12.0, t.muted);
+    let w = body.width() - 32.0;
+    let g = rows::cut(p, head, W::SemiBold, 14.0, t.text, w);
+    p.galley(Align2::CENTER_CENTER.anchor_size(body.center() - vec2(0.0, 12.0), g.size()).min, g, t.text);
+    rows::centered(p, body.center() + vec2(0.0, 12.0), sub, W::Medium, 12.0, t.muted, w)
 }
 
 fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
@@ -371,7 +430,7 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     let mut sort = None;
 
     for (i, c) in COLS.iter().enumerate() {
-        if c.title.is_empty() {
+        if c.title.is_empty() || ws[i] == 0.0 {
             continue;
         }
         let cell = Rect::from_min_size(pos2(xs[i], head.min.y), vec2(ws[i], HEAD_H));
@@ -410,8 +469,9 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
         match (&app.run, &app.error) {
             (_, Some(e)) => {
                 let e = e.clone();
-                empty(ui, t, body, "The check failed", e.lines().next().unwrap_or_default());
-                let btn = Rect::from_center_size(body.center() + vec2(0.0, 52.0), vec2(120.0, 30.0));
+                let bottom = empty(ui, t, body, "The check failed", e.lines().next().unwrap_or_default());
+                let y = (bottom + 24.0).max(body.center().y + 52.0);
+                let btn = Rect::from_center_size(pos2(body.center().x, y), vec2(120.0, 30.0));
                 let mut child = ui.new_child(UiBuilder::new().max_rect(btn).layout(Layout::top_down(Align::Center)));
                 if parts::button(&mut child, t, "Try again", Btn::Secondary, Some(Icon::Refresh), Some("F5")).clicked() {
                     app.check(ui.ctx());
@@ -428,7 +488,9 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
                 };
                 empty(ui, t, body, &s, sub);
             }
-            _ => empty(ui, t, body, "Not checked yet", "Press F5 to check."),
+            _ => {
+                empty(ui, t, body, "Not checked yet", "Press F5 to check.");
+            }
         }
         return;
     };
@@ -552,15 +614,21 @@ fn paint_row(ui: &Ui, t: &Theme, r: Rect, pkg: &Pkg, on: bool, marked: bool, hov
     let g = p.layout_job(job);
     p.galley(pos2(xs[1], mid - g.size().y / 2.0), g, name_c);
 
-    parts::tag(p, t, pos2(xs[2], mid), pm::short_repo(&pkg.repo), repo_color(t, &pkg.repo), true);
+    if ws[2] > 0.0 {
+        parts::tag(p, t, pos2(xs[2], mid), pm::short_repo(&pkg.repo), repo_color(t, &pkg.repo), true);
+    }
 
     let mut job = version_job(t, pkg, 12.0);
     truncate(&mut job, ws[3]);
     let g = p.layout_job(job);
     p.galley(pos2(xs[3], mid - g.size().y / 2.0), g, t.text);
 
-    parts::text(p, pos2(xs[4], mid), Align2::LEFT_CENTER, pkg.kind.label(), W::MonoMedium, 11.0, t.readable(change_color(t, pkg.kind), t.surface));
-    parts::text(p, pos2(xs[5] + ws[5], mid), Align2::RIGHT_CENTER, &format::size_short(pkg.download), W::Mono, 12.0, t.subtle);
+    if ws[4] > 0.0 {
+        parts::text(p, pos2(xs[4], mid), Align2::LEFT_CENTER, pkg.kind.label(), W::MonoMedium, 11.0, t.readable(change_color(t, pkg.kind), t.surface));
+    }
+    if ws[5] > 0.0 {
+        parts::text(p, pos2(xs[5] + ws[5], mid), Align2::RIGHT_CENTER, &format::size_short(pkg.download), W::Mono, 12.0, t.subtle);
+    }
 
     // Strongest notes first. Tags that do not fit are cut, the side panel shows them all.
     let mut notes: Vec<_> = pkg.notes.iter().collect();

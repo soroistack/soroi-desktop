@@ -5,7 +5,7 @@ use eframe::egui::{self, Align, CornerRadius, Id, Key, Layout, Margin, Modifiers
 use crate::app::{App, Run};
 use crate::pm;
 use crate::theme::parts::{self, Btn, Icon};
-use crate::theme::{Theme, W, font};
+use crate::theme::{Theme, W, font, layout};
 
 pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
     let Some(pw) = &mut app.password else { return };
@@ -22,7 +22,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         .backdrop_color(t.shade(120))
         .frame(egui::Frame::NONE.fill(t.surface).corner_radius(14).inner_margin(Margin::same(24)).shadow(t.shadow()))
         .show(ctx, |ui| {
-            ui.set_width(380.0);
+            ui.set_width(layout::dialog_width(ctx, 380.0));
             ui.spacing_mut().item_spacing.y = 6.0;
             let (badge, _) = ui.allocate_exact_size(vec2(44.0, 44.0), Sense::hover());
             let accent = if retry { t.love } else { t.iris };

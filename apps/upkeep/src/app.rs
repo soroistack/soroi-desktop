@@ -1311,7 +1311,7 @@ impl App {
             .backdrop_color(t.shade(110))
             .frame(parts::float_frame(t).fill(t.surface).corner_radius(12).inner_margin(Margin::same(20)).shadow(t.shadow()))
             .show(ctx, |ui| {
-                ui.set_width(460.0);
+                ui.set_width(theme::layout::dialog_width(ctx, 460.0));
                 ui.spacing_mut().item_spacing.y = 6.0;
                 ui.label(egui::RichText::new(&c.title).font(theme::font(W::SemiBold, 16.0)).color(t.text));
                 let body = match (&bg, &self.terminal) {
@@ -1489,6 +1489,8 @@ impl App {
             Clear,
         }
         let mut act = None;
+        // Three buttons with their keys need this much room.
+        let hint = |key| (ctx.content_rect().width() >= 560.0).then_some(key);
         egui::Area::new(Id::unique("upkeep-marks"))
             .order(Order::Foreground)
             .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -24.0))
@@ -1499,14 +1501,14 @@ impl App {
                         ui.spacing_mut().item_spacing.x = 8.0;
                         ui.label(egui::RichText::new(format!("{n} marked")).font(theme::font(W::SemiBold, 13.0)).color(t.text));
                         ui.add_space(8.0);
-                        if install > 0 && parts::button(ui, t, &format!("Install {install}"), Btn::Primary, Some(Icon::Down), Some("Ctrl I")).clicked() {
+                        if install > 0 && parts::button(ui, t, &format!("Install {install}"), Btn::Primary, Some(Icon::Down), hint("Ctrl I")).clicked() {
                             act = Some(Act::Install);
                         }
                         let kind = if install > 0 { Btn::Secondary } else { Btn::Primary };
-                        if update > 0 && parts::button(ui, t, &format!("Update {update}"), kind, Some(Icon::Up), Some("Ctrl Shift U")).clicked() {
+                        if update > 0 && parts::button(ui, t, &format!("Update {update}"), kind, Some(Icon::Up), hint("Ctrl Shift U")).clicked() {
                             act = Some(Act::Update);
                         }
-                        if parts::button(ui, t, "Clear", Btn::Ghost, None, Some("Esc")).clicked() {
+                        if parts::button(ui, t, "Clear", Btn::Ghost, None, hint("Esc")).clicked() {
                             act = Some(Act::Clear);
                         }
                     });
@@ -1546,6 +1548,7 @@ impl App {
             .interactable(false)
             .show(ctx, |ui| {
                 ui.set_opacity(alpha);
+                ui.set_max_width(ctx.content_rect().width() - 24.0);
                 parts::float_frame(t).inner_margin(Margin { left: 14, right: 16, top: 10, bottom: 10 }).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         let p = ui.painter().clone();
@@ -1553,7 +1556,7 @@ impl App {
                         let (ic, c) = if toast.ok { (Icon::Check, t.foam) } else { (Icon::X, t.love) };
                         parts::icon(&p, r.center(), ic, 15.0, c);
                         ui.label(egui::RichText::new(&toast.title).font(theme::font(W::SemiBold, 13.0)).color(t.text));
-                        ui.label(egui::RichText::new(&toast.detail).font(theme::font(W::Medium, 12.0)).color(t.subtle));
+                        ui.add(egui::Label::new(egui::RichText::new(&toast.detail).font(theme::font(W::Medium, 12.0)).color(t.subtle)).truncate());
                     });
                 });
             });
@@ -1624,7 +1627,7 @@ impl eframe::App for App {
         }
         self.keys(&ctx);
 
-        Frame::NONE.fill(t.base).inner_margin(Margin { left: 24, right: 24, top: 18, bottom: 18 }).show(ui, |ui| {
+        Frame::NONE.fill(t.base).inner_margin(theme::layout::page_margin(ui)).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             match self.page {
                 Page::Updates => views::packages::show(ui, &t, self),

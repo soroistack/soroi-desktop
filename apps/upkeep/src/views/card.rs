@@ -7,6 +7,7 @@ use crate::theme::parts;
 use crate::theme::{Theme, W};
 
 pub const HEIGHT: f32 = 124.0;
+pub const NARROW_HEIGHT: f32 = 92.0;
 pub const PAD: f32 = 16.0;
 pub const RADIUS: u8 = 10;
 

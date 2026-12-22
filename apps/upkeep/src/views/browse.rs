@@ -9,7 +9,7 @@ use eframe::egui::{
 
 use super::packages::{self, ROW_H, empty};
 use super::side::{fact, heading, section};
-use super::{note_card, repo_color, search_field};
+use super::{note_card, repo_color, search_field, table_and_side};
 use crate::app::{App, FIND_ID, Job};
 use crate::browse::{Details, Found, Scope};
 use crate::check::{Helper, Level, Note};
@@ -39,12 +39,14 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     ui.add_space(6.0);
     let rect = ui.available_rect_before_wrap();
     ui.allocate_rect(rect, Sense::hover());
-    let side_w = (rect.width() * 0.3).clamp(320.0, 420.0);
-    let side_r = Rect::from_min_max(pos2(rect.max.x - side_w, rect.min.y), rect.max);
-    let table_r = Rect::from_min_max(rect.min, pos2(side_r.min.x - 12.0, rect.max.y));
+    let (table_r, side_r) = table_and_side(rect, app.browse.table.selected.is_some());
     let mut acts = Vec::new();
-    table(ui, t, app, table_r, &mut acts);
-    side(ui, t, app, side_r, &mut acts);
+    if let Some(r) = table_r {
+        table(ui, t, app, r, &mut acts);
+    }
+    if let Some(r) = side_r {
+        side(ui, t, app, r, &mut acts);
+    }
     for a in acts {
         match a {
             Act::Open(url) => app.open(&url),
@@ -59,8 +61,15 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
 }
 
 fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
+    let narrow = ui.available_width() < 560.0;
+    let row = if narrow { Layout::left_to_right(Align::Center) } else { Layout::right_to_left(Align::Center) };
+    if narrow {
+        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::hover());
+        find(ui, t, app, r);
+        ui.add_space(4.0);
+    }
     let mut search_rect = Rect::NOTHING;
-    ui.allocate_ui_with_layout(vec2(ui.available_width(), 48.0), Layout::right_to_left(Align::Center), |ui| {
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), if narrow { 32.0 } else { 48.0 }), row, |ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
         let scopes = Scope::tabs();
         let labels: Vec<String> = scopes
@@ -75,13 +84,20 @@ fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
         if let Some(i) = parts::segmented(ui, t, "scopes", &refs, on) {
             app.browse.set_scope(scopes[i]);
         }
-        ui.add_space(6.0);
-        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::hover());
-        search_rect = r;
+        if !narrow {
+            ui.add_space(6.0);
+            search_rect = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::hover()).0;
+        }
     });
+    if !narrow {
+        find(ui, t, app, search_rect);
+    }
+}
+
+fn find(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     let b = &mut app.browse;
     let hint = if b.scope == Scope::Installed { "Filter installed packages" } else { search_what() };
-    if search_field(ui, t, search_rect, Id::unique(FIND_ID), &mut b.query, hint, &mut b.table.focus_search, b.searching) {
+    if search_field(ui, t, rect, Id::unique(FIND_ID), &mut b.query, hint, &mut b.table.focus_search, b.searching) {
         b.edited();
     }
 }
@@ -95,12 +111,20 @@ fn search_what() -> &'static str {
 }
 
 /// Left x and width of each column: dot, package, repo, version, votes or size, description.
+/// A narrow table leaves out the last two. They get no width.
 fn layout(rect: Rect) -> ([f32; 6], [f32; 6]) {
     let mut ws = [10.0, 200.0, super::repo_width(), 0.0, 56.0, 0.0];
     let fixed: f32 = ws.iter().sum::<f32>() + GAP * 5.0 + PAD * 2.0;
-    let rest = (rect.width() - fixed).max(0.0);
-    ws[3] = (rest * 0.3).clamp(130.0, 220.0);
-    ws[5] = (rest - ws[3]).max(40.0);
+    let rest = rect.width() - fixed;
+    if rest >= 170.0 {
+        ws[3] = (rest * 0.3).clamp(130.0, 220.0);
+        ws[5] = rest - ws[3];
+    } else {
+        ws[4] = 0.0;
+        let rest = rect.width() - 10.0 - ws[2] - GAP * 3.0 - PAD * 2.0;
+        ws[1] = rest * 0.55;
+        ws[3] = rest * 0.45;
+    }
     let mut xs = [0.0; 6];
     let mut x = rect.left() + PAD;
     for i in 0..6 {
@@ -122,7 +146,7 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect, acts: &mut Vec<Act>)
         (false, false) => "Votes",
     };
     let titles = ["", "Package", "Repo", "Version", num_title, "Description"];
-    for (i, title) in titles.iter().enumerate() {
+    for (i, title) in titles.iter().enumerate().filter(|(i, _)| ws[*i] > 0.0) {
         let y = head.center().y;
         if i == 4 {
             parts::text(&p, pos2(xs[i] + ws[i], y), Align2::RIGHT_CENTER, title, W::Medium, 12.0, t.subtle);
@@ -138,19 +162,24 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect, acts: &mut Vec<Act>)
     let q = b.query.trim().to_string();
     if installed_scope {
         match (&b.installed, &b.installed_error) {
-            (None, Some(e)) => return empty(ui, t, body, "Cannot read the installed packages", e),
+            (None, Some(e)) => {
+                empty(ui, t, body, "Cannot read the installed packages", e);
+                return;
+            }
             (None, None) => {
                 let from = match pm::get() {
                     pm::Backend::Brew => "From Homebrew.",
                     pm::Backend::Apt => "From the dpkg database.",
                     pm::Backend::Pacman => "From the pacman database.",
                 };
-                return empty(ui, t, body, "Reading the installed packages…", from);
+                empty(ui, t, body, "Reading the installed packages…", from);
+                return;
             }
             _ => {}
         }
     } else if q.is_empty() && b.searched.is_empty() {
-        return empty(ui, t, body, search_what(), "Type a name, or a word from the description.");
+        empty(ui, t, body, search_what(), "Type a name, or a word from the description.");
+        return;
     }
     if b.table.rows.is_empty() {
         if b.searching {
@@ -159,7 +188,8 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect, acts: &mut Vec<Act>)
                 pm::Backend::Apt => "The package lists.",
                 pm::Backend::Pacman => "The package database and the AUR.",
             };
-            return empty(ui, t, body, "Searching…", what);
+            empty(ui, t, body, "Searching…", what);
+            return;
         }
         let head = if installed_scope {
             format!("No installed package matches \u{201c}{q}\u{201d}")
@@ -170,7 +200,8 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect, acts: &mut Vec<Act>)
         };
         let aur_problem = b.problems.iter().find(|p| p.contains("AUR")).filter(|_| b.scope == Scope::Aur);
         let sub = aur_problem.map_or("Try fewer words, or another list.", String::as_str);
-        return empty(ui, t, body, &head, sub);
+        empty(ui, t, body, &head, sub);
+        return;
     }
 
     let selected = b.table.selected.clone();
@@ -242,7 +273,7 @@ pub fn installed_preview(ui: &mut Ui, t: &Theme, app: &App, rect: Rect) {
     let head = Rect::from_min_size(rect.min, vec2(rect.width(), HEAD_H));
     let (xs, ws) = layout(rect);
     let titles = ["", "Installed", "Repo", "Version", "Size", "Description"];
-    for (i, title) in titles.iter().enumerate() {
+    for (i, title) in titles.iter().enumerate().filter(|(i, _)| ws[*i] > 0.0) {
         let y = head.center().y;
         if i == 4 {
             parts::text(&p, pos2(xs[i] + ws[i], y), Align2::RIGHT_CENTER, title, W::Medium, 12.0, t.subtle);
@@ -335,6 +366,9 @@ fn paint_row(ui: &Ui, t: &Theme, r: Rect, f: &Found, on: bool, marked: bool, hov
     let g = p.layout_job(job);
     p.galley(pos2(xs[3], mid - g.size().y / 2.0), g, t.text);
 
+    if ws[5] == 0.0 {
+        return;
+    }
     let num = if installed_scope { format::size_short(f.size) } else { f.aur.as_ref().map(|a| a.votes.to_string()).unwrap_or_default() };
     parts::text(p, pos2(xs[4] + ws[4], mid), Align2::RIGHT_CENTER, &num, W::Mono, 12.0, t.subtle);
 
