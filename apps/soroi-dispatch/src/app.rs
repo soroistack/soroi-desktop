@@ -591,8 +591,10 @@ impl App {
     pub fn open_shot(&mut self, id: u64, p: &str, shots: &[String]) {
         if crate::model::is_command(p) {
             let cwd = self.task(id).map(|t| t.cwd.to_string_lossy().to_string()).unwrap_or_default();
+            // Your own shell runs it, so a PATH set in .bashrc works, like the one for pnpm.
             // The shell stays open after the command, so its output stays readable.
-            let line = format!("cd {} && {p}; exec \"${{SHELL:-sh}}\"", crate::resets::quote(&cwd));
+            let (cwd, command) = (crate::resets::quote(&cwd), crate::resets::quote(p));
+            let line = format!("cd {cwd} && \"${{SHELL:-sh}}\" -ic {command}; exec \"${{SHELL:-sh}}\"");
             match crate::resets::terminal(&line) {
                 Ok(term) => self.say(&format!("Running {} in {term}", format::line(p, 50))),
                 Err(e) => self.say(&e),

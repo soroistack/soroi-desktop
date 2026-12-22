@@ -367,10 +367,10 @@ fn previews(ui: &mut Ui, t: &Theme, shots: &[String], app: &mut App, id: u64) {
                     app.open_shot(id, p, shots);
                 }
             }
-            let shown = if p.starts_with('/') {
-                format::tilde(std::path::Path::new(p))
-            } else if crate::model::is_command(p) {
+            let shown = if crate::model::is_command(p) {
                 format!("$ {p}")
+            } else if p.starts_with('/') {
+                format::tilde(std::path::Path::new(p))
             } else {
                 p.clone()
             };

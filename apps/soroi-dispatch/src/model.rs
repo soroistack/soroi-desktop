@@ -1,3 +1,4 @@
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
 use serde_json::Value;
@@ -649,10 +650,15 @@ pub fn previews(text: &str) -> Vec<String> {
     text.lines().filter_map(preview_of).collect()
 }
 
-/// A preview line that is a shell command to run in a terminal, like `cargo run -p burrow`:
-/// not a link and not a file path.
+/// A preview line that is a shell command to run in a terminal, like `cargo run -p burrow` or
+/// `/home/me/start.sh --demo`: not a link, and not a path unless it starts with a program.
 pub fn is_command(preview: &str) -> bool {
-    !preview.contains("://") && !preview.starts_with(['/', '~'])
+    if preview.starts_with(['/', '~']) {
+        let program = format::expand(preview.split_whitespace().next().unwrap_or_default());
+        return program.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
+    }
+    // A command can have a link in it, like `BASE_URL=http://localhost:3104 pnpm dev`.
+    !preview.split_once("://").is_some_and(|(scheme, _)| scheme.chars().all(|c| c.is_ascii_alphanumeric()))
 }
 
 pub fn is_image(path: &str) -> bool {
@@ -763,6 +769,8 @@ mod tests {
         assert_eq!(previews("preview: `cargo run -p burrow`"), vec!["cargo run -p burrow"]);
         assert!(is_command("cargo run -p burrow"));
         assert!(!is_command("http://localhost:5173/x") && !is_command("/tmp/a.png"));
+        assert!(is_command("cd /tmp && BASE_URL=http://localhost:3104 pnpm dev"));
+        assert!(is_command("/bin/sh --demo") && !is_command("/etc/passwd") && !is_command("/tmp"));
         let text = "Fixed.\n**Ticket:** `KAA-50` Dispatch\nresult: done";
         assert_eq!(ticket(text).as_deref(), Some("KAA-50"));
         assert_eq!(without_marker(text), "Fixed.");
