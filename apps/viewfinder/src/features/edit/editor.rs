@@ -915,6 +915,7 @@ impl Editor {
             .order(egui::Order::Foreground)
             .pivot(Align2::CENTER_TOP)
             .fixed_pos(at)
+            .constrain_to(ctx.content_rect().shrink(12.0))
             .show(ctx, |ui| {
                 egui::Frame::NONE
                     .fill(t.surface)
