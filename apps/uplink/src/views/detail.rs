@@ -11,7 +11,7 @@ use crate::app::App;
 use crate::format;
 use crate::model::{Device, Entry, Kind, Security, Snapshot, State};
 use crate::theme::parts::{self, Btn, Icon};
-use crate::theme::{Theme, W, font};
+use crate::theme::{Theme, W, font, layout};
 
 const LABEL_W: f32 = 120.0;
 const ROW_H: f32 = 32.0;
@@ -343,12 +343,14 @@ fn signal_row(ui: &mut Ui, t: &Theme, signal: u8) {
 
 fn label_cell(ui: &mut Ui, t: &Theme, label: &str, sub: Option<&str>) {
     let h = if sub.is_some() { 44.0 } else { ROW_H };
+    let width = ui.available_width();
     let (r, _) = ui.allocate_exact_size(vec2(LABEL_W.max(260.0), h), Sense::hover());
     let p = ui.painter();
     match sub {
         Some(s) => {
             parts::text(p, pos2(r.min.x, r.center().y - 8.0), Align2::LEFT_CENTER, label, W::Medium, 13.0, t.text);
-            parts::text(p, pos2(r.min.x, r.center().y + 9.0), Align2::LEFT_CENTER, s, W::Medium, 11.0, t.muted);
+            let g = layout::cut(p, s, W::Medium, 11.0, t.muted, width - 100.0);
+            p.galley(pos2(r.min.x, r.center().y + 9.0 - g.size().y / 2.0), g, t.muted);
         }
         None => {
             parts::text(p, pos2(r.min.x, r.center().y), Align2::LEFT_CENTER, label, W::Medium, 12.0, t.muted);
@@ -393,7 +395,9 @@ fn dns_row(ui: &mut Ui, t: &Theme, edit: Option<&mut String>, s: &crate::model::
         acts.push(Act::SaveDns);
     }
     ui.add_space(8.0);
-    ui.allocate_ui_with_layout(vec2(ui.available_width(), 30.0), Layout::left_to_right(Align::Center), |ui| {
+    let row = vec2(ui.available_width(), 30.0);
+    let one_row = row.x >= 430.0;
+    ui.allocate_ui_with_layout(row, Layout::left_to_right(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         for (name, servers) in PRESETS {
             if chip(ui, t, name, text.as_str() == servers).on_hover_text(servers).clicked() {
@@ -403,16 +407,27 @@ fn dns_row(ui: &mut Ui, t: &Theme, edit: Option<&mut String>, s: &crate::model::
         if chip(ui, t, "Network", text.trim().is_empty()).on_hover_text("Use the DNS servers that DHCP gives").clicked() {
             text.clear();
         }
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if parts::button(ui, t, "Save", Btn::Primary, None, None).clicked() {
-                acts.push(Act::SaveDns);
-            }
-            if parts::button(ui, t, "Cancel", Btn::Ghost, None, None).clicked() {
-                acts.push(Act::EditDns(None));
-            }
-        });
+        if one_row {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| dns_buttons(ui, t, acts));
+        }
     });
+    if !one_row {
+        ui.add_space(4.0);
+        ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            dns_buttons(ui, t, acts);
+        });
+    }
     ui.add_space(6.0);
+}
+
+fn dns_buttons(ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>) {
+    if parts::button(ui, t, "Save", Btn::Primary, None, None).clicked() {
+        acts.push(Act::SaveDns);
+    }
+    if parts::button(ui, t, "Cancel", Btn::Ghost, None, None).clicked() {
+        acts.push(Act::EditDns(None));
+    }
 }
 
 fn chip(ui: &mut Ui, t: &Theme, label: &str, on: bool) -> eframe::egui::Response {
@@ -452,7 +467,7 @@ fn password_row(ui: &mut Ui, t: &Theme, secret: Option<&str>, acts: &mut Vec<Act
 
 fn wrapped(ui: &mut Ui, t: &Theme, msg: &str) {
     eframe::egui::Frame::NONE.inner_margin(Margin::symmetric(0, 6)).show(ui, |ui| {
-        ui.set_max_width(520.0);
+        ui.set_max_width(ui.available_width().min(520.0));
         ui.label(eframe::egui::RichText::new(msg).font(font(W::Medium, 13.0)).color(t.subtle));
     });
 }

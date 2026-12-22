@@ -533,6 +533,7 @@ impl App {
             .interactable(false)
             .show(ctx, |ui| {
                 ui.set_opacity(alpha);
+                ui.set_max_width(ctx.content_rect().width() - 24.0);
                 parts::float_frame(t).inner_margin(Margin { left: 14, right: 16, top: 10, bottom: 10 }).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         let p = ui.painter().clone();
@@ -541,7 +542,7 @@ impl App {
                         parts::icon(&p, r.center(), ic, 15.0, c);
                         ui.label(egui::RichText::new(&toast.title).font(theme::font(W::SemiBold, 13.0)).color(t.text));
                         if !toast.detail.is_empty() {
-                            ui.label(egui::RichText::new(&toast.detail).font(theme::font(W::Medium, 12.0)).color(t.subtle));
+                            ui.add(egui::Label::new(egui::RichText::new(&toast.detail).font(theme::font(W::Medium, 12.0)).color(t.subtle)).truncate());
                         }
                     });
                 });
@@ -596,7 +597,7 @@ impl eframe::App for App {
             ctx.request_repaint_after(Duration::from_millis(16));
         }
 
-        egui::Frame::NONE.fill(t.base).inner_margin(Margin { left: 24, right: 24, top: 18, bottom: 18 }).show(ui, |ui| {
+        egui::Frame::NONE.fill(t.base).inner_margin(theme::layout::page_margin(ui)).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             views::show(ui, &t, self);
         });

@@ -58,7 +58,7 @@ fn main() -> Result<(), String> {
         .with_title("Uplink")
         .with_app_id("uplink")
         .with_inner_size([1280.0, 820.0])
-        .with_min_inner_size([900.0, 580.0]);
+        .with_min_inner_size([480.0, 480.0]);
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);

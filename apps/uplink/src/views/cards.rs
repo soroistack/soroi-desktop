@@ -12,25 +12,36 @@ use crate::model::{Connectivity, Snapshot};
 use crate::theme::parts::{self, Icon};
 use crate::theme::{Theme, W, font};
 
-pub const HEIGHT: f32 = 116.0;
+const HEIGHT: f32 = 116.0;
+/// Cards narrower than this cut their numbers, so they go in two rows.
+const TWO_ROWS: f32 = 720.0;
 const PAD: f32 = 16.0;
 const RADIUS: u8 = 10;
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let w = ui.available_width();
     let gap = 12.0;
-    let weights = [1.0, 1.25, 1.25, 1.15];
-    let unit = (w - gap * 3.0) / weights.iter().sum::<f32>();
-    let (row, _) = ui.allocate_exact_size(vec2(w, HEIGHT), Sense::hover());
-    let mut x = row.min.x;
-    let rects: Vec<Rect> = weights
-        .iter()
-        .map(|k| {
-            let r = Rect::from_min_size(pos2(x, row.min.y), vec2(unit * k, HEIGHT));
-            x += unit * k + gap;
-            r
-        })
-        .collect();
+    let rects: Vec<Rect> = if w < TWO_ROWS {
+        let size = vec2((w - gap) / 2.0, 92.0);
+        // A low window keeps its height for the list: the traffic cards go.
+        let order: &[(f32, f32)] = if ui.available_height() < 560.0 { &[(0.0, 0.0), (1.0, 0.0)] } else { &[(0.0, 0.0), (0.0, 1.0), (1.0, 1.0), (1.0, 0.0)] };
+        let rows = if order.len() == 2 { 1.0 } else { 2.0 };
+        let (all, _) = ui.allocate_exact_size(vec2(w, rows * size.y + (rows - 1.0) * gap), Sense::hover());
+        order.iter().map(|(x, y)| Rect::from_min_size(all.min + vec2(x * (size.x + gap), y * (size.y + gap)), size)).collect()
+    } else {
+        let weights = [1.0, 1.25, 1.25, 1.15];
+        let unit = (w - gap * 3.0) / weights.iter().sum::<f32>();
+        let (row, _) = ui.allocate_exact_size(vec2(w, HEIGHT), Sense::hover());
+        let mut x = row.min.x;
+        weights
+            .iter()
+            .map(|k| {
+                let r = Rect::from_min_size(pos2(x, row.min.y), vec2(unit * k, HEIGHT));
+                x += unit * k + gap;
+                r
+            })
+            .collect()
+    };
     let Some(s) = &app.snap else {
         for r in rects {
             ui.painter().rect_filled(r, CornerRadius::same(RADIUS), t.surface);
@@ -40,9 +51,11 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let p = ui.painter().clone();
     internet(&p, t, rects[0], s);
     let peak = |q: &VecDeque<f32>| q.iter().copied().fold(0.0f32, f32::max) as f64;
-    traffic(&p, t, rects[1], "Download", Icon::Down, s.rx_rate, s.rx_total, peak(&app.hist.rx), &app.hist.rx, t.foam);
-    traffic(&p, t, rects[2], "Upload", Icon::Up, s.tx_rate, s.tx_total, peak(&app.hist.tx), &app.hist.tx, t.iris);
-    if let Some(ip) = address(ui, &p, t, rects[3], s) {
+    if let [_, down, up, _] = rects[..] {
+        traffic(&p, t, down, "Download", Icon::Down, s.rx_rate, s.rx_total, peak(&app.hist.rx), &app.hist.rx, t.foam);
+        traffic(&p, t, up, "Upload", Icon::Up, s.tx_rate, s.tx_total, peak(&app.hist.tx), &app.hist.tx, t.iris);
+    }
+    if let Some(ip) = address(ui, &p, t, rects[rects.len() - 1], s) {
         app.copied(ui.ctx(), &ip);
     }
 }
