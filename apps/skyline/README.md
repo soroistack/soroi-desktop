@@ -13,6 +13,8 @@ title, the tray, network, battery, brightness, notifications, volume and package
   right click opens its menu. When no other bar runs, Skyline is the tray watcher itself; when
   waybar still runs, it waits and takes over when waybar exits.
 - **Network**: Wi-Fi name and signal, or wired. Click to see the download and upload speed.
+  A notification tells you when the internet returns by itself after a minute or more. It stays quiet
+  when you disconnect yourself or join another network. Needs NetworkManager with connectivity checks on.
 - **Battery**: charge, charging, and time left (click to switch) with the level drawn in the icon.
 - **Brightness and volume**: scroll to change. Click the volume to mute.
 - **Notifications**: click for do not disturb, with Tidings or dunst; the count of waiting notifications shows while paused.

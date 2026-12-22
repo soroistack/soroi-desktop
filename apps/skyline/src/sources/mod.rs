@@ -7,6 +7,8 @@ pub mod mac;
 pub mod net;
 #[cfg(not(target_os = "macos"))]
 pub mod notify;
+#[cfg(not(target_os = "macos"))]
+pub mod online;
 pub mod system;
 pub mod updates;
 
@@ -73,6 +75,7 @@ pub fn start(settings: &Settings, tx: &Tx) -> Refresh {
     if settings.shows(Module::Network) {
         let tx = tx.clone();
         spawn("net", Box::new(move || net::run(tx)));
+        spawn("online", Box::new(online::run));
     }
     if settings.shows(Module::Volume) {
         let tx = tx.clone();
