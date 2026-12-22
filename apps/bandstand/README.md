@@ -1,0 +1,70 @@
+# Bandstand
+
+A small player for Spotify that you can use without a mouse. It controls the music on your Spotify
+Connect devices, or the Spotify client that runs on this computer. It does not play sound itself.
+
+![Bandstand plays a made-up song](docs/now.png)
+
+- **Now playing**: the cover, the controls, the volume and the queue. Enter skips to a song in the queue.
+- **Search**: songs and albums, as you type.
+- **Playlists and liked songs**: play from any song, save or remove one.
+- **Devices**: move the music to another computer, phone or speaker.
+- **Without a sign-in**, or without Premium, it controls the Spotify client on this computer
+  (over MPRIS, Linux only): play, pause, skip, seek, volume, shuffle and repeat.
+
+Bandstand uses only the official Spotify Web API. It is not made or approved by Spotify.
+
+## Connect Spotify
+
+Spotify wants each person to have their own client ID, and the owner needs Premium. Settings shows the steps:
+
+1. Create an app on the [Spotify dashboard](https://developer.spotify.com/dashboard) and tick Web API.
+2. Add the redirect URI `http://127.0.0.1:47615/callback` to it.
+3. Paste the client ID in Settings and press Connect. Agree in the browser.
+
+The client secret is not needed.
+
+## Keys
+
+? or F1 shows all shortcuts in the app.
+
+| Key            | Does                                             |
+| -------------- | ------------------------------------------------ |
+| Space          | Play or pause                                    |
+| N, B           | Next, previous                                   |
+| Left, Right    | Back or forward 5 seconds, 30 with Shift         |
+| -, +, M        | Volume down, up, mute                            |
+| S, R           | Shuffle, repeat                                  |
+| D              | Picks the device                                 |
+| Up, Down, J, K | Selects a song                                   |
+| Enter          | Plays it, or skips to it in the queue            |
+| Q              | Adds it to the queue                             |
+| L              | Saves it to the liked songs, or removes it       |
+| O              | Opens it in Spotify                              |
+| A              | In a search: songs or albums                     |
+| Ctrl 1, 2, 3, 4 | Now playing, Search, Liked songs, Settings      |
+| /, Ctrl F      | Search                                           |
+| P              | Picks a playlist                                 |
+| Ctrl R         | Loads the list again                             |
+| Esc            | Back                                             |
+
+## Files
+
+- `~/.config/bandstand/settings`: one `key=value` per line.
+
+  | Key             | Default  | Meaning                                       |
+  | --------------- | -------- | --------------------------------------------- |
+  | `theme`         | `system` | Color theme                                   |
+  | `client_id`     |          | Your client ID from the Spotify dashboard     |
+  | `crash_reports` | `true`   | Sends a report to Soroi Errors after a crash  |
+
+- `~/.local/share/bandstand/token`: the sign-in, readable only by you. Disconnect deletes it.
+
+Songs, playlists and covers stay in memory only.
+
+## Develop
+
+```
+cargo run -p bandstand -- --demo    # made-up songs, no network and no sound
+cargo test -p bandstand
+```

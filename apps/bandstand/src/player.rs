@@ -1,0 +1,225 @@
+//! The background thread that asks Spotify what plays and sends the commands. With a sign-in it uses the Web API.
+//! Without one, or when the Web API refuses, it uses the Spotify client on this computer.
+
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::time::{Duration, Instant};
+
+use eframe::egui;
+
+use crate::api::{Api, Error};
+use crate::local::Local;
+use crate::model::{Cmd, Event, Now};
+
+/// Spotify needs a moment before the player state shows a command.
+const SETTLE: Duration = Duration::from_millis(600);
+
+pub fn spawn(ctx: egui::Context, api: Option<Api>, tx: Sender<Event>) -> Sender<Cmd> {
+    let (cmd, rx) = channel();
+    std::thread::spawn(move || Player { api, local: None, uri: String::new(), out: Out { ctx, tx } }.run(rx));
+    cmd
+}
+
+#[derive(Clone)]
+struct Out {
+    ctx: egui::Context,
+    tx: Sender<Event>,
+}
+
+impl Out {
+    fn send(&self, e: Event) {
+        let _ = self.tx.send(e);
+        self.ctx.request_repaint();
+    }
+
+    fn failed(&self, title: &str, e: Error) {
+        self.send(match e {
+            Error::SignedOut => Event::SignedOut,
+            Error::NoDevice => Event::NoDevice(None),
+            e => Event::Failed { title: title.into(), detail: e.to_string() },
+        });
+    }
+}
+
+struct Player {
+    api: Option<Api>,
+    local: Option<Local>,
+    /// The song the queue belongs to.
+    uri: String,
+    out: Out,
+}
+
+/// Keeps only the last volume and the last seek of a burst, so a held key does not send 30 requests.
+fn thin(cmds: Vec<Cmd>) -> Vec<Cmd> {
+    let same = |a: &Cmd, b: &Cmd| matches!((a, b), (Cmd::Volume(_), Cmd::Volume(_)) | (Cmd::Seek(_), Cmd::Seek(_)));
+    (0..cmds.len()).filter(|&i| !cmds[i + 1..].iter().any(|c| same(&cmds[i], c))).map(|i| cmds[i].clone()).collect()
+}
+
+/// When to ask again: often while music plays, right after a song ends, and seldom when all is quiet.
+fn pause(now: Option<&Now>, web: bool) -> Duration {
+    match now {
+        _ if !web => Duration::from_secs(1),
+        Some(n) if n.playing => {
+            let left = n.track.as_ref().map_or(5000, |t| t.ms.saturating_sub(n.position()) + 400);
+            Duration::from_millis(left.clamp(1000, 5000))
+        }
+        _ => Duration::from_secs(15),
+    }
+}
+
+impl Player {
+    fn run(mut self, rx: Receiver<Cmd>) {
+        if let Some(api) = self.api.clone() {
+            let out = self.out.clone();
+            std::thread::spawn(move || match api.name() {
+                Ok(n) => out.send(Event::Name(n)),
+                Err(e) => out.failed("Cannot reach Spotify", e),
+            });
+        }
+        let mut next = Instant::now();
+        loop {
+            match rx.recv_timeout(next.saturating_duration_since(Instant::now())) {
+                Ok(first) => {
+                    let batch = std::iter::once(first).chain(rx.try_iter()).collect();
+                    for c in thin(batch) {
+                        if self.command(c) {
+                            next = Instant::now() + SETTLE;
+                        }
+                    }
+                }
+                Err(RecvTimeoutError::Timeout) => next = Instant::now() + self.poll(),
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+        }
+    }
+
+    /// Asks what plays, and tells the window. Returns the time to the next question.
+    fn poll(&mut self) -> Duration {
+        let mut web = false;
+        let mut now = None;
+        if let Some(api) = &self.api {
+            match api.now() {
+                Ok(n) => {
+                    web = n.is_some();
+                    now = n;
+                }
+                Err(Error::Wait(s)) => return Duration::from_secs(s.clamp(5, 60)),
+                Err(Error::SignedOut) => {
+                    self.api = None;
+                    self.out.send(Event::SignedOut);
+                }
+                // A short network gap is normal. The window keeps the last state.
+                Err(_) => return Duration::from_secs(5),
+            }
+        }
+        if now.is_none() {
+            now = self.local().and_then(Local::now);
+        }
+        let wait = pause(now.as_ref(), web || (self.api.is_some() && now.is_none()));
+        let now = now.unwrap_or_default();
+        let uri = now.track.as_ref().map(|t| t.uri.clone()).unwrap_or_default();
+        self.out.send(Event::Now(Box::new(now)));
+        if uri != self.uri {
+            self.uri = uri.clone();
+            if let Some(api) = self.api.clone().filter(|_| web) {
+                if let Ok(q) = api.queue() {
+                    self.out.send(Event::Queue(q));
+                }
+                if !uri.is_empty()
+                    && let Ok(on) = api.saved(&uri)
+                {
+                    self.out.send(Event::Saved { uri, on });
+                }
+            }
+        }
+        wait
+    }
+
+    /// The client on this computer. Looks again when it was not there or has quit.
+    fn local(&mut self) -> Option<&Local> {
+        if self.local.as_ref().is_none_or(|l| l.now().is_none()) {
+            self.local = Local::find();
+        }
+        self.local.as_ref()
+    }
+
+    /// Runs one command. Returns true when it changes what plays.
+    fn command(&mut self, c: Cmd) -> bool {
+        match c {
+            Cmd::LoadDevices | Cmd::LoadPlaylists | Cmd::Load { .. } | Cmd::Find { .. } => {
+                if let Some(api) = self.api.clone() {
+                    let out = self.out.clone();
+                    std::thread::spawn(move || load(&api, &out, c));
+                }
+                return false;
+            }
+            _ => {}
+        }
+        let result = match &self.api {
+            Some(api) => api.run(&c),
+            None => Err(Error::NoDevice),
+        };
+        let signed_in = self.api.is_some();
+        let result = match result {
+            // Free accounts, and a client that Spotify does not list as a device, still work over MPRIS.
+            Err(e @ (Error::Premium | Error::NoDevice)) => match self.local() {
+                Some(l) => l.run(&c).map_err(|text| if e == Error::Premium { e } else { Error::Other(text) }),
+                None if !signed_in => {
+                    Err(Error::Other("connect Spotify in Settings, or start the Spotify client".into()))
+                }
+                None => Err(e),
+            },
+            r => r,
+        };
+        match (result, c) {
+            (Ok(()), Cmd::Enqueue(t)) => {
+                self.uri.clear();
+                self.out.send(Event::Done { title: "In the queue".into(), detail: t.name });
+            }
+            (Ok(()), Cmd::Save { uri, on }) => self.out.send(Event::Saved { uri, on }),
+            (Ok(()), Cmd::Start(_) | Cmd::Shuffle(_) | Cmd::Repeat(_)) => self.uri.clear(),
+            (Ok(()), _) => {}
+            (Err(e), Cmd::Save { uri, on }) => {
+                self.out.send(Event::Saved { uri, on: !on });
+                self.out.failed("Not saved", e);
+            }
+            (Err(Error::NoDevice), Cmd::Start(s)) => self.out.send(Event::NoDevice(Some(s))),
+            (Err(e), _) => self.out.failed("Spotify did not do that", e),
+        }
+        true
+    }
+}
+
+fn load(api: &Api, out: &Out, c: Cmd) {
+    match c {
+        Cmd::LoadDevices => match api.devices() {
+            Ok(d) => out.send(Event::Devices(d)),
+            Err(e) => out.failed("Cannot load the devices", e),
+        },
+        Cmd::LoadPlaylists => match api.playlists() {
+            Ok(p) => out.send(Event::Playlists(p)),
+            Err(e) => out.failed("Cannot load the playlists", e),
+        },
+        Cmd::Load { key, offset } => match api.songs(&key, offset) {
+            Ok((tracks, total)) => out.send(Event::Songs { key, offset, tracks, total }),
+            Err(Error::SignedOut) => out.send(Event::SignedOut),
+            Err(e) => out.send(Event::SongsFailed { key, error: e.to_string() }),
+        },
+        Cmd::Find { id, text } => match api.find(&text) {
+            Ok((tracks, albums)) => out.send(Event::Found { id, tracks, albums }),
+            Err(Error::SignedOut) => out.send(Event::SignedOut),
+            Err(e) => out.send(Event::FindFailed { id, error: e.to_string() }),
+        },
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_burst_keeps_the_last_volume_and_every_skip() {
+        let burst = vec![Cmd::Volume(10), Cmd::Next, Cmd::Volume(20), Cmd::Next, Cmd::Volume(30)];
+        assert_eq!(thin(burst), vec![Cmd::Next, Cmd::Next, Cmd::Volume(30)]);
+    }
+}
