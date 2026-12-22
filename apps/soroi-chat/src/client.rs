@@ -1,0 +1,874 @@
+//! What the window shows: channels, messages, the open thread and the texts being written. It takes the
+//! worker's answers and live signals, and asks for what is missing.
+
+use std::collections::HashMap;
+
+use eframe::egui;
+
+use crate::account::Account;
+use crate::api::{ApiError, Outgoing};
+use crate::backend::{Load, Loaded, Msg, Worker, Write, Written, read_file};
+use crate::compose::{Composer, Upload, UploadState};
+use crate::emoji;
+use crate::live::Signal;
+use crate::model::{self, Attachment, CustomEmoji, Listed, Member, Message, Notice, Room, RoomInfo};
+use crate::notify::Note;
+use crate::pictures::Pictures;
+use crate::text;
+
+/// One page of messages on the server.
+const PAGE: usize = 50;
+const RECENT: usize = 27;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum View {
+    Room,
+    Activity,
+    Browse,
+}
+
+/// The loaded part of one channel. It stays in memory, so going back to a channel shows it at once.
+#[derive(Default)]
+pub struct Open {
+    pub info: Option<RoomInfo>,
+    pub list: Vec<Message>,
+    /// Older messages exist before this seq.
+    pub older: Option<i64>,
+    pub loaded: bool,
+    pub error: Option<String>,
+    /// Messages after this seq are below the "New" line.
+    pub line: Option<i64>,
+    marked: i64,
+    /// Loaded again since the person opened it.
+    fresh: bool,
+    /// Older messages came in on top, so the view must keep its place.
+    pub grew: bool,
+}
+
+pub struct Thread {
+    pub root: String,
+    pub first: Option<Message>,
+    pub replies: Vec<Message>,
+}
+
+/// A sent message that the server did not confirm yet.
+pub struct Pending {
+    pub out: Outgoing,
+    pub at: i64,
+    pub files: Vec<Attachment>,
+    pub failed: Option<String>,
+}
+
+/// The message picked with the keyboard.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cursor {
+    pub thread: bool,
+    pub id: String,
+}
+
+pub enum Effect {
+    Toast(String),
+    SignedOut,
+    /// A notification was clicked.
+    Focus,
+}
+
+pub struct Client {
+    pub worker: Worker,
+    pub account: Option<Account>,
+    pub demo: bool,
+    /// The id of the person who uses the app.
+    pub me: String,
+    pub members: Vec<Member>,
+    pub emojis: Vec<CustomEmoji>,
+    pub rooms: Vec<Room>,
+    pub rooms_loaded: bool,
+    pub all_rooms: Vec<Listed>,
+    pub activity: Vec<Notice>,
+    pub error: Option<String>,
+    pub view: View,
+    pub room: Option<String>,
+    pub open: HashMap<String, Open>,
+    pub thread: Option<Thread>,
+    pub pending: Vec<Pending>,
+    /// Texts being written, by channel id or thread root id.
+    pub composers: HashMap<String, Composer>,
+    pub cursor: Option<Cursor>,
+    pub online: bool,
+    pub focused: bool,
+    pub notifications: bool,
+    pub pictures: Pictures,
+    pub recent: Vec<String>,
+    /// The composer that gets the keyboard on the next frame.
+    pub focus: Option<String>,
+    /// Scrolls the open channel to its newest message.
+    pub to_bottom: bool,
+    loading: HashMap<Load, bool>,
+    /// The newest notice the app knows. Later ones give a notification.
+    notified: Option<i64>,
+    ticket: u64,
+    effects: Vec<Effect>,
+}
+
+impl Client {
+    pub fn new(worker: Worker, account: Option<Account>, demo: bool, notifications: bool) -> Client {
+        let recent = if demo { Vec::new() } else { emoji::load_recent() };
+        let mut c = Client {
+            worker,
+            account,
+            demo,
+            me: String::new(),
+            members: Vec::new(),
+            emojis: Vec::new(),
+            rooms: Vec::new(),
+            rooms_loaded: false,
+            all_rooms: Vec::new(),
+            activity: Vec::new(),
+            error: None,
+            view: View::Room,
+            room: None,
+            open: HashMap::new(),
+            thread: None,
+            pending: Vec::new(),
+            composers: HashMap::new(),
+            cursor: None,
+            online: true,
+            focused: true,
+            notifications,
+            pictures: Pictures::default(),
+            recent,
+            focus: None,
+            to_bottom: false,
+            loading: HashMap::new(),
+            notified: None,
+            ticket: 0,
+            effects: Vec::new(),
+        };
+        c.refresh();
+        c
+    }
+
+    fn refresh(&mut self) {
+        for l in [Load::Members, Load::Rooms, Load::Emojis, Load::Activity] {
+            self.load(l);
+        }
+        if let Some(id) = self.room.clone() {
+            self.load(Load::Room(id.clone()));
+            self.load(Load::Messages(id, None));
+        }
+        if let Some(t) = &self.thread {
+            self.load(Load::Thread(t.root.clone()));
+        }
+        if self.view == View::Browse {
+            self.load(Load::AllRooms);
+        }
+        self.pictures.trim();
+    }
+
+    /// Loads once at a time. A second request while one runs loads again after it.
+    pub fn load(&mut self, l: Load) {
+        match self.loading.get_mut(&l) {
+            Some(again) => *again = true,
+            None => {
+                self.loading.insert(l.clone(), false);
+                self.worker.load(l);
+            }
+        }
+    }
+
+    pub fn is_loading(&self, l: &Load) -> bool {
+        self.loading.contains_key(l)
+    }
+
+    pub fn member(&self, id: &str) -> Option<&Member> {
+        self.members.iter().find(|m| m.id == id)
+    }
+
+    pub fn name(&self, id: &str) -> String {
+        self.member(id).map_or("Someone".into(), |m| m.shown().to_string())
+    }
+
+    pub fn author(&self, m: &Message) -> String {
+        m.bot.clone().unwrap_or_else(|| self.name(&m.author))
+    }
+
+    /// "design-review", or the names in a direct message.
+    pub fn title(&self, direct: bool, name: &str, people: &[String]) -> String {
+        if !direct {
+            return name.to_string();
+        }
+        let others: Vec<String> = people.iter().filter(|p| **p != self.me).map(|p| self.name(p)).collect();
+        if others.is_empty() {
+            "Notes to yourself".into()
+        } else {
+            others.join(", ")
+        }
+    }
+
+    pub fn room_title(&self, r: &Room) -> String {
+        self.title(r.direct, &r.name, &r.people)
+    }
+
+    pub fn current(&self) -> Option<&Open> {
+        self.open.get(self.room.as_ref()?)
+    }
+
+    pub fn can_write(&self) -> bool {
+        self.current()
+            .and_then(|o| o.info.as_ref())
+            .is_some_and(|i| !i.archived && (i.joined || i.direct))
+    }
+
+    /// A loaded message of the open channel or thread.
+    pub fn message(&self, id: &str) -> Option<&Message> {
+        let t = self.thread.as_ref();
+        let list = self.current().map(|o| o.list.iter()).into_iter().flatten();
+        list.chain(t.and_then(|t| t.first.as_ref()))
+            .chain(t.map(|t| t.replies.iter()).into_iter().flatten())
+            .find(|m| m.id == id)
+    }
+
+    fn change(&mut self, id: &str, f: impl Fn(&mut Message)) {
+        for o in self.open.values_mut() {
+            o.list.iter_mut().filter(|m| m.id == id).for_each(&f);
+        }
+        if let Some(t) = &mut self.thread {
+            t.first.iter_mut().chain(&mut t.replies).filter(|m| m.id == id).for_each(&f);
+        }
+    }
+
+    pub fn open_room(&mut self, id: &str) {
+        self.view = View::Room;
+        self.focus = Some(id.to_string());
+        self.to_bottom = true;
+        self.cursor = None;
+        if self.room.as_deref() == Some(id) {
+            return;
+        }
+        self.thread = None;
+        self.room = Some(id.to_string());
+        let o = self.open.entry(id.to_string()).or_default();
+        o.line = None;
+        o.fresh = false;
+        o.error = None;
+        self.pictures.trim();
+        self.load(Load::Room(id.to_string()));
+        self.load(Load::Messages(id.to_string(), None));
+    }
+
+    pub fn open_thread(&mut self, room: &str, root: &str) {
+        self.open_room(room);
+        if self.thread.as_ref().is_none_or(|t| t.root != root) {
+            let first = self.current().and_then(|o| o.list.iter().find(|m| m.id == root)).cloned();
+            self.thread = Some(Thread {
+                root: root.into(),
+                first,
+                replies: Vec::new(),
+            });
+        }
+        self.to_bottom = false;
+        self.focus = Some(root.to_string());
+        self.load(Load::Thread(root.to_string()));
+    }
+
+    pub fn close_thread(&mut self) {
+        self.thread = None;
+        self.cursor = None;
+        self.focus = self.room.clone();
+    }
+
+    pub fn show(&mut self, view: View) {
+        self.view = view;
+        self.cursor = None;
+        self.load(if view == View::Browse { Load::AllRooms } else { Load::Activity });
+    }
+
+    pub fn load_older(&mut self) {
+        let Some(id) = self.room.clone() else { return };
+        if let Some(before) = self.current().and_then(|o| o.older) {
+            self.load(Load::Messages(id, Some(before)));
+        }
+    }
+
+    /// The next channel in the sidebar order, or the next one with unread messages.
+    pub fn step(&mut self, down: bool, unread: bool) {
+        let n = self.rooms.len();
+        let at = self.rooms.iter().position(|r| Some(&r.id) == self.room.as_ref());
+        let next = (1..=n)
+            .map(|i| match (at, down) {
+                (Some(at), true) => (at + i) % n,
+                (Some(at), false) => (at + n - i) % n,
+                (None, true) => i - 1,
+                (None, false) => n - i,
+            })
+            .find(|i| !unread || self.rooms[*i].unread);
+        if let Some(id) = next.map(|i| self.rooms[i].id.clone()) {
+            self.open_room(&id);
+        }
+    }
+
+    /// Moves the keyboard to another message. Past the newest one it goes back to the composer.
+    pub fn move_cursor(&mut self, up: bool) {
+        let thread = self.cursor.as_ref().map_or(self.thread.is_some(), |c| c.thread);
+        let ids: Vec<&String> = match (&self.thread, thread) {
+            (Some(t), true) => t.first.iter().chain(&t.replies).map(|m| &m.id).collect(),
+            _ => self
+                .current()
+                .map_or(Vec::new(), |o| o.list.iter().filter(|m| !m.deleted).map(|m| &m.id).collect()),
+        };
+        let at = self.cursor.as_ref().and_then(|c| ids.iter().position(|id| **id == c.id));
+        let next = match (at, up) {
+            (None, _) => ids.len().checked_sub(1),
+            (Some(i), true) => Some(i.saturating_sub(1)),
+            (Some(i), false) => (i + 1 < ids.len()).then_some(i + 1),
+        };
+        self.cursor = next.map(|i| Cursor {
+            thread,
+            id: ids[i].clone(),
+        });
+        if self.cursor.is_none() {
+            self.focus = self.key(thread);
+        }
+    }
+
+    /// The composer of the channel, or of the thread.
+    pub fn key(&self, thread: bool) -> Option<String> {
+        if thread {
+            self.thread.as_ref().map(|t| t.root.clone())
+        } else {
+            self.room.clone()
+        }
+    }
+
+    fn toast(&mut self, s: impl Into<String>) {
+        self.effects.push(Effect::Toast(s.into()));
+    }
+
+    pub fn send(&mut self, key: &str) {
+        let Some(room) = self.room.clone() else { return };
+        let Some(c) = self.composers.get_mut(key) else { return };
+        if let Some(id) = c.editing.clone() {
+            let body = c.text.trim().to_string();
+            if body.is_empty() {
+                return self.toast("Write something, or delete the message.");
+            }
+            c.stop_editing();
+            self.change(&id, |m| {
+                m.body = body.clone();
+                m.edited = true;
+            });
+            return self.worker.write(Write::Edit(id, body));
+        }
+        if c.is_empty() {
+            return;
+        }
+        if c.uploading() {
+            return self.toast("The files are still uploading.");
+        }
+        let done = std::mem::take(c);
+        let files: Vec<Attachment> = done
+            .files
+            .into_iter()
+            .filter_map(|f| match f.state {
+                UploadState::Done(a) => Some(a),
+                UploadState::Uploading => None,
+            })
+            .collect();
+        let out = Outgoing {
+            id: model::new_id(),
+            parent: (key != room).then(|| key.to_string()),
+            room,
+            body: done.text.trim().to_string(),
+            files: files.iter().map(|f| f.id.clone()).collect(),
+        };
+        self.worker.write(Write::Send(out.clone()));
+        self.to_bottom = out.parent.is_none();
+        self.pending.push(Pending {
+            out,
+            at: model::now_ms(),
+            files,
+            failed: None,
+        });
+    }
+
+    pub fn retry(&mut self, id: &str) {
+        if let Some(p) = self.pending.iter_mut().find(|p| p.out.id == id) {
+            p.failed = None;
+            self.worker.write(Write::Send(p.out.clone()));
+        }
+    }
+
+    pub fn start_edit(&mut self, id: &str) {
+        let Some(m) = self.message(id).filter(|m| m.author == self.me && m.bot.is_none() && !m.deleted) else {
+            return self.toast("You can only edit your own messages.");
+        };
+        let body = text::decode_mentions(&m.body, &|id| self.member(id).map(|p| p.label().to_string()));
+        let in_thread = self.thread.as_ref().is_some_and(|t| m.parent.as_ref() == Some(&t.root));
+        let Some(key) = self.key(in_thread) else { return };
+        let c = self.composers.entry(key.clone()).or_default();
+        if c.editing.is_none() {
+            c.kept = std::mem::take(&mut c.text);
+        }
+        c.editing = Some(id.to_string());
+        c.select = Some(body.len()..body.len());
+        c.text = body;
+        self.cursor = None;
+        self.focus = Some(key);
+    }
+
+    pub fn can_delete(&self, m: &Message) -> bool {
+        !m.deleted && (m.author == self.me || self.member(&self.me).is_some_and(|p| p.admin))
+    }
+
+    pub fn delete(&mut self, id: &str) {
+        self.cursor = None;
+        self.worker.write(Write::Delete(id.to_string()));
+    }
+
+    pub fn react(&mut self, id: &str, emoji: &str) {
+        let Some(m) = self.message(id).filter(|m| !m.deleted) else { return };
+        let on = !m.reactions.iter().any(|r| r.emoji == emoji && r.users.contains(&self.me));
+        let me = self.me.clone();
+        self.change(id, |m| model::react(&mut m.reactions, &me, emoji, on));
+        self.worker.write(Write::React(id.to_string(), emoji.to_string(), on));
+        if on {
+            self.used(emoji);
+        }
+    }
+
+    pub fn used(&mut self, emoji: &str) {
+        self.recent.retain(|e| e != emoji);
+        self.recent.insert(0, emoji.to_string());
+        self.recent.truncate(RECENT);
+        if !self.demo {
+            emoji::save_recent(&self.recent);
+        }
+    }
+
+    pub fn attach(&mut self, key: &str, name: String, bytes: Vec<u8>) {
+        let Some(room) = self.room.clone() else { return };
+        self.ticket += 1;
+        let c = self.composers.entry(key.to_string()).or_default();
+        if c.editing.is_some() {
+            return self.toast("Finish editing first. An edit changes only the text.");
+        }
+        c.files.push(Upload {
+            ticket: self.ticket,
+            name: name.clone(),
+            size: bytes.len() as u64,
+            state: UploadState::Uploading,
+        });
+        self.worker.upload(self.ticket, room, name, bytes);
+    }
+
+    pub fn attach_paths(&mut self, key: &str, paths: &[std::path::PathBuf]) {
+        for p in paths {
+            match read_file(p) {
+                Ok((name, bytes)) => self.attach(key, name, bytes),
+                Err(e) => self.toast(e),
+            }
+        }
+    }
+
+    /// Marks the channel on screen as read, and moves the "New" line when the window loses the focus.
+    pub fn tick(&mut self, focused: bool) {
+        let left = self.focused && !focused;
+        self.focused = focused;
+        for path in self.pictures.take_wanted() {
+            self.worker.picture(&path);
+        }
+        if self.view != View::Room {
+            return;
+        }
+        let Some(id) = self.room.clone() else { return };
+        let replies = self.thread.iter().flat_map(|t| &t.replies).map(|m| m.seq).max().unwrap_or(0);
+        let Some(o) = self.open.get_mut(&id) else { return };
+        if left && o.fresh {
+            o.line = Some(o.marked);
+        }
+        let joined = o.info.as_ref().is_some_and(|i| i.joined);
+        if !focused || !o.fresh || !joined {
+            return;
+        }
+        let newest = o.list.iter().map(|m| m.seq.max(m.last_reply_seq)).max().unwrap_or(0).max(replies);
+        if newest > o.marked {
+            o.marked = newest;
+            self.worker.write(Write::MarkRead(id.clone(), newest));
+            self.clear_unread(&id);
+        }
+    }
+
+    fn clear_unread(&mut self, id: &str) {
+        if let Some(r) = self.rooms.iter_mut().find(|r| r.id == id) {
+            r.unread = false;
+            r.notices = 0;
+        }
+    }
+
+    fn reading(&self, room: &str) -> bool {
+        self.focused && self.view == View::Room && self.room.as_deref() == Some(room)
+    }
+
+    /// Takes everything the worker sent since the last frame.
+    pub fn take(&mut self, ctx: &egui::Context) -> Vec<Effect> {
+        while let Ok(msg) = self.worker.rx.try_recv() {
+            match msg {
+                Msg::Loaded(l, result) => {
+                    let again = self.loading.remove(&l).unwrap_or(false);
+                    match result {
+                        Ok(data) => self.loaded(&l, data),
+                        Err(ApiError::Unauthorized) => self.effects.push(Effect::SignedOut),
+                        Err(e) => self.not_loaded(&l, e),
+                    }
+                    if again {
+                        self.load(l);
+                    }
+                }
+                Msg::Written(_, Err(ApiError::Unauthorized)) => self.effects.push(Effect::SignedOut),
+                Msg::Written(w, Ok(done)) => self.written(w, done),
+                Msg::Written(w, Err(e)) => self.not_written(w, e),
+                Msg::Live(s) => self.signal(s),
+                Msg::Picture(path, result) => self.pictures.put(ctx, path, result),
+                Msg::Uploaded(ticket, result) => self.uploaded(ticket, result),
+                Msg::Picked(key, Ok(paths)) => self.attach_paths(&key, &paths),
+                Msg::Picked(_, Err(e)) | Msg::Toast(e) => self.toast(e),
+                Msg::Clicked(room, thread) => {
+                    match thread {
+                        Some(root) => self.open_thread(&room, &root),
+                        None => self.open_room(&room),
+                    }
+                    self.effects.push(Effect::Focus);
+                }
+            }
+        }
+        std::mem::take(&mut self.effects)
+    }
+
+    fn uploaded(&mut self, ticket: u64, result: Result<Attachment, ApiError>) {
+        // The person may have removed the file meanwhile.
+        for c in self.composers.values_mut() {
+            let Some(i) = c.files.iter().position(|f| f.ticket == ticket) else {
+                continue;
+            };
+            match result {
+                Ok(a) => c.files[i].state = UploadState::Done(a),
+                Err(e) => {
+                    let name = c.files.remove(i).name;
+                    self.toast(format!("{name} did not upload. {e}"));
+                }
+            }
+            return;
+        }
+    }
+
+    fn loaded(&mut self, l: &Load, data: Loaded) {
+        match data {
+            Loaded::Rooms(rooms) => {
+                self.rooms = rooms;
+                self.rooms_loaded = true;
+                self.error = None;
+                if let Some(id) = self.room.clone()
+                    && self.reading(&id)
+                {
+                    self.clear_unread(&id);
+                }
+                if self.room.is_none()
+                    && let Some(id) = self.rooms.first().map(|r| r.id.clone())
+                {
+                    self.open_room(&id);
+                }
+            }
+            Loaded::Room(info) => {
+                let o = self.open.entry(info.id.clone()).or_default();
+                o.line = o.line.or(Some(info.last_read));
+                o.marked = o.marked.max(info.last_read);
+                o.info = Some(info);
+            }
+            Loaded::Messages((page, cursor)) => {
+                let Load::Messages(room, before) = l else { return };
+                let o = self.open.entry(room.clone()).or_default();
+                let first = page.first().map(|m| m.seq);
+                let was = o.list.first().map(|m| m.seq);
+                model::merge(&mut o.list, page, *before, cursor.is_none());
+                if o.list.first().map(|m| m.seq) == first || first.is_none() {
+                    o.older = cursor;
+                }
+                o.grew |= before.is_some() && was.is_some_and(|w| o.list.first().is_some_and(|m| m.seq < w));
+                o.loaded = true;
+                o.error = None;
+                o.fresh |= before.is_none() && o.info.is_some();
+            }
+            Loaded::Thread(first, replies) => {
+                if let Some(t) = self.thread.as_mut().filter(|t| t.root == first.id) {
+                    t.first = Some(first);
+                    t.replies = replies;
+                }
+            }
+            Loaded::Members(list) => {
+                if self.demo {
+                    self.me = crate::demo::ME.into();
+                } else if let Some(a) = &self.account {
+                    let mine = list.iter().find(|m| m.email.eq_ignore_ascii_case(&a.email));
+                    self.me = mine.map_or(String::new(), |m| m.id.clone());
+                }
+                self.members = list;
+            }
+            Loaded::Emojis(list) => self.emojis = list,
+            Loaded::AllRooms(list) => self.all_rooms = list,
+            Loaded::Activity(list) => {
+                self.activity = list;
+                self.notify();
+            }
+        }
+        let room = self.room.clone();
+        let open = |id: &str| self.open.get(id);
+        self.pending.retain(|p| {
+            let list = open(&p.out.room).is_some_and(|o| o.list.iter().any(|m| m.id == p.out.id));
+            let thread =
+                room.as_ref() == Some(&p.out.room) && self.thread.as_ref().is_some_and(|t| t.replies.iter().any(|m| m.id == p.out.id));
+            !list && !thread
+        });
+    }
+
+    fn not_loaded(&mut self, l: &Load, e: ApiError) {
+        match l {
+            Load::Rooms if !self.rooms_loaded => self.error = Some(e.to_string()),
+            Load::Room(id) | Load::Messages(id, None) => {
+                if let Some(o) = self.open.get_mut(id).filter(|o| !o.loaded) {
+                    o.error = Some(e.to_string());
+                }
+            }
+            // The next live signal or connection loads these again.
+            _ => eprintln!("soroi-chat: {l:?}: {e}"),
+        }
+    }
+
+    /// Desktop notifications for new mentions and direct messages.
+    fn notify(&mut self) {
+        let newest = self.activity.iter().map(|n| n.message.seq).max().unwrap_or(0);
+        let Some(known) = self.notified.replace(newest.max(self.notified.unwrap_or(0))) else {
+            return;
+        };
+        if !self.notifications {
+            return;
+        }
+        let new: Vec<&Notice> = self
+            .activity
+            .iter()
+            .filter(|n| n.message.seq > known && (n.mentioned || n.direct) && n.message.author != self.me && !self.reading(&n.message.room))
+            .collect();
+        for (i, n) in new.iter().take(4).enumerate() {
+            let m = &n.message;
+            let who = self.author(m);
+            let mut note = Note {
+                app: "Chat",
+                icon: "soroi-chat",
+                title: if n.direct { who } else { format!("{who} in #{}", n.room_name) },
+                body: self.preview(m, 200),
+                actions: vec![("default", "Open")],
+            };
+            if i == 3 && new.len() > 4 {
+                note.title = format!("{} more messages for you", new.len() - 3);
+                note.body = "They are in Activity.".into();
+            }
+            self.worker.notify(note, m.room.clone(), m.parent.clone());
+        }
+    }
+
+    /// The text of a message on one line. A message with only files names them.
+    pub fn preview(&self, m: &Message, max: usize) -> String {
+        let plain = text::plain(&m.body, &|id| self.name(id))
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        if plain.is_empty() {
+            return m.files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join(", ");
+        }
+        if plain.chars().count() <= max {
+            plain
+        } else {
+            plain.chars().take(max).collect::<String>() + "…"
+        }
+    }
+
+    fn signal(&mut self, s: Signal) {
+        match s {
+            Signal::Online => {
+                self.online = true;
+                self.refresh();
+            }
+            Signal::Offline => self.online = false,
+            Signal::Unauthorized => self.effects.push(Effect::SignedOut),
+            Signal::Message { room, id, parent } => {
+                self.load(Load::Rooms);
+                self.load(Load::Activity);
+                if self
+                    .thread
+                    .as_ref()
+                    .is_some_and(|t| t.root == id || parent.as_ref() == Some(&t.root))
+                {
+                    let root = parent.clone().unwrap_or(id.clone());
+                    self.load(Load::Thread(root));
+                }
+                if self.room.as_ref() != Some(&room) {
+                    return;
+                }
+                // A reply changes the count under its first message.
+                let changed = parent.unwrap_or(id);
+                let list = self.open.get(&room).map_or(&[][..], |o| &o.list);
+                let old = list.iter().rev().position(|m| m.id == changed).filter(|i| *i >= PAGE);
+                let before = old.map(|i| list[list.len() - 1 - i].seq + 1);
+                self.load(Load::Messages(room, before));
+            }
+            Signal::Room { room } => {
+                self.load(Load::Rooms);
+                if self.room.as_ref() == Some(&room) {
+                    self.load(Load::Room(room));
+                }
+                if self.view == View::Browse {
+                    self.load(Load::AllRooms);
+                }
+            }
+            Signal::Read => self.load(Load::Rooms),
+            Signal::Emojis => self.load(Load::Emojis),
+        }
+    }
+
+    fn written(&mut self, w: Write, done: Written) {
+        match (w, done) {
+            (Write::Send(_), Written::Message(m)) => {
+                self.pending.retain(|p| p.out.id != m.id);
+                let list = match &m.parent {
+                    None => self.open.get_mut(&m.room).map(|o| &mut o.list),
+                    Some(root) => self.thread.as_mut().filter(|t| t.root == *root).map(|t| &mut t.replies),
+                };
+                if let Some(list) = list.filter(|l| !l.iter().any(|x| x.id == m.id)) {
+                    list.push(*m);
+                    list.sort_by_key(|m| m.seq);
+                }
+            }
+            (Write::Edit(..), Written::Message(m)) => self.change(&m.id.clone(), |old| {
+                old.body = m.body.clone();
+                old.edited = m.edited;
+            }),
+            (Write::React(id, ..), Written::Reactions(list)) => self.change(&id, |m| m.reactions = list.clone()),
+            (Write::Join(id), _) => {
+                self.load(Load::Rooms);
+                self.load(Load::Room(id));
+                self.load(Load::AllRooms);
+            }
+            (Write::Leave(id), _) => {
+                self.load(Load::Rooms);
+                self.load(Load::Room(id));
+                self.load(Load::AllRooms);
+            }
+            (_, Written::Room(id)) => {
+                self.load(Load::Rooms);
+                self.open_room(&id);
+            }
+            _ => {}
+        }
+    }
+
+    fn not_written(&mut self, w: Write, e: ApiError) {
+        match w {
+            Write::Send(out) => {
+                if let Some(p) = self.pending.iter_mut().find(|p| p.out.id == out.id) {
+                    p.failed = Some(e.to_string());
+                }
+            }
+            Write::MarkRead(..) => eprintln!("soroi-chat: mark read: {e}"),
+            _ => {
+                // Shows what the server has instead of the change that did not go through.
+                self.toast(e.to_string());
+                self.refresh();
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use super::*;
+    use crate::demo::Demo;
+
+    /// Runs the app's logic against the demo chats until `ok` holds.
+    fn until(c: &mut Client, what: &str, ok: impl Fn(&Client) -> bool) {
+        let ctx = egui::Context::default();
+        let start = Instant::now();
+        while !ok(c) {
+            assert!(start.elapsed() < Duration::from_secs(5), "{what}");
+            c.take(&ctx);
+            c.tick(true);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn client() -> Client {
+        let worker = Worker::new(&egui::Context::default(), |out| {
+            std::sync::Arc::new(Demo::new(move |s| {
+                out.send(Msg::Live(s));
+            }))
+        });
+        let mut c = Client::new(worker, None, true, false);
+        until(&mut c, "loads", |c| !c.me.is_empty() && c.current().is_some_and(|o| o.fresh));
+        c
+    }
+
+    fn room(c: &Client, id: &str) -> Room {
+        c.rooms.iter().find(|r| r.id == id).cloned().unwrap()
+    }
+
+    #[test]
+    fn reads_writes_and_answers() {
+        let mut c = client();
+        assert_eq!(room(&c, "demo-liis").notices, 1);
+        c.open_room("demo-liis");
+        until(&mut c, "opening reads the messages", |c| room(c, "demo-liis").notices == 0);
+        assert!(
+            c.current()
+                .unwrap()
+                .line
+                .is_some_and(|l| c.current().unwrap().list.last().unwrap().seq > l)
+        );
+
+        c.composers.entry("demo-liis".into()).or_default().text = "Yes, **both** please".into();
+        c.send("demo-liis");
+        assert_eq!(c.pending.len(), 1);
+        until(&mut c, "the message is sent", |c| c.pending.is_empty());
+        assert_eq!(c.current().unwrap().list.last().unwrap().body, "Yes, **both** please");
+        c.open_room("demo-general");
+        until(&mut c, "the answer counts as unread", |c| room(c, "demo-liis").notices == 1);
+    }
+
+    #[test]
+    fn edits_reacts_and_opens_threads() {
+        let mut c = client();
+        c.open_room("demo-design");
+        until(&mut c, "loads the channel", |c| {
+            c.current().is_some_and(|o| o.list.iter().any(|m| m.replies > 0))
+        });
+        let root = c.current().unwrap().list.iter().find(|m| m.replies > 0).unwrap().id.clone();
+        c.open_thread("demo-design", &root);
+        until(&mut c, "loads the thread", |c| c.thread.as_ref().unwrap().replies.len() == 3);
+
+        let mine = c.thread.as_ref().unwrap().replies[0].id.clone();
+        c.start_edit(&mine);
+        c.composers.get_mut(&root).unwrap().text = "@Liis Saar thanks".into();
+        c.send(&root);
+        until(&mut c, "the server encodes the mention", |c| {
+            c.message(&mine).unwrap().body.starts_with("<@")
+        });
+
+        c.react(&root, "🎉");
+        c.react(&root, "👍");
+        until(&mut c, "one reaction goes and one comes", |c| {
+            let list = &c.message(&root).unwrap().reactions;
+            list.iter()
+                .map(|r| (r.emoji.as_str(), r.users.len()))
+                .eq([("👍", 1), ("✨", 1), ("🎉", 1)])
+        });
+    }
+}

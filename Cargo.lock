@@ -7391,6 +7391,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "soroi-chat"
+version = "0.1.0"
+dependencies = [
+ "arboard",
+ "chrono",
+ "dirs",
+ "eframe",
+ "image",
+ "png",
+ "serde_json",
+ "soroi-desktop-theme",
+ "ureq",
+ "zbus",
+]
+
+[[package]]
 name = "soroi-desktop-brightness"
 version = "0.1.0"
 

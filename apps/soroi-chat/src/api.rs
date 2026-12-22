@@ -1,0 +1,370 @@
+//! The Soroi Chat web API: tRPC over HTTP with superjson bodies, plus files. Every request carries the
+//! desktop API token (`ch_…`, bound to one workspace) as `Authorization: Bearer`.
+
+use std::time::Duration;
+
+use serde_json::{Value, json};
+
+use crate::model::{Attachment, CustomEmoji, Listed, Member, Message, Notice, Reaction, Room, RoomInfo, list};
+
+/// The server takes files up to 50 MB.
+pub const MAX_FILE: u64 = 50 * 1024 * 1024;
+
+const CALL: Duration = Duration::from_secs(30);
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum ApiError {
+    /// The token is wrong, expired or revoked. The app asks the person to connect again.
+    Unauthorized,
+    Network(String),
+    Server(String),
+}
+
+impl std::fmt::Display for ApiError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ApiError::Unauthorized => write!(f, "Connect to Soroi again."),
+            ApiError::Network(e) => write!(f, "No connection: {e}"),
+            ApiError::Server(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+pub type Result<T> = std::result::Result<T, ApiError>;
+
+/// A page of messages and the seq to read older ones from.
+pub type Page = (Vec<Message>, Option<i64>);
+
+#[derive(Clone, Debug, Default)]
+pub struct Outgoing {
+    pub id: String,
+    pub room: String,
+    pub parent: Option<String>,
+    pub body: String,
+    pub files: Vec<String>,
+}
+
+/// The calls the app needs. The server and the demo answer them.
+pub trait Chat: Send + Sync {
+    fn rooms(&self) -> Result<Vec<Room>>;
+    fn room(&self, id: &str) -> Result<RoomInfo>;
+    fn all_rooms(&self) -> Result<Vec<Listed>>;
+    fn members(&self) -> Result<Vec<Member>>;
+    fn emojis(&self) -> Result<Vec<CustomEmoji>>;
+    fn messages(&self, room: &str, before: Option<i64>) -> Result<Page>;
+    fn thread(&self, root: &str) -> Result<(Message, Vec<Message>)>;
+    /// The newest mentions, direct messages and thread replies for the person.
+    fn activity(&self) -> Result<Vec<Notice>>;
+    fn send(&self, out: &Outgoing) -> Result<Message>;
+    fn edit(&self, id: &str, body: &str) -> Result<Message>;
+    fn delete(&self, id: &str) -> Result<()>;
+    fn react(&self, message: &str, emoji: &str, on: bool) -> Result<Vec<Reaction>>;
+    fn mark_read(&self, room: &str, seq: i64) -> Result<()>;
+    fn create_room(&self, name: &str, topic: &str) -> Result<String>;
+    fn join(&self, room: &str) -> Result<()>;
+    fn leave(&self, room: &str) -> Result<()>;
+    fn open_direct(&self, user: &str) -> Result<String>;
+    fn upload(&self, room: &str, name: &str, bytes: &[u8], size: Option<(u32, u32)>) -> Result<Attachment>;
+    /// The bytes behind a path like `/api/files/<id>`.
+    fn bytes(&self, path: &str) -> Result<Vec<u8>>;
+}
+
+#[derive(Clone)]
+pub struct Api {
+    pub base: String,
+    token: String,
+    agent: ureq::Agent,
+}
+
+fn percent_encode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() * 3);
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// Reads a tRPC response: `{ result: { data: { json } } }` or `{ error: { json: { message, data: { code } } } }`.
+fn trpc_result(status: u16, body: &str) -> Result<Value> {
+    if status == 401 {
+        return Err(ApiError::Unauthorized);
+    }
+    let v: Value = serde_json::from_str(body).map_err(|_| ApiError::Server(format!("The server answered {status}.")))?;
+    if let Some(err) = v.get("error") {
+        let err = err.get("json").unwrap_or(err);
+        if err["data"]["code"] == "UNAUTHORIZED" {
+            return Err(ApiError::Unauthorized);
+        }
+        return Err(ApiError::Server(
+            err["message"].as_str().unwrap_or("The request failed.").to_string(),
+        ));
+    }
+    Ok(v["result"]["data"]["json"].clone())
+}
+
+fn network(e: ureq::Error) -> ApiError {
+    ApiError::Network(e.to_string())
+}
+
+impl Api {
+    pub fn new(base: &str, token: &str) -> Api {
+        let config = ureq::Agent::config_builder()
+            .timeout_connect(Some(Duration::from_secs(10)))
+            .timeout_recv_response(Some(Duration::from_secs(30)))
+            .http_status_as_error(false)
+            .build();
+        Api {
+            base: base.trim_end_matches('/').to_string(),
+            token: token.to_string(),
+            agent: ureq::Agent::new_with_config(config),
+        }
+    }
+
+    fn auth(&self) -> String {
+        format!("Bearer {}", self.token)
+    }
+
+    fn query(&self, path: &str, input: Option<Value>) -> Result<Value> {
+        let mut url = format!("{}/api/trpc/{path}", self.base);
+        if let Some(input) = input {
+            url.push_str("?input=");
+            url.push_str(&percent_encode(&json!({ "json": input }).to_string()));
+        }
+        let req = self.agent.get(&url).header("Authorization", self.auth());
+        let mut resp = req.config().timeout_global(Some(CALL)).build().call().map_err(network)?;
+        let status = resp.status().as_u16();
+        trpc_result(status, &resp.body_mut().read_to_string().map_err(network)?)
+    }
+
+    fn mutate(&self, path: &str, input: Value) -> Result<Value> {
+        let mut resp = self
+            .agent
+            .post(format!("{}/api/trpc/{path}", self.base))
+            .header("Authorization", self.auth())
+            .header("Content-Type", "application/json")
+            .config()
+            .timeout_global(Some(CALL))
+            .build()
+            .send(json!({ "json": input }).to_string())
+            .map_err(network)?;
+        let status = resp.status().as_u16();
+        trpc_result(status, &resp.body_mut().read_to_string().map_err(network)?)
+    }
+
+    /// Opens the stream of live events. It stays open until the server or the network ends it.
+    pub fn events(&self) -> Result<impl std::io::Read + use<>> {
+        let url = format!("{}/api/events", self.base);
+        let resp = self
+            .agent
+            .get(&url)
+            .header("Authorization", self.auth())
+            .header("Accept", "text/event-stream")
+            .call()
+            .map_err(network)?;
+        match resp.status().as_u16() {
+            200 => Ok(resp.into_body().into_reader()),
+            401 => Err(ApiError::Unauthorized),
+            s => Err(ApiError::Server(format!("The server answered {s}."))),
+        }
+    }
+}
+
+impl Chat for Api {
+    fn rooms(&self) -> Result<Vec<Room>> {
+        let v = self.query("channels.sidebar", None)?;
+        let mut rooms = list(&v["channels"], Room::of);
+        rooms.extend(list(&v["directs"], Room::of));
+        Ok(rooms)
+    }
+
+    fn room(&self, id: &str) -> Result<RoomInfo> {
+        Ok(RoomInfo::of(&self.query("channels.get", Some(json!({ "channelId": id })))?))
+    }
+
+    fn all_rooms(&self) -> Result<Vec<Listed>> {
+        Ok(list(&self.query("channels.browse", None)?, Listed::of))
+    }
+
+    fn members(&self) -> Result<Vec<Member>> {
+        Ok(list(&self.query("members.list", None)?, Member::of))
+    }
+
+    fn emojis(&self) -> Result<Vec<CustomEmoji>> {
+        Ok(list(&self.query("emojis.list", None)?, CustomEmoji::of))
+    }
+
+    fn messages(&self, room: &str, before: Option<i64>) -> Result<Page> {
+        let v = self.query("messages.list", Some(json!({ "channelId": room, "cursor": before })))?;
+        Ok((list(&v["messages"], Message::of), v["olderCursor"].as_i64()))
+    }
+
+    fn thread(&self, root: &str) -> Result<(Message, Vec<Message>)> {
+        let v = self.query("messages.thread", Some(json!({ "rootId": root })))?;
+        Ok((Message::of(&v["root"]), list(&v["replies"], Message::of)))
+    }
+
+    fn activity(&self) -> Result<Vec<Notice>> {
+        Ok(list(&self.query("messages.activity", Some(json!({})))?["items"], Notice::of))
+    }
+
+    fn send(&self, out: &Outgoing) -> Result<Message> {
+        let input = json!({ "id": out.id, "channelId": out.room, "parentId": out.parent, "body": out.body, "attachmentIds": out.files });
+        Ok(Message::of(&self.mutate("messages.send", input)?))
+    }
+
+    fn edit(&self, id: &str, body: &str) -> Result<Message> {
+        Ok(Message::of(&self.mutate("messages.edit", json!({ "id": id, "body": body }))?))
+    }
+
+    fn delete(&self, id: &str) -> Result<()> {
+        self.mutate("messages.delete", json!({ "id": id })).map(|_| ())
+    }
+
+    fn react(&self, message: &str, emoji: &str, on: bool) -> Result<Vec<Reaction>> {
+        Ok(list(
+            &self.mutate("emojis.react", json!({ "messageId": message, "emoji": emoji, "on": on }))?,
+            Reaction::of,
+        ))
+    }
+
+    fn mark_read(&self, room: &str, seq: i64) -> Result<()> {
+        self.mutate("channels.markRead", json!({ "channelId": room, "seq": seq }))
+            .map(|_| ())
+    }
+
+    fn create_room(&self, name: &str, topic: &str) -> Result<String> {
+        let v = self.mutate("channels.create", json!({ "name": name, "topic": topic }))?;
+        Ok(v["id"].as_str().unwrap_or("").to_string())
+    }
+
+    fn join(&self, room: &str) -> Result<()> {
+        self.mutate("channels.join", json!({ "channelId": room })).map(|_| ())
+    }
+
+    fn leave(&self, room: &str) -> Result<()> {
+        self.mutate("channels.leave", json!({ "channelId": room })).map(|_| ())
+    }
+
+    fn open_direct(&self, user: &str) -> Result<String> {
+        let v = self.mutate("channels.openDirect", json!({ "userId": user }))?;
+        Ok(v["id"].as_str().unwrap_or("").to_string())
+    }
+
+    fn upload(&self, room: &str, name: &str, bytes: &[u8], size: Option<(u32, u32)>) -> Result<Attachment> {
+        let mut req = self
+            .agent
+            .post(format!("{}/api/files", self.base))
+            .header("Authorization", self.auth())
+            .header("Content-Type", crate::files::mime(name))
+            .header("x-channel-id", room)
+            .header("x-file-name", percent_encode(name));
+        if let Some((w, h)) = size {
+            req = req.header("x-width", w.to_string()).header("x-height", h.to_string());
+        }
+        let mut resp = req.send(bytes).map_err(network)?;
+        let status = resp.status().as_u16();
+        let text = resp.body_mut().read_to_string().map_err(network)?;
+        if status == 401 {
+            return Err(ApiError::Unauthorized);
+        }
+        let v: Value = serde_json::from_str(&text).map_err(|_| ApiError::Server(format!("The server answered {status}.")))?;
+        if status != 200 {
+            return Err(ApiError::Server(v["message"].as_str().unwrap_or("The upload failed.").to_string()));
+        }
+        Ok(Attachment::of(&v))
+    }
+
+    fn bytes(&self, path: &str) -> Result<Vec<u8>> {
+        let mut resp = self
+            .agent
+            .get(format!("{}{path}", self.base))
+            .header("Authorization", self.auth())
+            .call()
+            .map_err(network)?;
+        match resp.status().as_u16() {
+            200 => resp.body_mut().with_config().limit(MAX_FILE + 1024).read_to_vec().map_err(network),
+            401 => Err(ApiError::Unauthorized),
+            404 => Err(ApiError::Server("The file is gone.".into())),
+            s => Err(ApiError::Server(format!("The server answered {s}."))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_trpc_answers() {
+        assert_eq!(trpc_result(401, ""), Err(ApiError::Unauthorized));
+        let err = r#"{"error":{"json":{"message":"No such channel.","data":{"code":"NOT_FOUND"}}}}"#;
+        assert_eq!(trpc_result(404, err), Err(ApiError::Server("No such channel.".into())));
+        assert_eq!(trpc_result(200, r#"{"result":{"data":{"json":{"ok":true}}}}"#).unwrap()["ok"], true);
+    }
+
+    /// Runs against a local Chat server: SOROI_CHAT_TEST_URL and SOROI_CHAT_TEST_TOKEN.
+    #[test]
+    #[ignore = "needs a running Chat server"]
+    fn live() {
+        let var = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("{k} is not set"));
+        let api = Api::new(&var("SOROI_CHAT_TEST_URL"), &var("SOROI_CHAT_TEST_TOKEN"));
+        let (tx, rx) = std::sync::mpsc::channel();
+        crate::live::spawn(api.clone(), move |s| tx.send(s).is_ok());
+        assert_eq!(rx.recv_timeout(Duration::from_secs(10)).unwrap(), crate::live::Signal::Online);
+
+        let rooms = api.rooms().unwrap();
+        let general = rooms.iter().find(|r| r.name == "general").unwrap();
+        assert!(!api.members().unwrap().is_empty());
+        let out = Outgoing {
+            id: crate::model::new_id(),
+            room: general.id.clone(),
+            body: "**Live** test".into(),
+            ..Default::default()
+        };
+        let sent = api.send(&out).unwrap();
+        assert_eq!(api.send(&out).unwrap().seq, sent.seq, "a resent id is stored once");
+        let event = rx.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert!(
+            matches!(&event, crate::live::Signal::Message { room, .. } if *room == general.id),
+            "{event:?}"
+        );
+
+        let on = api.react(&sent.id, "👍", true).unwrap();
+        assert_eq!(on[0].emoji, "👍");
+        assert!(api.edit(&sent.id, "Changed").unwrap().edited);
+        let reply = Outgoing {
+            id: crate::model::new_id(),
+            parent: Some(sent.id.clone()),
+            body: "A reply".into(),
+            ..out.clone()
+        };
+        api.send(&reply).unwrap();
+        assert_eq!(api.thread(&sent.id).unwrap().1.len(), 1);
+
+        let png = include_bytes!("../assets/icons/soroi-chat-32.png");
+        let file = api.upload(&general.id, "täpp 1.png", png, Some((32, 32))).unwrap();
+        assert!(file.is_image());
+        let with_file = Outgoing {
+            id: crate::model::new_id(),
+            body: String::new(),
+            files: vec![file.id.clone()],
+            ..out.clone()
+        };
+        assert_eq!(api.send(&with_file).unwrap().files[0].name, "täpp 1.png");
+        assert_eq!(api.bytes(&format!("/api/files/{}", file.id)).unwrap(), png);
+        assert!(!api.bytes("/emoji/noto-17/s/1f44d.webp").unwrap().is_empty());
+
+        let (page, _) = api.messages(&general.id, None).unwrap();
+        assert!(page.iter().any(|m| m.id == sent.id && m.replies == 1));
+        api.mark_read(&general.id, page.last().unwrap().seq).unwrap();
+        for m in [&with_file.id, &reply.id, &sent.id] {
+            api.delete(m).unwrap();
+        }
+        api.activity().unwrap();
+        api.all_rooms().unwrap();
+    }
+}
