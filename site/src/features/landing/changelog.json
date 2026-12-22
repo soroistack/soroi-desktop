@@ -98,6 +98,16 @@
   ],
   "beacon": [
     {
+      "version": "0.7.0",
+      "date": "2026-12-22",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add emoji picker to Beacon"
+        }
+      ]
+    },
+    {
       "version": "0.6.2",
       "date": "2026-12-18",
       "changes": []
