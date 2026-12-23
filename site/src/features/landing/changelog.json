@@ -202,6 +202,18 @@
       ]
     }
   ],
+  "bough": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add Bough, a git graph app"
+        }
+      ]
+    }
+  ],
   "burrow": [
     {
       "version": "0.15.0",
@@ -1592,6 +1604,60 @@
     }
   ],
   "soroi-dispatch": [
+    {
+      "version": "0.31.2",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Move a Dispatch card to needs you on a result line while a background server still runs"
+        }
+      ]
+    },
+    {
+      "version": "0.31.1",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Keep the focus on the next card when you mark a task done under the Dispatch live graph"
+        }
+      ]
+    },
+    {
+      "version": "0.31.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show every tool call as a dot in the Dispatch live graph and keep it moving on other screens"
+        }
+      ]
+    },
+    {
+      "version": "0.30.0",
+      "date": "2026-12-22",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show the done column as a live graph in Dispatch"
+        }
+      ]
+    },
+    {
+      "version": "0.29.1",
+      "date": "2026-12-22",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Run previews that start with a script path or hold a link as commands in Dispatch"
+        },
+        {
+          "kind": "fix",
+          "text": "Set the Soroi issue of a done card to Done again"
+        }
+      ]
+    },
     {
       "version": "0.29.0",
       "date": "2026-12-22",
@@ -3032,6 +3098,16 @@
     }
   ],
   "standby": [
+    {
+      "version": "0.5.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add keep awake switch to Standby"
+        }
+      ]
+    },
     {
       "version": "0.4.2",
       "date": "2026-12-15",

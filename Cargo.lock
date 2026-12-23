@@ -895,6 +895,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "bough"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "eframe",
+ "libc",
+ "png",
+ "soroi-desktop-report",
+ "soroi-desktop-theme",
+]
+
+[[package]]
 name = "brotli-decompressor"
 version = "6.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7431,7 +7443,7 @@ dependencies = [
 
 [[package]]
 name = "soroi-dispatch"
-version = "0.29.0"
+version = "0.31.2"
 dependencies = [
  "arboard",
  "dirs",
@@ -7730,7 +7742,7 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
 name = "standby"
-version = "0.4.2"
+version = "0.5.0"
 dependencies = [
  "dirs",
  "eframe",

@@ -147,6 +147,15 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     writes: true,
     keys: [{ key: "theme", default: "system" }, CRASH_REPORTS],
   },
+  bough: {
+    file: "~/.config/bough/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      CRASH_REPORTS,
+      { key: "recent", default: "", meaning: "One line per repository you opened, newest first. Bough keeps the last 12." },
+    ],
+  },
   moorings: {
     file: "~/.config/moorings/settings",
     writes: true,
@@ -240,6 +249,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
         default: "7",
         meaning: "Days a card stays in Done before Dispatch cleans up after the task and deletes the card: `0`, `1`, `3`, `7` or `14`. `0`: never.",
       },
+      { key: "done_graph", default: "false", meaning: "Shows the live graph instead of the cards in the Done column. `v` on the board sets it." },
       {
         key: "config_dir",
         default: "",

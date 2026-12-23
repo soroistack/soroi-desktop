@@ -1,4 +1,4 @@
-use eframe::egui::{Align2, Sense, Ui, pos2, vec2};
+use eframe::egui::{Align2, Rect, Sense, Ui, UiBuilder, pos2, vec2};
 
 use super::{card, clipped, note};
 use crate::app::App;
@@ -22,6 +22,9 @@ fn hint(step: Step) -> &'static str {
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let Some(snap) = app.snap.clone() else { return };
     card(ui, t, Icon::Moon, "When idle", "Timers since the last key press or mouse move", |ui| {
+        if cfg!(not(target_os = "macos")) {
+            keep_awake(ui, t, app, snap.awake);
+        }
         header(ui, t, snap.on_ac);
         let live = app.live().map(|c| c.idle).unwrap_or_default();
         // macOS has timers for the screen and for sleep only.
@@ -33,12 +36,12 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             clipped(ui, pos2(r.min.x, r.center().y + 10.0), hint(step), W::Medium, 11.5, t.muted, text_w);
             for src in Source::ALL {
                 let x = if src == Source::Plugged { r.max.x - 2.0 * COL - GAP } else { r.max.x - COL };
-                let cell = eframe::egui::Rect::from_min_size(pos2(x, r.center().y - 15.0), vec2(COL, 30.0));
+                let cell = Rect::from_min_size(pos2(x, r.center().y - 15.0), vec2(COL, 30.0));
                 let secs = app.draft.idle.get(step, src);
                 let changed = secs != live.get(step, src);
                 let free = app.busy.is_none();
                 let dir = ui
-                    .scope_builder(eframe::egui::UiBuilder::new().max_rect(cell), |ui| {
+                    .scope_builder(UiBuilder::new().max_rect(cell), |ui| {
                         parts::stepper(ui, t, &duration(secs), free && secs != 30, free && secs != 0, changed, COL)
                     })
                     .inner;
@@ -60,6 +63,19 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         let first = if snap.idle_file { "" } else { " Standby creates it on Apply." };
         note(ui, t, &format!("Saved in {shown}. Your general block and other listeners stay.{first}"), None);
     });
+}
+
+fn keep_awake(ui: &mut Ui, t: &Theme, app: &mut App, on: bool) {
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::hover());
+    let hint = if on { "Timers are paused until you turn this off, log out or restart" } else { "Pauses all timers below, for a game or a film" };
+    let text_w = r.width() - 34.0 - GAP;
+    clipped(ui, pos2(r.min.x, r.center().y - 8.0), "Keep awake", W::Medium, 13.0, t.text, text_w);
+    clipped(ui, pos2(r.min.x, r.center().y + 10.0), hint, W::Medium, 11.5, if on { t.gold } else { t.muted }, text_w);
+    let at = Rect::from_center_size(pos2(r.max.x - 17.0, r.center().y), vec2(34.0, 20.0));
+    if ui.scope_builder(UiBuilder::new().max_rect(at), |ui| parts::switch(ui, t, on)).inner.clicked() {
+        app.keep_awake(ui.ctx(), !on);
+    }
+    ui.add_space(26.0);
 }
 
 fn header(ui: &mut Ui, t: &Theme, on_ac: Option<bool>) {
