@@ -3800,6 +3800,16 @@
   ],
   "upkeep": [
     {
+      "version": "0.14.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
+    {
       "version": "0.13.0",
       "date": "2026-12-23",
       "changes": [
