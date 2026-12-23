@@ -249,6 +249,50 @@ impl Api {
         Ok((list("tracks").iter().filter_map(track).collect(), list("albums").iter().map(collection).collect()))
     }
 
+    /// What played last: each song's album, and the URI it played from.
+    pub fn recent(&self) -> Result<Vec<(String, Collection)>> {
+        let v = self.get("/me/player/recently-played?limit=50")?;
+        let from = |x: &Value| {
+            let uri = text(&x["context"]["uri"]);
+            (if uri.ends_with(":collection") { LIKED.into() } else { uri }, collection(&x["track"]["album"]))
+        };
+        Ok(v["items"].as_array().map_or(Vec::new(), |a| a.iter().map(from).collect()))
+    }
+
+    /// The person's top songs of the last 4 weeks.
+    pub fn top_songs(&self) -> Result<Vec<Track>> {
+        let v = self.get("/me/top/tracks?time_range=short_term&limit=20")?;
+        Ok(v["items"].as_array().map_or(Vec::new(), |a| a.iter().filter_map(track).collect()))
+    }
+
+    pub fn top_artists(&self) -> Result<Vec<Collection>> {
+        let v = self.get("/me/top/artists?time_range=medium_term&limit=12")?;
+        Ok(v["items"].as_array().map_or(Vec::new(), |a| a.iter().map(collection).collect()))
+    }
+
+    /// The 2 newest records of each artist, newest first. It costs one request per artist.
+    pub fn latest(&self, artists: &[Collection]) -> Result<Vec<Collection>> {
+        let mut out: Vec<(String, Collection)> = Vec::new();
+        for a in artists {
+            let id = a.uri.rsplit(':').next().unwrap_or("");
+            let v = self.get(&format!("/artists/{id}/albums?include_groups=album,single&limit=10"))?;
+            let dated = |x: &Value| (text(&x["release_date"]), collection(x));
+            let mut all: Vec<_> = v["items"].as_array().map_or(Vec::new(), |i| i.iter().map(dated).collect());
+            all.sort_by(|a, b| b.0.cmp(&a.0));
+            all.truncate(2);
+            all.retain(|(_, c)| !out.iter().any(|(_, o)| o.uri == c.uri));
+            out.extend(all);
+        }
+        out.sort_by(|a, b| b.0.cmp(&a.0));
+        Ok(out.into_iter().map(|(_, c)| c).collect())
+    }
+
+    /// Albums that came out in the last two weeks.
+    pub fn new_albums(&self) -> Result<Vec<Collection>> {
+        let v = self.get("/search?type=album&limit=10&q=tag%3Anew")?;
+        Ok(v["albums"]["items"].as_array().map_or(Vec::new(), |a| a.iter().map(collection).collect()))
+    }
+
     pub fn saved(&self, uri: &str) -> Result<bool> {
         Ok(self.get(&format!("/me/library/contains?uris={}", encode(uri)))?[0] == true)
     }
@@ -309,6 +353,7 @@ fn art(images: &Value) -> Art {
     let Some(all) = images.as_array() else { return Art::default() };
     Art {
         small: all.last().map_or(String::new(), |i| text(&i["url"])),
+        mid: all.get(1).or(all.first()).map_or(String::new(), |i| text(&i["url"])),
         large: all.first().map_or(String::new(), |i| text(&i["url"])),
     }
 }
@@ -332,7 +377,7 @@ fn track(v: &Value) -> Option<Track> {
     })
 }
 
-/// A playlist or an album.
+/// A playlist, an album or an artist.
 fn collection(v: &Value) -> Collection {
     let owner = &v["owner"]["display_name"];
     let count = [&v["total_tracks"], &v["items"]["total"], &v["tracks"]["total"]];
@@ -462,6 +507,18 @@ mod tests {
         let (api, _seen) = fake(vec![signed_in(), ("200 OK", page.to_string())]);
         let (tracks, total) = api.songs("spotify:playlist:p1", 0).unwrap();
         assert_eq!((tracks.len(), total, tracks[1].name.as_str()), (2, 2, "Two"));
+    }
+
+    #[test]
+    fn the_newest_records_come_first() {
+        let album = |id: &str, date: &str| json!({ "uri": id, "name": id, "release_date": date });
+        let a = json!({ "items": [album("old", "2019"), album("a1", "2026-10-02"), album("a2", "2025-01")] });
+        let b = json!({ "items": [album("a1", "2026-10-02"), album("b1", "2026-11-20")] });
+        let (api, seen) = fake(vec![signed_in(), ("200 OK", a.to_string()), ("200 OK", b.to_string())]);
+        let artist = |uri: &str| Collection { uri: uri.into(), ..Default::default() };
+        let got = api.latest(&[artist("spotify:artist:x"), artist("spotify:artist:y")]).unwrap();
+        assert_eq!(got.iter().map(|c| c.uri.as_str()).collect::<Vec<_>>(), ["b1", "a1", "a2"]);
+        assert!(seen.join().unwrap()[2].starts_with("GET /artists/y/albums?"));
     }
 
     #[test]

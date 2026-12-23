@@ -7,6 +7,8 @@ pub const LIKED: &str = "liked";
 pub struct Art {
     /// For rows, about 64 px.
     pub small: String,
+    /// For the tiles of the home page, about 300 px.
+    pub mid: String,
     /// For the big cover, up to 640 px.
     pub large: String,
 }
@@ -21,7 +23,7 @@ pub struct Track {
     pub ms: u64,
 }
 
-/// A playlist or an album.
+/// A playlist, an album or an artist.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Collection {
     pub uri: String,
@@ -173,6 +175,7 @@ pub enum Cmd {
     },
     LoadDevices,
     LoadPlaylists,
+    LoadHome,
     /// Loads the songs of a list from `offset` on.
     Load {
         key: String,
@@ -185,12 +188,26 @@ pub enum Cmd {
     },
 }
 
+/// One part of the home page.
+#[derive(Clone, Debug)]
+pub enum Shelf {
+    /// The album of each song that played, newest first, with the URI it played from.
+    Recent(Vec<(String, Collection)>),
+    Songs(Vec<Track>),
+    Artists(Vec<Collection>),
+    Latest(Vec<Collection>),
+    New(Vec<Collection>),
+}
+
 #[derive(Clone, Debug)]
 pub enum Event {
     Now(Box<Now>),
     Queue(Vec<Track>),
     Devices(Vec<Device>),
     Playlists(Vec<Collection>),
+    Home(Shelf),
+    /// The home page stops here. The shelves that came before stay.
+    HomeFailed(String),
     Songs {
         key: String,
         offset: usize,

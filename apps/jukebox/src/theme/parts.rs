@@ -38,6 +38,7 @@ pub fn fit(p: &Painter, s: &str, w: W, size: f32, max: f32) -> String {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
+    Home,
     Check,
     X,
     Back,
@@ -162,6 +163,10 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
             line(&[(2.0, 12.0), (8.5, 12.0)]);
             line(&[(12.0, 7.6), (12.0, 12.8)]);
             line(&[(9.4, 10.2), (14.6, 10.2)]);
+        }
+        Icon::Home => {
+            line(&[(2.5, 7.6), (8.0, 2.8), (13.5, 7.6)]);
+            line(&[(4.0, 6.6), (4.0, 13.2), (12.0, 13.2), (12.0, 6.6)]);
         }
         Icon::Search => {
             p.circle_stroke(pt(7.0, 7.0), 4.25 * k, st);

@@ -19,7 +19,7 @@ pub const REDIRECT: &str = "http://127.0.0.1:47615/callback";
 const ADDRESS: &str = "127.0.0.1:47615";
 pub const DASHBOARD: &str = "https://developer.spotify.com/dashboard";
 const SCOPES: &str = "user-read-playback-state user-modify-playback-state playlist-read-private \
-playlist-read-collaborative user-library-read user-library-modify";
+playlist-read-collaborative user-library-read user-library-modify user-read-recently-played user-top-read";
 
 pub type Outcome = Result<Token, String>;
 

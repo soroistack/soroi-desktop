@@ -66,7 +66,7 @@ mod linux {
             name,
             artists: artists.join(", "),
             album: text(m.get("xesam:album")),
-            art: Art { small: art.clone(), large: art },
+            art: Art { small: art.clone(), mid: art.clone(), large: art },
             ms: number(m.get("mpris:length")) / 1000,
         })
     }

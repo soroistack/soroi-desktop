@@ -6,7 +6,7 @@ use eframe::egui::{self, Align2, Id, Key as K, Margin, Modifiers, Order, Sense, 
 
 use crate::api::Api;
 use crate::art::Covers;
-use crate::model::{Cmd, Collection, Device, Event, LIKED, Now, Start, Track};
+use crate::model::{Cmd, Collection, Device, Event, LIKED, Now, Shelf, Start, Track};
 use crate::settings::Settings;
 use crate::theme::parts::{self, Icon};
 use crate::theme::{self, Choice, Palette, Theme, W};
@@ -14,6 +14,7 @@ use crate::{auth, demo, player, views};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Page {
+    Home,
     Now,
     Search,
     /// The liked songs, a playlist or an album, by its key.
@@ -39,11 +40,12 @@ impl Options {
                 "--demo" => o.demo = true,
                 "--page" => {
                     o.page = Some(match value()?.as_str() {
+                        "home" => Page::Home,
                         "now" => Page::Now,
                         "search" => Page::Search,
                         "liked" => Page::List(LIKED.into()),
                         "settings" => Page::Settings,
-                        _ => return Err("--page is now, search, liked or settings".into()),
+                        _ => return Err("--page is home, now, search, liked or settings".into()),
                     })
                 }
                 _ => return Err(format!("unknown argument {a}")),
@@ -67,6 +69,42 @@ pub struct Songs {
     pub total: usize,
     pub loading: bool,
     pub error: Option<String>,
+}
+
+/// The home page. A part is None until it loads.
+#[derive(Default)]
+pub struct Home {
+    asked: bool,
+    recent: Option<Vec<(String, Collection)>>,
+    pub songs: Option<Vec<Track>>,
+    pub artists: Option<Vec<Collection>>,
+    pub latest: Option<Vec<Collection>>,
+    pub new: Option<Vec<Collection>>,
+    pub error: Option<String>,
+    /// What the last frame showed, row by row, each with the middle of its x range.
+    pub grid: Vec<Vec<(f32, Spot)>>,
+}
+
+/// A thing on the home page to open or play.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Spot {
+    /// The number of a top song.
+    Song(usize),
+    Tile(Collection),
+}
+
+/// The number of the spot to the right (`dx`), or the closest one in a row below (`dy`).
+fn step(grid: &[Vec<(f32, Spot)>], pick: usize, dx: isize, dy: isize) -> usize {
+    let mut first = 0;
+    let starts = grid.iter().map(|r| (first, first += r.len()).0).collect::<Vec<usize>>();
+    let Some(row) = starts.iter().rposition(|&s| s <= pick) else { return 0 };
+    let to = row.saturating_add_signed(dy).min(grid.len() - 1);
+    if to == row {
+        return pick.saturating_add_signed(dx).min(first - 1);
+    }
+    let x = grid[row][pick - starts[row]].0;
+    let far = |i: &usize| (grid[to][*i].0 - x).abs();
+    starts[to] + (0..grid[to].len()).min_by(|a, b| far(a).total_cmp(&far(b))).unwrap_or(0)
 }
 
 #[derive(Default)]
@@ -116,6 +154,7 @@ pub struct App {
     pub playlists: Vec<Collection>,
     pub album: Option<Collection>,
     pub lists: HashMap<String, Songs>,
+    pub home: Home,
     /// Songs known to be in the liked songs.
     pub saved: HashSet<String>,
     pub search: Search,
@@ -180,6 +219,7 @@ impl App {
             playlists: Vec::new(),
             album: None,
             lists: HashMap::new(),
+            home: Home::default(),
             saved: HashSet::new(),
             search: Search::default(),
             focus_query: false,
@@ -199,7 +239,7 @@ impl App {
         if connected {
             app.send(Cmd::LoadPlaylists);
         }
-        app.open(opts.page.unwrap_or(Page::Now));
+        app.open(opts.page.unwrap_or(if connected { Page::Home } else { Page::Now }));
         app
     }
 
@@ -261,7 +301,7 @@ impl App {
                 self.restart(ctx, Some(refresh));
                 self.send(Cmd::LoadPlaylists);
                 self.toast(true, "Connected to Spotify", "");
-                self.open(Page::Now);
+                self.open(Page::Home);
             }
             Ok(None) => self.toast(false, "Not connected", "Spotify sent no refresh token"),
             Err(e) => self.toast(false, "Not connected", &e),
@@ -287,6 +327,7 @@ impl App {
         self.playlists.clear();
         self.album = None;
         self.lists.clear();
+        self.home = Home::default();
         self.saved.clear();
         self.search = Search::default();
         self.covers = Covers::new(ctx);
@@ -303,6 +344,10 @@ impl App {
             if self.connected && !self.lists.contains_key(&key) {
                 self.load(&key, 0);
             }
+        }
+        if page == Page::Home && self.connected && !self.home.asked {
+            self.home.asked = true;
+            self.send(Cmd::LoadHome);
         }
         if page == Page::Search {
             self.focus_query = true;
@@ -321,6 +366,45 @@ impl App {
         self.album = Some(album);
         self.open(Page::List(key));
         self.back = Some(from);
+    }
+
+    /// The playlists and albums that played last, each once. An album stands in for a list that is not the person's.
+    pub fn recent(&self) -> Option<Vec<Collection>> {
+        let mut out: Vec<Collection> = Vec::new();
+        for (from, album) in self.home.recent.as_ref()? {
+            let c = if from == LIKED {
+                Collection { uri: LIKED.into(), name: "Liked songs".into(), ..Default::default() }
+            } else {
+                self.playlists.iter().find(|p| p.uri == *from).unwrap_or(album).clone()
+            };
+            if !c.uri.is_empty() && out.iter().all(|o| o.uri != c.uri) {
+                out.push(c);
+            }
+        }
+        Some(out)
+    }
+
+    /// Opens a thing on the home page, or plays it.
+    pub fn take(&mut self, spot: Spot, play: bool) {
+        match spot {
+            Spot::Song(i) => {
+                let songs = self.home.songs.iter().flatten().skip(i);
+                let uris = songs.map(|t| t.uri.clone()).collect();
+                self.send(Cmd::Start(Start { uris, ..Default::default() }));
+            }
+            Spot::Tile(c) if play && c.uri != LIKED => self.play_all(&c.uri),
+            Spot::Tile(c) if c.uri.starts_with("spotify:artist:") => {
+                self.open(Page::Search);
+                (self.back, self.focus_query) = (Some(Page::Home), false);
+                (self.search.query, self.search.show_albums) = (c.name, false);
+                self.run_search();
+            }
+            Spot::Tile(c) if c.uri.starts_with("spotify:album:") => self.open_album(c),
+            Spot::Tile(c) => {
+                self.open(Page::List(c.uri));
+                self.back = Some(Page::Home);
+            }
+        }
     }
 
     fn load(&mut self, key: &str, offset: usize) {
@@ -343,6 +427,10 @@ impl App {
             return;
         }
         self.send(Cmd::LoadPlaylists);
+        if self.page == Page::Home {
+            self.home = Home::default();
+            self.open(Page::Home);
+        }
         if let Page::List(key) = &self.page {
             let key = key.clone();
             self.lists.remove(&key);
@@ -551,6 +639,14 @@ impl App {
                 Event::Queue(q) => self.queue = q,
                 Event::Devices(d) => self.devices = d,
                 Event::Playlists(p) => self.playlists = p,
+                Event::Home(s) => match s {
+                    Shelf::Recent(r) => self.home.recent = Some(r),
+                    Shelf::Songs(s) => self.home.songs = Some(s),
+                    Shelf::Artists(a) => self.home.artists = Some(a),
+                    Shelf::Latest(a) => self.home.latest = Some(a),
+                    Shelf::New(a) => self.home.new = Some(a),
+                },
+                Event::HomeFailed(e) => self.home.error = Some(e),
                 Event::Songs { key, offset, mut tracks, total } => {
                     // The songs of an album come without the album.
                     if let Some(a) = self.album.as_ref().filter(|a| a.uri == key) {
@@ -632,10 +728,11 @@ impl App {
             self.show_keys = true;
         }
         for (k, page) in [
-            (K::Num1, Page::Now),
-            (K::Num2, Page::Search),
-            (K::Num3, Page::List(LIKED.into())),
-            (K::Num4, Page::Settings),
+            (K::Num1, Page::Home),
+            (K::Num2, Page::Now),
+            (K::Num3, Page::Search),
+            (K::Num4, Page::List(LIKED.into())),
+            (K::Num5, Page::Settings),
         ] {
             if press(k, Modifiers::COMMAND) {
                 self.open(page);
@@ -680,6 +777,9 @@ impl App {
         if plain(K::D) {
             self.open_picker(PickKind::Devices);
         }
+        if self.page == Page::Home {
+            self.home_keys(ctx);
+        }
         self.player_keys(ctx);
         self.row_keys(ctx);
     }
@@ -705,6 +805,37 @@ impl App {
         let at = p.at;
         if plain(K::Enter) {
             self.choose(at);
+        }
+    }
+
+    /// The arrows and Enter on the home page. Left and right still seek while nothing is selected.
+    fn home_keys(&mut self, ctx: &egui::Context) {
+        let count = self.home.grid.iter().map(Vec::len).sum::<usize>();
+        if count == 0 {
+            return;
+        }
+        let press = |k: K, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
+        let plain = |k: K| !ctx.input(|i| i.modifiers.any()) && press(k, Modifiers::NONE);
+        let go = |app: &mut App, dx: isize, dy: isize| {
+            app.pick = Some(app.pick.map_or(0, |i| step(&app.home.grid, i.min(count - 1), dx, dy)));
+            app.reveal = true;
+        };
+        for (k, dy) in [(K::ArrowDown, 1), (K::J, 1), (K::ArrowUp, -1), (K::K, -1)] {
+            if plain(k) {
+                go(self, 0, dy);
+            }
+        }
+        for (k, dx) in [(K::ArrowRight, 1), (K::ArrowLeft, -1)] {
+            if self.pick.is_some() && plain(k) {
+                go(self, dx, 0);
+            }
+        }
+        let play = press(K::Enter, Modifiers::SHIFT);
+        if (play || plain(K::Enter))
+            && let Some(i) = self.pick
+            && let Some((_, spot)) = self.home.grid.iter().flatten().nth(i).cloned()
+        {
+            self.take(spot, play);
         }
     }
 
@@ -794,7 +925,10 @@ impl App {
             return self.activate(i);
         }
         // Without a selected row, these work on the song that plays.
-        let row = self.pick.and_then(|i| self.tracks().get(i).cloned());
+        let row = self.pick.and_then(|i| match self.home.grid.iter().flatten().nth(i) {
+            Some((_, Spot::Song(n))) if self.page == Page::Home => self.home.songs.as_ref()?.get(*n).cloned(),
+            _ => self.tracks().get(i).cloned(),
+        });
         let Some(t) = row.clone().or(self.now.track.clone()) else { return };
         if plain(K::L) {
             self.toggle_saved(&t.uri);

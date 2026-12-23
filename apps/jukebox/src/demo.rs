@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, ColorImage};
 
-use crate::model::{Art, Cmd, Collection, Device, Event, LIKED, Now, Repeat, Start, Track};
+use crate::model::{Art, Cmd, Collection, Device, Event, LIKED, Now, Repeat, Shelf, Start, Track};
 
 /// Artist, album, songs with their length in seconds.
 type Record = (&'static str, &'static str, [(&'static str, u64); 5]);
@@ -130,7 +130,7 @@ const PLAYLISTS: [(&str, usize, usize, usize); 8] = [
 ];
 
 fn art(n: usize) -> Art {
-    Art { small: format!("demo:{n}:80"), large: format!("demo:{n}:640") }
+    Art { small: format!("demo:{n}:80"), mid: format!("demo:{n}:320"), large: format!("demo:{n}:640") }
 }
 
 fn song(i: usize) -> Track {
@@ -167,6 +167,31 @@ fn playlists() -> Vec<Collection> {
         art: art(first / 5),
     };
     PLAYLISTS.iter().enumerate().map(list).collect()
+}
+
+fn home() -> Vec<Shelf> {
+    let (albums, lists) = (albums(), playlists());
+    let from = |c: &Collection| (c.uri.clone(), albums[0].clone());
+    let recent = [&lists[3], &albums[9], &lists[1], &albums[2], &albums[6], &lists[4], &albums[1], &lists[0]];
+    let mut recent: Vec<_> = recent
+        .into_iter()
+        .map(|c| if c.uri.contains("album") { (String::new(), c.clone()) } else { from(c) })
+        .collect();
+    recent.insert(2, (LIKED.into(), albums[0].clone()));
+    let artist = |n: usize| Collection {
+        uri: format!("spotify:artist:demo{n}"),
+        name: RECORDS[n].0.into(),
+        art: art(n + RECORDS.len()),
+        ..Default::default()
+    };
+    let pick = |at: &[usize]| at.iter().map(|&n| albums[n].clone()).collect::<Vec<_>>();
+    vec![
+        Shelf::Recent(recent),
+        Shelf::Songs((0..20).map(|i| song(i * 17 + 3)).collect()),
+        Shelf::Artists([5, 0, 8, 3, 9, 2, 6, 4, 1, 7].map(artist).to_vec()),
+        Shelf::Latest(pick(&[5, 3, 8, 0, 4, 7, 9, 2])),
+        Shelf::New(pick(&[7, 4, 1, 6, 0, 3, 5, 8])),
+    ]
 }
 
 fn devices() -> Vec<Device> {
@@ -258,7 +283,7 @@ impl Demo {
         let n = key.trim_start_matches(|c: char| !c.is_ascii_digit()).parse::<usize>().unwrap_or(0);
         if key == LIKED {
             self.liked.clone()
-        } else if key.starts_with("spotify:album:") {
+        } else if !key.starts_with("spotify:playlist:") {
             (n * 5..n * 5 + 5).map(song).collect()
         } else {
             let (_, first, step, count) = PLAYLISTS[n % PLAYLISTS.len()];
@@ -344,6 +369,7 @@ impl Demo {
             }
             Cmd::LoadDevices => return self.send(Event::Devices(self.devices.clone())),
             Cmd::LoadPlaylists => return self.send(Event::Playlists(playlists())),
+            Cmd::LoadHome => return home().into_iter().for_each(|s| self.send(Event::Home(s))),
             Cmd::Load { key, offset } => {
                 let all = self.songs(&key);
                 let tracks = all.iter().skip(offset).take(50).cloned().collect();
@@ -502,7 +528,7 @@ fn paint(n: usize, x: f32, y: f32, e: f32) -> Color32 {
             mix(rgb(pair.0), rgb(pair.1), inside((u.hypot(w) - 0.92) / 3.0))
         }
         // The moon and lit windows.
-        _ => {
+        9 => {
             let c = mix(rgb(0x2d2a55), rgb(0x6a5a93), y);
             let moon = disc(0.62, 0.3, 0.15) * (1.0 - disc(0.55, 0.26, 0.14));
             let mut c = mix(c, rgb(0xf7ecd0), moon);
@@ -513,6 +539,27 @@ fn paint(n: usize, x: f32, y: f32, e: f32) -> Color32 {
                 c = mix(c, rgb(0xf5b95f), if i % 2 == 1 { lit } else { 0.0 });
             }
             c
+        }
+        // The artists: a head and shoulders in two colors.
+        _ => {
+            let (back, front) = [
+                (0xe8a87c, 0x3b2f4a),
+                (0x2f6f73, 0xf3e6d0),
+                (0xb9b4c7, 0x2a2438),
+                (0x274060, 0xf4c095),
+                (0xd9573f, 0x2b1d2e),
+                (0x4d7c8a, 0x14213d),
+                (0x6d2e46, 0xf2c6b4),
+                (0x7a9e7e, 0x1f2f28),
+                (0xf4d58d, 0x20304f),
+                (0x574b90, 0xf7d6e0),
+            ][n % 10];
+            let lean = (n % 3) as f32 * 0.05 - 0.05;
+            let c = mix(rgb(back), rgb(front), (y - 0.4) * 0.35);
+            let body = inside(((x - 0.5) * 0.82).hypot(y - 1.06) - 0.36);
+            let head = inside(((x - 0.5 - lean) * 1.18).hypot(y - 0.42) - 0.2);
+            let neck = bar(0.42 + lean * 0.5, 0.58 + lean * 0.5).min(inside((y - 0.65).abs() - 0.12));
+            mix(c, rgb(front), body.max(head).max(neck))
         }
     };
     Color32::from_rgb(c[0] as u8, c[1] as u8, c[2] as u8)

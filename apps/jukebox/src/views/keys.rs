@@ -22,6 +22,7 @@ const GROUPS: &[(&str, &[(&str, &str)])] = &[
         &[
             ("\u{2191} \u{2193}  J K", "Select a song"),
             ("Enter", "Play it, or skip to it in the queue"),
+            ("Shift Enter", "On Home: play it without opening it"),
             ("Q", "Add it to the queue"),
             ("L", "Save it to the liked songs, or remove it"),
             ("A", "In a search: songs or albums"),
@@ -31,12 +32,12 @@ const GROUPS: &[(&str, &[(&str, &str)])] = &[
     (
         "Go to",
         &[
-            ("Ctrl 1", "Now playing and the queue"),
+            ("Ctrl 1  2", "Home, Now playing"),
             ("/  Ctrl F", "Search"),
             ("P", "A playlist"),
-            ("Ctrl 3  4", "Liked songs, Settings"),
+            ("Ctrl 4  5", "Liked songs, Settings"),
             ("Tab", "The next button"),
-            ("Ctrl R", "Load the list again"),
+            ("Ctrl R", "Load the page again"),
             ("?  F1", "These shortcuts"),
         ],
     ),

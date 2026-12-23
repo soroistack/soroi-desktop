@@ -3,8 +3,10 @@
 A small player for Spotify that you can use without a mouse. It controls the music on your Spotify
 Connect devices, or the Spotify client that runs on this computer. It does not play sound itself.
 
-![Jukebox plays a made-up song](docs/now.png)
+![The home page with made-up music](docs/home.png)
 
+- **Home**: what played lately, your top songs and artists, their latest records, and new albums on Spotify.
+  Spotify keeps Discover Weekly and Daily Mix for its own apps, so they are not here.
 - **Now playing**: the cover, the controls, the volume and the queue. Enter skips to a song in the queue.
 - **Search**: songs and albums, as you type.
 - **Playlists and liked songs**: play from any song, save or remove one.
@@ -38,13 +40,14 @@ The client secret is not needed.
 | D              | Picks the device                                 |
 | Up, Down, J, K | Selects a song                                   |
 | Enter          | Plays it, or skips to it in the queue            |
+| Shift Enter    | On Home: plays an album or a playlist at once    |
 | Q              | Adds it to the queue                             |
 | L              | Saves it to the liked songs, or removes it       |
 | A              | In a search: songs or albums                     |
-| Ctrl 1, 2, 3, 4 | Now playing, Search, Liked songs, Settings      |
+| Ctrl 1 to 5    | Home, Now playing, Search, Liked songs, Settings |
 | /, Ctrl F      | Search                                           |
 | P              | Picks a playlist                                 |
-| Ctrl R         | Loads the list again                             |
+| Ctrl R         | Loads the page again                             |
 | Esc            | Back                                             |
 
 ## Files

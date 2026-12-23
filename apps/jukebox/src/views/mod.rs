@@ -1,4 +1,5 @@
 mod bar;
+mod home;
 mod keys;
 mod list;
 mod now;
@@ -42,6 +43,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         now::backdrop(ui, t, app, main);
     }
     at(ui, inner, "main", Layout::top_down(Align::Min), |ui| match app.page.clone() {
+        Page::Home => home::show(ui, t, app),
         Page::Now => now::show(ui, t, app),
         Page::Search => search::show(ui, t, app),
         Page::List(key) => list::show(ui, t, app, &key),
@@ -68,13 +70,16 @@ fn rail_ui(ui: &mut Ui, t: &Theme, app: &mut App, narrow: bool) {
     }
     ui.add_space(16.0);
     let items = [
-        (Page::Now, Icon::Note, "Now playing", "Ctrl 1"),
+        (Page::Home, Icon::Home, "Home", "Ctrl 1"),
+        (Page::Now, Icon::Note, "Now playing", "Ctrl 2"),
         (Page::Search, Icon::Search, "Search", "/"),
-        (Page::List(LIKED.into()), Icon::Saved, "Liked songs", "Ctrl 3"),
-        (Page::Settings, Icon::Gear, "Settings", "Ctrl 4"),
+        (Page::List(LIKED.into()), Icon::Saved, "Liked songs", "Ctrl 4"),
+        (Page::Settings, Icon::Gear, "Settings", "Ctrl 5"),
     ];
+    // An album lights up the page it was opened from.
+    let here = items.iter().map(|i| &i.0).find(|p| **p == app.page).cloned().or(app.back.clone());
     for (page, ic, label, key) in items {
-        let on = app.page == page || (app.back.is_some() && app.back.as_ref() == Some(&page));
+        let on = here.as_ref() == Some(&page);
         let tip = if narrow { format!("{label}  {key}") } else { key.to_string() };
         if nav(ui, t, ic, label, on, narrow).on_hover_text(tip).clicked() {
             app.open(page);

@@ -6,9 +6,9 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 
-use crate::api::{Api, Error};
+use crate::api::{self, Api, Error};
 use crate::local::Local;
-use crate::model::{Cmd, Event, Now};
+use crate::model::{Cmd, Event, Now, Shelf};
 
 /// Spotify needs a moment before the player state shows a command.
 const SETTLE: Duration = Duration::from_millis(600);
@@ -145,7 +145,7 @@ impl Player {
     /// Runs one command. Returns true when it changes what plays.
     fn command(&mut self, c: Cmd) -> bool {
         match c {
-            Cmd::LoadDevices | Cmd::LoadPlaylists | Cmd::Load { .. } | Cmd::Find { .. } => {
+            Cmd::LoadDevices | Cmd::LoadPlaylists | Cmd::LoadHome | Cmd::Load { .. } | Cmd::Find { .. } => {
                 if let Some(api) = self.api.clone() {
                     let out = self.out.clone();
                     std::thread::spawn(move || load(&api, &out, c));
@@ -189,6 +189,21 @@ impl Player {
     }
 }
 
+/// How many of the top artists the home page asks for new records.
+const FOLLOW: usize = 6;
+
+/// Loads the home page part by part, one request at a time, because Spotify blocks bursts.
+fn home(api: &Api, out: &Out) -> api::Result<()> {
+    let send = |s: Shelf| out.send(Event::Home(s));
+    send(Shelf::Recent(api.recent()?));
+    send(Shelf::Songs(api.top_songs()?));
+    let artists = api.top_artists()?;
+    send(Shelf::Artists(artists.clone()));
+    send(Shelf::New(api.new_albums()?));
+    send(Shelf::Latest(api.latest(&artists[..artists.len().min(FOLLOW)])?));
+    Ok(())
+}
+
 fn load(api: &Api, out: &Out, c: Cmd) {
     match c {
         Cmd::LoadDevices => match api.devices() {
@@ -198,6 +213,11 @@ fn load(api: &Api, out: &Out, c: Cmd) {
         Cmd::LoadPlaylists => match api.playlists() {
             Ok(p) => out.send(Event::Playlists(p)),
             Err(e) => out.failed("Cannot load the playlists", e),
+        },
+        Cmd::LoadHome => match home(api, out) {
+            Ok(()) => {}
+            Err(Error::SignedOut) => out.send(Event::SignedOut),
+            Err(e) => out.send(Event::HomeFailed(e.to_string())),
         },
         Cmd::Load { key, offset } => match api.songs(&key, offset) {
             Ok((tracks, total)) => out.send(Event::Songs { key, offset, tracks, total }),

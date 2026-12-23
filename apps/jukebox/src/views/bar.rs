@@ -33,7 +33,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     parts::text(&p, pos2(x, cy - 9.0), Align2::LEFT_CENTER, &name, W::SemiBold, 13.5, t.text);
     let by = parts::fit(&p, &track.artists, W::Medium, 12.0, w);
     parts::text(&p, pos2(x, cy + 9.0), Align2::LEFT_CENTER, &by, W::Medium, 12.0, t.muted);
-    if resp.on_hover_text(format!("{}\n{}\nOpen the player  Ctrl 1", track.name, track.artists)).clicked() {
+    if resp.on_hover_text(format!("{}\n{}\nOpen the player  Ctrl 2", track.name, track.artists)).clicked() {
         app.open(Page::Now);
     }
 
