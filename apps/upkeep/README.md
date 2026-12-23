@@ -34,9 +34,10 @@ page searches the repos and the AUR, and installs and removes packages. In the s
   `checkupdates`. The system database stays as it is, so a check never causes a partial upgrade.
 - **Upgrade in the window**: the Upgrade button runs the upgrade in Upkeep, without a terminal.
   When pacman needs root, Upkeep asks for your password in its own dialog and keeps it only until
-  the job ends, so yay, makepkg and pacman ask once. A progress view shows the stages (prepare,
-  download, build, check, install, finish), one tile per package, and the raw output on request.
-  Hide it to keep using the window. On a failure it stays open with the whole output.
+  the job ends, so yay, makepkg and pacman ask once. A progress view shows one bar split into the
+  stages (prepare, download, build, check, install, finish), one tile per package, the packages with
+  their old and new version as they install, and the raw output on request. Hide it to keep using
+  the window. The result of an upgrade stays until you close it, and a failure shows the whole output.
 - **How the password works**: jobs run with Upkeep's own `sudo` first on `PATH`. It runs the real
   `sudo -A`, and sudo asks `upkeep --askpass`, which gets the password from the window over a
   socket in `$XDG_RUNTIME_DIR`. The socket answers only processes of the running job. Without

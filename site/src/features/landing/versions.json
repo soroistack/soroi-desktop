@@ -16,7 +16,7 @@
   "moorings": "0.4.3",
   "pinhole": "0.6.2",
   "skyline": "0.5.0",
-  "soroi-dispatch": "0.31.2",
+  "soroi-dispatch": "0.31.3",
   "soroi-docs": "0.5.0",
   "soroi-mcp": "0.2.1",
   "soroi-notes": "0.6.1",
@@ -31,7 +31,7 @@
   "tailor": "0.8.0",
   "tether": "0.2.0",
   "tidings": "0.4.2",
-  "upkeep": "0.12.3",
+  "upkeep": "0.13.0",
   "uplink": "0.6.2",
   "viewfinder": "0.6.0"
 }
