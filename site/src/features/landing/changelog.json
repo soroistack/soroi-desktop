@@ -1593,6 +1593,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.31.1",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Keep the focus on the next card when you mark a task done under the Dispatch live graph"
+        }
+      ]
+    },
+    {
       "version": "0.31.0",
       "date": "2026-12-23",
       "changes": [

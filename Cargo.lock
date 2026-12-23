@@ -7429,7 +7429,7 @@ dependencies = [
 
 [[package]]
 name = "soroi-dispatch"
-version = "0.31.0"
+version = "0.31.1"
 dependencies = [
  "arboard",
  "dirs",
