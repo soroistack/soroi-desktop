@@ -191,7 +191,9 @@ last turn. When a login reaches its limit, the card says so and `u` moves the ta
 
 A login box shows how many limit resets it holds (the ones `/limit-reset` uses) and the day the first one
 ends. `/usage` leaves them out, so Dispatch asks claude.ai with the login token from `.credentials.json`
-after each usage check. macOS keeps that token in the Keychain, so there the count stays hidden.
+after each usage check. macOS keeps that token in the Keychain, so there the count stays hidden. `Shift+R`
+opens the resets with what each one refills and when it expires, and any extra usage Claude Code announces
+for the login.
 
 Every hour Dispatch compares `claude --version` with the newest version on Claude Code's release channel
 (`autoUpdatesChannel`, `latest` when unset). When a newer one is out, the top bar shows it and `Shift+U`

@@ -11,7 +11,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
     let several = app.accounts.len() > 1;
     let Some(f) = &mut app.resets_form else { return };
     let Some(a) = app.accounts.get(f.row) else { return };
-    let on = f.command_on.get(f.row).copied().unwrap_or(false);
+    let cached = f.cached.get(f.row).cloned().unwrap_or_default();
     let resets = app.resets.get(&a.name);
     // Used grants stay listed until they end, so you see what you had.
     let mut grants: Vec<&Grant> =
@@ -29,10 +29,18 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
             }
             ui.add_space(10.0);
         }
+        if !cached.offers.is_empty() {
+            modal::label(ui, t, "Extra usage now");
+            for offer in &cached.offers {
+                text(ui, t, offer);
+            }
+            ui.add_space(12.0);
+        }
         match resets {
             None => modal::label(ui, t, "Not checked yet. Dispatch asks claude.ai with the login's own token."),
             Some(_) if grants.is_empty() => modal::label(ui, t, "This login has no resets."),
-            Some(_) => {
+            Some(r) => {
+                modal::label(ui, t, &format!("{} available", r.left));
                 ui.spacing_mut().item_spacing.y = 4.0;
                 for g in &grants {
                     row(ui, t, g, now);
@@ -48,7 +56,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
             None => modal::error(ui, t, None),
         }
         let mut hints = Vec::new();
-        if on {
+        if cached.command_on {
             hints.push(("Enter", "Use one in Claude Code"));
         }
         if several {
@@ -85,9 +93,12 @@ fn tabs(ui: &mut Ui, t: &Theme, names: &[(usize, &str)], current: usize) -> Opti
     clicked
 }
 
-/// One grant: its name and what it refills, and on the right how many are left and until when.
+/// One grant: its name, where it came from and what it refills, and on the right how many are left
+/// and when it ends.
 fn row(ui: &mut Ui, t: &Theme, g: &Grant, now: i64) {
-    let (r, _) = modal::frame(ui, t, 52.0, false);
+    let w = ui.available_width() - 28.0;
+    let refills = parts::wrapped(ui.painter(), &g.refills(), W::Medium, 12.0, t.subtle, w, 3);
+    let (r, _) = modal::frame(ui, t, 62.0 + refills.size().y, false);
     let p = ui.painter().with_clip_rect(r.shrink(1.0));
     let ready = g.usable_now && g.left > 0;
     let (state, color): (String, Color32) = if ready {
@@ -99,53 +110,30 @@ fn row(ui: &mut Ui, t: &Theme, g: &Grant, now: i64) {
     } else {
         ("not usable now".into(), t.muted)
     };
-    let (top, bottom) = (r.min.y + 17.0, r.max.y - 16.0);
-    let sr = parts::text(&p, pos2(r.max.x - 12.0, top), Align2::RIGHT_CENTER, &state, W::SemiBold, 12.0, color);
-    let (until, soon) = until(g.ends_at, now);
-    let ur = parts::text(
-        &p,
-        pos2(r.max.x - 12.0, bottom),
-        Align2::RIGHT_CENTER,
-        &until,
-        W::Medium,
-        12.0,
-        if ready && soon { t.readable(t.love, t.surface) } else { t.muted },
-    );
-    let left_clip = |right: f32| Rect::from_min_max(r.min, pos2(right - 16.0, r.max.y));
+    let (left, right, top, middle) = (r.min.x + 14.0, r.max.x - 14.0, r.min.y + 18.0, r.min.y + 38.0);
+    parts::text(&p, pos2(right, top), Align2::RIGHT_CENTER, &state, W::SemiBold, 12.0, color);
     let name_c = if ready { t.text } else { t.muted };
-    parts::text(
-        &p.with_clip_rect(left_clip(sr.min.x)),
-        pos2(r.min.x + 14.0, top),
-        Align2::LEFT_CENTER,
-        &g.label,
-        W::SemiBold,
-        13.0,
-        name_c,
-    );
-    parts::text(
-        &p.with_clip_rect(left_clip(ur.min.x)),
-        pos2(r.min.x + 14.0, bottom),
-        Align2::LEFT_CENTER,
-        &g.refills(),
-        W::Medium,
-        12.0,
-        t.muted,
-    );
+    parts::text(&p, pos2(left, top), Align2::LEFT_CENTER, g.kind(), W::SemiBold, 13.0, name_c);
+    let soon = ready && crate::resets::ends_soon(g.ends_at, now);
+    let end_c = if soon { t.readable(t.love, t.surface) } else { t.muted };
+    let end = expires(g.ends_at, now);
+    let er = parts::text(&p, pos2(right, middle), Align2::RIGHT_CENTER, &end, W::Medium, 12.0, end_c);
+    let clip = Rect::from_min_max(r.min, pos2(er.min.x - 16.0, r.max.y));
+    let label = p.with_clip_rect(clip);
+    parts::text(&label, pos2(left, middle), Align2::LEFT_CENTER, &g.label, W::Medium, 12.0, t.muted);
+    p.galley(pos2(left, r.min.y + 51.0), refills, t.subtle);
 }
 
-/// "use by Dec 10 · 3 days left". True when under 4 days are left.
-fn until(ends_at: i64, now: i64) -> (String, bool) {
+/// "Expires Dec 25, 09:59 · 2 days left".
+fn expires(ends_at: i64, now: i64) -> String {
     if ends_at <= 0 {
-        return (String::new(), false);
+        return String::new();
     }
-    // A grant that ends at midnight reads as the day before: the last day you can use it.
-    let by = crate::format::date(ends_at - 1);
-    let days = (ends_at - now + 86_399) / 86_400;
-    let left = match days {
+    let left = match (ends_at - now + 86_399) / 86_400 {
         ..=1 => "last day".to_string(),
         d => format!("{d} days left"),
     };
-    (format!("use by {by}  \u{00b7}  {left}"), crate::resets::ends_soon(ends_at, now))
+    format!("Expires {}  \u{00b7}  {left}", crate::format::date_time(ends_at, now))
 }
 
 fn text(ui: &mut Ui, t: &Theme, s: &str) {

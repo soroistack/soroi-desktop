@@ -147,8 +147,8 @@ pub struct SettingsForm {
 pub struct ResetsForm {
     /// The login, as an index in `App::accounts`.
     pub row: usize,
-    /// Per login: Claude Code has `/limit-reset` on. Read when the view opens.
-    pub command_on: Vec<bool>,
+    /// Per login: what Claude Code keeps in `.claude.json`. Read when the view opens.
+    pub cached: Vec<crate::resets::Cached>,
     pub message: Option<String>,
 }
 
@@ -908,8 +908,8 @@ impl App {
     pub fn open_resets(&mut self, login: Option<&str>) {
         let name = login.map_or_else(|| self.default_account().name.clone(), str::to_string);
         let row = self.accounts.iter().position(|a| a.name == name).unwrap_or(0);
-        let command_on = self.accounts.iter().map(|a| crate::resets::command_on(a, &self.home)).collect();
-        self.resets_form = Some(ResetsForm { row, command_on, message: None });
+        let cached = self.accounts.iter().map(|a| crate::resets::cached(a, &self.home)).collect();
+        self.resets_form = Some(ResetsForm { row, cached, message: None });
     }
 
     pub fn open_stats(&mut self) {
@@ -1031,7 +1031,7 @@ impl App {
             f.message = None;
         }
         if take(ctx, K::Enter, Modifiers::NONE)
-            && f.command_on.get(f.row).copied().unwrap_or(false)
+            && f.cached.get(f.row).is_some_and(|c| c.command_on)
             && let Some(a) = self.accounts.get(f.row)
         {
             let folder = self.settings.folder_path();
