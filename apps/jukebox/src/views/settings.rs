@@ -1,9 +1,8 @@
-use eframe::egui::{Align, Align2, CornerRadius, CursorIcon, Id, Key, Layout, Rect, ScrollArea, Sense, Ui, pos2, vec2};
+use eframe::egui::{Align, Align2, CornerRadius, CursorIcon, Layout, Rect, ScrollArea, Sense, Ui, pos2, vec2};
 
-use super::{at, field, heading, title};
-use crate::app::{App, CLIENT_ID};
-use crate::auth;
-use crate::theme::parts::{self, Btn, Icon};
+use super::{at, heading, title};
+use crate::app::{App, Page};
+use crate::theme::parts::{self, Btn};
 use crate::theme::{Choice, Palette, Theme, W, motion};
 
 const W_MAX: f32 = 640.0;
@@ -18,7 +17,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         if app.connected {
             connected(ui, t, app);
         } else {
-            steps(ui, t, app);
+            disconnected(ui, t, app);
         }
 
         ui.add_space(10.0);
@@ -56,86 +55,18 @@ fn connected(ui: &mut Ui, t: &Theme, app: &mut App) {
     }
 }
 
-/// The three steps to a client id, then the sign-in.
-fn steps(ui: &mut Ui, t: &Theme, app: &mut App) {
-    let w = ui.available_width();
-    let intro = "Spotify gives each person their own key for an app like this. It needs Premium.";
-    let (r, _) = ui.allocate_exact_size(vec2(w, 24.0), Sense::hover());
-    let intro_fit = parts::fit(ui.painter(), intro, W::Medium, 12.5, w);
-    parts::text(ui.painter(), r.left_center(), Align2::LEFT_CENTER, &intro_fit, W::Medium, 12.5, t.subtle);
-
-    if step(
-        ui,
-        t,
-        1,
-        "Create an app on the Spotify dashboard",
-        "Any name works. Tick Web API",
-        "Open dashboard",
-        Icon::Open,
-    ) {
-        if app.demo {
-            app.toast(true, "Demo", "this opens the dashboard");
-        } else {
-            auth::open_url(auth::DASHBOARD);
-        }
-    }
-    if step(ui, t, 2, "Add this redirect URI to the app", auth::REDIRECT, "Copy", Icon::Copy) {
-        ui.ctx().copy_text(auth::REDIRECT.into());
-        app.toast(true, "Copied", auth::REDIRECT);
-    }
-    let (r, _) = ui.allocate_exact_size(vec2(w, 48.0), Sense::hover());
-    number(ui, t, r, 3);
+fn disconnected(ui: &mut Ui, t: &Theme, app: &mut App) {
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::hover());
     let p = ui.painter().clone();
-    let x = r.min.x + 38.0;
-    parts::text(&p, pos2(x, r.center().y - 8.0), Align2::LEFT_CENTER, "Paste the client ID", W::SemiBold, 13.0, t.text);
-    let note = "The app's page shows it. The client secret is not needed";
-    parts::text(&p, pos2(x, r.center().y + 9.0), Align2::LEFT_CENTER, note, W::Medium, 11.5, t.muted);
-    let (r, _) = ui.allocate_exact_size(vec2(w, 38.0), Sense::hover());
-    let f = Rect::from_min_max(pos2(x, r.min.y), pos2(r.max.x - 82.0, r.max.y));
-    let mut id = std::mem::take(&mut app.client_id);
-    let resp = field(ui, t, f, Id::unique(CLIENT_ID), &mut id, "Client ID", None, t.surface);
-    app.client_id = id;
-    let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-    let b = Rect::from_min_max(pos2(f.max.x + 8.0, r.min.y), r.max);
-    let go = at(ui, b, "connect", Layout::right_to_left(Align::Center), |ui| {
+    parts::text(&p, pos2(r.min.x, r.center().y - 8.0), Align2::LEFT_CENTER, "Not connected", W::SemiBold, 13.0, t.text);
+    let note = "A short guide helps you make your own free key";
+    parts::text(&p, pos2(r.min.x, r.center().y + 9.0), Align2::LEFT_CENTER, note, W::Medium, 11.5, t.muted);
+    let go = at(ui, r, "connect", Layout::right_to_left(Align::Center), |ui| {
         parts::button(ui, t, "Connect", Btn::Primary, None, None)
     });
-    if go.clicked() || enter {
-        app.connect(ui.ctx());
+    if go.clicked() {
+        app.open(Page::Connect);
     }
-    if let Some(url) = app.signing.as_ref().map(|s| s.url.clone()) {
-        ui.add_space(4.0);
-        let (r, _) = ui.allocate_exact_size(vec2(w, 34.0), Sense::hover());
-        let r = Rect::from_min_max(pos2(x, r.min.y), r.max);
-        let wait = "Waiting for you to agree in the browser";
-        parts::text(&p, r.left_center(), Align2::LEFT_CENTER, wait, W::Medium, 12.5, t.gold);
-        at(ui, r, "waiting", Layout::right_to_left(Align::Center), |ui| {
-            if parts::button(ui, t, "Cancel", Btn::Secondary, None, None).clicked() {
-                app.signing = None;
-            }
-            if parts::button(ui, t, "Copy the link", Btn::Secondary, None, None).clicked() {
-                ui.ctx().copy_text(url);
-            }
-        });
-    }
-}
-
-fn number(ui: &Ui, t: &Theme, r: Rect, n: usize) {
-    let c = pos2(r.min.x + 13.0, r.center().y);
-    ui.painter().circle_filled(c, 12.0, t.overlay);
-    parts::text(ui.painter(), c, Align2::CENTER_CENTER, &n.to_string(), W::Bold, 12.0, t.text);
-}
-
-/// One numbered step with a button. Returns true when the button is pressed.
-fn step(ui: &mut Ui, t: &Theme, n: usize, name: &str, note: &str, action: &str, ic: Icon) -> bool {
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::hover());
-    number(ui, t, r, n);
-    let p = ui.painter();
-    let x = r.min.x + 38.0;
-    parts::text(p, pos2(x, r.center().y - 8.0), Align2::LEFT_CENTER, name, W::SemiBold, 13.0, t.text);
-    parts::text(p, pos2(x, r.center().y + 9.0), Align2::LEFT_CENTER, note, W::Medium, 11.5, t.muted);
-    let layout = Layout::right_to_left(Align::Center);
-    at(ui, r, ("step", n), layout, |ui| parts::button(ui, t, action, Btn::Secondary, Some(ic), None)).clicked()
 }
 
 fn themes(ui: &mut Ui, t: &Theme, app: &mut App) {

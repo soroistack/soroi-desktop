@@ -15,7 +15,7 @@ use eframe::egui;
 const USAGE: &str = "usage: jukebox [--theme <name>] [--page <page>]
        jukebox --demo
 
-  --page   home (default), now, search, liked or settings
+  --page   home (default), now, search, liked, settings or connect (the sign-in guide)
   --demo   Plays made-up songs without a network or a sound. Every control works.
   --theme  system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
            catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula

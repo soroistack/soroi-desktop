@@ -20,6 +20,8 @@ pub enum Page {
     /// The liked songs, a playlist or an album, by its key.
     List(String),
     Settings,
+    /// The guide to the sign-in.
+    Connect,
 }
 
 #[derive(Default)]
@@ -45,7 +47,8 @@ impl Options {
                         "search" => Page::Search,
                         "liked" => Page::List(LIKED.into()),
                         "settings" => Page::Settings,
-                        _ => return Err("--page is home, now, search, liked or settings".into()),
+                        "connect" => Page::Connect,
+                        _ => return Err("--page is home, now, search, liked, settings or connect".into()),
                     })
                 }
                 _ => return Err(format!("unknown argument {a}")),
@@ -147,6 +150,9 @@ pub struct App {
     pub connected: bool,
     pub name: String,
     pub signing: Option<auth::Pending>,
+    /// The guide is past the step that makes the client ID.
+    pub has_key: bool,
+    pub opened_dashboard: bool,
     signed: (Sender<auth::Outcome>, Receiver<auth::Outcome>),
     pub now: Now,
     pub queue: Vec<Track>,
@@ -194,7 +200,8 @@ impl App {
             settings.theme = c;
         }
         let refresh = auth::load().filter(|_| !opts.demo && !settings.client_id.is_empty());
-        let connected = opts.demo || refresh.is_some();
+        let guide = opts.page == Some(Page::Connect);
+        let connected = opts.demo && !guide || refresh.is_some();
         let (tx, events) = mpsc::channel();
         let cmd = if opts.demo {
             demo::spawn(ctx.clone(), tx)
@@ -212,6 +219,8 @@ impl App {
             connected,
             name: String::new(),
             signing: None,
+            has_key: false,
+            opened_dashboard: false,
             signed: mpsc::channel(),
             now: Now::default(),
             queue: Vec::new(),
@@ -239,7 +248,12 @@ impl App {
         if connected {
             app.send(Cmd::LoadPlaylists);
         }
-        app.open(opts.page.unwrap_or(if connected { Page::Home } else { Page::Now }));
+        app.has_key = !app.client_id.is_empty();
+        app.open(opts.page.unwrap_or(match connected {
+            true => Page::Home,
+            false if app.settings.skip_guide => Page::Now,
+            false => Page::Connect,
+        }));
         app
     }
 
@@ -276,6 +290,7 @@ impl App {
         let id = self.client_id.trim().to_string();
         if self.demo {
             (self.connected, self.name) = (true, "Demo".into());
+            self.open(Page::Home);
             return self.toast(true, "Connected", "the demo signs in to nothing");
         }
         // Spotify's client ids are 32 hex digits. This catches a pasted client secret label or URL.
@@ -290,6 +305,23 @@ impl App {
             Ok(p) => self.signing = Some(p),
             Err(e) => self.toast(false, "Cannot start the sign-in", &e),
         }
+    }
+
+    pub fn open_dashboard(&mut self) {
+        self.opened_dashboard = true;
+        if self.demo {
+            self.toast(true, "Demo", "this opens Spotify's page in the browser");
+        } else {
+            auth::open_url(auth::DASHBOARD);
+        }
+    }
+
+    /// Closes the guide, also for the next starts. Settings opens it again.
+    pub fn skip_guide(&mut self) {
+        self.signing = None;
+        self.settings.skip_guide = true;
+        self.save();
+        self.open(Page::Now);
     }
 
     fn take_sign_in(&mut self, ctx: &egui::Context) {
@@ -767,6 +799,10 @@ impl App {
         }
         if plain(K::Questionmark) {
             self.show_keys = true;
+        }
+        // The guide takes Enter itself, and the other keys do nothing there.
+        if self.page == Page::Connect {
+            return;
         }
         if plain(K::Slash) {
             self.open(Page::Search);

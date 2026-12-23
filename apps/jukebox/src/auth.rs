@@ -149,19 +149,14 @@ fn handle(mut stream: TcpStream, state: &str) -> Option<Result<String, String>> 
     // The code, the state and the error names have only URL-safe characters.
     let get = |key: &str| query.split('&').find_map(|kv| kv.split_once('=').filter(|(k, _)| *k == key).map(|(_, v)| v));
     if get("state") != Some(state) {
-        respond(&mut stream, "400 Bad Request", "Sign-in did not match", "Start again from Settings in Jukebox.");
+        respond(&mut stream, "400 Bad Request", "Sign-in did not match", "Start again in Jukebox.");
         return None;
     }
     if let Some(code) = get("code") {
         respond(&mut stream, "200 OK", "Connected", "Jukebox has your permission. You can close this tab.");
         return Some(Ok(code.to_string()));
     }
-    respond(
-        &mut stream,
-        "200 OK",
-        "Not connected",
-        "Spotify gave no permission. Start again from Settings in Jukebox.",
-    );
+    respond(&mut stream, "200 OK", "Not connected", "Spotify gave no permission. Start again in Jukebox.");
     Some(Err(match get("error") {
         Some("access_denied") => "you did not give permission".into(),
         e => e.unwrap_or("Spotify sent no code").to_string(),

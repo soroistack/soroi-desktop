@@ -1,4 +1,5 @@
 mod bar;
+mod connect;
 mod home;
 mod keys;
 mod list;
@@ -27,6 +28,10 @@ const ROW_GAP: f32 = 2.0;
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let rect = ui.available_rect_before_wrap();
     ui.allocate_rect(rect, Sense::hover());
+    if app.page == Page::Connect {
+        at(ui, rect, "connect", Layout::top_down(Align::Min), |ui| connect::show(ui, t, app));
+        return keys::overlay(ui.ctx(), t, app);
+    }
     let narrow = rect.width() < 780.0;
     // The Now page has the controls itself.
     let bar_h = if app.page == Page::Now || app.now.track.is_none() { 0.0 } else { BAR_H };
@@ -48,6 +53,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         Page::Search => search::show(ui, t, app),
         Page::List(key) => list::show(ui, t, app, &key),
         Page::Settings => settings::show(ui, t, app),
+        Page::Connect => {}
     });
     if bar_h > 0.0 {
         let r = Rect::from_min_max(pos2(rect.min.x, body.max.y), rect.max);
@@ -332,10 +338,10 @@ fn connect_hint(ui: &mut Ui, t: &Theme, app: &mut App, what: &str) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
     let b = Rect::from_center_size(r.center(), vec2(130.0, 30.0));
     let go = at(ui, b, "connect", Layout::left_to_right(Align::Center), |ui| {
-        parts::button(ui, t, "Open Settings", parts::Btn::Primary, None, None)
+        parts::button(ui, t, "Connect", parts::Btn::Primary, None, None)
     });
     if go.clicked() {
-        app.open(Page::Settings);
+        app.open(Page::Connect);
     }
 }
 

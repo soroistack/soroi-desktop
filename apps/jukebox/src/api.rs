@@ -178,6 +178,10 @@ impl Api {
                 (_, "PREMIUM_REQUIRED") => Error::Premium,
                 (_, "NO_ACTIVE_DEVICE") => Error::NoDevice,
                 (404, _) if path.starts_with("/me/player") => Error::NoDevice,
+                // Spotify sends no JSON when the account may not use the client ID.
+                (403, _) if message.is_empty() => {
+                    Error::Other("use the Spotify account that made the key, and it needs Premium".into())
+                }
                 _ if message.is_empty() => Error::Other(format!("Spotify answered {status}")),
                 _ => Error::Other(message.to_string()),
             });

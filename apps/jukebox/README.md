@@ -18,13 +18,15 @@ Jukebox uses only the official Spotify Web API. It is not made or approved by Sp
 
 ## Connect Spotify
 
-Spotify wants each person to have their own client ID, and the owner needs Premium. Settings shows the steps:
+Spotify wants each person to have their own free key (a client ID), and the owner needs Premium. The first
+start opens a guide:
 
-1. Create an app on the [Spotify dashboard](https://developer.spotify.com/dashboard) and tick Web API.
-2. Add the redirect URI `http://127.0.0.1:47615/callback` to it.
-3. Paste the client ID in Settings and press Connect. Agree in the browser.
+1. Make an app on the [Spotify dashboard](https://developer.spotify.com/dashboard). The guide has each value to copy,
+   with the redirect URI `http://127.0.0.1:47615/callback`.
+2. Paste the client ID.
+3. Agree in the browser.
 
-The client secret is not needed.
+Settings opens the guide again. The client secret is not needed.
 
 ## Keys
 
@@ -58,6 +60,7 @@ The client secret is not needed.
   | --------------- | -------- | --------------------------------------------- |
   | `theme`         | `system` | Color theme                                   |
   | `client_id`     |          | Your client ID from the Spotify dashboard     |
+  | `skip_guide`    | `false`  | `true` after Not now in the guide             |
   | `crash_reports` | `true`   | Sends a report to Soroi Errors after a crash  |
 
 - `~/.local/share/jukebox/token`: the sign-in, readable only by you. Disconnect deletes it.
