@@ -4369,7 +4369,7 @@ dependencies = [
 
 [[package]]
 name = "mailroom"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "anyrender",
  "anyrender_vello_cpu",
