@@ -1605,6 +1605,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.31.2",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Move a Dispatch card to needs you on a result line while a background server still runs"
+        }
+      ]
+    },
+    {
       "version": "0.31.1",
       "date": "2026-12-23",
       "changes": [
