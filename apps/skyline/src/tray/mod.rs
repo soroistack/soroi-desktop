@@ -411,6 +411,6 @@ pub fn dump() -> zbus::Result<()> {
             }
         }
     }
-    crate::print_out(out.trim_end());
+    println!("{}", out.trim_end());
     Ok(())
 }

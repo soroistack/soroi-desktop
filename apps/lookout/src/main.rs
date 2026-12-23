@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod app;
 mod battery;
 mod demo;
@@ -32,11 +35,11 @@ fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("-h" | "--help") => {
-            print_out(USAGE);
+            println!("{USAGE}");
             return Ok(());
         }
         Some("-V" | "--version") => {
-            print_out(&format!("lookout {}", env!("CARGO_PKG_VERSION")));
+            println!("lookout {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
         Some("--list") => {
@@ -96,13 +99,7 @@ fn print_list(args: &[String]) {
         let cmd: String = if p.cmd.is_empty() { p.name.clone() } else { p.cmd.chars().take(100).collect() };
         out += &format!("\n{:>7.1}  {:>9}  {:>7}  {cmd}{more}", r.usage.cpu, format::bytes_short(r.usage.mem), p.pid);
     }
-    print_out(&out);
-}
-
-/// Writes a line to stdout. `println!` panics when the reader is gone, like `lookout --list | head`.
-fn print_out(text: &str) {
-    use std::io::Write;
-    let _ = writeln!(std::io::stdout(), "{text}");
+    println!("{out}");
 }
 
 fn icon() -> Option<egui::IconData> {

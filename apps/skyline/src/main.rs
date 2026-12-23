@@ -1,6 +1,9 @@
 // The Wayland bar, the tray and the Hyprland readers are Linux-only. The Linux build checks them.
 #![cfg_attr(target_os = "macos", allow(dead_code))]
 
+#[macro_use]
+extern crate soroi_desktop_report;
+
 #[cfg(not(target_os = "macos"))]
 mod bar;
 #[cfg(target_os = "macos")]
@@ -59,11 +62,11 @@ fn main() {
     let has = |f: &str| args.iter().any(|a| a == f);
     let opt = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).map(String::as_str);
     if has("--help") || has("-h") {
-        print_out(HELP);
+        println!("{HELP}");
         return;
     }
     if has("--version") || has("-V") {
-        print_out(&format!("skyline {}", env!("CARGO_PKG_VERSION")));
+        println!("skyline {}", env!("CARGO_PKG_VERSION"));
         return;
     }
     #[cfg(not(target_os = "macos"))]
@@ -82,7 +85,7 @@ fn main() {
             continue;
         }
         if !known.contains(&a.as_str()) {
-            eprintln!("skyline: unknown option {a}. See skyline --help.");
+            eprintln!("skyline: unknown option {a}\n\n{HELP}");
             exit(2);
         }
         skip = matches!(a.as_str(), "--output" | "--preview" | "--width" | "--scale" | "--hover" | "--tooltip");
@@ -154,11 +157,5 @@ fn preview<'a>(settings: &Settings, out: &str, opt: &dyn Fn(&str) -> Option<&'a 
         eprintln!("skyline: cannot write {out}: {e}");
         exit(1);
     }
-    print_out(out);
-}
-
-/// Writes a line to stdout. `println!` panics when the reader is gone, like `skyline --tray | head`.
-fn print_out(text: &str) {
-    use std::io::Write;
-    let _ = writeln!(std::io::stdout(), "{text}");
+    println!("{out}");
 }

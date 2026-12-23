@@ -10,5 +10,7 @@ keywords = ["mcp", "claude", "cli", "soroi"]
 categories = ["command-line-utilities"]
 
 [dependencies]
+# Only for its print macros.
+soroi-desktop-report.workspace = true
 dirs.workspace = true
 serde_json.workspace = true

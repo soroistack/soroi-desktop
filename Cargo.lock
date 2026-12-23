@@ -7494,6 +7494,7 @@ version = "0.2.1"
 dependencies = [
  "dirs",
  "serde_json",
+ "soroi-desktop-report",
 ]
 
 [[package]]
@@ -8196,6 +8197,7 @@ dependencies = [
  "libc",
  "miniz_oxide 0.9.1",
  "png",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
 ]
 

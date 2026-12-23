@@ -28,6 +28,36 @@ fn environment() -> &'static str {
     if cfg!(debug_assertions) { "development" } else { "production" }
 }
 
+/// Like `std::println!`, but a reader that is gone (`lookout --list | head`) is no panic and no crash report.
+///
+/// Every app takes these macros over the ones in `std` for all its modules, at the top of `main.rs`:
+/// `#[macro_use] extern crate soroi_desktop_report;`
+#[macro_export]
+macro_rules! println {
+    ($($arg:tt)*) => {{
+        use ::std::io::Write as _;
+        let _ = ::std::writeln!(::std::io::stdout(), $($arg)*);
+    }};
+}
+
+/// Like `std::print!`, but a reader that is gone is no panic.
+#[macro_export]
+macro_rules! print {
+    ($($arg:tt)*) => {{
+        use ::std::io::Write as _;
+        let _ = ::std::write!(::std::io::stdout(), $($arg)*);
+    }};
+}
+
+/// Like `std::eprintln!`, but a reader that is gone is no panic.
+#[macro_export]
+macro_rules! eprintln {
+    ($($arg:tt)*) => {{
+        use ::std::io::Write as _;
+        let _ = ::std::writeln!(::std::io::stderr(), $($arg)*);
+    }};
+}
+
 /// Where the panic hook keeps reports until the next start sends them: `~/.local/state/<app>/`.
 fn state_dir(app: &str) -> Option<PathBuf> {
     Some(dirs::state_dir().or_else(dirs::data_local_dir)?.join(app))

@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod auth;
 mod clock;
 mod field;
@@ -48,7 +51,7 @@ fn main() {
         Some("--version" | "-V") => println!("latch {}", env!("CARGO_PKG_VERSION")),
         Some("--help" | "-h") => println!("{HELP}"),
         Some(other) => {
-            eprintln!("latch: unknown option {other}. See latch --help.");
+            eprintln!("latch: unknown option {other}\n\n{HELP}");
             exit(2);
         }
     }

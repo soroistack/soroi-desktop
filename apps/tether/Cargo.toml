@@ -10,6 +10,8 @@ keywords = ["terminal", "emulator", "gpu", "wgpu", "kitty"]
 categories = ["command-line-utilities", "gui"]
 
 [dependencies]
+# Only for its print macros.
+soroi-desktop-report.workspace = true
 soroi-desktop-theme.workspace = true
 dirs.workspace = true
 eframe = { workspace = true, features = ["wgpu"] }
