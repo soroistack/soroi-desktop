@@ -11,4 +11,7 @@ categories = ["command-line-utilities"]
 
 [dependencies]
 dirs.workspace = true
+serde = { version = "1.0.229", features = ["derive"] }
 serde_json.workspace = true
+sha2 = "0.11.3"
+ureq = { version = "3.5.2", default-features = false, features = ["rustls"] }

@@ -1,4 +1,5 @@
 pub mod apps;
+pub mod claude;
 pub mod cursor;
 pub mod exec;
 pub mod fonts;

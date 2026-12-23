@@ -24,6 +24,9 @@ Every change applies at once. There is no Apply button.
 - **Network**: the local IP addresses and DNS servers of each connection, and the public IP. Set your
   own DNS servers for a connection, or go back to automatic. Needs NetworkManager. Tailor asks
   Cloudflare (`1.1.1.1`) for the public IP when you open the page or click Check again, never in the background.
+- **Claude**: lets the Claude app on your phone or the web use this computer through your Soroi
+  account. Off until you turn it on. You allow each tool and folder, see every request, and cut the
+  access with one switch. Needs `soroi-mcp`, whose README says how it works.
 
 ## Where settings go
 
@@ -67,7 +70,7 @@ scripts/install.sh tailor
 
 ```
 tailor                     # opens on Appearance
-tailor --page keyboard     # appearance, fonts, cursor, keyboard, shortcuts, pointer, display, apps or network
+tailor --page keyboard     # appearance, fonts, cursor, keyboard, shortcuts, pointer, display, apps, network or claude
 tailor --print             # prints the tailor.lua it would write from the current settings
 ```
 

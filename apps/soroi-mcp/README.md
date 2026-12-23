@@ -38,7 +38,28 @@ Other apps: add a stdio server with the command `soroi-mcp`.
 
 The video tools need `ffmpeg`.
 
+## From the Claude app on your phone or the web
+
+The Claude app reaches this computer through your Soroi account. This computer only calls out to
+Soroi over HTTPS. It opens no port.
+
+- It is off until you turn it on, in Tailor on the Claude page or with `soroi-mcp remote on`. Your
+  browser opens: compare the code and connect. After a restart it is off again.
+- Nothing works until you allow it, tool by tool. Tools that read are apart from tools that change.
+- Tools that take a path work only in the folders you share, and never on hidden files. A search
+  looks through the whole computer first, and only results in those folders go out.
+- In Soroi Account, MCP, you pick which agent may use the computer: off, read, or read and change.
+- `tether_open` and `dispatch_add_task` can run any command, so nobody can allow them here.
+- Every request that arrives is in the log on the Claude page, also a refused one.
+- `soroi-mcp remote off`, or the switch in Tailor, cuts it at once and deletes the key. "Cut access"
+  in Soroi Account does the same from another device.
+
+This computer checks every request itself, so Soroi can pass requests on but cannot allow more.
+`soroi-mcp remote` lists the commands. Settings are in `~/.config/soroi-mcp/remote.json`, the log is
+in `~/.local/state/soroi-mcp`.
+
 ## A new app
 
 Add its tools to `TOOLS` in `src/tools.rs` and a branch to `call`. A tool that needs a flag the
-app got in a later version sets `since`, so older installs do not list it.
+app got in a later version sets `since`, so older installs do not list it. `remote` says what the
+tool may do for an agent on another device, and `changes` keeps reading apart from changing.

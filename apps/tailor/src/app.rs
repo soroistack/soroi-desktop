@@ -12,6 +12,7 @@ use eframe::egui::{
 use crate::draft::Draft;
 use crate::settings::Settings;
 use crate::state::Snapshot;
+use crate::sys::claude::{self, Claude};
 use crate::sys::light::State;
 use crate::sys::{Paths, cursor, fonts, icons::Icons};
 use crate::theme::parts::{self, Icon};
@@ -30,10 +31,11 @@ pub enum Page {
     Display,
     Apps,
     Network,
+    Claude,
 }
 
 impl Page {
-    pub const ALL: [Page; 9] = [
+    pub const ALL: [Page; 10] = [
         Page::Appearance,
         Page::Fonts,
         Page::Cursor,
@@ -43,6 +45,7 @@ impl Page {
         Page::Display,
         Page::Apps,
         Page::Network,
+        Page::Claude,
     ];
 
     pub fn label(self) -> &'static str {
@@ -56,6 +59,7 @@ impl Page {
             Page::Display => "Brightness and night light",
             Page::Apps => "Default apps",
             Page::Network => "Network",
+            Page::Claude => "Claude",
         }
     }
 
@@ -70,6 +74,7 @@ impl Page {
             Page::Display => "display",
             Page::Apps => "apps",
             Page::Network => "network",
+            Page::Claude => "claude",
         }
     }
 
@@ -84,6 +89,7 @@ impl Page {
             Page::Display => Icon::Sun,
             Page::Apps => Icon::Grid,
             Page::Network => Icon::Globe,
+            Page::Claude => Icon::Laptop,
         }
     }
 }
@@ -181,6 +187,17 @@ pub struct App {
     /// The DNS field while the user edits it: the connection's UUID and the text.
     pub dns_edit: Option<(String, String)>,
     last_network: Instant,
+    /// Access from the Claude app, or the error when soroi-mcp is missing or too old.
+    pub claude: Option<Result<Claude, String>>,
+    claude_tx: Sender<Vec<String>>,
+    claude_rx: Receiver<Result<Claude, String>>,
+    /// Commands that soroi-mcp did not answer yet.
+    claude_open: usize,
+    last_claude: Instant,
+    /// The folders that the Claude page offers to share.
+    pub home_folders: Vec<PathBuf>,
+    /// Shows the whole log, not only the newest requests.
+    pub claude_all: bool,
     pub demo: bool,
     home: PathBuf,
     /// When the last save finished. The header shows "Saved" for a moment.
@@ -200,6 +217,8 @@ impl App {
         let home = paths.home.clone();
         let (tx, rx) = worker::spawn(cc.egui_ctx.clone(), paths, opts.demo);
         let _ = tx.send(Job::Read);
+        let (claude_tx, claude_rx) = claude::spawn(cc.egui_ctx.clone());
+        let claude_open = if opts.demo { 0 } else { claude_tx.send(vec!["status".into()]).map_or(0, |()| 1) };
         let shot = opts.screenshot.map(|path| Shot {
             path,
             frames: 0,
@@ -232,6 +251,13 @@ impl App {
             public_ip: PublicIp::Unasked,
             dns_edit: None,
             last_network: Instant::now(),
+            claude: opts.demo.then(|| Ok(crate::demo::claude(&home))),
+            claude_tx,
+            claude_rx,
+            claude_open,
+            last_claude: Instant::now(),
+            home_folders: if opts.demo { crate::demo::home_folders(&home) } else { claude::home_folders(&home) },
+            claude_all: false,
             demo: opts.demo,
             home,
             saved_at: None,
@@ -303,6 +329,51 @@ impl App {
             let _ = self.tx.send(Job::Network);
         }
         ctx.request_repaint_after(EVERY);
+    }
+
+    /// Reads the state and the log again every 2 seconds while the Claude page shows.
+    pub fn watch_claude(&mut self, ctx: &egui::Context) {
+        const EVERY: Duration = Duration::from_secs(2);
+        if self.demo {
+            return;
+        }
+        if self.claude_open == 0 && self.last_claude.elapsed() >= EVERY {
+            self.claude_do(&["status"]);
+        }
+        ctx.request_repaint_after(EVERY);
+    }
+
+    /// Runs `soroi-mcp remote` with these words. The page shows the choice at once.
+    pub fn claude_do(&mut self, args: &[&str]) {
+        if let Some(Ok(c)) = &mut self.claude {
+            match *args {
+                ["allow", tool] => c.allowed.push(tool.into()),
+                ["deny", tool] => c.allowed.retain(|t| t != tool),
+                ["folder", "add", path] => c.folders.push(path.into()),
+                ["folder", "remove", path] => c.folders.retain(|f| f != std::path::Path::new(path)),
+                ["on"] if self.demo => c.state = "connected".into(),
+                ["on"] if c.state == "off" => c.state = "connecting".into(),
+                ["off"] => c.state = "off".into(),
+                _ => {}
+            }
+        }
+        if !self.demo && self.claude_tx.send(args.iter().map(|a| a.to_string()).collect()).is_ok() {
+            self.claude_open += 1;
+        }
+    }
+
+    /// Opens the page in Soroi Account where the person picks which agents may use this computer.
+    pub fn open_agents(&mut self) {
+        let Some(Ok(c)) = &self.claude else { return };
+        let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+        let started = std::process::Command::new(opener).arg(format!("{}/agents", c.server)).spawn();
+        if let Err(e) = started {
+            self.fail(&format!("{opener}: {e}"));
+        }
+    }
+
+    pub fn home(&self) -> &std::path::Path {
+        &self.home
     }
 
     pub fn look_up_public_ip(&mut self) {
@@ -417,6 +488,21 @@ impl App {
     }
 
     fn take_messages(&mut self, ctx: &egui::Context) {
+        while let Ok(c) = self.claude_rx.try_recv() {
+            self.claude_open -= 1;
+            self.last_claude = Instant::now();
+            // An answer from before a newer choice would show the old choice for a moment.
+            if self.claude_open > 0 {
+                continue;
+            }
+            if let (Some(Ok(_)), Err(e)) = (&self.claude, &c) {
+                let e = e.clone();
+                self.fail(&e);
+                self.claude_do(&["status"]);
+                continue;
+            }
+            self.claude = Some(c);
+        }
         while let Ok(m) = self.rx.try_recv() {
             match m {
                 Msg::Snapshot(s) => {

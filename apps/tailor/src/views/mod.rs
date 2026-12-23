@@ -1,5 +1,6 @@
 mod appearance;
 mod apps;
+pub mod claude;
 mod cursor;
 mod display;
 mod fonts;
@@ -61,6 +62,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                 Page::Display => display::show(ui, t, app),
                 Page::Apps => apps::show(ui, t, app),
                 Page::Network => network::show(ui, t, app),
+                Page::Claude => claude::show(ui, t, app),
             }
             ui.add_space(12.0);
         });

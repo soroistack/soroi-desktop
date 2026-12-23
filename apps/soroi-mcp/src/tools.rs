@@ -5,12 +5,29 @@ use serde_json::{Value, json};
 
 use crate::{apps, video};
 
-struct Tool {
+/// How an AI app may use a tool from another device, over Soroi. See `remote`.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Remote {
+    /// Runs any command, so nobody can allow it.
+    Never,
+    Yes,
+    /// These arguments are paths. They must be in a folder the person allowed.
+    Paths(&'static [&'static str]),
+    /// The answer has one path per line. Only lines in an allowed folder go out.
+    Lines,
+}
+
+pub struct Tool {
     /// The binary that must be installed. The tool name starts with the app's name.
-    bin: &'static str,
+    pub bin: &'static str,
     /// The first version of `bin` that has the flag the tool uses.
     since: (u32, u32, u32),
-    name: &'static str,
+    pub name: &'static str,
+    /// A few plain words for the person, like "Read a PDF".
+    pub title: &'static str,
+    /// True when it changes something or opens a window. False when it only reads.
+    pub changes: bool,
+    pub remote: Remote,
     description: &'static str,
     /// The properties of the input schema.
     props: fn() -> Value,
@@ -24,6 +41,9 @@ const TOOLS: &[Tool] = &[
         bin: "burrow",
         since: NONE,
         name: "burrow_find_files",
+        title: "Find files by name",
+        changes: false,
+        remote: Remote::Lines,
         description: "Finds files and folders by name in the whole computer, from Burrow's index. Every word must match the name or the path, so add a folder name to search one folder, like `invoice Downloads`. Returns full paths, best match first.",
         props: || json!({ "words": { "type": "string", "description": "Words of the name or the path, like `tax 2026 pdf` or `report Downloads`." } }),
         required: &["words"],
@@ -32,6 +52,9 @@ const TOOLS: &[Tool] = &[
         bin: "burrow",
         since: NONE,
         name: "burrow_search_text",
+        title: "Search inside files",
+        changes: false,
+        remote: Remote::Lines,
         description: "Finds files that have this text in them, in the whole computer. Returns `path:line: text` lines.",
         props: || json!({ "text": { "type": "string", "description": "The exact text, two characters or more." } }),
         required: &["text"],
@@ -40,6 +63,9 @@ const TOOLS: &[Tool] = &[
         bin: "burrow",
         since: (0, 11, 0),
         name: "burrow_trash",
+        title: "Move files to the trash",
+        changes: true,
+        remote: Remote::Paths(&["paths"]),
         description: "Moves files or folders to the trash. The person can restore them in Burrow's Trash. Ask the person before you call it, and name what goes.",
         props: || json!({ "paths": { "type": "array", "items": { "type": "string" }, "description": "Full paths." } }),
         required: &["paths"],
@@ -48,6 +74,9 @@ const TOOLS: &[Tool] = &[
         bin: "burrow",
         since: NONE,
         name: "burrow_show",
+        title: "Open a folder on the screen",
+        changes: true,
+        remote: Remote::Paths(&["path"]),
         description: "Opens a folder in Burrow on the person's screen. For a file, opens its folder with the file selected.",
         props: || json!({ "path": { "type": "string" } }),
         required: &["path"],
@@ -56,6 +85,9 @@ const TOOLS: &[Tool] = &[
         bin: "headroom",
         since: NONE,
         name: "headroom_disk_usage",
+        title: "See what fills a folder",
+        changes: false,
+        remote: Remote::Paths(&["folder"]),
         description: "Scans a folder and returns its size and its 20 largest items, and the free space of its disk. Call it again on a large subfolder to go deeper.",
         props: || json!({ "folder": { "type": "string", "description": "Defaults to the home folder. `/` scans the whole disk." } }),
         required: &[],
@@ -64,6 +96,9 @@ const TOOLS: &[Tool] = &[
         bin: "headroom",
         since: NONE,
         name: "headroom_show",
+        title: "Show disk usage on the screen",
+        changes: true,
+        remote: Remote::Paths(&["folder"]),
         description: "Opens Headroom on the person's screen, with a folder's disk usage as a sunburst.",
         props: || json!({ "folder": { "type": "string" } }),
         required: &[],
@@ -72,6 +107,9 @@ const TOOLS: &[Tool] = &[
         bin: "upkeep",
         since: NONE,
         name: "upkeep_check_updates",
+        title: "Check for updates",
+        changes: false,
+        remote: Remote::Yes,
         description: "Checks for system and app updates without installing anything. Soroi Desktop apps are the packages that start with `soroi-`. Can take a minute.",
         props: || json!({}),
         required: &[],
@@ -80,6 +118,9 @@ const TOOLS: &[Tool] = &[
         bin: "upkeep",
         since: NONE,
         name: "upkeep_open_updates",
+        title: "Open the updates page",
+        changes: true,
+        remote: Remote::Yes,
         description: "Opens Upkeep's Updates page on the person's screen. With packages it asks to update those packages alone, like all the `soroi-` ones that upkeep_check_updates lists. The person starts the update and gives the password there; this tool installs nothing by itself.",
         props: || json!({ "packages": { "type": "array", "items": { "type": "string" }, "description": "Packages like `soroi-burrow`. Leave it out for all updates." } }),
         required: &[],
@@ -88,6 +129,9 @@ const TOOLS: &[Tool] = &[
         bin: "soroi-dispatch",
         since: NONE,
         name: "dispatch_add_task",
+        title: "Add a Dispatch task",
+        changes: true,
+        remote: Remote::Never,
         description: "Adds a task to Dispatch, the person's board of Claude Code tasks. It starts at once as a new card with its own Claude chat. Write the prompt as the person's first message to that chat: the goal on the first line, then what it needs to know.",
         props: || {
             json!({
@@ -102,6 +146,9 @@ const TOOLS: &[Tool] = &[
         bin: "soroi-dispatch",
         since: NONE,
         name: "dispatch_list_tasks",
+        title: "List Dispatch tasks",
+        changes: false,
+        remote: Remote::Yes,
         description: "Lists the open tasks on the Dispatch board, by column, with their id, folder and last status.",
         props: || json!({}),
         required: &[],
@@ -110,6 +157,9 @@ const TOOLS: &[Tool] = &[
         bin: "ffmpeg",
         since: NONE,
         name: "matinee_video_info",
+        title: "Read video details",
+        changes: false,
+        remote: Remote::Paths(&["path"]),
         description: "Returns a video's length, its video, audio and subtitle tracks, and the subtitle files next to it.",
         props: || json!({ "path": { "type": "string" } }),
         required: &["path"],
@@ -118,6 +168,9 @@ const TOOLS: &[Tool] = &[
         bin: "ffmpeg",
         since: NONE,
         name: "matinee_frames",
+        title: "Look at frames of a video",
+        changes: false,
+        remote: Remote::Paths(&["path"]),
         description: "Returns one image with frames of a video in a grid, evenly spread between `from` and `to`, and the time of each frame. To find a scene or a person, look over the whole video first, then call it again on a shorter span for more detail. Each call costs about as much as one large image.",
         props: || {
             json!({
@@ -133,6 +186,9 @@ const TOOLS: &[Tool] = &[
         bin: "ffmpeg",
         since: NONE,
         name: "matinee_subtitles",
+        title: "Read subtitles",
+        changes: false,
+        remote: Remote::Paths(&["path"]),
         description: "Returns a video's subtitles with their times, from a subtitle file next to it or from the video. Search the dialogue to find a scene, then check it with matinee_frames.",
         props: || {
             json!({
@@ -149,6 +205,9 @@ const TOOLS: &[Tool] = &[
         bin: "matinee",
         since: NONE,
         name: "matinee_play",
+        title: "Play a video on the screen",
+        changes: true,
+        remote: Remote::Paths(&["path"]),
         description: "Plays a video in Matinee on the person's screen, from a time.",
         props: || json!({ "path": { "type": "string" }, "at": { "type": "number", "description": "Seconds." } }),
         required: &["path"],
@@ -157,6 +216,9 @@ const TOOLS: &[Tool] = &[
         bin: "moorings",
         since: NONE,
         name: "moorings_dev_servers",
+        title: "List dev servers",
+        changes: false,
+        remote: Remote::Yes,
         description: "Lists the dev servers that run on this computer: URL, HTTP state, project folder and branch, tool, uptime, PID and page title.",
         props: || json!({ "all": { "type": "boolean", "description": "Adds databases, system services and desktop apps." } }),
         required: &[],
@@ -165,6 +227,9 @@ const TOOLS: &[Tool] = &[
         bin: "mailroom",
         since: NONE,
         name: "mailroom_list_mail",
+        title: "List caught mail",
+        changes: false,
+        remote: Remote::Yes,
         description: "Lists the mail that local apps sent and Mailroom caught, newest first, with sender, recipients, subject and the start of the text.",
         props: || json!({ "limit": { "type": "integer", "description": "Defaults to 20." } }),
         required: &[],
@@ -173,6 +238,9 @@ const TOOLS: &[Tool] = &[
         bin: "gangway",
         since: NONE,
         name: "gangway_ssh_hosts",
+        title: "List SSH hosts",
+        changes: false,
+        remote: Remote::Yes,
         description: "Lists the SSH hosts from the person's SSH config and Gangway, with their address and whether they answer.",
         props: || json!({}),
         required: &[],
@@ -181,6 +249,9 @@ const TOOLS: &[Tool] = &[
         bin: "uplink",
         since: NONE,
         name: "uplink_wifi_networks",
+        title: "List Wi-Fi networks",
+        changes: false,
+        remote: Remote::Yes,
         description: "Lists the Wi-Fi networks in range, with signal, security and which one is connected.",
         props: || json!({}),
         required: &[],
@@ -189,6 +260,9 @@ const TOOLS: &[Tool] = &[
         bin: "manifest",
         since: NONE,
         name: "manifest_devices",
+        title: "List devices",
+        changes: false,
+        remote: Remote::Yes,
         description: "Lists the computer's hardware and connected devices: processor, memory, disks, USB and Bluetooth devices, battery.",
         props: || json!({ "details": { "type": "boolean", "description": "Every value of every device." } }),
         required: &[],
@@ -197,6 +271,9 @@ const TOOLS: &[Tool] = &[
         bin: "pinhole",
         since: NONE,
         name: "pinhole_convert_images",
+        title: "Convert images",
+        changes: true,
+        remote: Remote::Paths(&["paths"]),
         description: "Converts or shrinks images. Writes new files next to the old ones and keeps the old ones.",
         props: || {
             json!({
@@ -212,6 +289,9 @@ const TOOLS: &[Tool] = &[
         bin: "tidings",
         since: NONE,
         name: "tidings_history",
+        title: "Read past notifications",
+        changes: false,
+        remote: Remote::Yes,
         description: "Returns the desktop notifications the person got, newest first.",
         props: || json!({ "limit": { "type": "integer", "description": "Lines. Defaults to 60." } }),
         required: &[],
@@ -220,6 +300,9 @@ const TOOLS: &[Tool] = &[
         bin: "tidings",
         since: NONE,
         name: "tidings_notify",
+        title: "Send a notification",
+        changes: true,
+        remote: Remote::Yes,
         description: "Shows a desktop notification to the person, for example when a long job is done.",
         props: || json!({ "summary": { "type": "string" }, "body": { "type": "string" } }),
         required: &["summary"],
@@ -228,6 +311,9 @@ const TOOLS: &[Tool] = &[
         bin: "soroi-time",
         since: NONE,
         name: "time_status",
+        title: "See the running timer",
+        changes: false,
+        remote: Remote::Yes,
         description: "Returns the running timer of Soroi Time, like `1:23:45 Code review · Website`, and the projects.",
         props: || json!({}),
         required: &[],
@@ -236,6 +322,9 @@ const TOOLS: &[Tool] = &[
         bin: "soroi-time",
         since: NONE,
         name: "time_start",
+        title: "Start a timer",
+        changes: true,
+        remote: Remote::Yes,
         description: "Starts a timer in Soroi Time. A project name or id starts that project with its newest description; other text starts a timer with that description.",
         props: || json!({ "text": { "type": "string" } }),
         required: &["text"],
@@ -244,6 +333,9 @@ const TOOLS: &[Tool] = &[
         bin: "soroi-time",
         since: NONE,
         name: "time_stop",
+        title: "Stop the timer",
+        changes: true,
+        remote: Remote::Yes,
         description: "Stops the running timer of Soroi Time.",
         props: || json!({}),
         required: &[],
@@ -252,6 +344,9 @@ const TOOLS: &[Tool] = &[
         bin: "soroi-notes",
         since: (0, 6, 0),
         name: "notes_search",
+        title: "Search notes",
+        changes: false,
+        remote: Remote::Yes,
         description: "Finds Notes pages on this computer whose title or text has this text. Returns id, title and a snippet per page. An empty text lists every page.",
         props: || json!({ "text": { "type": "string" } }),
         required: &[],
@@ -260,6 +355,9 @@ const TOOLS: &[Tool] = &[
         bin: "soroi-notes",
         since: (0, 6, 0),
         name: "notes_read",
+        title: "Read a note",
+        changes: false,
+        remote: Remote::Yes,
         description: "Returns a Notes page as Markdown.",
         props: || json!({ "id": { "type": "string", "description": "From notes_search." } }),
         required: &["id"],
@@ -268,6 +366,9 @@ const TOOLS: &[Tool] = &[
         bin: "soroi-notes",
         since: (0, 6, 0),
         name: "notes_add",
+        title: "Add a note",
+        changes: true,
+        remote: Remote::Yes,
         description: "Adds a page to Notes on this computer. It syncs to Soroi when the person connected an account.",
         props: || json!({ "title": { "type": "string" }, "markdown": { "type": "string", "description": "The text of the page." } }),
         required: &["title"],
@@ -276,6 +377,9 @@ const TOOLS: &[Tool] = &[
         bin: "dayglass",
         since: (0, 4, 0),
         name: "dayglass_events",
+        title: "Read the calendar",
+        changes: false,
+        remote: Remote::Yes,
         description: "Lists the events of the person's calendars in Dayglass, day by day: time, title, place and calendar. Notes tasks with a date show too.",
         props: || {
             json!({
@@ -289,6 +393,9 @@ const TOOLS: &[Tool] = &[
         bin: "dayglass",
         since: (0, 4, 0),
         name: "dayglass_add_event",
+        title: "Add a calendar event",
+        changes: true,
+        remote: Remote::Yes,
         description: "Adds an event to the calendar on this computer, which Dayglass shows.",
         props: || {
             json!({
@@ -307,6 +414,9 @@ const TOOLS: &[Tool] = &[
         bin: "swarm",
         since: (0, 4, 0),
         name: "swarm_search",
+        title: "Search torrents",
+        changes: false,
+        remote: Remote::Yes,
         description: "Searches the torrent sources that Swarm's settings turn on, like the Internet Archive. Returns seeds, size, title, source and link, most seeds first.",
         props: || json!({ "text": { "type": "string" }, "limit": { "type": "integer", "description": "Defaults to 20." } }),
         required: &["text"],
@@ -315,6 +425,9 @@ const TOOLS: &[Tool] = &[
         bin: "swarm",
         since: NONE,
         name: "swarm_download",
+        title: "Start a download",
+        changes: true,
+        remote: Remote::Yes,
         description: "Starts a download in Swarm from a magnet link or a .torrent URL from swarm_search. Opens Swarm on the person's screen when it does not run.",
         props: || json!({ "link": { "type": "string" } }),
         required: &["link"],
@@ -323,6 +436,9 @@ const TOOLS: &[Tool] = &[
         bin: "lookout",
         since: (0, 6, 0),
         name: "lookout_processes",
+        title: "See running processes",
+        changes: false,
+        remote: Remote::Yes,
         description: "Returns CPU and memory use, then the 25 busiest apps, each counted with the processes it started. Use it when the computer is slow or memory is full.",
         props: || {
             json!({
@@ -336,6 +452,9 @@ const TOOLS: &[Tool] = &[
         bin: "earshot",
         since: (0, 5, 0),
         name: "earshot_devices",
+        title: "List sound devices",
+        changes: false,
+        remote: Remote::Yes,
         description: "Lists the sound outputs and inputs with their volume (* is the default), and the apps that play or record.",
         props: || json!({}),
         required: &[],
@@ -344,6 +463,9 @@ const TOOLS: &[Tool] = &[
         bin: "earshot",
         since: (0, 5, 0),
         name: "earshot_set",
+        title: "Change the sound",
+        changes: true,
+        remote: Remote::Yes,
         description: "Changes sound: makes a device the default output or input, sets a volume, or mutes. A device is any part of its name from earshot_devices; leave it out for the default output.",
         props: || {
             json!({
@@ -359,6 +481,9 @@ const TOOLS: &[Tool] = &[
         bin: "lineup",
         since: (0, 5, 0),
         name: "lineup_screens",
+        title: "List screens",
+        changes: false,
+        remote: Remote::Yes,
         description: "Lists the screens: name, model, resolution, place, scale and brightness.",
         props: || json!({}),
         required: &[],
@@ -367,6 +492,9 @@ const TOOLS: &[Tool] = &[
         bin: "lineup",
         since: (0, 5, 0),
         name: "lineup_brightness",
+        title: "Set the brightness",
+        changes: true,
+        remote: Remote::Yes,
         description: "Sets the brightness of a screen, or of every screen that allows it.",
         props: || json!({ "percent": { "type": "integer" }, "screen": { "type": "string", "description": "Any part of its name or model." } }),
         required: &["percent"],
@@ -375,6 +503,9 @@ const TOOLS: &[Tool] = &[
         bin: "tailor",
         since: (0, 6, 0),
         name: "tailor_settings",
+        title: "Read desktop settings",
+        changes: false,
+        remote: Remote::Yes,
         description: "Returns the desktop settings: dark or light scheme, themes, fonts, cursor, keyboard layouts, night light and the default apps.",
         props: || json!({}),
         required: &[],
@@ -383,6 +514,9 @@ const TOOLS: &[Tool] = &[
         bin: "tailor",
         since: (0, 6, 0),
         name: "tailor_set",
+        title: "Change a desktop setting",
+        changes: true,
+        remote: Remote::Yes,
         description: "Changes one desktop setting. `scheme`: dark, light or default. `night` (night light): off, on or schedule. `keyboard`: the layouts, like `us,ru`. `default`: a kind and an app, like `browser firefox`; kinds are browser, mail, files, terminal, text, images, video, music, pdf, sheets and docs.",
         props: || {
             json!({
@@ -396,6 +530,9 @@ const TOOLS: &[Tool] = &[
         bin: "backdrop",
         since: NONE,
         name: "backdrop_status",
+        title: "See the wallpaper",
+        changes: false,
+        remote: Remote::Yes,
         description: "Returns the wallpaper: the picture or the set that changes with the time, the image now, the next change and the sets in the library.",
         props: || json!({}),
         required: &[],
@@ -404,6 +541,9 @@ const TOOLS: &[Tool] = &[
         bin: "backdrop",
         since: (0, 7, 0),
         name: "backdrop_set",
+        title: "Set the wallpaper",
+        changes: true,
+        remote: Remote::Yes,
         description: "Sets the wallpaper to an image file, or to a set from the library that changes with the time.",
         props: || json!({ "image_or_set": { "type": "string", "description": "A full path to an image, or a set name from backdrop_status." } }),
         required: &["image_or_set"],
@@ -412,6 +552,9 @@ const TOOLS: &[Tool] = &[
         bin: "viewfinder",
         since: (0, 6, 0),
         name: "viewfinder_screenshot",
+        title: "Take a screenshot",
+        changes: false,
+        remote: Remote::Yes,
         description: "Takes a screenshot of the person's screen and returns it as an image, to see what they see. Needs ffmpeg.",
         props: || json!({ "monitor": { "type": "string", "description": "One monitor by name, on Hyprland. Defaults to all." } }),
         required: &[],
@@ -420,6 +563,9 @@ const TOOLS: &[Tool] = &[
         bin: "tether",
         since: NONE,
         name: "tether_open",
+        title: "Run a command in a terminal",
+        changes: true,
+        remote: Remote::Never,
         description: "Opens a terminal on the person's screen, in a folder, and runs a command there that they can watch, like a dev server.",
         props: || {
             json!({
@@ -433,6 +579,9 @@ const TOOLS: &[Tool] = &[
         bin: "soroi-sheets",
         since: (0, 6, 0),
         name: "sheets_read",
+        title: "Read a spreadsheet",
+        changes: false,
+        remote: Remote::Paths(&["path"]),
         description: "Returns a tab of a spreadsheet file (.xlsx, .ods, .csv, .tsv) as CSV with the computed values, and the names of its tabs.",
         props: || json!({ "path": { "type": "string" }, "tab": { "type": "string", "description": "A tab name or number. Defaults to the first." } }),
         required: &["path"],
@@ -441,6 +590,9 @@ const TOOLS: &[Tool] = &[
         bin: "soroi-docs",
         since: (0, 4, 0),
         name: "docs_read",
+        title: "Read a Word file",
+        changes: false,
+        remote: Remote::Paths(&["path"]),
         description: "Returns the text of a Word file (.docx), with # before headings and - before list items.",
         props: || json!({ "path": { "type": "string" } }),
         required: &["path"],
@@ -449,6 +601,9 @@ const TOOLS: &[Tool] = &[
         bin: "soroi-pdf",
         since: (0, 2, 0),
         name: "pdf_read",
+        title: "Read a PDF",
+        changes: false,
+        remote: Remote::Paths(&["path"]),
         description: "Returns the text of a PDF, page by page.",
         props: || {
             json!({
@@ -463,6 +618,9 @@ const TOOLS: &[Tool] = &[
         bin: "soroi-photos",
         since: NONE,
         name: "photos_backup_status",
+        title: "See the photo backup",
+        changes: false,
+        remote: Remote::Yes,
         description: "Returns whether the photo backup to Soroi Photos runs, and how far it is.",
         props: || json!({}),
         required: &[],
@@ -471,6 +629,9 @@ const TOOLS: &[Tool] = &[
         bin: "mailroom",
         since: (0, 5, 0),
         name: "mailroom_read",
+        title: "Read a caught mail",
+        changes: false,
+        remote: Remote::Yes,
         description: "Returns one caught mail: headers, text, links and attachments. Use it for sign-in links and codes that a local app sent.",
         props: || json!({ "id": { "type": "string", "description": "From mailroom_list_mail." } }),
         required: &["id"],
@@ -479,31 +640,49 @@ const TOOLS: &[Tool] = &[
         bin: "uplink",
         since: NONE,
         name: "uplink_connect",
+        title: "Connect to a Wi-Fi network",
+        changes: true,
+        remote: Remote::Yes,
         description: "Connects to a Wi-Fi network. Opens Uplink on the person's screen, which asks for the password when it needs one.",
         props: || json!({ "network": { "type": "string", "description": "The SSID from uplink_wifi_networks." } }),
         required: &["network"],
     },
 ];
 
-/// The tools of the installed apps, in the `tools/list` form.
-pub fn list() -> Vec<Value> {
+pub fn find(name: &str) -> Option<&'static Tool> {
+    TOOLS.iter().find(|t| t.name == name)
+}
+
+/// The tools of the installed apps.
+pub fn installed() -> Vec<&'static Tool> {
     let mut versions = std::collections::HashMap::new();
     TOOLS
         .iter()
         .filter(|t| apps::find(t.bin).is_some())
         .filter(|t| t.since == NONE || *versions.entry(t.bin).or_insert_with(|| apps::version(t.bin)) >= Some(t.since))
+        .collect()
+}
+
+/// Tools in the `tools/list` form.
+pub fn describe(tools: &[&Tool]) -> Vec<Value> {
+    tools
+        .iter()
         .map(|t| {
             json!({
                 "name": t.name,
+                "title": t.title,
                 "description": t.description,
                 "inputSchema": { "type": "object", "properties": (t.props)(), "required": t.required },
+                "annotations": { "title": t.title, "readOnlyHint": !t.changes, "destructiveHint": t.changes },
             })
         })
         .collect()
 }
 
-pub fn call(name: &str, args: &Value) -> Result<Vec<Value>, String> {
-    let tool = TOOLS.iter().find(|t| t.name == name).ok_or_else(|| format!("unknown tool {name}"))?;
+/// Runs a tool. A tool that lists files leaves out the lines that `keep` refuses.
+pub fn call(name: &str, args: &Value, keep: &dyn Fn(&str) -> bool) -> Result<Vec<Value>, String> {
+    let kept = |out: String| none_found(out.lines().filter(|l| keep(l)).collect::<Vec<_>>().join("\n"));
+    let tool = find(name).ok_or_else(|| format!("unknown tool {name}"))?;
     for key in tool.required {
         if args.get(key).is_none_or(Value::is_null) {
             return Err(format!("{name} needs {key}"));
@@ -523,12 +702,8 @@ pub fn call(name: &str, args: &Value) -> Result<Vec<Value>, String> {
     let folder =
         |k: &str| apps::path(&Some(s(k)).filter(|f| !f.is_empty()).unwrap_or("~".into())).display().to_string();
     let out = match name {
-        "burrow_find_files" => {
-            apps::first_lines(&none_found(apps::run("burrow", &["--find", &s("words")], None)?), 100)
-        }
-        "burrow_search_text" => {
-            apps::first_lines(&none_found(apps::run("burrow", &["--grep", &s("text")], None)?), 100)
-        }
+        "burrow_find_files" => apps::first_lines(&kept(apps::run("burrow", &["--find", &s("words")], None)?), 100),
+        "burrow_search_text" => apps::first_lines(&kept(apps::run("burrow", &["--grep", &s("text")], None)?), 100),
         "burrow_trash" => {
             let paths = paths("paths");
             let mut a = vec!["--trash"];
@@ -539,6 +714,9 @@ pub fn call(name: &str, args: &Value) -> Result<Vec<Value>, String> {
         "headroom_disk_usage" => {
             let folder = folder("folder");
             let usage = apps::run("headroom", &["--print", &folder], None)?;
+            // An item line ends with "%  name".
+            let shown = |l: &&str| l.split_once("%  .").is_none_or(|(_, name)| keep(&format!("{folder}/.{name}")));
+            let usage = usage.lines().filter(shown).collect::<Vec<_>>().join("\n");
             let free = apps::run("df", &["-h", &folder], None).unwrap_or_default();
             format!("{usage}\n\n{free}")
         }
@@ -836,7 +1014,7 @@ mod tests {
 
     #[test]
     fn a_missing_input_is_an_error() {
-        assert_eq!(call("burrow_find_files", &json!({})).unwrap_err(), "burrow_find_files needs words");
-        assert!(call("nope", &json!({})).is_err());
+        assert_eq!(call("burrow_find_files", &json!({}), &|_| true).unwrap_err(), "burrow_find_files needs words");
+        assert!(call("nope", &json!({}), &|_| true).is_err());
     }
 }

@@ -1,7 +1,10 @@
 //! `--demo`: made-up settings for screenshots. Icon, cursor and font previews still need real files,
 //! so those lists come from this machine. Changes stay in memory.
 
+use std::path::{Path, PathBuf};
+
 use crate::state::Snapshot;
+use crate::sys::claude::{Claude, Request, Tool};
 use crate::sys::gtk::{self, Hinting, Scheme, Smoothing, Swatch, Theme};
 use crate::sys::hypr::{Input, Provider};
 use crate::sys::light::{Control, Mode, Night, Screen, State};
@@ -145,6 +148,46 @@ pub fn snapshot() -> Snapshot {
             ],
             local_dns: None,
         }),
+    }
+}
+
+pub fn home_folders(home: &Path) -> Vec<PathBuf> {
+    ["Documents", "Downloads", "Music", "Pictures", "Projects", "Videos"].map(|f| home.join(f)).to_vec()
+}
+
+pub fn claude(home: &Path) -> Claude {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
+    let tool = |name: &str, title: &str, app: &str, changes: bool| Tool { name: name.into(), title: title.into(), app: app.into(), changes };
+    let request = |ago: u64, title: &str, args: &str, refused: &str| Request {
+        at: now - ago,
+        agent: "Claude".into(),
+        title: title.into(),
+        args: args.into(),
+        refused: refused.into(),
+    };
+    Claude {
+        tools: vec![
+            tool("burrow_find_files", "Find files by name", "burrow", false),
+            tool("burrow_search_text", "Search inside files", "burrow", false),
+            tool("headroom_disk_usage", "See what fills a folder", "headroom", false),
+            tool("pdf_read", "Read a PDF", "pdf", false),
+            tool("dayglass_events", "Read the calendar", "dayglass", false),
+            tool("viewfinder_screenshot", "Take a screenshot", "viewfinder", false),
+            tool("burrow_trash", "Move files to the trash", "burrow", true),
+            tool("dayglass_add_event", "Add a calendar event", "dayglass", true),
+            tool("matinee_play", "Play a video on the screen", "matinee", true),
+            tool("tailor_set", "Change a desktop setting", "tailor", true),
+        ],
+        state: "connected".into(),
+        server: "https://account.soroi.dev".into(),
+        allowed: ["burrow_find_files", "pdf_read", "dayglass_events", "dayglass_add_event"].map(String::from).to_vec(),
+        folders: vec![home.join("Documents")],
+        log: vec![
+            request(40, "Read a PDF", r#"{"path":"~/Documents/üürileping 2026.pdf"}"#, ""),
+            request(95, "Find files by name", r#"{"words":"üürileping"}"#, ""),
+            request(7300, "Take a screenshot", "{}", "The person did not allow it."),
+        ],
+        ..Default::default()
     }
 }
 

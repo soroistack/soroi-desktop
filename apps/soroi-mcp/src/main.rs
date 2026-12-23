@@ -1,4 +1,5 @@
 mod apps;
+mod remote;
 mod tools;
 mod video;
 
@@ -22,7 +23,10 @@ Add it to Claude Desktop, in claude_desktop_config.json:
 Add it to Codex:
   codex mcp add soroi-desktop -- soroi-mcp
 
-Other apps: add a stdio server with the command soroi-mcp.";
+Other apps: add a stdio server with the command soroi-mcp.
+
+The Claude app on a phone or the web reaches this computer through your Soroi account, when you
+turn it on: soroi-mcp remote --help";
 
 /// The newest MCP version this server knows. A client that asks for another one gets this.
 const PROTOCOL: &str = "2025-06-18";
@@ -35,6 +39,16 @@ fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("-h" | "--help") => println!("{USAGE}"),
         Some("-V" | "--version") => println!("soroi-mcp {}", env!("CARGO_PKG_VERSION")),
+        Some("remote") => {
+            let args: Vec<String> = std::env::args().skip(2).collect();
+            if matches!(args.first().map(String::as_str), Some("-h" | "--help")) {
+                return println!("{}", remote::USAGE);
+            }
+            if let Err(e) = remote::run(&args) {
+                eprintln!("soroi-mcp: {e}");
+                std::process::exit(1);
+            }
+        }
         Some(a) => {
             eprintln!("soroi-mcp: unknown argument {a}\n\n{USAGE}");
             std::process::exit(2);
@@ -78,11 +92,11 @@ fn answer(msg: &Value) -> Option<Value> {
             "instructions": INSTRUCTIONS,
         })),
         "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({ "tools": tools::list() })),
+        "tools/list" => Ok(json!({ "tools": tools::describe(&tools::installed()) })),
         "tools/call" => {
             let name = params["name"].as_str().unwrap_or_default();
             let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
-            Ok(match tools::call(name, &args) {
+            Ok(match tools::call(name, &args, &|_| true) {
                 Ok(content) => json!({ "content": content, "isError": false }),
                 Err(e) => json!({ "content": [{ "type": "text", "text": e }], "isError": true }),
             })

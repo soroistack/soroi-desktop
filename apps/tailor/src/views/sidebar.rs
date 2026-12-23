@@ -8,8 +8,9 @@ use crate::theme::parts;
 use crate::theme::{Theme, W, motion};
 
 /// The current value under each page name, so the list doubles as an overview.
-fn summary(page: Page, s: &Snapshot) -> String {
+fn summary(page: Page, s: &Snapshot, app: &App) -> String {
     match page {
+        Page::Claude => super::claude::summary(app).into(),
         Page::Appearance => format!("{} · {}", s.gtk.theme, s.gtk.icons),
         Page::Fonts => format!("{} · {}", s.gtk.font, s.gtk.mono),
         Page::Cursor => format!("{} · {}", s.gtk.cursor, s.gtk.cursor_size),
@@ -80,9 +81,9 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         let w = rect.max.x - x - 8.0;
         parts::text(&p, pos2(x, rect.center().y - 9.0), Align2::LEFT_CENTER, page.label(), W::SemiBold, 13.0, if on { t.text } else { t.subtle });
         if let Some(s) = &app.snap {
-            let mut g = wrapped(ui, &summary(page, s), W::Medium, 11.0, t.muted, f32::INFINITY);
+            let mut g = wrapped(ui, &summary(page, s, app), W::Medium, 11.0, t.muted, f32::INFINITY);
             if g.size().x > w {
-                let mut job = eframe::egui::text::LayoutJob::single_section(summary(page, s), eframe::egui::TextFormat {
+                let mut job = eframe::egui::text::LayoutJob::single_section(summary(page, s, app), eframe::egui::TextFormat {
                     font_id: crate::theme::font(W::Medium, 11.0),
                     color: t.muted,
                     ..Default::default()

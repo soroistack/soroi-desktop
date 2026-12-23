@@ -13,7 +13,7 @@ use eframe::egui;
 const USAGE: &str = "usage: tailor [--page <name>] [--theme <name>] [--demo]
 
   --page    appearance (default), fonts, cursor, keyboard, shortcuts, pointer, display, apps
-            or network (shortcuts needs Hyprland with a hyprland.lua)
+            network or claude (shortcuts needs Hyprland with a hyprland.lua)
   --theme   Tailor's own colors: system (default), rose-pine, rose-pine-moon, rose-pine-dawn,
             catppuccin-mocha, catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
   --demo    Shows made-up settings and changes nothing, for screenshots.
