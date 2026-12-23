@@ -201,12 +201,12 @@ impl Draw<'_> {
                 // A change sends out a ring as it lands.
                 let k = ramp(age, 0.9);
                 p.circle_stroke(c, (3.0 + 10.0 * ease_out(k)) * self.k, (1.4, tint.gamma_multiply(0.8 * (1.0 - k))));
-                p.circle_filled(c, 3.1 * pop, tint);
+                p.circle_filled(c, 4.0 * pop, tint);
             }
             EvKind::Call => {
                 let k = ramp(age, 0.7);
-                p.circle_stroke(c, (2.0 + 6.0 * ease_out(k)) * self.k, (1.2, tint.gamma_multiply(0.6 * (1.0 - k))));
-                p.circle_filled(c, 2.0 * pop, self.bg.lerp_to_gamma(tint, 0.7));
+                p.circle_stroke(c, (3.0 + 6.0 * ease_out(k)) * self.k, (1.2, tint.gamma_multiply(0.6 * (1.0 - k))));
+                p.circle_filled(c, 3.0 * pop, tint);
             }
             EvKind::Fork => ring(4.3, tint),
             EvKind::You => {
@@ -223,7 +223,7 @@ impl Draw<'_> {
             }
         }
         if e.failed {
-            let r = if e.kind == EvKind::Call { 4.4 } else { 6.3 };
+            let r = if e.kind == EvKind::Call { 5.2 } else { 6.3 };
             p.circle_stroke(c, r * self.k, (1.4, t.love));
         }
     }
@@ -404,7 +404,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, body: Rect, fill: Color32) ->
         text_x: x_of(g.slots() as f32) + if text_min < 230.0 { 18.0 } else { 26.0 },
         right: area.max.x - 6.0,
         bg,
-        k: (g.lane_w / 20.0).clamp(0.5, 1.0),
+        k: (g.lane_w / 20.0).clamp(0.7, 1.0),
     };
     let faded = |l: Option<&Lane>| Draw { p: d.painter_of(l), ..d };
     let lane_of = |key: u64| g.lanes.iter().find(|l| l.key == key);

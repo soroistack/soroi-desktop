@@ -16,7 +16,7 @@ const QUIET: i64 = 3600;
 /// Seconds a quiet lane takes to fade out.
 pub const FADE: f64 = 1.2;
 /// The room between two dots of a lane. One Code Mode script can make many calls at once.
-const DOT_GAP: f64 = 7.0;
+const DOT_GAP: f64 = 9.0;
 /// Dots that wait for their turn on a lane. More drop the oldest.
 const QUEUE: usize = 40;
 /// The most seconds a graph that was not drawn makes up for.
