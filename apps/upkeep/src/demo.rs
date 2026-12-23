@@ -10,7 +10,7 @@ pub const HOST: &str = "workstation";
 
 /// Made-up yay output for `--demo --run`: PKGBUILDs, the AUR sources with curl's meter, the repo packages,
 /// then the AUR builds.
-/// It waits after 14 installs, so a screenshot catches it running.
+/// It waits a moment after 14 installs, so a screenshot catches it running.
 pub const JOB_SCRIPT: &str = r#"P='openssl openssl-3 icu python pacman mkinitcpio wireplumber linux glibc systemd mesa hyprland linux-firmware linux-firmware-amdgpu coreutils curl fakeroot ffmpeg git docker github-cli go python-dateutil clang bluez dbus qt6-base vlc-plugin-ffmpeg vlc-plugin-pulse waybar lib32-mesa'
 A='brave-bin slack-desktop mailpit-bin sqlit'
 n=$(echo $P | wc -w)
@@ -27,7 +27,7 @@ for st in 1 2 3 4 5; do j=0; for p in $g; do j=$((j+1)); pc=$((st*25 - j*12)); [
 printf ' Total (%2d/%d)   %d.0 MiB  11.4 MiB/s 00:%02d [####-------] %3d%%\r\n' "$i" "$n" "$((i*13 + st*5))" "$(( (n-i)/2 ))" "$(( (i*100 + st*k*20)/n ))"; sleep 0.12; done; i=$((i+k)); done; echo
 i=0; for p in $P; do i=$((i+1)); echo "($i/$n) checking package integrity"; done
 echo ':: Processing package changes...'
-i=0; for p in $P; do i=$((i+1)); echo "($i/$n) upgrading $p"; sleep 0.04; [ $i -eq 14 ] && sleep 30; done
+i=0; for p in $P; do i=$((i+1)); echo "($i/$n) upgrading $p"; sleep 0.15; [ $i -eq 14 ] && sleep 4; done
 echo ':: Running post-transaction hooks...'; echo '(1/2) Arming ConditionNeedsUpdate...'
 for a in $A; do echo "==> Making package: $a 1.0-1"; echo '==> Checking runtime dependencies...'; echo '==> Retrieving sources...'; sleep 1; echo "==> Finished making: $a 1.0-1"; done
 i=0; for a in $A; do i=$((i+1)); echo "($i/4) upgrading $a"; done
