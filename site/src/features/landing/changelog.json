@@ -2913,6 +2913,16 @@
   ],
   "soroi-photos": [
     {
+      "version": "0.3.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
+    {
       "version": "0.2.1",
       "date": "2026-12-15",
       "changes": []
