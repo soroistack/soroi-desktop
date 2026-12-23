@@ -33,7 +33,7 @@ Space stage, F fetch, P pull, Shift P push. ? shows all of them.
 
 Settings: ~/.config/bough/settings";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://c715d86efabfd69334112f47edf23698@errors.soroi.dev/desktop-bough";
 
 fn main() -> Result<(), String> {

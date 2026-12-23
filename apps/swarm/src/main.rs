@@ -31,7 +31,7 @@ Delete remove, O open the folder, arrows select, Ctrl F or / search, Ctrl 1 2 3 
 Play streams a video while it downloads, in the player you pick in Settings.
 Settings: ~/.config/swarm/settings. Torrents: ~/.local/share/swarm";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://swarm@errors.soroi.dev/desktop-swarm";
 
 fn main() -> Result<(), String> {

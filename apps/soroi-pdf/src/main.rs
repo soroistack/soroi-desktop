@@ -34,7 +34,7 @@ Keys: V select, H highlight, D draw, T text, N note, Ctrl+F search, Ctrl+C copy,
 Ctrl+Y redo, Ctrl+S save, Ctrl+Shift+S save as new, Ctrl+P print, Ctrl+O open, Ctrl+plus and
 Ctrl+minus zoom, Ctrl+0 fit the width, Page Up and Page Down.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://038cec3083b81a42ec5465e676687ca5@errors.soroi.dev/desktop-pdf";
 
 fn main() -> Result<(), String> {

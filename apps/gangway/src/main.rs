@@ -36,7 +36,7 @@ const USAGE: &str = "usage: gangway [--theme <name>] [--filter <text>] [--select
 Keys: / filter, arrows select, Enter connect, Ctrl C copy the ssh command, P pin, E edit in the
 config, N add a host, R read and check again.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://3109965d8784cb123e72b9dd0ff6c855@errors.soroi.dev/desktop-gangway";
 
 fn main() -> Result<(), String> {

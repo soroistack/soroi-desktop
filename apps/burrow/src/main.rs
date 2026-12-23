@@ -67,7 +67,7 @@ Ctrl+Shift+F search the text in files too,
 / filter this folder, Ctrl+L type a path,
 Ctrl+H hidden files, Tab next list, F4 terminal, F5 reload.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://089205b94747d073cc16ab6d4f640a31@errors.soroi.dev/desktop-burrow";
 
 fn main() -> Result<(), String> {

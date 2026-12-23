@@ -29,7 +29,7 @@ const USAGE: &str = "usage: backdrop [--apply | --daemon | --status] [--at HH:MM
 
 Settings: ~/.config/backdrop/settings.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://6b98a6bc255df7e6588c1841d189e029@errors.soroi.dev/desktop-backdrop";
 
 fn main() -> Result<(), String> {

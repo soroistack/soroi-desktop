@@ -38,7 +38,7 @@ Keys: F5 check again, Ctrl+U upgrade, Tab updates or packages, Ctrl+1 updates, C
       / search, arrows select (also while you type), Space marks for one install or update,
       Enter package page, Ctrl+I install, Ctrl+Shift+U update, Del remove.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://7a415a4ac32004be922a9f9e6fd088fb@errors.soroi.dev/desktop-upkeep";
 
 fn main() -> Result<(), String> {

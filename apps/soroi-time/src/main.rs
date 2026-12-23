@@ -63,7 +63,7 @@ fn fail(e: impl std::fmt::Display) -> ! {
     std::process::exit(1);
 }
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://0b131ef2bcbf2e76e8168f694311bb7e@errors.soroi.dev/desktop-time";
 
 fn main() {

@@ -48,7 +48,7 @@ Task keys: Enter send, Shift+Enter new line, Esc back to the board.
 Tasks are saved in ~/.local/share/soroi-dispatch/tasks.json. Dispatch runs `claude`, so it uses your
 own Claude Code login and subscription.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://b9eac1616f67bc6d2e0f937040ca8e22@errors.soroi.dev/desktop-dispatch";
 
 fn main() -> Result<(), String> {

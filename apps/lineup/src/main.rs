@@ -29,7 +29,7 @@ Works on Hyprland, GNOME, KDE Plasma, Sway, niri, other wlroots desktops (wlr-ra
 (xrandr). LINEUP_BACKEND=gnome|kde|sway|niri|wlr|x11|hyprland picks one by hand.
 Brightness of external screens needs ddcutil.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://dacf71b690da03c25c4644ba0e9136ec@errors.soroi.dev/desktop-lineup";
 
 fn main() -> Result<(), String> {
