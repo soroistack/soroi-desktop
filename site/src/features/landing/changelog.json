@@ -3099,6 +3099,16 @@
   ],
   "standby": [
     {
+      "version": "0.5.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add keep awake switch to Standby"
+        }
+      ]
+    },
+    {
       "version": "0.4.2",
       "date": "2026-12-15",
       "changes": []
