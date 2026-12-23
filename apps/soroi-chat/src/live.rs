@@ -2,7 +2,7 @@
 
 use std::io::{BufRead, BufReader};
 use std::sync::mpsc::{RecvTimeoutError, channel};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use serde_json::Value;
 
@@ -26,12 +26,17 @@ pub enum Signal {
     /// Another device read a channel.
     Read,
     Emojis,
+    /// The connection still works. It ends a connection that nobody listens to any more.
+    Ping,
 }
 
 /// The server pings every 25 seconds. A longer silence means the connection is dead, like after sleep.
 const SILENCE: Duration = Duration::from_secs(70);
 
 fn signal_of(line: &str) -> Option<Signal> {
+    if line.starts_with(':') {
+        return Some(Signal::Ping);
+    }
     let v: Value = serde_json::from_str(line.strip_prefix("data:")?.trim()).ok()?;
     let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
     Some(match v["kind"].as_str()? {
@@ -55,7 +60,7 @@ pub fn spawn(api: Api, out: impl Fn(Signal) -> bool + Send + 'static) {
             match api.events() {
                 Ok(stream) => {
                     wait = 1;
-                    if !out(Signal::Online) || !follow(stream, &out) || !out(Signal::Offline) {
+                    if !out(Signal::Online) || !follow(stream, &out, SystemTime::now) || !out(Signal::Offline) {
                         return;
                     }
                 }
@@ -76,7 +81,8 @@ pub fn spawn(api: Api, out: impl Fn(Signal) -> bool + Send + 'static) {
 }
 
 /// Reads one connection to its end. False when the app does not listen any more.
-fn follow(stream: impl std::io::Read + Send + 'static, out: &impl Fn(Signal) -> bool) -> bool {
+/// The clock is the one on the wall, because the others stop while the computer sleeps.
+fn follow(stream: impl std::io::Read + Send + 'static, out: &impl Fn(Signal) -> bool, now: impl Fn() -> SystemTime) -> bool {
     let (tx, rx) = channel();
     // A dead connection can block a read for hours, so the read has a thread of its own.
     std::thread::spawn(move || {
@@ -87,16 +93,24 @@ fn follow(stream: impl std::io::Read + Send + 'static, out: &impl Fn(Signal) -> 
             }
         }
     });
+    let (mut heard, mut quiet) = (now(), 0);
     loop {
-        match rx.recv_timeout(SILENCE) {
+        match rx.recv_timeout(Duration::from_secs(1)) {
             Ok(line) => {
+                (heard, quiet) = (now(), 0);
                 if let Some(s) = signal_of(&line)
                     && !out(s)
                 {
                     return false;
                 }
             }
-            Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => return true,
+            Err(RecvTimeoutError::Timeout) => {
+                quiet += 1;
+                if quiet > SILENCE.as_secs() || now().duration_since(heard).is_ok_and(|d| d > SILENCE) {
+                    return true;
+                }
+            }
+            Err(RecvTimeoutError::Disconnected) => return true,
         }
     }
 }
@@ -116,8 +130,38 @@ mod tests {
                 parent: None
             })
         );
-        assert_eq!(signal_of(": ping"), None);
+        assert_eq!(signal_of(": ping"), Some(Signal::Ping));
         assert_eq!(signal_of("retry: 3000"), None);
         assert_eq!(signal_of(r#"data: {"kind":"elsewhere"}"#), None);
+    }
+
+    /// Sends one ping and then nothing, like a connection that died while the computer slept.
+    struct Dead(bool);
+
+    impl std::io::Read for Dead {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if std::mem::replace(&mut self.0, true) {
+                std::thread::sleep(Duration::from_secs(60));
+            }
+            buf[..8].copy_from_slice(b": ping\n\n");
+            Ok(8)
+        }
+    }
+
+    #[test]
+    fn sleep_ends_the_connection_soon() {
+        let clock = std::cell::Cell::new(SystemTime::now());
+        let start = std::time::Instant::now();
+        let now = || {
+            clock.set(clock.get() + Duration::from_secs(3600));
+            clock.get()
+        };
+        assert!(follow(Dead(false), &|_| true, now));
+        assert!(start.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn signing_out_ends_the_connection() {
+        assert!(!follow(Dead(false), &|_| false, SystemTime::now));
     }
 }

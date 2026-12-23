@@ -1,4 +1,4 @@
-//! The signed-in account: server, API token, workspace name and e-mail.
+//! The signed-in account: server, API token, person, workspace name and e-mail.
 //! Stored in the config folder, readable only by the user.
 
 use std::path::PathBuf;
@@ -9,6 +9,8 @@ pub const DEFAULT_SERVER: &str = "https://chat.soroi.dev";
 pub struct Account {
     pub server: String,
     pub token: String,
+    /// The id of the person.
+    pub user: String,
     pub workspace: String,
     pub email: String,
 }
@@ -21,7 +23,7 @@ impl Account {
     pub fn load() -> Option<Account> {
         let text = std::fs::read_to_string(path()?).ok()?;
         let a = Account::parse(&text);
-        (!a.token.is_empty() && !a.server.is_empty()).then_some(a)
+        (!a.token.is_empty() && !a.server.is_empty() && !a.user.is_empty()).then_some(a)
     }
 
     fn parse(text: &str) -> Account {
@@ -32,6 +34,7 @@ impl Account {
             match k.trim() {
                 "server" => a.server = v,
                 "token" => a.token = v,
+                "user" => a.user = v,
                 "workspace" => a.workspace = v,
                 "email" => a.email = v,
                 _ => {}
@@ -43,9 +46,10 @@ impl Account {
     fn serialize(&self) -> String {
         let clean = |s: &str| s.replace(['\n', '\r'], " ");
         format!(
-            "server={}\ntoken={}\nworkspace={}\nemail={}\n",
+            "server={}\ntoken={}\nuser={}\nworkspace={}\nemail={}\n",
             clean(&self.server),
             clean(&self.token),
+            clean(&self.user),
             clean(&self.workspace),
             clean(&self.email)
         )
@@ -86,11 +90,12 @@ mod tests {
         let a = Account {
             server: "http://chat.soroi.localhost:3205".into(),
             token: "ch_abc".into(),
+            user: "u1".into(),
             workspace: "Acme\nInc".into(),
             email: "mari@soroi.test".into(),
         };
         let back = Account::parse(&a.serialize());
-        assert_eq!(back.token, "ch_abc");
+        assert_eq!((back.token.as_str(), back.user.as_str()), ("ch_abc", "u1"));
         assert_eq!(back.workspace, "Acme Inc");
     }
 }

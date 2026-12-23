@@ -1,6 +1,7 @@
 //! Sign-in through the browser. The app listens on a random port of 127.0.0.1 and opens
 //! `<server>/desktop`. There the person confirms, the web app makes a workspace-bound API token
-//! and sends the browser back to `http://127.0.0.1:<port>/callback` with it.
+//! and sends the browser back to `http://127.0.0.1:<port>/callback` with a one-time code. The app
+//! swaps the code and its PKCE verifier for the token, so the token never gets into the browser history.
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -9,7 +10,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
+use base64::Engine;
+use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use eframe::egui;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 use crate::account::Account;
 use crate::model::random_u64;
@@ -37,8 +42,7 @@ impl Drop for Pending {
 }
 
 pub fn open_url(url: &str) {
-    let cmd = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
-    if let Err(e) = std::process::Command::new(cmd).arg(url).spawn() {
+    if let Err(e) = crate::files::launch(url.as_ref()) {
         eprintln!("soroi-chat: cannot open {url}: {e}");
     }
 }
@@ -49,8 +53,9 @@ pub fn start(server: &str, ctx: egui::Context, tx: Sender<Event>) -> Result<Pend
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let state = format!("{:016x}{:016x}", random_u64(), random_u64());
+    let verifier: String = (0..4).map(|_| format!("{:016x}", random_u64())).collect();
     let server = server.trim_end_matches('/').to_string();
-    let url = format!("{server}/desktop?port={port}&state={state}");
+    let url = format!("{server}/desktop?port={port}&state={state}&challenge={}", challenge(&verifier));
     let cancel = Arc::new(AtomicBool::new(false));
     let stop = cancel.clone();
     std::thread::spawn(move || {
@@ -62,7 +67,7 @@ pub fn start(server: &str, ctx: egui::Context, tx: Sender<Event>) -> Result<Pend
             }
             match listener.accept() {
                 Ok((stream, _)) => {
-                    if let Some(event) = handle(stream, &state, &server) {
+                    if let Some(event) = handle(stream, &state, &verifier, &server) {
                         let _ = tx.send(event);
                         ctx.request_repaint();
                         break;
@@ -78,6 +83,38 @@ pub fn start(server: &str, ctx: egui::Context, tx: Sender<Event>) -> Result<Pend
     });
     open_url(&url);
     Ok(Pending { url, cancel })
+}
+
+fn challenge(verifier: &str) -> String {
+    BASE64_URL_SAFE_NO_PAD.encode(Sha256::digest(verifier))
+}
+
+/// Swaps the one-time code for the account.
+fn exchange(server: &str, code: &str, verifier: &str) -> Result<Account, String> {
+    let agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(30)))
+        .http_status_as_error(false)
+        .build()
+        .new_agent();
+    let mut resp = agent
+        .post(format!("{server}/api/mobile/token"))
+        .header("Content-Type", "application/json")
+        .send(json!({ "code": code, "verifier": verifier }).to_string())
+        .map_err(|_| "Soroi Chat did not answer. Try again.")?;
+    let text = resp.body_mut().read_to_string().map_err(|e| e.to_string())?;
+    let v: Value = serde_json::from_str(&text).unwrap_or_default();
+    let get = |key: &str| v[key].as_str().unwrap_or_default().to_string();
+    let account = Account {
+        server: server.to_string(),
+        token: get("token"),
+        user: get("userId"),
+        workspace: get("workspace"),
+        email: get("email"),
+    };
+    if !account.token.starts_with("ch_") || account.user.is_empty() {
+        return Err(v["error"].as_str().unwrap_or("The sign-in did not finish. Try again.").to_string());
+    }
+    Ok(account)
 }
 
 fn page(title: &str, text: &str) -> String {
@@ -97,7 +134,7 @@ fn respond(stream: &mut TcpStream, status: &str, body: &str) {
 }
 
 /// Handles one request. Returns an event only for a callback with the right state.
-fn handle(mut stream: TcpStream, state: &str, server: &str) -> Option<Event> {
+fn handle(mut stream: TcpStream, state: &str, verifier: &str, server: &str) -> Option<Event> {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let mut buf = [0u8; 8192];
@@ -125,26 +162,24 @@ fn handle(mut stream: TcpStream, state: &str, server: &str) -> Option<Event> {
         );
         return None;
     }
-    let token = get("token").unwrap_or_default();
-    if !token.starts_with("ch_") {
-        respond(
-            &mut stream,
-            "400 Bad Request",
-            &page("Sign-in failed", "The browser sent no token. Start again in the Chat app."),
-        );
-        return Some(Event::Failed("The browser sent no token.".into()));
+    match exchange(server, &get("code").unwrap_or_default(), verifier) {
+        Ok(account) => {
+            respond(
+                &mut stream,
+                "200 OK",
+                &page("Connected", "Chat is connected to Soroi. You can close this tab."),
+            );
+            Some(Event::Done(account))
+        }
+        Err(e) => {
+            respond(
+                &mut stream,
+                "400 Bad Request",
+                &page("Sign-in failed", "Start again in the Chat app."),
+            );
+            Some(Event::Failed(e))
+        }
     }
-    respond(
-        &mut stream,
-        "200 OK",
-        &page("Connected", "Chat is connected to Soroi. You can close this tab."),
-    );
-    Some(Event::Done(Account {
-        server: server.to_string(),
-        token,
-        workspace: get("workspace").unwrap_or_default(),
-        email: get("email").unwrap_or_default(),
-    }))
 }
 
 /// Decodes a URLSearchParams value: `+` is a space, `%XX` a byte.
@@ -182,25 +217,68 @@ mod tests {
         assert_eq!(percent_decode("50%"), "50%");
     }
 
+    /// Calls the app like the browser does, with a server that answers the exchange with `answer`.
+    /// Gives the event and the request the server got.
+    fn callback(path: &str, answer: &str) -> (Option<Event>, String) {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", server.local_addr().unwrap());
+        let answer = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
+            answer.len()
+        );
+        let (tx, got) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let (mut s, _) = server.accept().unwrap();
+            let (mut request, mut buf) = (String::new(), [0u8; 4096]);
+            while !request.ends_with('}') {
+                let n = s.read(&mut buf).unwrap();
+                request.push_str(&String::from_utf8_lossy(&buf[..n]));
+            }
+            s.write_all(answer.as_bytes()).unwrap();
+            tx.send(request).unwrap();
+        });
+        let app = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut browser = TcpStream::connect(app.local_addr().unwrap()).unwrap();
+        write!(browser, "GET {path} HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
+        let event = handle(app.accept().unwrap().0, "abcdefabcdefabcd", "v3rifier", &base);
+        (event, got.try_recv().unwrap_or_default())
+    }
+
     #[test]
     fn callback_needs_the_state() {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let send = |path: &str| {
-            let mut c = TcpStream::connect(("127.0.0.1", port)).unwrap();
-            write!(c, "GET {path} HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
-            let (s, _) = listener.accept().unwrap();
-            handle(s, "abcdefabcdefabcd", "http://x")
-        };
-        assert!(send("/callback?state=wrong&token=ch_1").is_none());
-        assert!(send("/favicon.ico").is_none());
-        match send("/callback?state=abcdefabcdefabcd&token=ch_1&workspace=Acme+Inc&email=a%40b.c") {
-            Some(Event::Done(a)) => {
-                assert_eq!(a.token, "ch_1");
-                assert_eq!(a.workspace, "Acme Inc");
-                assert_eq!(a.email, "a@b.c");
-            }
-            _ => panic!("expected sign-in"),
+        for path in ["/callback?state=wrong&code=one-time", "/callback?code=one-time", "/favicon.ico"] {
+            let (event, request) = callback(path, "{}");
+            assert!(event.is_none() && request.is_empty(), "{path}");
         }
+    }
+
+    #[test]
+    fn a_code_becomes_the_account() {
+        let answer = r#"{"token":"ch_1","userId":"u1","email":"a@b.c","workspace":"Stuudio Põhi"}"#;
+        let (event, request) = callback("/callback?state=abcdefabcdefabcd&code=one-time", answer);
+        assert!(request.starts_with("POST /api/mobile/token ") && request.contains("one-time") && request.contains("v3rifier"));
+        let Some(Event::Done(a)) = event else { panic!("no sign-in") };
+        assert_eq!(
+            (a.token.as_str(), a.user.as_str(), a.workspace.as_str()),
+            ("ch_1", "u1", "Stuudio Põhi")
+        );
+    }
+
+    #[test]
+    fn a_token_in_the_address_does_not_sign_in() {
+        let (event, _) = callback(
+            "/callback?state=abcdefabcdefabcd&token=ch_1",
+            r#"{"error":"This sign-in expired."}"#,
+        );
+        assert!(matches!(event, Some(Event::Failed(e)) if e == "This sign-in expired."));
+    }
+
+    #[test]
+    fn makes_s256_challenges() {
+        // The example of RFC 7636.
+        assert_eq!(
+            challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
+            "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+        );
     }
 }

@@ -7395,12 +7395,14 @@ name = "soroi-chat"
 version = "0.1.0"
 dependencies = [
  "arboard",
+ "base64 0.23.1",
  "chrono",
  "dirs",
  "eframe",
  "image",
  "png",
  "serde_json",
+ "sha2",
  "soroi-desktop-theme",
  "ureq",
  "zbus",

@@ -120,11 +120,16 @@ pub struct Client {
 impl Client {
     pub fn new(worker: Worker, account: Option<Account>, demo: bool, notifications: bool) -> Client {
         let recent = if demo { Vec::new() } else { emoji::load_recent() };
+        let me = if demo {
+            crate::demo::ME.into()
+        } else {
+            account.as_ref().map_or(String::new(), |a| a.user.clone())
+        };
         let mut c = Client {
             worker,
             account,
             demo,
-            me: String::new(),
+            me,
             members: Vec::new(),
             emojis: Vec::new(),
             rooms: Vec::new(),
@@ -310,6 +315,10 @@ impl Client {
     }
 
     pub fn load_older(&mut self) {
+        // The list asks on every frame, so a failed load waits for its turn.
+        if self.again.is_some() {
+            return;
+        }
         let Some(id) = self.room.clone() else { return };
         if let Some(before) = self.current().and_then(|o| o.older) {
             self.load(Load::Messages(id, Some(before)));
@@ -632,15 +641,7 @@ impl Client {
                     t.replies = replies;
                 }
             }
-            Loaded::Members(list) => {
-                if self.demo {
-                    self.me = crate::demo::ME.into();
-                } else if let Some(a) = &self.account {
-                    let mine = list.iter().find(|m| m.email.eq_ignore_ascii_case(&a.email));
-                    self.me = mine.map_or(String::new(), |m| m.id.clone());
-                }
-                self.members = list;
-            }
+            Loaded::Members(list) => self.members = list,
             Loaded::Emojis(list) => self.emojis = list,
             Loaded::AllRooms(list) => self.all_rooms = list,
             Loaded::Activity(list) => {
@@ -672,6 +673,9 @@ impl Client {
                 if let Some(o) = self.open.get_mut(id).filter(|o| !o.loaded) {
                     o.error = Some(e.to_string());
                 }
+            }
+            Load::Messages(_, Some(_)) => {
+                self.again.get_or_insert(Instant::now() + AGAIN);
             }
             _ => eprintln!("soroi-chat: {l:?}: {e}"),
         }
@@ -765,6 +769,7 @@ impl Client {
             }
             Signal::Read => self.load(Load::Rooms),
             Signal::Emojis => self.load(Load::Emojis),
+            Signal::Ping => {}
         }
     }
 
@@ -861,7 +866,7 @@ mod tests {
             }))
         });
         let mut c = Client::new(worker, None, true, false);
-        until(&mut c, "loads", |c| !c.me.is_empty() && c.current().is_some_and(|o| o.fresh));
+        until(&mut c, "loads", |c| !c.members.is_empty() && c.current().is_some_and(|o| o.fresh));
         c
     }
 
@@ -904,7 +909,7 @@ mod tests {
         });
         let mut c = Client::new(worker, None, true, false);
         c.open_room("demo-general");
-        until(&mut c, "loads", |c| !c.me.is_empty() && c.current().is_some_and(|o| o.fresh));
+        until(&mut c, "loads", |c| !c.members.is_empty() && c.current().is_some_and(|o| o.fresh));
         (c, out.unwrap())
     }
 
@@ -952,6 +957,20 @@ mod tests {
         broken.marks.store(false, SeqCst);
         out.send(Msg::Live(Signal::Online));
         until(&mut c, "the server knows it", |c| unread(c) == 0);
+    }
+
+    #[test]
+    fn older_messages_that_failed_wait_before_the_next_try() {
+        let broken = Arc::new(Broken::default());
+        let (mut c, _out) = over(&broken);
+        c.open.get_mut("demo-general").unwrap().older = Some(1);
+        let older = Load::Messages("demo-general".into(), Some(1));
+        broken.offline.store(true, SeqCst);
+        c.load_older();
+        assert!(c.is_loading(&older));
+        until(&mut c, "the load fails", |c| !c.is_loading(&older));
+        c.load_older();
+        assert!(!c.is_loading(&older));
     }
 
     #[test]

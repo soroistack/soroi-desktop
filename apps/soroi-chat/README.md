@@ -13,8 +13,8 @@ chats live on the server, so Chat needs a Soroi account and a connection.
   `Shift Enter` starts a new line.
 - **Reactions and threads**: the buttons on a message react, reply, copy, edit and delete. Your workspace's own
   emojis work too.
-- **Files**: drop, paste or pick files up to 50 MB. A picture opens in the window. Other files open in their own
-  app. Files that can run code go to Downloads instead.
+- **Files**: drop, paste or pick files up to 50 MB. A picture opens in the window. Documents, texts, music and videos
+  open in their own app when the content is what the name says. All other files go to Downloads and do not open.
 - **Live**: messages, edits, reactions and unread counts change at once. A message you send without a connection
   goes out when it is back.
 - **Notifications**: for mentions and direct messages, while Chat runs. A click opens the channel. Turn them off in
@@ -37,8 +37,9 @@ chats live on the server, so Chat needs a Soroi account and a connection.
 
 **Connect to Soroi** listens on a random port of `127.0.0.1` and opens `<server>/desktop` in the browser. There you
 confirm, and Soroi Chat makes an API token (`ch_…`) for your current workspace, valid for 365 days. The browser
-hands it to the app, which keeps it in `~/.config/soroi-chat/account`, readable only by you. **Disconnect** forgets
-the token and removes the saved pictures and files in `~/.cache/soroi-chat/`.
+hands the app a one-time code, and the app swaps it for the token (PKCE). The token stays in
+`~/.config/soroi-chat/account`, readable only by you. **Disconnect** forgets the token and removes the saved pictures
+and files in `~/.cache/soroi-chat/`. The token itself works until you delete it in your Soroi account.
 
 The default server is `https://chat.soroi.dev`. Change it on the first screen, with `--server`, or with
 `SOROI_CHAT_URL`. Local development: `http://chat.soroi.localhost:3205`.

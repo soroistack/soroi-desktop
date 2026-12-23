@@ -405,7 +405,7 @@ mod tests {
         let var = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("{k} is not set"));
         let api = Api::new(&var("SOROI_CHAT_TEST_URL"), &var("SOROI_CHAT_TEST_TOKEN"));
         let (tx, rx) = std::sync::mpsc::channel();
-        crate::live::spawn(api.clone(), move |s| tx.send(s).is_ok());
+        crate::live::spawn(api.clone(), move |s| s == crate::live::Signal::Ping || tx.send(s).is_ok());
         assert_eq!(rx.recv_timeout(Duration::from_secs(10)).unwrap(), crate::live::Signal::Online);
 
         let rooms = api.rooms().unwrap();

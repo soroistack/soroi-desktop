@@ -104,7 +104,7 @@ mod imp {
         for line in script {
             cmd.args(["-e", line]);
         }
-        let status = cmd.args([&n.title, &n.body]).status().map_err(|e| e.to_string())?;
+        let status = cmd.args(["--", &n.title, &n.body]).status().map_err(|e| e.to_string())?;
         if !status.success() {
             return Err(format!("osascript ended with {status}"));
         }
