@@ -1605,6 +1605,20 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.31.3",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Stay in needs you after answering a permission in Dispatch"
+        },
+        {
+          "kind": "fix",
+          "text": "Make the tool call dots on the Dispatch live graph easier to see"
+        }
+      ]
+    },
+    {
       "version": "0.31.2",
       "date": "2026-12-23",
       "changes": [
