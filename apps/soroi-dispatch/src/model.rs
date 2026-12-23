@@ -483,7 +483,7 @@ pub enum Outcome {
 impl Outcome {
     /// A needs input line that asks for nothing, like "nothing yet, the test still runs; I'll
     /// report once it ends". Claude sometimes writes it instead of a waiting line.
-    pub fn asks_nothing(&self) -> bool {
+    fn asks_nothing(&self) -> bool {
         let Outcome::Needs(s) = self else { return false };
         let s = s.to_lowercase();
         ["nothing", "none", "no input", "n/a"].iter().any(|w| s.starts_with(w))
@@ -498,6 +498,17 @@ impl Outcome {
             ]
             .iter()
             .any(|w| s.contains(w))
+    }
+
+    /// The card stays in Working after this turn. `background`: a command that looks like a wait
+    /// still runs. It can also be a server left on for you, so it never holds back a clear answer.
+    pub fn waits(&self, background: bool) -> bool {
+        match self {
+            Outcome::Waiting(_) => true,
+            Outcome::Plain(_) => background,
+            Outcome::Needs(_) => background && self.asks_nothing(),
+            Outcome::Done(_) | Outcome::Failed(_) => false,
+        }
     }
 
     pub fn text(&self) -> &str {
@@ -757,13 +768,16 @@ mod tests {
         assert_eq!(outcome("Here is the answer.\nIt is 4."), Outcome::Plain("It is 4.".into()));
         assert!(matches!(outcome(""), Outcome::Plain(_)));
         assert_eq!(outcome("Deploy runs.\nwaiting: deploy #14"), Outcome::Waiting("deploy #14".into()));
+        assert!(outcome("waiting: deploy #14").waits(false));
+        assert!(outcome("The role test still runs.").waits(true));
+        assert!(!outcome("The role test still runs.").waits(false));
         assert!(
-            outcome("needs input: nothing yet, the role test is still running; I'll report once it ends")
-                .asks_nothing()
+            outcome("needs input: nothing yet, the role test is still running; I'll report once it ends").waits(true)
         );
-        assert!(outcome("needs input: None, I'll continue when it finishes").asks_nothing());
-        assert!(!outcome("needs input: which port should the server use?").asks_nothing());
-        assert!(!outcome("result: nothing to do").asks_nothing());
+        assert!(outcome("needs input: None, I'll continue when it finishes").waits(true));
+        for clear in ["needs input: which port should the server use?", "result: ready to check", "failed: no login"] {
+            assert!(!outcome(clear).waits(true), "{clear}");
+        }
         assert_eq!(without_marker("Did it.\n\nresult: ok\n"), "Did it.");
         assert_eq!(without_marker("result: ok"), "");
         assert_eq!(without_marker("Just text."), "Just text.");

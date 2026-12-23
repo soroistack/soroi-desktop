@@ -1973,9 +1973,7 @@ impl App {
             let ended = if *busy { claude::ended_turn(std::path::Path::new(dir), *offset) } else { None };
             if let Some(text) = &ended
                 && let Some(t) = self.task_mut(*id)
-                && !t.status.starts_with("Waiting")
-                && !matches!(crate::model::outcome(text), Outcome::Waiting(_))
-                && !crate::model::outcome(text).asks_nothing()
+                && !crate::model::outcome(text).waits(t.status.starts_with("Waiting"))
             {
                 t.finish_turn(text);
                 self.dirty = true;
@@ -2317,8 +2315,7 @@ impl App {
                     t.updated = format::now();
                 } else {
                     let outcome = crate::model::outcome(&text);
-                    let explicit = matches!(outcome, Outcome::Needs(_) | Outcome::Failed(_)) && !outcome.asks_nothing();
-                    if matches!(outcome, Outcome::Waiting(_)) || (waiting && !explicit) {
+                    if outcome.waits(waiting) {
                         // Claude goes on by itself when its background wait ends.
                         let what = outcome.text();
                         let status = if what.to_lowercase().starts_with("wait") {

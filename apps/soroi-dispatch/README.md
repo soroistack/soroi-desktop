@@ -134,8 +134,9 @@ That line picks the column. Done means the whole task is ready, and only you dec
 view, moves it to Done.
 
 A turn that only waits for a background command, like a `sleep` before a deploy check, keeps the
-card in Working. Claude ends it with `waiting:`, or Dispatch sees the background wait itself, and
-Claude Code goes on by itself when the command ends. The card moves with that next turn.
+card in Working. Claude ends it with `waiting:`, or with no clear line while Dispatch sees a background
+wait, and Claude Code goes on by itself when the command ends. The card moves with that next turn. A
+`result:` line always goes to Needs you, also when a server Claude started still runs.
 
 Dispatch also asks Claude to add a `preview: <URL or path>` line when there is something to look
 at: the dev server page, the deployed page, or a PNG screenshot for a small visual change. It
