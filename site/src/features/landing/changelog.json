@@ -1424,6 +1424,16 @@
   ],
   "moorings": [
     {
+      "version": "0.5.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
+    {
       "version": "0.4.3",
       "date": "2026-12-18",
       "changes": []
