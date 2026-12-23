@@ -1593,6 +1593,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.31.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show every tool call as a dot in the Dispatch live graph and keep it moving on other screens"
+        }
+      ]
+    },
+    {
       "version": "0.30.0",
       "date": "2026-12-22",
       "changes": [
