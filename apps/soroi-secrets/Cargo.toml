@@ -1,6 +1,6 @@
 [package]
 name = "soroi-secrets"
-version = "0.4.2"
+version = "0.5.0"
 edition.workspace = true
 description = "Secrets: an end-to-end encrypted password manager that fills only when you ask"
 license.workspace = true
