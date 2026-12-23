@@ -220,6 +220,13 @@ pub fn save_recent(list: &[String]) {
     }
 }
 
+/// The list names emojis of the workspace, so it goes with the sign-in.
+pub fn forget_recent() {
+    if let Some(p) = recent_path() {
+        let _ = std::fs::remove_file(p);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

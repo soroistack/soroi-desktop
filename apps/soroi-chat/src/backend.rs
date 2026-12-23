@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use eframe::egui::{self, ColorImage};
 
 use crate::api::{Api, Chat, MAX_FILE, Outgoing, Page, Result};
+use crate::files::Cache;
 use crate::live::Signal;
 use crate::model::{Attachment, CustomEmoji, Listed, Member, Message, Notice, Reaction, Room, RoomInfo};
 use crate::notify::{self, Note};
@@ -82,6 +83,7 @@ pub struct Worker {
     out: Sender<Msg>,
     pub rx: Receiver<Msg>,
     ctx: egui::Context,
+    pub cache: Cache,
 }
 
 /// Sends to the window and wakes it.
@@ -139,15 +141,16 @@ impl Worker {
             let r = write(&*c, &w);
             Msg::Written(w, r)
         });
+        let cache = Cache::new(files::cache_dir());
         let (pictures, jobs) = channel::<String>();
         let jobs = Arc::new(Mutex::new(jobs));
         for _ in 0..4 {
-            let (jobs, out, c) = (jobs.clone(), out.clone(), chat.clone());
+            let (jobs, out, c, cache) = (jobs.clone(), out.clone(), chat.clone(), cache.clone());
             std::thread::spawn(move || {
                 loop {
                     let job = jobs.lock().unwrap_or_else(|e| e.into_inner()).recv();
                     let Ok(path) = job else { return };
-                    let picture = bytes(&*c, &path).map_err(|e| e.to_string()).and_then(|b| decode(&b));
+                    let picture = bytes(&*c, &cache, &path).map_err(|e| e.to_string()).and_then(|b| decode(&b));
                     if !out.send(Msg::Picture(path, picture)) {
                         return;
                     }
@@ -163,6 +166,7 @@ impl Worker {
             out: tx,
             rx,
             ctx: ctx.clone(),
+            cache,
         }
     }
 
@@ -208,24 +212,20 @@ impl Worker {
 
     /// Opens a file with another app, or saves it to Downloads.
     pub fn open(&self, f: Attachment, save: bool) {
-        let (c, out) = (self.chat.clone(), self.out());
+        let (c, out, cache) = (self.chat.clone(), self.out(), self.cache.clone());
         std::thread::spawn(move || {
-            let risky = files::is_risky(&f.name);
-            let done = bytes(&*c, &file_path(&f.id)).map_err(|e| e.to_string()).and_then(|b| {
-                if save || risky {
-                    files::save(&f.name, &b).map(Some)
+            let done = bytes(&*c, &cache, &file_path(&f.id)).map_err(|e| e.to_string()).and_then(|b| {
+                if save {
+                    files::save(&f.name, &b).map(|p| Some(format!("Saved as {}.", p.display())))
+                } else if files::opens(&f.name, &b) {
+                    cache.open(&f.id, &f.name, &b).map(|()| None)
                 } else {
-                    files::open(&f.id, &f.name, &b).map(|()| None)
+                    files::save(&f.name, &b).map(|p| Some(format!("Chat does not open this kind of file. It is saved as {}.", p.display())))
                 }
             });
-            match done {
-                Ok(Some(p)) if risky && !save => {
-                    out.send(Msg::Toast(format!("Chat does not open programs. It is saved as {}.", p.display())))
-                }
-                Ok(Some(p)) => out.send(Msg::Toast(format!("Saved as {}.", p.display()))),
-                Ok(None) => true,
-                Err(e) => out.send(Msg::Toast(format!("{} did not open: {e}", f.name))),
-            };
+            if let Some(text) = done.unwrap_or_else(|e| Some(format!("{} did not open: {e}", f.name))) {
+                out.send(Msg::Toast(text));
+            }
         });
     }
 }
@@ -242,7 +242,7 @@ pub fn noto_path(key: &str) -> String {
     format!("/emoji/noto-17/s/{key}.webp")
 }
 
-fn bytes(c: &dyn Chat, path: &str) -> Result<Vec<u8>> {
+fn bytes(c: &dyn Chat, cache: &Cache, path: &str) -> Result<Vec<u8>> {
     if let Some(b) = path
         .strip_prefix("/emoji/noto-17/s/")
         .and_then(|p| p.strip_suffix(".webp"))
@@ -250,13 +250,13 @@ fn bytes(c: &dyn Chat, path: &str) -> Result<Vec<u8>> {
     {
         return Ok(b.to_vec());
     }
-    if let Some(b) = files::read_cached(path) {
+    if let Some(b) = cache.read(path) {
         return Ok(b);
     }
     let b = c.bytes(path)?;
     // The demo makes up its files on each start.
     if !path.contains("demo") {
-        files::write_cached(path, &b);
+        cache.write(path, &b);
     }
     Ok(b)
 }

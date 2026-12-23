@@ -11,7 +11,7 @@ use crate::demo::Demo;
 use crate::settings::Settings;
 use crate::theme::{self, Choice, Palette, Theme};
 use crate::views::{self, Action, PickFor, composer, palette, picker, settings::NewRoom, viewer};
-use crate::{files, instance, signin, text};
+use crate::{emoji, instance, signin, text};
 
 #[derive(Default)]
 pub struct Options {
@@ -153,9 +153,10 @@ impl App {
 
     /// Forgets the account, and the files of its chats on this computer.
     pub fn disconnect(&mut self, message: Option<String>) {
-        if self.client.as_ref().is_some_and(|c| c.account.is_some()) {
+        if let Some(c) = self.client.as_ref().filter(|c| c.account.is_some()) {
             Account::forget();
-            files::clear_cache();
+            emoji::forget_recent();
+            c.worker.cache.close();
         }
         self.client = None;
         self.overlay = Overlay::None;

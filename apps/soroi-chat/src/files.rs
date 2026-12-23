@@ -1,58 +1,106 @@
 //! Files from chats: the cache on disk, opening them with other apps and picking files to send.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Arc, Mutex, MutexGuard};
 
-/// Files that could run code when another app opens them. They are saved to Downloads instead.
-const RISKY: [&str; 24] = [
-    "desktop",
-    "sh",
-    "bash",
-    "zsh",
-    "fish",
-    "run",
-    "appimage",
-    "exe",
-    "msi",
-    "bat",
-    "cmd",
-    "com",
-    "ps1",
-    "jar",
-    "py",
-    "pl",
-    "rb",
-    "js",
-    "command",
-    "app",
-    "pkg",
-    "deb",
-    "rpm",
-    "flatpakref",
-];
+/// True for a file that other apps only show. The name and the content must agree: the computer picks
+/// the app by either one, so a Java program named "plan.pdf" would run.
+pub fn opens(name: &str, bytes: &[u8]) -> bool {
+    match extension(name).as_str() {
+        "txt" | "md" | "csv" | "log" | "json" => std::str::from_utf8(bytes)
+            .is_ok_and(|s| !s.contains('\0') && !["#!", "<", "[Desktop Entry]"].iter().any(|p| s.trim_start().starts_with(p))),
+        "png" | "jpg" | "jpeg" | "gif" | "webp" => image::guess_format(bytes).is_ok(),
+        "pdf" => bytes.starts_with(b"%PDF-"),
+        "zip" | "docx" | "xlsx" | "pptx" | "odt" | "ods" | "odp" | "epub" => {
+            let manifest = b"META-INF/MANIFEST.MF";
+            bytes.starts_with(b"PK\x03\x04") && !bytes.windows(manifest.len()).any(|w| w == manifest)
+        }
+        "mp4" | "m4a" | "mov" => bytes.get(4..8) == Some(b"ftyp"),
+        "webm" | "mkv" => bytes.starts_with(b"\x1a\x45\xdf\xa3"),
+        "mp3" => bytes.starts_with(b"ID3") || matches!(bytes, [0xff, b, ..] if b & 0xe0 == 0xe0),
+        "wav" => bytes.starts_with(b"RIFF"),
+        "ogg" | "opus" => bytes.starts_with(b"OggS"),
+        "flac" => bytes.starts_with(b"fLaC"),
+        _ => false,
+    }
+}
 
 pub fn cache_dir() -> Option<PathBuf> {
     Some(dirs::cache_dir()?.join("soroi-chat"))
 }
 
-/// The cache path of a server path like `/api/files/<id>`. Its files never change on the server.
-fn cached(path: &str) -> Option<PathBuf> {
-    let clean: String = path
-        .trim_start_matches('/')
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || "-.".contains(c) { c } else { '_' })
-        .collect();
-    Some(cache_dir()?.join("files").join(clean))
-}
+/// The files of one sign-in on this computer. Signing out closes it, so a download that ends later
+/// leaves nothing behind.
+#[derive(Clone)]
+pub struct Cache(Arc<Mutex<Option<PathBuf>>>);
 
-pub fn read_cached(path: &str) -> Option<Vec<u8>> {
-    std::fs::read(cached(path)?).ok()
-}
-
-pub fn write_cached(path: &str, bytes: &[u8]) {
-    if let Some(p) = cached(path) {
-        let _ = write_private(&p, bytes);
+impl Cache {
+    pub fn new(dir: Option<PathBuf>) -> Cache {
+        Cache(Arc::new(Mutex::new(dir)))
     }
+
+    fn dir(&self) -> MutexGuard<'_, Option<PathBuf>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The file of a server path like `/api/files/<id>`. Its content never changes on the server.
+    fn file(dir: &Path, path: &str) -> PathBuf {
+        let clean: String = path
+            .trim_start_matches('/')
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || "-.".contains(c) { c } else { '_' })
+            .collect();
+        dir.join("files").join(clean)
+    }
+
+    pub fn read(&self, path: &str) -> Option<Vec<u8>> {
+        let file = Cache::file(self.dir().as_ref()?, path);
+        std::fs::read(file).ok()
+    }
+
+    pub fn write(&self, path: &str, bytes: &[u8]) {
+        if let Some(dir) = self.dir().as_ref() {
+            let _ = write_private(&Cache::file(dir, path), bytes);
+        }
+    }
+
+    /// A copy with its own name, for another app. It is read-only, because opening it again replaces it.
+    fn copy(&self, id: &str, name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+        let dir = self.dir();
+        let dir = dir.as_ref().ok_or("No cache folder.")?;
+        let path = dir.join("open").join(safe_name(id)).join(safe_name(name));
+        let _ = std::fs::remove_file(&path);
+        let write = || {
+            write_private(&path, bytes)?;
+            let mut p = std::fs::metadata(&path)?.permissions();
+            p.set_readonly(true);
+            std::fs::set_permissions(&path, p)
+        };
+        write().map_err(|e| e.to_string())?;
+        Ok(path)
+    }
+
+    /// Opens the file with the app this computer uses for it.
+    pub fn open(&self, id: &str, name: &str, bytes: &[u8]) -> Result<(), String> {
+        launch(self.copy(id, name, bytes)?.as_os_str())
+    }
+
+    /// Removes everything and takes nothing more.
+    pub fn close(&self) {
+        if let Some(dir) = self.dir().take() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+}
+
+/// Opens a file or an address with the app this computer uses for it.
+pub fn launch(what: &OsStr) -> Result<(), String> {
+    let cmd = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    let mut child = Command::new(cmd).arg(what).spawn().map_err(|e| format!("Cannot run {cmd}: {e}"))?;
+    std::thread::spawn(move || child.wait());
+    Ok(())
 }
 
 /// Writes a file that only this user can read, in a folder that only this user can open.
@@ -68,13 +116,6 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::write(path, bytes)
 }
 
-/// Removes every cached picture and file, after the person disconnects.
-pub fn clear_cache() {
-    if let Some(dir) = cache_dir() {
-        let _ = std::fs::remove_dir_all(dir);
-    }
-}
-
 /// A name with no folders in it and no leading dots.
 fn safe_name(name: &str) -> String {
     let clean: String = name.chars().filter(|c| !c.is_control() && !matches!(c, '/' | '\\')).collect();
@@ -86,21 +127,6 @@ fn extension(name: &str) -> String {
     Path::new(name)
         .extension()
         .map_or(String::new(), |e| e.to_string_lossy().to_lowercase())
-}
-
-pub fn is_risky(name: &str) -> bool {
-    RISKY.contains(&extension(name).as_str())
-}
-
-/// Opens the file with the app this computer uses for it.
-pub fn open(id: &str, name: &str, bytes: &[u8]) -> Result<(), String> {
-    let dir = cache_dir().ok_or("No cache folder.")?.join("open").join(safe_name(id));
-    let path = dir.join(safe_name(name));
-    write_private(&path, bytes).map_err(|e| e.to_string())?;
-    let cmd = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
-    let mut child = Command::new(cmd).arg(&path).spawn().map_err(|e| format!("Cannot run {cmd}: {e}"))?;
-    std::thread::spawn(move || child.wait());
-    Ok(())
 }
 
 /// Saves the file to Downloads under a name that is not taken. Returns the path.
@@ -175,6 +201,47 @@ mod tests {
         assert_eq!(safe_name("../../.bashrc"), "bashrc");
         assert_eq!(safe_name("a/b\\c\n.pdf"), "abc.pdf");
         assert_eq!(safe_name("..."), "file");
-        assert!(is_risky("Invoice.pdf.desktop") && is_risky("x.SH") && !is_risky("plan.pdf"));
+    }
+
+    #[test]
+    fn only_files_that_are_what_they_say_open() {
+        let png = include_bytes!("../assets/icons/soroi-chat-32.png");
+        let jar = b"PK\x03\x04\x14\0\x08\x08\x08\0META-INF/MANIFEST.MF";
+        assert!(opens("Plan.PDF", b"%PDF-1.7") && opens("notes.md", "# Täna".as_bytes()) && opens("a.jpg", png));
+        assert!(opens("offer.docx", b"PK\x03\x04\x14\0\x06\0[Content_Types].xml"));
+        for (name, bytes) in [
+            ("plan.pdf", &jar[..]),
+            ("photos.zip", &jar[..]),
+            ("notes.txt", b"#!/bin/sh\nid"),
+            ("notes.txt", b"\n[Desktop Entry]\nExec=id"),
+            ("notes.md", b"<html><script>1</script>"),
+            ("photo.png", b"MZ\x90"),
+            ("Invoice.pdf.desktop", b"[Desktop Entry]"),
+            ("run.SH", b"id"),
+            ("page.html", b"<html>"),
+            ("tool.scpt", b"x"),
+            ("noname", b"x"),
+        ] {
+            assert!(!opens(name, bytes), "{name}");
+        }
+    }
+
+    #[test]
+    fn signing_out_leaves_no_files() {
+        let dir = std::env::temp_dir().join(format!("soroi-chat-test-{}", crate::model::new_id()));
+        let cache = Cache::new(Some(dir.clone()));
+        cache.write("/api/files/1", b"secret");
+        assert_eq!(cache.read("/api/files/1").unwrap(), b"secret");
+        cache.copy("1", "plan.pdf", b"one").unwrap();
+        let copy = cache.copy("1", "plan.pdf", b"two").unwrap();
+        assert_eq!(std::fs::read(&copy).unwrap(), b"two");
+        assert!(std::fs::metadata(&copy).unwrap().permissions().readonly());
+
+        let download = cache.clone();
+        cache.close();
+        assert!(!dir.exists());
+        download.write("/api/files/2", b"secret");
+        assert!(download.copy("2", "plan.pdf", b"secret").is_err());
+        assert!(!dir.exists());
     }
 }
