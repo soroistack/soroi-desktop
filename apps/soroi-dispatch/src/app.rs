@@ -730,7 +730,7 @@ impl App {
             self.selected = columns.iter().find_map(|c| self.column(*c).first().map(|t| t.id));
             return;
         };
-        // A card you just marked done has no row under the graph, so any arrow goes back to the cards.
+        // A done card picked in the graph has no row, so any arrow goes back to the cards.
         let (dc, dr) = if ci < columns.len() { (dc, dr) } else { (-1, 0) };
         if dr != 0 {
             let col = self.column(Column::ALL[ci]);
@@ -790,8 +790,18 @@ impl App {
             && was != now
         {
             let col = self.column(was);
-            if let Some(n) = near.into_iter().find(|n| col.iter().any(|t| t.id == *n)) {
+            let next = near.into_iter().find(|n| col.iter().any(|t| t.id == *n));
+            if let Some(n) = next {
                 self.last_in.insert(was, n);
+            }
+            // The live graph has no done cards, so the selection stays with the cards you can see.
+            if now == Column::Done && self.settings.done_graph {
+                let first = || self.card_columns().iter().rev().find_map(|c| self.column(*c).first().map(|t| t.id));
+                if let Some(n) = next.or_else(first) {
+                    self.selected = Some(n);
+                    self.scroll_to_selected = true;
+                    return;
+                }
             }
         }
         let col = self.column(now);
