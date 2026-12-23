@@ -708,9 +708,17 @@ impl App {
         if self.settings.done_graph { &[Column::Working, Column::NeedsYou] } else { &Column::ALL }
     }
 
+    /// Keeps the graph going on every screen, once the board has shown it.
+    fn tick_graph(&mut self, now: f64) {
+        if self.graph.rows > 0 {
+            let mut g = std::mem::take(&mut self.graph);
+            g.tick(now, &self.visible());
+            self.graph = g;
+        }
+    }
+
     pub fn toggle_graph(&mut self) {
         self.settings.done_graph = !self.settings.done_graph;
-        self.graph = Default::default();
         if !self.demo {
             self.settings.save();
         }
@@ -3310,6 +3318,7 @@ impl eframe::App for App {
         self.track_selection();
         self.keys(&ctx);
         self.track_selection();
+        self.tick_graph(ctx.input(|i| i.time));
         if self.dirty && self.saved.elapsed() > Duration::from_millis(800) {
             self.save_now();
         }

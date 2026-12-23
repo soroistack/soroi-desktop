@@ -1,10 +1,12 @@
 //! The Done column as a live graph, like the one on kaarel.dev: branches grow upwards while Claude works.
 
-use eframe::egui::{Align2, Color32, CursorIcon, Id, Mesh, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, pos2, vec2};
+use eframe::egui::{
+    self, Align2, Color32, CursorIcon, Id, Mesh, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, pos2, vec2,
+};
 
 use super::color_of;
 use crate::app::App;
-use crate::graph::{EndKind, Ev, EvKind, FADE, Graph, Lane, ROW};
+use crate::graph::{End, EndKind, Ev, EvKind, FADE, Graph, Lane, ROW};
 use crate::model::{Column, Need};
 use crate::theme::parts;
 use crate::theme::{Theme, W};
@@ -96,10 +98,7 @@ impl Draw<'_> {
             let y = self.y(e.pos);
             alpha = if e.kind == EndKind::Merged { 0.42 } else { 0.32 };
             if e.kind == EndKind::Merged {
-                let to = self.slot_x(e.to);
-                // The bend grows as the graph scrolls, so a merge flows out of the top.
-                let h = curve_h(to - x).min(4.0 + (self.g.pos - e.pos) as f32).min((start - y).max(2.0));
-                pts.extend(curve(pos2(x, y + h), pos2(to, y)));
+                pts.extend(self.bend(l, e));
             } else {
                 pts.push(pos2(x, y));
             }
@@ -143,6 +142,14 @@ impl Draw<'_> {
         }
     }
 
+    /// Where a merged lane bends into the one it goes back to.
+    fn bend(&self, l: &Lane, e: &End) -> Vec<Pos2> {
+        let (x, y, to) = (self.x(l.at), self.y(e.pos), self.slot_x(e.to));
+        // The bend grows as the graph scrolls, so a merge flows out of the top.
+        let h = curve_h(to - x).min(4.0 + (self.g.pos - e.pos) as f32).min((self.y(l.born) - y).max(2.0));
+        curve(pos2(x, y + h), pos2(to, y))
+    }
+
     /// The top of an open lane: a folder and a solid mark while Claude works, a hollow one while it waits for you.
     fn lane_head(&self, l: &Lane) {
         if ramp(self.g.now - l.born_time, 0.4) < 1.0 {
@@ -167,7 +174,16 @@ impl Draw<'_> {
 
     /// A done task's dot is on main, the rest are on their lane.
     fn ev_x(&self, e: &Ev, lane: Option<&Lane>) -> f32 {
-        self.x(lane.filter(|_| e.kind != EvKind::Done).map_or(0.0, |l| l.at))
+        let Some(l) = lane.filter(|_| e.kind != EvKind::Done) else { return self.x(0.0) };
+        if let Some(end) = l.end.as_ref().filter(|x| x.kind == EndKind::Merged && e.kind != EvKind::Back) {
+            let y = self.y(e.pos);
+            let on =
+                |w: &[Pos2]| (w[1].y..=w[0].y).contains(&y).then(|| egui::remap(y, w[0].y..=w[1].y, w[0].x..=w[1].x));
+            if let Some(x) = self.bend(l, end).windows(2).find_map(on) {
+                return x;
+            }
+        }
+        self.x(l.at)
     }
 
     fn dot(&self, e: &Ev, lane: Option<&Lane>) {
@@ -187,6 +203,11 @@ impl Draw<'_> {
                 p.circle_stroke(c, (3.0 + 10.0 * ease_out(k)) * self.k, (1.4, tint.gamma_multiply(0.8 * (1.0 - k))));
                 p.circle_filled(c, 3.1 * pop, tint);
             }
+            EvKind::Call => {
+                let k = ramp(age, 0.7);
+                p.circle_stroke(c, (2.0 + 6.0 * ease_out(k)) * self.k, (1.2, tint.gamma_multiply(0.6 * (1.0 - k))));
+                p.circle_filled(c, 2.0 * pop, self.bg.lerp_to_gamma(tint, 0.7));
+            }
             EvKind::Fork => ring(4.3, tint),
             EvKind::You => {
                 p.circle_filled(c, 4.0 * pop, t.gold);
@@ -202,7 +223,8 @@ impl Draw<'_> {
             }
         }
         if e.failed {
-            p.circle_stroke(c, 6.3 * self.k, (1.4, t.love));
+            let r = if e.kind == EvKind::Call { 4.4 } else { 6.3 };
+            p.circle_stroke(c, r * self.k, (1.4, t.love));
         }
     }
 
@@ -275,7 +297,8 @@ impl Draw<'_> {
         }
         let (w, size, c) = match e.kind {
             EvKind::Fork => (W::SemiBold, 13.0, t.text),
-            EvKind::File | EvKind::Back => (W::Medium, 12.0, t.muted),
+            EvKind::File | EvKind::Back => (W::Medium, 12.0, t.subtle),
+            EvKind::Call => (W::Medium, 12.0, t.muted),
             EvKind::Closed => (W::Medium, 12.5, t.muted),
             _ => (W::Medium, 12.5, t.text.lerp_to_gamma(t.subtle, 0.3)),
         };
@@ -354,13 +377,19 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, body: Rect, fill: Color32) ->
     let text_min = (area.width() * 0.52).clamp(170.0, 420.0);
     let want = ((area.width() - text_min - 30.0) / (g.slots() + 1) as f32).clamp(3.5, 24.0);
     let dt = ui.input(|i| i.stable_dt).min(0.1);
-    g.lane_w = if g.lane_w == 0.0 { want } else { g.lane_w + (want - g.lane_w) * (1.0 - (-dt * 6.0).exp()) };
+    // Nothing glides into place when you come back from another screen.
+    let frame = ui.ctx().cumulative_frame_nr();
+    let back = g.lane_w == 0.0 || frame > g.shown + 1;
+    g.shown = frame;
+    g.lane_w = if back { want } else { g.lane_w + (want - g.lane_w) * (1.0 - (-dt * 6.0).exp()) };
     let x_of = |at: f32| x0 + at * g.lane_w;
     let of = |key: u64| x_of(g.lanes.iter().find(|l| l.key == key).map_or(0.0, |l| l.at));
     let lane = app.selected.and_then(|id| g.lane(id)).map_or(0, |l| l.key);
     let hop = ease_out(ramp(now - g.head.2, 0.3));
-    let head_x = if g.head.0 == 0.0 { of(lane) } else { g.head.0 + (of(g.head.1) - g.head.0) * hop };
-    if lane != g.head.1 || g.head.0 == 0.0 {
+    let head_x = if back { of(lane) } else { g.head.0 + (of(g.head.1) - g.head.0) * hop };
+    if back {
+        g.head = (head_x, lane, now - 1.0);
+    } else if lane != g.head.1 {
         g.head = (head_x, lane, now);
     }
 
@@ -420,9 +449,6 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, body: Rect, fill: Color32) ->
     ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     let opened = resp.double_clicked().then_some(id);
     let clicked = resp.clicked().then_some(id);
-    if let Some(title) = app.task(id).map(|t| t.title.clone()) {
-        resp.on_hover_text_at_pointer(title);
-    }
     (clicked, opened)
 }
 
