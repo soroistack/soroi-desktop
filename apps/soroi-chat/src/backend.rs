@@ -40,7 +40,8 @@ pub enum Loaded {
 #[derive(Clone, Debug)]
 pub enum Write {
     Send(Outgoing),
-    Edit(String, String),
+    /// The message, its new text and the composer it was written in.
+    Edit(String, String, String),
     Delete(String),
     React(String, String, bool),
     MarkRead(String, i64),
@@ -65,7 +66,8 @@ pub enum Msg {
     /// A picture by its server path.
     Picture(String, std::result::Result<ColorImage, String>),
     Uploaded(u64, Result<Attachment>),
-    Picked(String, std::result::Result<Vec<PathBuf>, String>),
+    /// The channel and the composer that the files were picked for.
+    Picked(String, String, std::result::Result<Vec<PathBuf>, String>),
     Toast(String),
     /// A click on a notification: the channel and the thread.
     Clicked(String, Option<String>),
@@ -198,10 +200,10 @@ impl Worker {
         });
     }
 
-    /// Asks for files with the system dialog, for the composer `key`.
-    pub fn pick(&self, key: String) {
+    /// Asks for files with the system dialog, for the composer `key` in `room`.
+    pub fn pick(&self, room: String, key: String) {
         let out = self.out();
-        std::thread::spawn(move || out.send(Msg::Picked(key, files::pick())));
+        std::thread::spawn(move || out.send(Msg::Picked(room, key, files::pick())));
     }
 
     /// Opens a file with another app, or saves it to Downloads.
@@ -331,7 +333,7 @@ fn load(c: &dyn Chat, l: &Load) -> Result<Loaded> {
 fn write(c: &dyn Chat, w: &Write) -> Result<Written> {
     Ok(match w {
         Write::Send(out) => Written::Message(Box::new(c.send(out)?)),
-        Write::Edit(id, body) => Written::Message(Box::new(c.edit(id, body)?)),
+        Write::Edit(id, body, _) => Written::Message(Box::new(c.edit(id, body)?)),
         Write::Delete(id) => {
             c.delete(id)?;
             Written::Done

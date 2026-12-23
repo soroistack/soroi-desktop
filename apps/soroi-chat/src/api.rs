@@ -1,6 +1,7 @@
 //! The Soroi Chat web API: tRPC over HTTP with superjson bodies, plus files. Every request carries the
 //! desktop API token (`ch_…`, bound to one workspace) as `Authorization: Bearer`.
 
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -11,6 +12,8 @@ use crate::model::{Attachment, CustomEmoji, Listed, Member, Message, Notice, Rea
 pub const MAX_FILE: u64 = 50 * 1024 * 1024;
 
 const CALL: Duration = Duration::from_secs(30);
+/// Time for one file of 50 MB on a slow connection.
+const TRANSFER: Duration = Duration::from_secs(600);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ApiError {
@@ -73,7 +76,8 @@ pub trait Chat: Send + Sync {
 pub struct Api {
     pub base: String,
     token: String,
-    agent: ureq::Agent,
+    agent: Arc<Mutex<ureq::Agent>>,
+    transfer: Duration,
 }
 
 fn percent_encode(s: &str) -> String {
@@ -93,6 +97,10 @@ fn trpc_result(status: u16, body: &str) -> Result<Value> {
     if status == 401 {
         return Err(ApiError::Unauthorized);
     }
+    // The proxy answers these while the server restarts.
+    if (502..=504).contains(&status) {
+        return Err(ApiError::Network(format!("The server answered {status}.")));
+    }
     let v: Value = serde_json::from_str(body).map_err(|_| ApiError::Server(format!("The server answered {status}.")))?;
     if let Some(err) = v.get("error") {
         let err = err.get("json").unwrap_or(err);
@@ -110,18 +118,27 @@ fn network(e: ureq::Error) -> ApiError {
     ApiError::Network(e.to_string())
 }
 
+fn new_agent() -> ureq::Agent {
+    let config = ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(10)))
+        .timeout_recv_response(Some(Duration::from_secs(30)))
+        .http_status_as_error(false)
+        .build();
+    ureq::Agent::new_with_config(config)
+}
+
 impl Api {
     pub fn new(base: &str, token: &str) -> Api {
-        let config = ureq::Agent::config_builder()
-            .timeout_connect(Some(Duration::from_secs(10)))
-            .timeout_recv_response(Some(Duration::from_secs(30)))
-            .http_status_as_error(false)
-            .build();
         Api {
             base: base.trim_end_matches('/').to_string(),
             token: token.to_string(),
-            agent: ureq::Agent::new_with_config(config),
+            agent: Arc::new(Mutex::new(new_agent())),
+            transfer: TRANSFER,
         }
+    }
+
+    fn agent(&self) -> ureq::Agent {
+        self.agent.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     fn auth(&self) -> String {
@@ -134,7 +151,7 @@ impl Api {
             url.push_str("?input=");
             url.push_str(&percent_encode(&json!({ "json": input }).to_string()));
         }
-        let req = self.agent.get(&url).header("Authorization", self.auth());
+        let req = self.agent().get(&url).header("Authorization", self.auth());
         let mut resp = req.config().timeout_global(Some(CALL)).build().call().map_err(network)?;
         let status = resp.status().as_u16();
         trpc_result(status, &resp.body_mut().read_to_string().map_err(network)?)
@@ -142,7 +159,7 @@ impl Api {
 
     fn mutate(&self, path: &str, input: Value) -> Result<Value> {
         let mut resp = self
-            .agent
+            .agent()
             .post(format!("{}/api/trpc/{path}", self.base))
             .header("Authorization", self.auth())
             .header("Content-Type", "application/json")
@@ -158,8 +175,10 @@ impl Api {
     /// Opens the stream of live events. It stays open until the server or the network ends it.
     pub fn events(&self) -> Result<impl std::io::Read + use<>> {
         let url = format!("{}/api/events", self.base);
-        let resp = self
-            .agent
+        // Open connections can be dead after sleep or a network change, so the next calls get new ones.
+        let agent = new_agent();
+        *self.agent.lock().unwrap_or_else(|e| e.into_inner()) = agent.clone();
+        let resp = agent
             .get(&url)
             .header("Authorization", self.auth())
             .header("Accept", "text/event-stream")
@@ -256,7 +275,7 @@ impl Chat for Api {
 
     fn upload(&self, room: &str, name: &str, bytes: &[u8], size: Option<(u32, u32)>) -> Result<Attachment> {
         let mut req = self
-            .agent
+            .agent()
             .post(format!("{}/api/files", self.base))
             .header("Authorization", self.auth())
             .header("Content-Type", crate::files::mime(name))
@@ -265,6 +284,7 @@ impl Chat for Api {
         if let Some((w, h)) = size {
             req = req.header("x-width", w.to_string()).header("x-height", h.to_string());
         }
+        let req = req.config().timeout_global(Some(self.transfer)).build();
         let mut resp = req.send(bytes).map_err(network)?;
         let status = resp.status().as_u16();
         let text = resp.body_mut().read_to_string().map_err(network)?;
@@ -280,9 +300,12 @@ impl Chat for Api {
 
     fn bytes(&self, path: &str) -> Result<Vec<u8>> {
         let mut resp = self
-            .agent
+            .agent()
             .get(format!("{}{path}", self.base))
             .header("Authorization", self.auth())
+            .config()
+            .timeout_global(Some(self.transfer))
+            .build()
             .call()
             .map_err(network)?;
         match resp.status().as_u16() {
@@ -304,6 +327,75 @@ mod tests {
         let err = r#"{"error":{"json":{"message":"No such channel.","data":{"code":"NOT_FOUND"}}}}"#;
         assert_eq!(trpc_result(404, err), Err(ApiError::Server("No such channel.".into())));
         assert_eq!(trpc_result(200, r#"{"result":{"data":{"json":{"ok":true}}}}"#).unwrap()["ok"], true);
+    }
+
+    /// A server where `answer` gets the number of the connection, the number of the request on it and
+    /// the first line of the request. None keeps the connection open and silent.
+    fn server(answer: impl Fn(usize, usize, &str) -> Option<String> + Send + Sync + 'static) -> Api {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let answer = std::sync::Arc::new(answer);
+        std::thread::spawn(move || {
+            for (n, stream) in listener.incoming().enumerate() {
+                let (mut stream, answer) = (stream.unwrap(), answer.clone());
+                std::thread::spawn(move || {
+                    let mut lines = BufReader::new(stream.try_clone().unwrap())
+                        .lines()
+                        .map_while(std::result::Result::ok);
+                    let mut request = 0;
+                    while let Some(first) = lines.next() {
+                        lines.by_ref().find(|l| l.is_empty());
+                        let Some(text) = answer(n, request, &first) else {
+                            std::thread::sleep(Duration::from_secs(60));
+                            return;
+                        };
+                        stream.write_all(text.as_bytes()).unwrap();
+                        request += 1;
+                    }
+                });
+            }
+        });
+        Api::new(&base, "ch_test")
+    }
+
+    fn json(status: &str, body: &str) -> Option<String> {
+        Some(format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\n\r\n{body}", body.len()))
+    }
+
+    /// The answer, or a failed test when it takes too long.
+    fn soon<T: Send + 'static>(what: &str, run: impl FnOnce() -> T + Send + 'static) -> T {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tx.send(run()));
+        rx.recv_timeout(Duration::from_secs(4)).unwrap_or_else(|_| panic!("{what} hangs"))
+    }
+
+    #[test]
+    fn a_new_live_connection_leaves_the_dead_ones_behind() {
+        let empty = r#"{"result":{"data":{"json":[]}}}"#;
+        let api = server(move |connection, request, first| match (connection, request) {
+            // The computer slept, and nobody told this side that the connection is gone.
+            (0, 1..) => None,
+            _ if first.contains("/api/events") => Some("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n: hi\n".into()),
+            _ => json("200 OK", empty),
+        });
+        api.members().unwrap();
+        let a = api.clone();
+        let _stream = soon("the live connection", move || a.events().unwrap());
+        soon("the first load after it", move || api.members().unwrap());
+    }
+
+    #[test]
+    fn a_download_that_stops_gives_up() {
+        let mut api = server(|_, _, _| Some("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nabc".into()));
+        api.transfer = Duration::from_secs(1);
+        assert!(soon("the download", move || api.bytes("/api/files/1").is_err()));
+    }
+
+    #[test]
+    fn a_restarting_server_counts_as_no_connection() {
+        let api = server(|_, _, _| json("502 Bad Gateway", "Bad Gateway"));
+        assert!(matches!(api.send(&Outgoing::default()), Err(ApiError::Network(_))));
     }
 
     /// Runs against a local Chat server: SOROI_CHAT_TEST_URL and SOROI_CHAT_TEST_TOKEN.

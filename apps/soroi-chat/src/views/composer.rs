@@ -469,8 +469,9 @@ fn paste_image(c: &mut Client, key: &str, comp: &mut Composer) {
     enc.set_depth(png::BitDepth::Eight);
     if enc.write_header().and_then(|mut w| w.write_image_data(&img.bytes)).is_ok() {
         // The client adds the file to the stored composer, and this one is out of the map while it draws.
+        let Some(room) = c.room.clone() else { return };
         c.composers.insert(key.to_string(), std::mem::take(comp));
-        c.attach(key, "pasted.png".into(), bytes);
+        c.attach(&room, key, "pasted.png".into(), bytes);
         *comp = c.composers.remove(key).unwrap_or_default();
     }
 }

@@ -179,7 +179,11 @@ pub fn apply(ctx: &egui::Context, app: &mut App, a: Action) {
         Action::Send(key) => c.send(&key),
         Action::Retry(id) => c.retry(&id),
         Action::Discard(id) => c.pending.retain(|p| p.out.id != id),
-        Action::Attach(key) => c.worker.pick(key),
+        Action::Attach(key) => {
+            if let Some(room) = c.room.clone() {
+                c.worker.pick(room, key);
+            }
+        }
         Action::Picked(target, emoji) => {
             app.overlay = Overlay::None;
             match target {

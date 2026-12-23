@@ -43,6 +43,15 @@ impl Composer {
         self.files.iter().any(|f| matches!(f.state, UploadState::Uploading))
     }
 
+    pub fn start_editing(&mut self, id: String, body: String) {
+        if self.editing.is_none() {
+            self.kept = std::mem::take(&mut self.text);
+        }
+        self.editing = Some(id);
+        self.select = Some(body.len()..body.len());
+        self.text = body;
+    }
+
     pub fn stop_editing(&mut self) {
         self.editing = None;
         self.text = std::mem::take(&mut self.kept);

@@ -2,6 +2,7 @@
 //! worker's answers and live signals, and asks for what is missing.
 
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use eframe::egui;
 
@@ -19,6 +20,8 @@ use crate::text;
 /// One page of messages on the server.
 const PAGE: usize = 50;
 const RECENT: usize = 27;
+/// The wait after a call that got no connection. The live connection can stay up meanwhile.
+const AGAIN: Duration = Duration::from_millis(if cfg!(test) { 100 } else { 5000 });
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum View {
@@ -104,6 +107,10 @@ pub struct Client {
     /// Scrolls the open channel to its newest message.
     pub to_bottom: bool,
     loading: HashMap<Load, bool>,
+    /// When to catch up after a call got no connection.
+    again: Option<Instant>,
+    /// Read marks the server did not get, by channel.
+    unmarked: HashMap<String, i64>,
     /// The newest notice the app knows. Later ones give a notification.
     notified: Option<i64>,
     ticket: u64,
@@ -140,6 +147,8 @@ impl Client {
             focus: None,
             to_bottom: false,
             loading: HashMap::new(),
+            again: None,
+            unmarked: HashMap::new(),
             notified: None,
             ticket: 0,
             effects: Vec::new(),
@@ -163,6 +172,23 @@ impl Client {
             self.load(Load::AllRooms);
         }
         self.pictures.trim();
+    }
+
+    /// Sends and loads again what failed without a connection.
+    fn catch_up(&mut self) {
+        self.again = None;
+        let unsent = |p: &&Pending| matches!(p.failed, Some(ApiError::Network(_)));
+        let ids: Vec<_> = self.pending.iter().filter(unsent).map(|p| p.out.id.clone()).collect();
+        ids.iter().for_each(|id| self.retry(id));
+        for (room, seq) in self.unmarked.drain() {
+            self.worker.write(Write::MarkRead(room, seq));
+        }
+        self.refresh();
+    }
+
+    /// Something waits for an answer or for its next try.
+    pub fn waits(&self) -> bool {
+        !self.pending.is_empty() || (self.online && self.again.is_some())
     }
 
     /// Loads once at a time. A second request while one runs loads again after it.
@@ -357,7 +383,7 @@ impl Client {
                 m.body = body.clone();
                 m.edited = true;
             });
-            return self.worker.write(Write::Edit(id, body));
+            return self.worker.write(Write::Edit(id, body, key.into()));
         }
         if c.is_empty() {
             return;
@@ -405,13 +431,7 @@ impl Client {
         let body = text::decode_mentions(&m.body, &|id| self.member(id).map(|p| p.label().to_string()));
         let in_thread = self.thread.as_ref().is_some_and(|t| m.parent.as_ref() == Some(&t.root));
         let Some(key) = self.key(in_thread) else { return };
-        let c = self.composers.entry(key.clone()).or_default();
-        if c.editing.is_none() {
-            c.kept = std::mem::take(&mut c.text);
-        }
-        c.editing = Some(id.to_string());
-        c.select = Some(body.len()..body.len());
-        c.text = body;
+        self.composers.entry(key.clone()).or_default().start_editing(id.to_string(), body);
         self.cursor = None;
         self.focus = Some(key);
     }
@@ -445,8 +465,7 @@ impl Client {
         }
     }
 
-    pub fn attach(&mut self, key: &str, name: String, bytes: Vec<u8>) {
-        let Some(room) = self.room.clone() else { return };
+    pub fn attach(&mut self, room: &str, key: &str, name: String, bytes: Vec<u8>) {
         self.ticket += 1;
         let c = self.composers.entry(key.to_string()).or_default();
         if c.editing.is_some() {
@@ -458,22 +477,31 @@ impl Client {
             size: bytes.len() as u64,
             state: UploadState::Uploading,
         });
-        self.worker.upload(self.ticket, room, name, bytes);
+        self.worker.upload(self.ticket, room.to_string(), name, bytes);
     }
 
-    pub fn attach_paths(&mut self, key: &str, paths: &[std::path::PathBuf]) {
+    pub fn attach_paths(&mut self, room: &str, key: &str, paths: &[std::path::PathBuf]) {
         for p in paths {
             match read_file(p) {
-                Ok((name, bytes)) => self.attach(key, name, bytes),
+                Ok((name, bytes)) => self.attach(room, key, name, bytes),
                 Err(e) => self.toast(e),
             }
         }
     }
 
-    /// Marks the channel on screen as read, and moves the "New" line when the window loses the focus.
-    pub fn tick(&mut self, focused: bool) {
-        let left = self.focused && !focused;
-        self.focused = focused;
+    /// Moves the "New" line when the window loses the focus.
+    pub fn set_focus(&mut self, focused: bool) {
+        let left = std::mem::replace(&mut self.focused, focused) && !focused;
+        if left
+            && self.view == View::Room
+            && let Some(o) = self.room.as_ref().and_then(|id| self.open.get_mut(id)).filter(|o| o.fresh)
+        {
+            o.line = Some(o.marked);
+        }
+    }
+
+    /// Asks for the pictures that the views miss, and marks the channel on screen as read.
+    pub fn tick(&mut self) {
         for path in self.pictures.take_wanted() {
             self.worker.picture(&path);
         }
@@ -483,11 +511,8 @@ impl Client {
         let Some(id) = self.room.clone() else { return };
         let replies = self.thread.iter().flat_map(|t| &t.replies).map(|m| m.seq).max().unwrap_or(0);
         let Some(o) = self.open.get_mut(&id) else { return };
-        if left && o.fresh {
-            o.line = Some(o.marked);
-        }
         let joined = o.info.as_ref().is_some_and(|i| i.joined);
-        if !focused || !o.fresh || !joined {
+        if !self.focused || !o.fresh || !joined {
             return;
         }
         let newest = o.list.iter().map(|m| m.seq.max(m.last_reply_seq)).max().unwrap_or(0).max(replies);
@@ -530,8 +555,8 @@ impl Client {
                 Msg::Live(s) => self.signal(s),
                 Msg::Picture(path, result) => self.pictures.put(ctx, path, result),
                 Msg::Uploaded(ticket, result) => self.uploaded(ticket, result),
-                Msg::Picked(key, Ok(paths)) => self.attach_paths(&key, &paths),
-                Msg::Picked(_, Err(e)) | Msg::Toast(e) => self.toast(e),
+                Msg::Picked(room, key, Ok(paths)) => self.attach_paths(&room, &key, &paths),
+                Msg::Picked(_, _, Err(e)) | Msg::Toast(e) => self.toast(e),
                 Msg::Clicked(room, thread) => {
                     match thread {
                         Some(root) => self.open_thread(&room, &root),
@@ -540,6 +565,9 @@ impl Client {
                     self.effects.push(Effect::Focus);
                 }
             }
+        }
+        if self.online && self.again.is_some_and(|at| at <= Instant::now()) {
+            self.catch_up();
         }
         std::mem::take(&mut self.effects)
     }
@@ -630,7 +658,14 @@ impl Client {
         });
     }
 
+    fn failed(&mut self, e: &ApiError) {
+        if matches!(e, ApiError::Network(_)) {
+            self.again.get_or_insert(Instant::now() + AGAIN);
+        }
+    }
+
     fn not_loaded(&mut self, l: &Load, e: ApiError) {
+        self.failed(&e);
         match l {
             Load::Rooms if !self.rooms_loaded => self.error = Some(e.to_string()),
             Load::Room(id) | Load::Messages(id, None) => {
@@ -638,7 +673,6 @@ impl Client {
                     o.error = Some(e.to_string());
                 }
             }
-            // The next live signal or connection loads these again.
             _ => eprintln!("soroi-chat: {l:?}: {e}"),
         }
     }
@@ -695,10 +729,7 @@ impl Client {
         match s {
             Signal::Online => {
                 self.online = true;
-                let unsent = |p: &&Pending| matches!(p.failed, Some(ApiError::Network(_)));
-                let ids: Vec<_> = self.pending.iter().filter(unsent).map(|p| p.out.id.clone()).collect();
-                ids.iter().for_each(|id| self.retry(id));
-                self.refresh();
+                self.catch_up();
             }
             Signal::Offline => self.online = false,
             Signal::Unauthorized => self.effects.push(Effect::SignedOut),
@@ -774,6 +805,7 @@ impl Client {
     }
 
     fn not_written(&mut self, w: Write, e: ApiError) {
+        self.failed(&e);
         match w {
             Write::Send(out) => {
                 if let Some(p) = self.pending.iter_mut().find(|p| p.out.id == out.id) {
@@ -781,8 +813,18 @@ impl Client {
                     p.failed = Some(e);
                 }
             }
-            Write::MarkRead(..) => eprintln!("soroi-chat: mark read: {e}"),
+            Write::MarkRead(room, seq) => {
+                eprintln!("soroi-chat: mark read: {e}");
+                if matches!(e, ApiError::Network(_)) {
+                    self.unmarked.insert(room, seq);
+                }
+            }
             _ => {
+                if let Write::Edit(id, body, key) = w
+                    && let Some(c) = self.composers.get_mut(&key).filter(|c| c.editing.is_none())
+                {
+                    c.start_editing(id, body);
+                }
                 // Shows what the server has instead of the change that did not go through.
                 self.toast(e.to_string());
                 self.refresh();
@@ -793,10 +835,12 @@ impl Client {
 
 #[cfg(test)]
 mod tests {
-    use std::time::{Duration, Instant};
+    use std::sync::Arc;
+    use std::sync::atomic::Ordering::SeqCst;
 
     use super::*;
-    use crate::demo::Demo;
+    use crate::backend::Out;
+    use crate::demo::{Broken, Demo, Net};
 
     /// Runs the app's logic against the demo chats until `ok` holds.
     fn until(c: &mut Client, what: &str, ok: impl Fn(&Client) -> bool) {
@@ -805,7 +849,7 @@ mod tests {
         while !ok(c) {
             assert!(start.elapsed() < Duration::from_secs(5), "{what}");
             c.take(&ctx);
-            c.tick(true);
+            c.tick();
             std::thread::sleep(Duration::from_millis(5));
         }
     }
@@ -845,6 +889,95 @@ mod tests {
         assert_eq!(c.current().unwrap().list.last().unwrap().body, "Yes, **both** please");
         c.open_room("demo-general");
         until(&mut c, "the answer counts as unread", |c| room(c, "demo-liis").notices == 1);
+    }
+
+    fn over(broken: &Arc<Broken>) -> (Client, Out) {
+        let mut out = None;
+        let worker = Worker::new(&egui::Context::default(), |o| {
+            out = Some(o.clone());
+            Arc::new(Net::new(
+                move |s| {
+                    o.send(Msg::Live(s));
+                },
+                broken.clone(),
+            ))
+        });
+        let mut c = Client::new(worker, None, true, false);
+        c.open_room("demo-general");
+        until(&mut c, "loads", |c| !c.me.is_empty() && c.current().is_some_and(|o| o.fresh));
+        (c, out.unwrap())
+    }
+
+    fn write(c: &mut Client, key: &str, text: &str) {
+        c.composers.entry(key.into()).or_default().text = text.into();
+        c.send(key);
+    }
+
+    #[test]
+    fn a_load_that_failed_loads_again() {
+        let broken = Arc::new(Broken::default());
+        broken.fails.store(5, SeqCst);
+        over(&broken);
+    }
+
+    #[test]
+    fn a_message_that_failed_goes_out_while_the_live_connection_stays_up() {
+        let broken = Arc::new(Broken::default());
+        let (mut c, _out) = over(&broken);
+        broken.offline.store(true, SeqCst);
+        write(&mut c, "demo-general", "On my way");
+        until(&mut c, "the send fails", |c| c.pending.iter().any(|p| p.failed.is_some()));
+        broken.offline.store(false, SeqCst);
+        until(&mut c, "the message goes out by itself", |c| c.pending.is_empty());
+        let sent = c.current().unwrap().list.iter().filter(|m| m.body == "On my way").count();
+        assert_eq!(sent, 1);
+    }
+
+    #[test]
+    fn a_read_mark_that_failed_goes_out_when_the_connection_is_back() {
+        let broken = Arc::new(Broken::default());
+        let (mut c, out) = over(&broken);
+        let unread = |c: &Client| {
+            let rooms = c.worker.chat.rooms().unwrap();
+            rooms.iter().find(|r| r.id == "demo-liis").unwrap().notices
+        };
+        broken.marks.store(true, SeqCst);
+        c.open_room("demo-liis");
+        until(&mut c, "marks the chat read", |c| {
+            c.current().is_some_and(|o| o.marked > 0 && o.fresh)
+        });
+        out.send(Msg::Live(Signal::Offline));
+        until(&mut c, "goes offline", |c| !c.online);
+        assert_eq!(unread(&c), 1);
+        broken.marks.store(false, SeqCst);
+        out.send(Msg::Live(Signal::Online));
+        until(&mut c, "the server knows it", |c| unread(c) == 0);
+    }
+
+    #[test]
+    fn an_edit_that_failed_keeps_its_text() {
+        let broken = Arc::new(Broken::default());
+        let (mut c, _out) = over(&broken);
+        let mine = c.current().unwrap().list.iter().find(|m| m.author == c.me).unwrap().id.clone();
+        c.start_edit(&mine);
+        broken.offline.store(true, SeqCst);
+        write(&mut c, "demo-general", "A long new text");
+        until(&mut c, "the text comes back", |c| {
+            let comp = &c.composers["demo-general"];
+            comp.editing.as_ref() == Some(&mine) && comp.text == "A long new text"
+        });
+    }
+
+    #[test]
+    fn picked_files_go_to_the_channel_they_were_picked_for() {
+        let broken = Arc::new(Broken::default());
+        let (mut c, out) = over(&broken);
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("README.md");
+        // The system dialog is open while the person goes to another channel.
+        c.open_room("demo-design");
+        out.send(Msg::Picked("demo-general".into(), "demo-general".into(), Ok(vec![path])));
+        until(&mut c, "uploads", |_| !broken.uploads.lock().unwrap().is_empty());
+        assert_eq!(*broken.uploads.lock().unwrap(), ["demo-general"]);
     }
 
     #[test]

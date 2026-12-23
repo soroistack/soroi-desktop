@@ -270,9 +270,9 @@ impl App {
             && !paths.is_empty()
             && c.view == View::Room
             && c.can_write()
-            && let Some(key) = c.key(c.thread.is_some())
+            && let (Some(room), Some(key)) = (c.room.clone(), c.key(c.thread.is_some()))
         {
-            c.attach_paths(&key, &paths);
+            c.attach_paths(&room, &key, &paths);
         }
     }
 
@@ -286,11 +286,6 @@ impl App {
             self.applied = Some(t);
         }
         theme::window::title_bar(ui, &t, "Chat");
-        self.take_sign_in(&ctx);
-        self.take_messages(&ctx);
-        while self.wakes.try_recv().is_ok() {
-            instance::focus(&ctx);
-        }
         self.keys(&ctx);
         self.drops(&ctx);
         Frame::NONE.fill(t.base).show(ui, |ui| {
@@ -299,16 +294,8 @@ impl App {
         });
         self.escape(&ctx);
         if let Some(c) = &mut self.client {
-            c.tick(ctx.input(|i| i.focused));
+            c.tick();
         }
-        // The clock moves "Today" on, and a message that hangs shows "Sending…".
-        ctx.request_repaint_after(Duration::from_secs(
-            if self.client.as_ref().is_some_and(|c| !c.pending.is_empty()) {
-                1
-            } else {
-                60
-            },
-        ));
     }
 }
 
@@ -360,6 +347,21 @@ fn message_key(ctx: &egui::Context, c: &mut Client) -> Option<Action> {
 }
 
 impl eframe::App for App {
+    /// Runs also while the window is hidden, so messages go out and notifications come.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if let Some(c) = &mut self.client {
+            c.set_focus(ctx.input(|i| i.raw.focused));
+        }
+        self.take_sign_in(ctx);
+        self.take_messages(ctx);
+        while self.wakes.try_recv().is_ok() {
+            instance::focus(ctx);
+        }
+        // The clock moves "Today" on, and a message that hangs shows "Sending…".
+        let wait = if self.client.as_ref().is_some_and(|c| c.waits()) { 1 } else { 60 };
+        ctx.request_repaint_after(Duration::from_secs(wait));
+    }
+
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         self.frame(ui);
     }
@@ -372,5 +374,28 @@ impl eframe::App for App {
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         self.applied.unwrap_or(Theme::MAIN).base.to_normalized_gamma_f32()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_hidden_window_still_takes_messages() {
+        let ctx = egui::Context::default();
+        let opts = Options {
+            demo: true,
+            ..Default::default()
+        };
+        let mut app = App::new(&eframe::CreationContext::_new_kittest(ctx.clone()), opts);
+        let mut frame = eframe::Frame::_new_kittest();
+        let start = Instant::now();
+        // eframe calls only `logic` while the window is hidden.
+        while !app.client.as_ref().unwrap().rooms_loaded {
+            assert!(start.elapsed() < Duration::from_secs(5), "nothing came in");
+            eframe::App::logic(&mut app, &ctx, &mut frame);
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 }

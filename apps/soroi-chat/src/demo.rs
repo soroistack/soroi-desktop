@@ -630,3 +630,88 @@ impl Chat for Demo {
             .ok_or(ApiError::Server("The demo has no such file.".into()))
     }
 }
+
+/// The demo chats behind a connection that can break, for tests.
+#[cfg(test)]
+pub struct Net {
+    demo: Demo,
+    pub broken: Arc<Broken>,
+}
+
+#[cfg(test)]
+#[derive(Default)]
+pub struct Broken {
+    pub offline: std::sync::atomic::AtomicBool,
+    /// Only the read marks fail.
+    pub marks: std::sync::atomic::AtomicBool,
+    /// This many calls fail, and then it works again.
+    pub fails: std::sync::atomic::AtomicUsize,
+    /// The channel of each upload.
+    pub uploads: Mutex<Vec<String>>,
+}
+
+#[cfg(test)]
+impl Net {
+    pub fn new(live: impl Fn(Signal) + Send + Sync + 'static, broken: Arc<Broken>) -> Net {
+        Net {
+            demo: Demo::new(live),
+            broken,
+        }
+    }
+
+    fn up(&self) -> Result<()> {
+        use std::sync::atomic::Ordering::SeqCst;
+        let fails = self.broken.fails.try_update(SeqCst, SeqCst, |n| n.checked_sub(1)).is_ok();
+        if fails || self.broken.offline.load(SeqCst) {
+            return Err(ApiError::Network("broken".into()));
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+macro_rules! through {
+    ($($name:ident($($arg:ident: $t:ty),*) -> $r:ty;)*) => {
+        $(fn $name(&self, $($arg: $t),*) -> Result<$r> {
+            self.up()?;
+            self.demo.$name($($arg),*)
+        })*
+    };
+}
+
+#[cfg(test)]
+impl Chat for Net {
+    through! {
+        rooms() -> Vec<Room>;
+        room(id: &str) -> RoomInfo;
+        all_rooms() -> Vec<Listed>;
+        members() -> Vec<Member>;
+        emojis() -> Vec<CustomEmoji>;
+        messages(room: &str, before: Option<i64>) -> Page;
+        thread(root: &str) -> (Message, Vec<Message>);
+        activity() -> Vec<Notice>;
+        send(out: &Outgoing) -> Message;
+        edit(id: &str, body: &str) -> Message;
+        delete(id: &str) -> ();
+        react(message: &str, emoji: &str, on: bool) -> Vec<Reaction>;
+        create_room(name: &str, topic: &str) -> String;
+        join(room: &str) -> ();
+        leave(room: &str) -> ();
+        open_direct(user: &str) -> String;
+        bytes(path: &str) -> Vec<u8>;
+    }
+
+    fn mark_read(&self, room: &str, seq: i64) -> Result<()> {
+        self.up()?;
+        if self.broken.marks.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(ApiError::Network("broken".into()));
+        }
+        self.demo.mark_read(room, seq)
+    }
+
+    fn upload(&self, room: &str, name: &str, bytes: &[u8], size: Option<(u32, u32)>) -> Result<Attachment> {
+        self.up()?;
+        self.broken.uploads.lock().unwrap().push(room.into());
+        self.demo.upload(room, name, bytes, size)
+    }
+}
