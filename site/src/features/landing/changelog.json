@@ -246,6 +246,16 @@
   ],
   "burrow": [
     {
+      "version": "0.16.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
+    {
       "version": "0.15.0",
       "date": "2026-12-21",
       "changes": [
