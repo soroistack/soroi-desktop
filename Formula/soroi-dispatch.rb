@@ -3,24 +3,24 @@
 class SoroiDispatch < Formula
   desc "Keyboard-only kanban board for Claude Code tasks"
   homepage "https://desktop.soroi.dev/dispatch"
-  version "0.31.2"
+  version "0.32.0"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-dispatch-v0.31.2/soroi-dispatch-v0.31.2-aarch64-apple-darwin.tar.gz"
-      sha256 "eb56b3c6205e2b077592dae2a14e6c86ae73b281ee7e4a554927ed7ce36a8b6b"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-dispatch-v0.32.0/soroi-dispatch-v0.32.0-aarch64-apple-darwin.tar.gz"
+      sha256 "950514d9c41042e1585a9988f7e6a67a398bbaf6f567657d9c0e92853ee9e934"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-dispatch-v0.31.2/soroi-dispatch-v0.31.2-x86_64-apple-darwin.tar.gz"
-      sha256 "5fcf1e6e5c8b71eac0a23edf5779373ba862b5c8dc7d912d524ba5b159e4c2ac"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-dispatch-v0.32.0/soroi-dispatch-v0.32.0-x86_64-apple-darwin.tar.gz"
+      sha256 "948c90e83ad7c66e1ce7815231fc54972c5044f2b5c90037358dd9b62c19fafd"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-dispatch-v0.31.2/soroi-dispatch-v0.31.2-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "00a8948e30aefc57ca08ac9196f93f5f1e0a6ecf319c9208d6582962afffaa76"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-dispatch-v0.32.0/soroi-dispatch-v0.32.0-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "155954444857574e6b2a1026a318110d7b081e58e0a9ff85188ba098de952544"
     end
   end
 
