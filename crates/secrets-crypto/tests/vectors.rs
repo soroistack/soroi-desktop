@@ -100,17 +100,39 @@ fn sym_and_public_boxes() {
     );
 
     let v = &all["sealTo"];
-    let recipient: [u8; 32] = arr(v, "recipientPublic");
-    let boxed = seal_to_with(
-        &recipient,
-        s(v, "plaintextUtf8").as_bytes(),
-        s(v, "context"),
-        arr(v, "ephemeralPrivate"),
-        arr(v, "nonce"),
-    );
+    let recipient = Recipient {
+        public: arr(v, "recipientPublic"),
+        kem: None,
+    };
+    check_sealed(v, &recipient, [0; 32], &[0; 64]);
+
+    let v = &all["sealHybrid"];
+    let kem_seed: [u8; 64] = arr(v, "kemSeed");
+    assert_eq!(HEXLOWER.encode(&kem_public(&kem_seed)), s(v, "kemPublic"));
+    let recipient = Recipient {
+        public: x25519_public(&arr(v, "recipientPrivate")),
+        kem: Some(hex(v, "kemPublic")),
+    };
+    check_sealed(v, &recipient, arr(v, "kemRandom"), &kem_seed);
+
+    let v = &all["inboxKem"];
+    let key_version = v["keyVersion"].as_u64().unwrap() as u32;
+    let seed = inbox_kem_seed(&arr(v, "vaultKey"), s(v, "vaultId"), key_version);
+    assert_eq!(HEXLOWER.encode(&seed[..]), s(v, "seed"));
+}
+
+fn check_sealed(v: &Value, recipient: &Recipient, kem: [u8; 32], kem_seed: &[u8; 64]) {
+    let plaintext = s(v, "plaintextUtf8").as_bytes();
+    let random = SealRandom {
+        eph_private: Zeroizing::new(arr(v, "ephemeralPrivate")),
+        nonce: arr(v, "nonce"),
+        kem: Zeroizing::new(kem),
+    };
+    let boxed = seal_to_with(recipient, plaintext, s(v, "context"), &random).unwrap();
     assert_eq!(boxed, s(v, "boxed"));
-    let opened = open_sealed(&arr(v, "recipientPrivate"), s(v, "boxed"), s(v, "context")).unwrap();
-    assert_eq!(&opened[..], s(v, "plaintextUtf8").as_bytes());
+    let private = arr(v, "recipientPrivate");
+    let opened = open_sealed(&private, kem_seed, &boxed, s(v, "context")).unwrap();
+    assert_eq!(&opened[..], plaintext);
 }
 
 #[test]
@@ -148,6 +170,15 @@ fn keyset_and_key_bundle() {
         &unb64(s(v, "signature")).unwrap()
     ));
     assert_eq!(fingerprint(&arr(v, "sigPublic")), s(v, "fingerprint"));
+    let msg = kem_bundle_message(
+        s(v, "accountId"),
+        &arr(v, "encPublic"),
+        &kem_public(&ks.kem_seed()),
+    );
+    assert_eq!(
+        b64(&sign(&ks.sig_private, msg.as_bytes())),
+        s(v, "kemSignature")
+    );
     let enc = Keyset {
         enc_private: Zeroizing::new(arr(&all["keyset"], "encPrivate")),
         sig_private: Zeroizing::new([0; 32]),

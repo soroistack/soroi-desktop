@@ -1,20 +1,29 @@
 use argon2::{Algorithm, Argon2, Params, Version};
 use ed25519_dalek::{Signer, SigningKey, VerifyingKey};
 use hkdf::Hkdf;
+use ml_kem::{DecapsulationKey768, KeyExport};
 use sha2::{Digest, Sha256};
 use unicode_normalization::UnicodeNormalization;
 use x25519_dalek::{PublicKey, StaticSecret};
 use zeroize::Zeroizing;
 
+use crate::seal::Recipient;
 use crate::{Error, Key, b64, crockford, unb64};
+
+/// The 64-byte seed of an ML-KEM-768 key.
+pub type KemSeed = Zeroizing<[u8; 64]>;
+
+fn hkdf_n<const N: usize>(ikm: &[u8], salt: &[u8], info: &str) -> Zeroizing<[u8; N]> {
+    let mut out = Zeroizing::new([0u8; N]);
+    Hkdf::<Sha256>::new(Some(salt), ikm)
+        .expand(info.as_bytes(), &mut out[..])
+        .expect("a valid HKDF length");
+    out
+}
 
 /// HKDF-SHA256 with a 32-byte output.
 pub fn hkdf(ikm: &[u8], salt: &[u8], info: &str) -> Key {
-    let mut out = Zeroizing::new([0u8; 32]);
-    Hkdf::<Sha256>::new(Some(salt), ikm)
-        .expand(info.as_bytes(), &mut out[..])
-        .expect("32 bytes is a valid HKDF length");
-    out
+    hkdf_n(ikm, salt, info)
 }
 
 /// Argon2id (m = 64 MiB, t = 3, p = 1) over the NFKC form of the master password.
@@ -90,6 +99,18 @@ impl Keyset {
             .to_bytes()
     }
 
+    /// The ML-KEM key comes from the signing seed, so every device and the recovery kit have it.
+    pub fn kem_seed(&self) -> KemSeed {
+        hkdf_n(&self.sig_private[..], &[], "soroi-secrets/v2/account-kem")
+    }
+
+    pub fn recipient(&self) -> Recipient {
+        Recipient {
+            public: self.enc_public(),
+            kem: Some(kem_public(&self.kem_seed())),
+        }
+    }
+
     /// `{"encPrivate": b64, "sigPrivate": b64}`, the plaintext of `keyset` and `recoveryKeyset`.
     pub fn to_json(&self) -> Zeroizing<String> {
         Zeroizing::new(format!(
@@ -127,6 +148,31 @@ impl std::fmt::Debug for Keyset {
 /// The X25519 public key of a private key. Vault inbox keys use it.
 pub fn x25519_public(private: &[u8; 32]) -> [u8; 32] {
     PublicKey::from(&StaticSecret::from(*private)).to_bytes()
+}
+
+/// The ML-KEM-768 public key of a seed, 1184 bytes.
+pub fn kem_public(seed: &[u8; 64]) -> Vec<u8> {
+    DecapsulationKey768::from_seed((*seed).into())
+        .encapsulation_key()
+        .to_bytes()
+        .to_vec()
+}
+
+/// Everyone who holds the vault key can make the inbox's ML-KEM key, so nothing extra is stored.
+pub fn inbox_kem_seed(vault_key: &[u8; 32], vault_id: &str, key_version: u32) -> KemSeed {
+    hkdf_n(
+        vault_key,
+        format!("vault-inbox:{vault_id}:{key_version}").as_bytes(),
+        "soroi-secrets/v2/inbox-kem",
+    )
+}
+
+pub fn kem_bundle_message(account_id: &str, enc_public: &[u8; 32], kem_public: &[u8]) -> String {
+    format!(
+        "soroi-secrets/v2/key-bundle:{account_id}:{}:{}",
+        b64(enc_public),
+        b64(kem_public)
+    )
 }
 
 pub fn key_bundle_message(account_id: &str, enc_public: &[u8; 32]) -> String {
