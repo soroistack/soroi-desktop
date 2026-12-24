@@ -234,6 +234,16 @@
   ],
   "bough": [
     {
+      "version": "0.3.1",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Fit Bough to low and tiny windows"
+        }
+      ]
+    },
+    {
       "version": "0.3.0",
       "date": "2026-12-24",
       "changes": [
