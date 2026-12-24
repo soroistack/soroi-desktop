@@ -2,7 +2,7 @@
 # Builds soroi-pdf from the Soroi Desktop monorepo. Updated by .github/workflows/release.yml.
 pkgname=soroi-pdf
 _app=soroi-pdf
-pkgver=0.3.0
+pkgver=0.4.0
 pkgrel=1
 pkgdesc="PDF: read, mark up, fill in and rearrange PDFs on this computer, with optional Soroi sync"
 arch=('x86_64' 'aarch64')
