@@ -283,9 +283,12 @@ fn stage_bar(ui: &mut Ui, t: &Theme, id: Id, p: &Progress, frac: f32, failed: bo
             Ordering::Equal => (W::SemiBold, t.text),
             Ordering::Greater => (W::Medium, t.muted),
         };
-        let base = pos2(x + 1.0, rect.max.y - 7.0);
-        check(painter, base + vec2(5.0, 0.0), 12.0, k, Stroke::new(1.6, t.foam));
-        parts::text(painter, base + vec2(14.0 * easing::cubic_out(k), 0.0), Align2::LEFT_CENTER, s.label(), weight, 11.5, c);
+        // A narrow bar has room for the name of the current stage only.
+        if unit >= 62.0 || i == cur {
+            let base = pos2(x + 1.0, rect.max.y - 7.0);
+            check(painter, base + vec2(5.0, 0.0), 12.0, k, Stroke::new(1.6, t.foam));
+            parts::text(painter, base + vec2(14.0 * easing::cubic_out(k), 0.0), Align2::LEFT_CENTER, s.label(), weight, 11.5, c);
+        }
         x += w + gap;
         before += s.weight();
     }
