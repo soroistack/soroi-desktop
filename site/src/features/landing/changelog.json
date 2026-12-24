@@ -246,6 +246,16 @@
   ],
   "burrow": [
     {
+      "version": "0.17.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Burrow work in narrow windows"
+        }
+      ]
+    },
+    {
       "version": "0.16.0",
       "date": "2026-12-23",
       "changes": [
