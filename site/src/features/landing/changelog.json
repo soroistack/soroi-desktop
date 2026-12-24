@@ -1879,6 +1879,24 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.32.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Let the Dispatch window get as narrow as its layout"
+        },
+        {
+          "kind": "new",
+          "text": "Show what each limit reset refills, when it expires and extra usage"
+        },
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
+    {
       "version": "0.31.3",
       "date": "2026-12-23",
       "changes": [
