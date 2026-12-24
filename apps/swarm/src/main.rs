@@ -3,6 +3,7 @@ mod demo;
 mod engine;
 mod fmt;
 mod ipc;
+mod missing;
 mod model;
 mod open;
 mod search;

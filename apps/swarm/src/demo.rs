@@ -10,7 +10,7 @@ const GB: u64 = 1024 * 1024 * 1024;
 const MB: u64 = 1024 * 1024;
 
 fn file(idx: usize, path: &str, len: u64, frac: f64) -> File {
-    File { idx, path: path.into(), len, done: (len as f64 * frac) as u64, selected: true }
+    File { idx, path: path.into(), len, done: (len as f64 * frac) as u64, selected: true, missing: false }
 }
 
 #[allow(clippy::too_many_arguments)]

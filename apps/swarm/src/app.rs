@@ -7,7 +7,7 @@ use eframe::egui::{self, Align2, Id, Key as K, Margin, Modifiers, Order, Sense, 
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::engine::{self, Cmd, Event};
-use crate::model::{Snapshot, Torrent};
+use crate::model::{Snapshot, State, Torrent};
 use crate::open::VideoApp;
 use crate::search::{self, Hit, Reply};
 use crate::settings::{Player, Settings};
@@ -43,7 +43,7 @@ impl Filter {
     fn keeps(self, t: &Torrent) -> bool {
         match self {
             Filter::All => true,
-            Filter::Active => !t.finished(),
+            Filter::Active => !t.finished() && t.state != State::Missing,
             Filter::Done => t.finished(),
         }
     }
@@ -337,6 +337,9 @@ impl App {
 
     pub fn play(&mut self, id: usize, file: Option<usize>) {
         let t = self.snap.torrents.iter().find(|t| t.id == id);
+        if t.is_some_and(|t| t.state == State::Missing) {
+            return self.toast(false, "Files were deleted", "download the torrent again to play it");
+        }
         let file = file.or_else(|| t.and_then(|t| t.main_media()).map(|f| f.idx));
         match file {
             Some(file) => self.send(Cmd::Stream { id, file }),
@@ -347,8 +350,8 @@ impl App {
     pub fn open_folder(&mut self, id: usize) {
         let Some(t) = self.snap.torrents.iter().find(|t| t.id == id) else { return };
         let path = t.content_path();
-        let path = if path.exists() { path } else { t.folder.clone() };
-        if let Err(e) = open::folder(&path) {
+        let path = path.ancestors().find(|p| p.exists()).unwrap_or(&t.folder);
+        if let Err(e) = open::folder(path) {
             self.toast(false, "Cannot open the folder", &e);
         }
     }
@@ -752,11 +755,12 @@ impl App {
         }
     }
 
-    /// Pauses every running torrent, or resumes all when none runs.
+    /// Pauses every running torrent, or resumes all when none runs. Deleted files stay deleted.
     fn toggle_all(&mut self) {
         let running: Vec<usize> = self.snap.torrents.iter().filter(|t| t.state.running()).map(|t| t.id).collect();
         if running.is_empty() {
-            let ids: Vec<usize> = self.snap.torrents.iter().map(|t| t.id).collect();
+            let stopped = self.snap.torrents.iter().filter(|t| t.state != State::Missing);
+            let ids: Vec<usize> = stopped.map(|t| t.id).collect();
             for id in ids {
                 self.send(Cmd::Resume(id));
             }

@@ -10,6 +10,8 @@ pub enum State {
     /// Finished and paused.
     Done,
     Error,
+    /// Files were deleted from disk. Nothing downloads until the user asks for it.
+    Missing,
 }
 
 impl State {
@@ -21,6 +23,7 @@ impl State {
             State::Paused => "Paused",
             State::Done => "Done",
             State::Error => "Error",
+            State::Missing => "Files deleted",
         }
     }
 
@@ -37,6 +40,8 @@ pub struct File {
     pub len: u64,
     pub done: u64,
     pub selected: bool,
+    /// Selected, but deleted from disk.
+    pub missing: bool,
 }
 
 impl File {

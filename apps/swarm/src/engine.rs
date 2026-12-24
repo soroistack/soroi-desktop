@@ -4,13 +4,14 @@ use std::collections::{HashMap, HashSet};
 use std::net::Ipv6Addr;
 use std::num::NonZeroU32;
 use std::path::PathBuf;
+use std::str::FromStr;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use eframe::egui;
 use librqbit::api::TorrentIdOrHash;
-use librqbit::dht::DhtPersistenceConfig;
+use librqbit::dht::{DhtPersistenceConfig, Id20};
 use librqbit::limits::LimitsConfig;
 use librqbit::{
     AddTorrent, AddTorrentOptions, AddTorrentResponse, DhtSessionConfig, ListenerOptions, ManagedTorrent, Session,
@@ -20,6 +21,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::task::AbortHandle;
 
 use crate::fmt;
+use crate::missing::{self, Missing};
 use crate::model::{File, Pending, Snapshot, State, Torrent};
 
 pub enum Cmd {
@@ -143,6 +145,8 @@ type ManagedTorrentHandle = Arc<ManagedTorrent>;
 type PendingMap = Arc<Mutex<HashMap<u64, (String, AbortHandle)>>>;
 
 async fn run(out: Out, mut cfg: Config, mut rx: UnboundedReceiver<Cmd>, self_tx: UnboundedSender<Cmd>) {
+    let dir = state_dir();
+    let mut missing = missing::load(&dir);
     // A taken port should not stop the app. Port 0 picks a free one.
     let session = match start(&cfg, cfg.port).await {
         Ok(s) => s,
@@ -152,7 +156,7 @@ async fn run(out: Out, mut cfg: Config, mut rx: UnboundedReceiver<Cmd>, self_tx:
         },
         Err(e) => return out.send(Event::Snapshot(failed(format!("{e:#}")))),
     };
-    let token = crate::stream::token(&state_dir());
+    let token = crate::stream::token(&dir);
     let stream_port = match crate::stream::serve(session.clone(), token.clone()).await {
         Ok(p) => Some(p),
         Err(e) => {
@@ -162,6 +166,9 @@ async fn run(out: Out, mut cfg: Config, mut rx: UnboundedReceiver<Cmd>, self_tx:
     };
     let pending: PendingMap = Default::default();
     let mut next_key = 0u64;
+    // The session counts only its own torrents, so its next id could be the id of a missing one.
+    let ids = session.with_torrents(|it| it.map(|(id, _)| id).max());
+    let mut next_id = ids.max(missing.iter().map(|m| m.id).max()).map_or(0, |id| id + 1);
     // Torrents that reached the seed ratio once. A manual resume keeps them seeding.
     let mut ratio_done: HashSet<usize> = HashSet::new();
     let mut last: Option<Snapshot> = None;
@@ -169,7 +176,46 @@ async fn run(out: Out, mut cfg: Config, mut rx: UnboundedReceiver<Cmd>, self_tx:
     loop {
         tokio::select! {
             _ = tick.tick() => {
-                let snap = snapshot(&session, &pending);
+                let mut kept = Vec::new();
+                for mut m in std::mem::take(&mut missing) {
+                    // The files are back, for example from the trash. The torrent returns paused.
+                    if !m.tried && !m.any_gone() {
+                        m.tried = true;
+                        if let Err(e) = m.restore(&session, true).await {
+                            out.fail("Cannot open the torrent again", format!("{e:#}"));
+                        }
+                    }
+                    match Id20::from_str(&m.hash).ok().and_then(|h| session.get(TorrentIdOrHash::Hash(h))) {
+                        Some(_) => m.forget(&dir),
+                        None => kept.push(m),
+                    }
+                }
+                missing = kept;
+                let mut snap = snapshot(&session, &pending, &missing);
+                let deleted: Vec<(usize, String)> = snap
+                    .torrents
+                    .iter()
+                    .filter(|t| t.state != State::Missing && t.files.iter().any(|f| f.missing))
+                    .map(|t| (t.id, t.name.clone()))
+                    .collect();
+                for (id, name) in &deleted {
+                    match missing::take(&session, &dir, *id).await {
+                        Ok(m) => {
+                            ratio_done.remove(id);
+                            missing.push(m);
+                            out.fail("Files were deleted", name);
+                        }
+                        Err(e) => {
+                            if let Some(h) = session.get(TorrentIdOrHash::Id(*id)).filter(|h| !h.is_paused()) {
+                                let _ = session.pause(&h).await;
+                                out.fail("Files were deleted", format!("{e:#}"));
+                            }
+                        }
+                    }
+                }
+                if !deleted.is_empty() {
+                    snap = snapshot(&session, &pending, &missing);
+                }
                 if cfg.seed_ratio > 0.0 {
                     let reached: Vec<usize> = snap
                         .torrents
@@ -195,13 +241,15 @@ async fn run(out: Out, mut cfg: Config, mut rx: UnboundedReceiver<Cmd>, self_tx:
                 match cmd {
                     Cmd::Add { link, play } => {
                         next_key += 1;
-                        add(&session, &out, &pending, next_key, link, play, self_tx.clone());
+                        next_id += 1;
+                        add(&session, &out, &pending, next_key, options(next_id - 1), link, play, self_tx.clone());
                     }
                     Cmd::AddFile(path) => match std::fs::read(&path) {
                         Ok(bytes) => {
                             next_key += 1;
+                            next_id += 1;
                             let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-                            add_bytes(&session, &out, &pending, next_key, name, bytes);
+                            add_bytes(&session, &out, &pending, next_key, options(next_id - 1), name, bytes);
                         }
                         Err(e) => out.fail("Cannot read the file", e),
                     },
@@ -218,7 +266,11 @@ async fn run(out: Out, mut cfg: Config, mut rx: UnboundedReceiver<Cmd>, self_tx:
                         }
                     }
                     Cmd::Resume(id) => {
-                        if let Some(h) = session.get(TorrentIdOrHash::Id(id))
+                        if let Some(m) = missing.iter().find(|m| m.id == id) {
+                            if let Err(e) = m.restore(&session, false).await {
+                                out.fail("Cannot download again", format!("{e:#}"));
+                            }
+                        } else if let Some(h) = session.get(TorrentIdOrHash::Id(id))
                             && let Err(e) = session.unpause(&h).await
                         {
                             out.fail("Cannot resume", e);
@@ -226,12 +278,23 @@ async fn run(out: Out, mut cfg: Config, mut rx: UnboundedReceiver<Cmd>, self_tx:
                     }
                     Cmd::Remove { id, files } => {
                         ratio_done.remove(&id);
-                        if let Err(e) = session.delete(TorrentIdOrHash::Id(id), files).await {
+                        if let Some(i) = missing.iter().position(|m| m.id == id) {
+                            let m = missing.remove(i);
+                            if files {
+                                m.delete_files(&cfg.folder);
+                            }
+                            m.forget(&dir);
+                        } else if let Err(e) = session.delete(TorrentIdOrHash::Id(id), files).await {
                             out.fail("Cannot remove", e);
                         }
                     }
                     Cmd::Files { id, selected } => {
-                        if let Some(h) = session.get(TorrentIdOrHash::Id(id)) {
+                        if let Some(m) = missing.iter_mut().find(|m| m.id == id) {
+                            m.only_files = Some(selected);
+                            if let Err(e) = m.save(&dir) {
+                                out.fail("Cannot change the files", e);
+                            }
+                        } else if let Some(h) = session.get(TorrentIdOrHash::Id(id)) {
                             let set: HashSet<usize> = selected.into_iter().collect();
                             if let Err(e) = session.update_only_files(&h, &set).await {
                                 out.fail("Cannot change the files", e);
@@ -267,11 +330,13 @@ async fn run(out: Out, mut cfg: Config, mut rx: UnboundedReceiver<Cmd>, self_tx:
     out.send(Event::Stopped);
 }
 
+#[allow(clippy::too_many_arguments)]
 fn add(
     session: &Arc<Session>,
     out: &Out,
     pending: &PendingMap,
     key: u64,
+    opts: AddTorrentOptions,
     link: String,
     play: bool,
     self_tx: UnboundedSender<Cmd>,
@@ -279,7 +344,7 @@ fn add(
     let name = fmt::link_name(&link);
     let (s, o, p) = (session.clone(), out.clone(), pending.clone());
     let task = tokio::spawn(async move {
-        let res = s.add_torrent(AddTorrent::from_url(link), Some(options())).await;
+        let res = s.add_torrent(AddTorrent::from_url(link), Some(opts)).await;
         p.lock().unwrap().remove(&key);
         if let Some(id) = report(&o, res)
             && play
@@ -295,19 +360,27 @@ fn add(
     pending.lock().unwrap().insert(key, (name, task.abort_handle()));
 }
 
-fn add_bytes(session: &Arc<Session>, out: &Out, pending: &PendingMap, key: u64, name: String, bytes: Vec<u8>) {
+fn add_bytes(
+    session: &Arc<Session>,
+    out: &Out,
+    pending: &PendingMap,
+    key: u64,
+    opts: AddTorrentOptions,
+    name: String,
+    bytes: Vec<u8>,
+) {
     let (s, o, p) = (session.clone(), out.clone(), pending.clone());
     let task = tokio::spawn(async move {
-        let res = s.add_torrent(AddTorrent::from_bytes(bytes), Some(options())).await;
+        let res = s.add_torrent(AddTorrent::from_bytes(bytes), Some(opts)).await;
         p.lock().unwrap().remove(&key);
         report(&o, res);
     });
     pending.lock().unwrap().insert(key, (name, task.abort_handle()));
 }
 
-fn options() -> AddTorrentOptions {
+fn options(id: usize) -> AddTorrentOptions {
     // `overwrite` lets a torrent continue on files that are already on disk.
-    AddTorrentOptions { overwrite: true, ..Default::default() }
+    AddTorrentOptions { overwrite: true, preferred_id: Some(id), ..Default::default() }
 }
 
 /// Tells the window how the add went. Returns the new torrent's id.
@@ -359,8 +432,9 @@ async fn prepare_stream(session: &Arc<Session>, id: usize, file: usize) -> anyho
     Ok(())
 }
 
-fn snapshot(session: &Session, pending: &PendingMap) -> Snapshot {
+fn snapshot(session: &Session, pending: &PendingMap, missing: &[Missing]) -> Snapshot {
     let mut torrents: Vec<Torrent> = session.with_torrents(|it| it.map(|(id, h)| torrent(id, h)).collect());
+    torrents.extend(missing.iter().map(Missing::torrent));
     torrents.sort_by_key(|t| std::cmp::Reverse(t.id));
     let mut pending: Vec<Pending> =
         pending.lock().unwrap().iter().map(|(k, (name, _))| Pending { key: *k, name: name.clone() }).collect();
@@ -378,16 +452,21 @@ fn snapshot(session: &Session, pending: &PendingMap) -> Snapshot {
 fn torrent(id: usize, h: &ManagedTorrentHandle) -> Torrent {
     let st = h.stats();
     let only = h.only_files();
+    let folder = h.output_folder();
     let files = h
         .with_metadata(|m| {
             let infos = m.file_infos.iter().enumerate().filter(|(_, f)| !f.attrs.padding);
             infos
-                .map(|(i, f)| File {
-                    idx: i,
-                    path: f.relative_filename.to_string_lossy().replace('\\', "/"),
-                    len: f.len,
-                    done: st.file_progress.get(i).copied().unwrap_or(0),
-                    selected: only.as_ref().is_none_or(|o| o.contains(&i)),
+                .map(|(i, f)| {
+                    let selected = only.as_ref().is_none_or(|o| o.contains(&i));
+                    File {
+                        idx: i,
+                        path: f.relative_filename.to_string_lossy().replace('\\', "/"),
+                        len: f.len,
+                        done: st.file_progress.get(i).copied().unwrap_or(0),
+                        selected,
+                        missing: selected && missing::gone(&folder.join(&f.relative_filename)),
+                    }
                 })
                 .collect()
         })
@@ -418,7 +497,7 @@ fn torrent(id: usize, h: &ManagedTorrentHandle) -> Torrent {
         up,
         peers,
         seeds,
-        folder: h.output_folder().to_path_buf(),
+        folder: folder.to_path_buf(),
         files,
     }
 }
