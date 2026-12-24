@@ -4387,6 +4387,20 @@
   ],
   "viewfinder": [
     {
+      "version": "0.7.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Keep the Viewfinder color picker inside a narrow window"
+        },
+        {
+          "kind": "new",
+          "text": "Make Viewfinder work in narrow windows"
+        }
+      ]
+    },
+    {
       "version": "0.6.0",
       "date": "2026-12-15",
       "changes": [
