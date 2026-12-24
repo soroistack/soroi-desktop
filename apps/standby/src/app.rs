@@ -14,6 +14,8 @@ use crate::theme::parts::{self, Icon};
 use crate::theme::{self, Choice, Palette, Theme, W};
 use crate::views;
 
+const KEEP_AWAKE: &str = "Switching keep awake";
+
 #[derive(Default)]
 pub struct Options {
     pub screenshot: Option<PathBuf>,
@@ -202,6 +204,13 @@ impl App {
         }
     }
 
+    /// Works at once, without Apply. A draft with changes stays.
+    pub fn keep_awake(&mut self, ctx: &egui::Context, on: bool) {
+        if self.busy.is_none() {
+            self.run(ctx, Job::KeepAwake(on), KEEP_AWAKE);
+        }
+    }
+
     fn take_snapshots(&mut self) {
         while let Ok(s) = self.rx.try_recv() {
             if let Some(p) = s.system_theme {
@@ -228,8 +237,8 @@ impl App {
 
     fn take_outcomes(&mut self, ctx: &egui::Context) {
         while let Ok(o) = self.out_rx.try_recv() {
-            self.busy = None;
-            if o.ok {
+            let keeps_draft = self.busy.take() == Some(KEEP_AWAKE);
+            if o.ok && !keeps_draft {
                 self.sync_next = true;
             }
             self.refresh();

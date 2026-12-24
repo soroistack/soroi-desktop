@@ -28,7 +28,7 @@ const USAGE: &str = "usage: moorings [--theme <name>] [--all] [--filter <text>] 
 Keys: / filter, arrows select, Enter open, Ctrl C copy the URL, F folder, T terminal,
 Delete twice stop, A all ports, R ask again.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://64aef5395803e6ffd2f5f5b7cb38fff0@errors.soroi.dev/desktop-moorings";
 
 fn main() -> Result<(), String> {

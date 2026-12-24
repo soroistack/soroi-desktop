@@ -9,7 +9,10 @@ const POINTS: [string, string][] = [
     "Crashes",
     "When an app crashes, it sends a crash report to the Soroi team on its next start: the error, where in the code it happened, the app version and your system. No files and nothing you typed. Turn it off with Send crash reports in the app, or with crash_reports=false in its settings file.",
   ],
-  ["Bugs", "Report a bug in the app sends a note you write, with your e-mail if you add it. Only when you press Send."],
+  [
+    "Feedback",
+    "Send feedback in the app sends the bug report or idea you write, with your e-mail if you add it, the app version and your system. Only when you press Send.",
+  ],
   ["Sync", "Notes and Dayglass save on your computer first. Both sync with your Soroi workspace once you connect it in Settings."],
 ];
 

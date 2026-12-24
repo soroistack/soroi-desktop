@@ -170,6 +170,7 @@ mod live {
             logind: logind::State { lid: None, can_hibernate: false },
             idle_file: true,
             idle_running: true,
+            awake: false,
             platform_profile: None,
             config,
             system_theme: None,

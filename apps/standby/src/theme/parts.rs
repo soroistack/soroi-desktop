@@ -107,6 +107,18 @@ pub fn spinner(p: &Painter, center: Pos2, r: f32, c: Color32, time: f64) {
     arc(p, center, r, start, start + 270.0, Stroke::new(1.6, c));
 }
 
+/// An on/off switch, 34 by 20.
+pub fn switch(ui: &mut Ui, t: &Theme, on: bool) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(34.0, 20.0), Sense::click());
+    let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+    let k = motion::toggle(ui.ctx(), resp.id.with("on"), on);
+    let p = ui.painter();
+    p.rect_filled(rect, CornerRadius::same(10), t.hl_med.lerp_to_gamma(t.iris, k));
+    let knob = if on { t.on_accent(t.iris) } else { t.text };
+    p.circle_filled(pos2(rect.min.x + 10.0 + k * 14.0, rect.center().y), 7.0, knob);
+    resp
+}
+
 /// The app mark, like assets/icon.svg: a crescent moon and two stars on a pine tile.
 pub fn brand(p: &Painter, t: &Theme, rect: Rect) {
     p.rect_filled(rect, CornerRadius::same((rect.width() * 0.24) as u8), t.pine);

@@ -28,7 +28,7 @@ Keys: / filter, arrows select, Enter connect or disconnect, Del forget, S share 
 R scan.
 Needs NetworkManager and nmcli.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://1e521def803cf0ad7bafa964d2ff3a8a@errors.soroi.dev/desktop-uplink";
 
 fn main() -> Result<(), String> {

@@ -119,9 +119,9 @@ pub fn items() -> Vec<Item> {
         ),
         command(
             "beacon:report-bug",
-            "Report a Bug",
+            "Send Feedback",
             "Beacon",
-            &["bug", "feedback", "problem", "issue"],
+            &["report a bug", "idea", "problem", "issue"],
             Icon::Forward,
             Accent::Love,
             Run::ReportBug,

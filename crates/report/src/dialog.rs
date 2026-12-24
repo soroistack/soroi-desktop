@@ -7,6 +7,8 @@ use eframe::egui::{
 };
 use soroi_desktop_theme::{Theme, W, font, layout, motion};
 
+use crate::feedback::{self, Context, Feedback, Kind};
+
 #[derive(Default)]
 enum State {
     #[default]
@@ -16,13 +18,37 @@ enum State {
     Failed(String),
 }
 
-/// The "Report a bug" dialog: what went wrong, an optional e-mail for an answer, and Send.
+struct Texts {
+    title: &'static str,
+    question: &'static str,
+    hint: &'static str,
+    sent: &'static str,
+    thanks: &'static str,
+}
+
+const BUG: Texts = Texts {
+    title: "Report a bug",
+    question: "What went wrong?",
+    hint: "What did you do, what did you expect, and what happened?",
+    sent: "Report sent",
+    thanks: "Thank you. The Soroi team got your report.",
+};
+
+const IDEA: Texts = Texts {
+    title: "Share an idea",
+    question: "What should change?",
+    hint: "What do you want to do, and what is in the way today?",
+    sent: "Idea sent",
+    thanks: "Thank you. The Soroi team got your idea.",
+};
+
+/// The "Send feedback" dialog: a bug or an idea, an optional e-mail for an answer, what goes with it, and Send.
 /// Keep one in the app and call [`BugDialog::show`] every frame.
 #[derive(Default)]
 pub struct BugDialog {
     open: bool,
-    message: String,
-    email: String,
+    feedback: Feedback,
+    context: Option<Context>,
     state: State,
     focus: bool,
 }
@@ -34,6 +60,12 @@ impl BugDialog {
         if matches!(self.state, State::Sent | State::Failed(_)) {
             self.state = State::Writing;
         }
+        self.context = Some(Context::now());
+        if self.feedback.message.is_empty()
+            && let Some(draft) = feedback::load_draft()
+        {
+            self.feedback = draft;
+        }
     }
 
     pub fn is_open(&self) -> bool {
@@ -41,14 +73,17 @@ impl BugDialog {
     }
 
     fn send(&mut self) {
-        let report = soroi_errors::Report {
-            message: self.message.trim().to_string(),
-            email: Some(self.email.trim().to_string()).filter(|e| !e.is_empty()),
+        let Some(context) = self.context.clone() else { return };
+        feedback::save_draft(&self.feedback);
+        let feedback = Feedback {
+            kind: self.feedback.kind,
+            message: self.feedback.message.trim().into(),
+            email: self.feedback.email.trim().into(),
         };
         let (tx, rx) = channel();
         // The request can take seconds on a slow network, so it must not block the window.
         std::thread::spawn(move || {
-            let _ = tx.send(soroi_errors::send_report(report).map_err(|e| e.to_string()));
+            let _ = tx.send(feedback::send(&feedback, &context));
         });
         self.state = State::Sending(rx);
     }
@@ -58,16 +93,20 @@ impl BugDialog {
             match rx.try_recv() {
                 Ok(Ok(())) => {
                     self.state = State::Sent;
-                    self.message.clear();
+                    self.feedback.message.clear();
+                    feedback::save_draft(&self.feedback);
                 }
                 Ok(Err(e)) => self.state = State::Failed(e),
-                Err(TryRecvError::Disconnected) => self.state = State::Failed("The report was not sent.".into()),
+                Err(TryRecvError::Disconnected) => {
+                    self.state = State::Failed("It was not sent. Your text is kept here.".into())
+                }
                 Err(TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(100)),
             }
         }
         if !self.open {
             return;
         }
+        let texts = if self.feedback.kind == Kind::Bug { &BUG } else { &IDEA };
         let mut close = false;
         let mut send = false;
         let modal = egui::Modal::new(Id::unique("soroi-report-bug"))
@@ -81,9 +120,8 @@ impl BugDialog {
                         ui.add_space(8.0);
                         check_badge(ui, t);
                         ui.add_space(10.0);
-                        ui.label(RichText::new("Report sent").font(font(W::SemiBold, 16.0)).color(t.text));
-                        let text = "Thank you. The Soroi team got your report.";
-                        ui.label(RichText::new(text).font(font(W::Regular, 13.0)).color(t.subtle));
+                        ui.label(RichText::new(texts.sent).font(font(W::SemiBold, 16.0)).color(t.text));
+                        ui.label(RichText::new(texts.thanks).font(font(W::Regular, 13.0)).color(t.subtle));
                         ui.add_space(16.0);
                         if button(ui, t, "Close", true, true).clicked() {
                             close = true;
@@ -91,24 +129,39 @@ impl BugDialog {
                     });
                     return;
                 }
-                ui.label(RichText::new("Report a bug").font(font(W::SemiBold, 16.0)).color(t.text));
-                let intro = "What did you do, and what went wrong? The app version goes with the report.";
-                ui.label(RichText::new(intro).font(font(W::Regular, 13.0)).color(t.subtle));
-                ui.add_space(6.0);
                 let sending = matches!(self.state, State::Sending(_));
-                let message = field(ui, t, &mut self.message, "What happened", 6, !sending);
-                if std::mem::take(&mut self.focus) {
-                    message.request_focus();
-                }
+                let row = vec2(ui.available_width(), 30.0);
+                ui.allocate_ui_with_layout(row, Layout::left_to_right(Align::Center), |ui| {
+                    ui.label(RichText::new(texts.title).font(font(W::SemiBold, 16.0)).color(t.text));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if kind_switch(ui, t, &mut self.feedback.kind, !sending) {
+                            self.focus = true;
+                        }
+                    });
+                });
+                // The title and the buttons stay in view when the window is too low for the whole dialog.
+                let max_height = (ctx.content_rect().height() - 150.0).max(80.0);
                 ui.add_space(4.0);
-                ui.label(RichText::new("E-mail, if you want an answer").font(font(W::Medium, 12.0)).color(t.muted));
-                field(ui, t, &mut self.email, "you@example.com", 1, !sending);
+                egui::ScrollArea::vertical().max_height(max_height).min_scrolled_height(0.0).show(ui, |ui| {
+                    caption(ui, t, texts.question);
+                    let message = field(ui, t, "message", &mut self.feedback.message, texts.hint, 6, !sending);
+                    if std::mem::take(&mut self.focus) {
+                        message.request_focus();
+                    }
+                    ui.add_space(4.0);
+                    caption(ui, t, "E-mail, if you want an answer");
+                    field(ui, t, "email", &mut self.feedback.email, "you@example.com", 1, !sending);
+                    if let Some(context) = &self.context {
+                        ui.add_space(4.0);
+                        caption(ui, t, "Goes with it");
+                        facts(ui, t, context);
+                    }
+                });
                 if let State::Failed(e) = &self.state {
-                    let text = format!("Not sent: {e}");
-                    ui.label(RichText::new(text).font(font(W::Medium, 12.0)).color(t.readable(t.love, t.surface)));
+                    ui.label(RichText::new(e).font(font(W::Medium, 12.0)).color(t.readable(t.love, t.surface)));
                 }
                 ui.add_space(10.0);
-                let ready = !sending && !self.message.trim().is_empty();
+                let ready = !sending && !self.feedback.message.trim().is_empty();
                 // A fixed row height. A plain right-to-left layout takes all free height, and the modal then never shrinks.
                 let row = vec2(ui.available_width(), 32.0);
                 ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), |ui| {
@@ -132,8 +185,56 @@ impl BugDialog {
         }
         if close {
             self.open = false;
+            feedback::save_draft(&self.feedback);
         }
     }
+}
+
+fn caption(ui: &mut Ui, t: &Theme, text: &str) {
+    ui.label(RichText::new(text).font(font(W::Medium, 12.0)).color(t.muted));
+}
+
+/// Everything that is sent besides the text and the e-mail.
+fn facts(ui: &mut Ui, t: &Theme, context: &Context) {
+    ui.spacing_mut().interact_size.y = 16.0;
+    let mut fact = |label: &str, value: String| {
+        ui.horizontal(|ui| {
+            ui.allocate_ui_with_layout(vec2(72.0, 16.0), Layout::left_to_right(Align::Center), |ui| {
+                ui.set_min_width(72.0);
+                ui.label(RichText::new(label).font(font(W::Regular, 12.0)).color(t.subtle));
+            });
+            ui.label(RichText::new(value).font(font(W::Regular, 12.0)).color(t.text));
+        });
+    };
+    fact("App", format!("{} {}", context.app, context.version));
+    fact("System", format!("{}, {}", context.os, context.arch));
+    if let Some(id) = &context.last_error {
+        fact("Last error", format!("report {}", id.get(..8).unwrap_or(id)));
+    }
+}
+
+/// Bug or Idea. Returns true when the person picks one.
+fn kind_switch(ui: &mut Ui, t: &Theme, kind: &mut Kind, enabled: bool) -> bool {
+    let (rect, _) = ui.allocate_exact_size(vec2(128.0, 30.0), Sense::hover());
+    ui.painter().rect_filled(rect, CornerRadius::same(8), t.base);
+    let (left, right) = rect.shrink(3.0).split_left_right_at_fraction(0.5);
+    let mut picked = false;
+    for (value, label, rect) in [(Kind::Bug, "Bug", left), (Kind::Idea, "Idea", right)] {
+        let sense = if enabled { Sense::click() } else { Sense::hover() };
+        let resp = ui.interact(rect, Id::unique(("soroi-feedback-kind", label)), sense);
+        let resp = if enabled { resp.on_hover_cursor(CursorIcon::PointingHand) } else { resp };
+        let on = motion::toggle(ui.ctx(), resp.id.with("on"), *kind == value);
+        let hover = motion::toggle(ui.ctx(), resp.id.with("hover"), enabled && (resp.hovered() || resp.has_focus()));
+        let p = ui.painter();
+        p.rect_filled(rect, CornerRadius::same(6), t.hl_med.gamma_multiply(on.max(0.4 * hover)));
+        let color = if *kind == value { t.text } else { t.subtle };
+        p.text(rect.center(), Align2::CENTER_CENTER, label, font(W::SemiBold, 13.0), color);
+        if resp.clicked() {
+            *kind = value;
+            picked = true;
+        }
+    }
+    picked
 }
 
 fn check_badge(ui: &mut Ui, t: &Theme) {
@@ -146,8 +247,8 @@ fn check_badge(ui: &mut Ui, t: &Theme) {
     p.add(PathShape::line(points, stroke));
 }
 
-fn field(ui: &mut Ui, t: &Theme, text: &mut String, hint: &str, rows: usize, enabled: bool) -> Response {
-    let id = Id::unique(("soroi-report-field", hint));
+fn field(ui: &mut Ui, t: &Theme, name: &str, text: &mut String, hint: &str, rows: usize, enabled: bool) -> Response {
+    let id = Id::unique(("soroi-report-field", name));
     let focused = ui.memory(|m| m.has_focus(id));
     let fill = if focused { t.overlay } else { t.base };
     let edit = if rows > 1 { TextEdit::multiline(text) } else { TextEdit::singleline(text) };

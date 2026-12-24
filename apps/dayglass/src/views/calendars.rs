@@ -387,7 +387,7 @@ fn options(ui: &mut Ui, t: &Theme, app: &mut App) {
             soroi_desktop_report::set_enabled(!on);
         }
         ui.add_space(16.0);
-        if parts::button(ui, t, "Report a bug", Btn::Ghost, None).clicked() {
+        if parts::button(ui, t, "Send feedback", Btn::Ghost, None).clicked() {
             app.bug.open();
         }
     });

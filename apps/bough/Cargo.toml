@@ -1,0 +1,18 @@
+[package]
+name = "bough"
+version = "0.2.0"
+edition.workspace = true
+description = "Shows a git repository as a graph: branches, diffs, staging and the everyday git actions"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["git", "graph", "diff", "gitkraken", "egui"]
+categories = ["gui", "development-tools"]
+
+[dependencies]
+soroi-desktop-report = { workspace = true, features = ["ui"] }
+soroi-desktop-theme.workspace = true
+dirs.workspace = true
+eframe.workspace = true
+libc.workspace = true
+png.workspace = true

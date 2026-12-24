@@ -20,7 +20,7 @@ const USAGE: &str = "usage: earshot [--theme <name>] [--demo]
 
 Keys: Up and Down change the default output volume, M mutes it, Esc closes menus.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://86ef27e4008e3a02f229092f2a366bec@errors.soroi.dev/desktop-earshot";
 
 fn main() -> Result<(), String> {

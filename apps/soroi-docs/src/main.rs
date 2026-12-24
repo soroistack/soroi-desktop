@@ -42,7 +42,7 @@ indent list items, Shift+Enter line break, Ctrl+Enter page break, Ctrl+Shift+L/E
 Ctrl+\\ clear formatting, Ctrl+Z undo, Ctrl+Y redo, Ctrl+N new document, Ctrl+O open a .docx or .md file,
 Ctrl+P save as PDF. Ctrl+click opens a link.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://30f55753c8428e2a7eb610e86fe5cb30@errors.soroi.dev/desktop-docs";
 
 fn main() -> Result<(), String> {

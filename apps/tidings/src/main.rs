@@ -40,7 +40,7 @@ const USAGE: &str = "usage: tidings [--theme <name>] [--demo] [--filter <text>] 
 Keys: / filter, arrows select, Enter show again, Delete delete, D do not disturb, Ctrl C copy.
 History: ~/.local/share/tidings/history.jsonl. App rules: ~/.config/tidings/rules.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://381fb42681af2ce8dbd2904867488246@errors.soroi.dev/desktop-tidings";
 
 fn main() -> Result<(), String> {

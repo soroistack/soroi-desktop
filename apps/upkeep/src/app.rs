@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
@@ -134,7 +134,13 @@ pub enum Run {
 
 /// The output of the last background job. It stays open after a failure, so the person can read why.
 pub struct JobLog {
+    pub job: Job,
     pub title: String,
+    /// The version change per package, old and new. Old is empty for a first install.
+    pub versions: HashMap<String, (String, String)>,
+    pub started: Instant,
+    /// How long the job ran, once it ended.
+    pub took: Option<Duration>,
     pub lines: Vec<String>,
     /// `None` while it runs, then whether it finished well.
     pub ok: Option<bool>,
@@ -143,7 +149,7 @@ pub struct JobLog {
     pub details: bool,
     /// Folded into a small card in the corner, so the person can use the window.
     pub hidden: bool,
-    /// After a good exit: when the view last moved a stage on. It closes once all stages show as done.
+    /// After a good exit: when the view last moved a stage on.
     pub finished: Option<Instant>,
 }
 
@@ -192,6 +198,16 @@ impl Job {
             Job::Install(_) => "Install",
             Job::Remove(_) => "Removal",
             Job::Update(_) => "Update",
+        }
+    }
+
+    /// The job's result: "35 packages upgraded".
+    pub fn did(&self) -> &'static str {
+        match self {
+            Job::Upgrade => "upgraded",
+            Job::Install(_) => "installed",
+            Job::Remove(_) => "removed",
+            Job::Update(_) => "updated",
         }
     }
 
@@ -271,9 +287,10 @@ fn plan(aur: impl Iterator<Item = bool>) -> Plan {
     }
 }
 
-/// A finished job's view shows each stage it skipped for this long, then all of them done for `FINISH_HOLD`.
+/// A finished job's view shows each stage it skipped for this long. Then the result of a full upgrade stays until
+/// the person closes it, because they are often away by then. Smaller jobs close after `FINISH_HOLD`.
 const FINISH_STEP: Duration = Duration::from_millis(220);
-const FINISH_HOLD: Duration = Duration::from_millis(700);
+const FINISH_HOLD: Duration = Duration::from_millis(2600);
 
 pub const SEARCH_ID: &str = "upkeep-search";
 
@@ -854,12 +871,12 @@ impl App {
         if let Some(log) = &mut self.log
             && !(log.hidden && log.ok.is_none())
         {
-            if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape)) {
-                if log.ok.is_none() {
-                    log.hidden = true;
-                } else {
-                    self.log = None;
-                }
+            let esc = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
+            let enter = ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
+            if log.ok.is_none() {
+                log.hidden |= esc;
+            } else if esc || enter {
+                self.log = None;
             }
             return;
         }
@@ -1121,16 +1138,21 @@ impl App {
             match &mut self.log {
                 Some(log) if !log.hidden => {
                     log.ok = Some(true);
+                    log.title = format!("{what} finished");
+                    log.took = Some(log.started.elapsed());
                     log.finished = Some(Instant::now() - FINISH_STEP);
                 }
-                _ => self.log = None,
+                _ => {
+                    self.log = None;
+                    self.toast(true, &format!("{what} finished"), "Checking again");
+                }
             }
-            self.toast(true, &format!("{what} finished"), "Checking again");
         } else {
             let detail = code.map_or("It was stopped".to_string(), |c| format!("Exit code {c}. The log shows why"));
             if let Some(log) = &mut self.log {
                 log.ok = Some(false);
                 log.title = format!("{what} failed");
+                log.took = Some(log.started.elapsed());
             }
             self.toast(false, &format!("{what} failed"), &detail);
         }
@@ -1139,7 +1161,7 @@ impl App {
         self.check(ctx);
     }
 
-    /// Moves a finished job's view through its last stages, then closes it.
+    /// Moves a finished job's view through its last stages, then closes it unless it was a full upgrade.
     fn finish_tick(&mut self, ctx: &egui::Context) {
         let Some(log) = &mut self.log else { return };
         let Some(at) = log.finished else { return };
@@ -1149,7 +1171,7 @@ impl App {
         } else if log.progress.finish_step() {
             log.finished = Some(Instant::now());
             ctx.request_repaint_after(FINISH_STEP);
-        } else {
+        } else if !matches!(log.job, Job::Upgrade) {
             self.log = None;
         }
     }
@@ -1179,8 +1201,25 @@ impl App {
                     Job::Update(us) => plan(us.iter().map(|u| u.aur)),
                     _ => Plan::Repo,
                 };
+                let mut versions: HashMap<_, _> = self
+                    .report
+                    .iter()
+                    .flat_map(|r| &r.pkgs)
+                    .map(|p| (p.name.clone(), (p.old.clone().unwrap_or_default(), p.new.clone())))
+                    .collect();
+                match &job {
+                    Job::Install(fs) => {
+                        versions.extend(fs.iter().map(|f| (f.name.clone(), (f.installed.clone().unwrap_or_default(), f.version.clone()))));
+                    }
+                    Job::Update(us) => versions.extend(us.iter().map(|u| (u.name.clone(), (u.old.clone(), u.new.clone())))),
+                    Job::Upgrade | Job::Remove(_) => {}
+                }
                 self.log = Some(JobLog {
+                    job: job.clone(),
                     title: job.doing(),
+                    versions,
+                    started: Instant::now(),
+                    took: None,
                     lines: vec![format!("$ {cmd}")],
                     ok: None,
                     progress: Progress::new(plan),

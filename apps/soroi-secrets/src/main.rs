@@ -54,7 +54,7 @@ const USAGE: &str = "usage: soroi-secrets [--demo] [--theme <name>] [--settings]
 
 The vault is saved encrypted in ~/.local/share/soroi-secrets.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str =
     "https://abc238c7071be615dfc53a0617bf508f@errors.soroi.dev/desktop-secrets";
 
