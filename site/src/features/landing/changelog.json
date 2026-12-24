@@ -3800,6 +3800,20 @@
   ],
   "upkeep": [
     {
+      "version": "0.15.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Keep the Upkeep stage names apart in narrow windows"
+        },
+        {
+          "kind": "new",
+          "text": "Make Upkeep work in narrow windows"
+        }
+      ]
+    },
+    {
       "version": "0.14.0",
       "date": "2026-12-23",
       "changes": [
