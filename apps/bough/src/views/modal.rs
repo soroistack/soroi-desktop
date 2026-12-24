@@ -64,6 +64,8 @@ fn panel(ctx: &egui::Context, t: &Theme, width: f32, add: impl FnOnce(&mut Ui)) 
         |ui| {
             parts::float_frame(t).inner_margin(Margin::same(22)).show(ui, |ui| {
                 ui.set_width(width);
+                // Without it a list can only get as high as the last dialog was.
+                ui.set_max_height(screen.height() - 140.0);
                 ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
                 add(ui);
             });
@@ -119,7 +121,7 @@ fn confirm(ui: &mut Ui, t: &Theme, app: &mut App, title: &str, text: &str, choic
 fn error(ui: &mut Ui, t: &Theme, title: &str, text: &str) -> bool {
     heading(ui, t, title);
     let g = parts::wrapped(ui.painter(), text, W::Mono, 12.0, t.text, ui.available_width() - 28.0, 400);
-    let h = (g.size().y + 24.0).min(320.0);
+    let h = (g.size().y + 24.0).min(320.0).min(ui.available_height() - 50.0);
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
     ui.painter().rect_filled(r, CornerRadius::same(8), t.base);
     super::at(ui, r.shrink2(vec2(14.0, 12.0)), "error", |ui| {
@@ -312,7 +314,8 @@ fn open(ui: &mut Ui, t: &Theme, app: &mut App, path: &mut String) -> bool {
     heading(ui, t, "Open a repository");
     input(ui, t, "open", path, "Folder, or part of a name below", Some(Icon::Folder));
     ui.add_space(8.0);
-    let mut hit = recent(ui, t, app, path);
+    let list = ScrollArea::vertical().max_height(ui.available_height() - 50.0).auto_shrink([false, true]);
+    let mut hit = list.show(ui, |ui| recent(ui, t, app, path)).inner;
     if enter && !path.trim().is_empty() {
         let typed = path.trim();
         let full = match (typed.strip_prefix("~/"), dirs::home_dir()) {
@@ -341,25 +344,29 @@ fn keys(ui: &mut Ui, t: &Theme) {
     ui.label(RichText::new("Keys").font(font(W::Bold, 16.0)).color(t.text));
     ui.add_space(6.0);
     let w = ui.available_width();
-    let (col, gap) = ((w - 30.0) / 2.0, 30.0);
+    let columns: &[&[usize]] = if w < 600.0 { &[&[0, 1, 2, 3]] } else { &[&[0, 3], &[1, 2]] };
+    let gap = 30.0;
+    let col = (w + gap) / columns.len() as f32 - gap;
     let height = |g: &[usize]| g.iter().map(|&i| 38.0 + GROUPS[i].1.len() as f32 * 23.0).sum::<f32>();
-    let columns: [&[usize]; 2] = [&[0, 3], &[1, 2]];
-    let (body, _) = ui.allocate_exact_size(vec2(w, height(columns[0]).max(height(columns[1]))), Sense::hover());
-    let p = ui.painter();
-    for (i, groups) in columns.into_iter().enumerate() {
-        let x = body.min.x + i as f32 * (col + gap);
-        let mut y = body.min.y;
-        for &g in groups {
-            let (name, keys) = GROUPS[g];
-            parts::text(p, pos2(x, y + 24.0), Align2::LEFT_CENTER, name, W::Bold, 12.0, t.subtle);
-            y += 38.0;
-            for (k, what) in keys {
-                let c = y + 11.0;
-                let ink = t.readable(t.iris, t.overlay);
-                parts::text(p, pos2(x, c), Align2::LEFT_CENTER, k, W::MonoMedium, 11.5, ink);
-                parts::cut(p, pos2(x + 112.0, c), what, W::Medium, 12.5, t.text, col - 112.0);
-                y += 23.0;
+    ScrollArea::vertical().auto_shrink([false, true]).show(ui, |ui| {
+        let h = columns.iter().map(|g| height(g)).fold(0.0, f32::max);
+        let (body, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
+        let p = ui.painter();
+        for (i, groups) in columns.iter().enumerate() {
+            let x = body.min.x + i as f32 * (col + gap);
+            let mut y = body.min.y;
+            for &g in *groups {
+                let (name, keys) = GROUPS[g];
+                parts::text(p, pos2(x, y + 24.0), Align2::LEFT_CENTER, name, W::Bold, 12.0, t.subtle);
+                y += 38.0;
+                for (k, what) in keys {
+                    let c = y + 11.0;
+                    let ink = t.readable(t.iris, t.overlay);
+                    parts::text(p, pos2(x, c), Align2::LEFT_CENTER, k, W::MonoMedium, 11.5, ink);
+                    parts::cut(p, pos2(x + 112.0, c), what, W::Medium, 12.5, t.text, col - 112.0);
+                    y += 23.0;
+                }
             }
         }
-    }
+    });
 }
