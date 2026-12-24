@@ -65,7 +65,10 @@ fn state_dir(app: &str) -> Option<PathBuf> {
 
 /// Starts crash reporting. Call it first in `main`, with the app's folder name (`lookout`, `soroi-notes`)
 /// and its version. Reports from an earlier crash go out now when `enabled` is on.
+/// Also picks the TLS provider for every connection the app makes.
 pub fn init(app: &str, dsn: &str, version: &str, enabled: bool) {
+    // ureq falls back to ring, which has no post-quantum key exchange. It uses the process default when one is set.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     #[cfg(feature = "ui")]
     let _ = APP.set((app.into(), version.into()));
     // Debug builds only: lets a test send to a local server.
