@@ -9,10 +9,12 @@ pub mod pacman;
 pub mod system;
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver};
 
 use eframe::egui;
 
+use crate::browse::repo;
 use crate::date;
 use crate::pm;
 use crate::risk;
@@ -285,12 +287,23 @@ impl Report {
 
 pub enum Msg {
     Step(String),
+    /// Arch: `browse::repo::index` now has the newest repo packages.
+    Synced,
     Done(Box<Result<Report, String>>),
 }
 
-pub fn spawn(ctx: egui::Context, demo: bool) -> Receiver<Msg> {
+/// `quiet`: nobody waits for this check, so a search and everything else goes first.
+pub fn spawn(ctx: egui::Context, demo: bool, quiet: bool) -> Receiver<Msg> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
+        // On Linux this sets one thread, and the threads and programs it starts. Elsewhere it sets the whole app.
+        #[cfg(target_os = "linux")]
+        if quiet {
+            // SAFETY: setpriority takes plain numbers. 0 is this thread.
+            unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 19) };
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = quiet;
         let send = |m: Msg| {
             let _ = tx.send(m);
             ctx.request_repaint();
@@ -318,6 +331,9 @@ fn step(send: &impl Fn(Msg), s: &str) {
 }
 
 fn run(send: &impl Fn(Msg)) -> Result<Report, String> {
+    // A job drops the running check and starts a new one when it ends. Two at once fail on the lock of the private database.
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     if pm::brew() {
         return run_brew(send);
     }
@@ -341,6 +357,9 @@ fn run(send: &impl Fn(Msg)) -> Result<Report, String> {
 
     step(send, "Syncing a temporary package database");
     let db = pacman::sync_temp_db(&mut r.problems)?;
+    if repo::save_index(&db.path).is_ok() {
+        send(Msg::Synced);
+    }
 
     step(send, "Planning the upgrade");
     let plan = pacman::plan(&db, &local);

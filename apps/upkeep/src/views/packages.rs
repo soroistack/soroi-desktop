@@ -153,6 +153,8 @@ fn pages(ui: &mut Ui, t: &Theme, app: &mut App) {
 
 fn status(ui: &mut Ui, t: &Theme, app: &App) {
     let (dot, label) = match &app.run {
+        // A search does not need the check.
+        Run::Checking { .. } if app.page == Page::Packages => return,
         Run::Checking { step, since, .. } => {
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
             (None, format!("{step} · {} s", since.elapsed().as_secs()))

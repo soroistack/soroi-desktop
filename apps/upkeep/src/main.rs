@@ -26,7 +26,7 @@ const USAGE: &str = "usage: upkeep [--theme <name>] [--page updates|packages] [-
 
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
-  --page    The page to open: updates (default) or packages.
+  --page    The page to open: packages (default) or updates.
   --query   Searches the repos and the AUR on the packages page.
   --update  Opens the updates page and asks to update this package alone, or these packages,
             split by commas.

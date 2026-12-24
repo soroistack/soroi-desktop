@@ -328,6 +328,7 @@ impl App {
             image: Arc::new(Mutex::new(None)),
             started: Instant::now(),
         });
+        let upgrade = opts.demo || opts.confirm || opts.tab.is_some() || opts.filter.is_some() || opts.select.is_some();
         let host = if opts.demo { crate::demo::HOST.to_string() } else { hostname() };
         let mut app = App {
             run: Run::Idle,
@@ -364,7 +365,7 @@ impl App {
             root: auth::Root::detect(matches!(Helper::detect(), Helper::Apt { sudo: false })),
             auth: None,
             password: opts.password.then(|| PasswordAsk { ask: auth::Ask::demo(), text: String::new() }).filter(|_| opts.demo),
-            page: opts.page.unwrap_or(Page::Updates),
+            page: Page::Updates,
             browse: Browse::new(opts.query.unwrap_or_default(), opts.scope.unwrap_or(Scope::All)),
             ask: opts.ask,
             toast: None,
@@ -374,8 +375,10 @@ impl App {
         if opts.confirm {
             app.confirm = Some(Job::Upgrade);
         }
-        app.check(&cc.egui_ctx);
+        // Most of the time the person comes to find one package. The other options are about the upgrade.
+        app.set_page(opts.page.unwrap_or(if upgrade { Page::Updates } else { Page::Packages }));
         app.browse.preload(&cc.egui_ctx);
+        app.check(&cc.egui_ctx);
         app
     }
 
@@ -402,7 +405,7 @@ impl App {
         if self.busy() {
             return;
         }
-        let rx = check::spawn(ctx.clone(), self.demo);
+        let rx = check::spawn(ctx.clone(), self.demo, self.page == Page::Packages);
         self.run = Run::Checking { rx, step: "Starting".into(), since: Instant::now() };
     }
 
@@ -483,6 +486,7 @@ impl App {
                 while let Ok(m) = rx.try_recv() {
                     match m {
                         Msg::Step(s) => *step = s,
+                        Msg::Synced => self.browse.synced(ctx),
                         Msg::Done(r) => done = Some(*r),
                     }
                 }
@@ -688,6 +692,9 @@ impl App {
     pub fn ask_update_found(&mut self, f: &Found) {
         match &f.installed {
             None => return self.toast(false, "Not installed", &f.name),
+            Some(_) if !f.outdated() && !f.is_aur() && !self.browse.fresh && self.checking() => {
+                return self.toast(false, "Not known yet", "Upkeep still looks for newer versions in the repos");
+            }
             Some(v) if !f.outdated() => return self.toast(true, "Up to date", &format!("{} {v}", f.name)),
             _ => {}
         }

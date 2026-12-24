@@ -177,12 +177,12 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect, acts: &mut Vec<Act>)
             }
             _ => {}
         }
-    } else if q.is_empty() && b.searched.is_empty() {
+    } else if q.is_empty() {
         empty(ui, t, body, search_what(), "Type a name, or a word from the description.");
         return;
     }
     if b.table.rows.is_empty() {
-        if b.searching {
+        if b.waiting() {
             let what = match pm::get() {
                 pm::Backend::Brew => "Homebrew's formulae and casks.",
                 pm::Backend::Apt => "The package lists.",
@@ -458,7 +458,7 @@ fn overview(ui: &mut Ui, t: &Theme, app: &App) {
     } else {
         format!(
             "Install, Update and Remove open {term}. Pacman shows every change there and asks before it starts. \
-             AUR packages build with {}. Search uses the package database from the last sync.",
+             AUR packages build with {}. Search uses the repos from the last check.",
             helper_name(app.helper())
         )
     };

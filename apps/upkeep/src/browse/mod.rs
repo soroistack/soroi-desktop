@@ -7,19 +7,21 @@ pub mod repo;
 
 use std::cmp::{Ordering, Reverse};
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use eframe::egui;
 
 use crate::app::Table;
-use crate::check::{AurInfo, Helper, Level, Note, Pkg, Report, pacman};
+use crate::check::{AurInfo, Helper, Level, Note, Pkg, Report};
 use crate::date;
 use crate::pm;
 use crate::version;
 
 /// A search starts this long after the last key, so each letter does not start a request.
-const DEBOUNCE: Duration = Duration::from_millis(350);
+/// On Arch only the AUR waits for it: the repo matches come from memory at once.
+const DEBOUNCE: Duration = Duration::from_millis(200);
 /// The AUR can return thousands of matches. The most popular ones are enough for a list.
 const AUR_MAX: usize = 300;
 
@@ -145,7 +147,7 @@ pub struct Details {
     pub note: Option<String>,
 }
 
-fn details(f: &Found) -> Details {
+fn details(f: &Found, index: Option<&repo::Index>) -> Details {
     let mut d = Details::default();
     if pm::brew() {
         brew::details(f, &mut d);
@@ -162,7 +164,7 @@ fn details(f: &Found) -> Details {
     }
     match f.repo.as_str() {
         "aur" | "local" => aur::details(f, &mut d),
-        _ => repo::sync_details(f, &mut d),
+        _ => repo::sync_details(f, index, &mut d),
     }
     if f.installed.is_some() {
         repo::local_details(&f.name, &mut d);
@@ -172,6 +174,7 @@ fn details(f: &Found) -> Details {
 
 enum Msg {
     Search { seq: u64, found: Vec<Found>, problems: Vec<String> },
+    Index(Arc<repo::Index>),
     Installed(Result<Vec<Found>, String>),
     Details(String, Details),
 }
@@ -181,6 +184,13 @@ pub struct Browse {
     pub scope: Scope,
     /// Search results for `searched`, repos and AUR together, best match first.
     pub results: Vec<Found>,
+    /// Arch: the repo packages, and the AUR matches for `searched`. `results` joins them for the query.
+    index: Option<Arc<repo::Index>>,
+    aur: Vec<Found>,
+    /// The query `results` has the matches for. `None` when they are old.
+    matched: Option<String>,
+    /// The index has the repo versions of today: the check synced it.
+    pub fresh: bool,
     /// `None` until the first load.
     pub installed: Option<Vec<Found>>,
     pub installed_error: Option<String>,
@@ -213,6 +223,10 @@ impl Browse {
             query,
             scope,
             results: Vec::new(),
+            index: None,
+            aur: Vec::new(),
+            matched: None,
+            fresh: false,
             installed: None,
             installed_error: None,
             problems: Vec::new(),
@@ -246,7 +260,14 @@ impl Browse {
     }
 
     pub fn loading(&self) -> bool {
-        self.searching || self.loading_installed || self.details.values().any(Option::is_none)
+        self.waiting() || self.loading_installed || self.details.values().any(Option::is_none)
+    }
+
+    /// Matches for the query can still come.
+    pub fn waiting(&self) -> bool {
+        let q = self.query.trim();
+        let reading = pm::aur() && self.index.is_none() && self.installed_error.is_none();
+        !q.is_empty() && (self.searching || q != self.searched || reading)
     }
 
     /// The list the table shows: search results, or the installed packages.
@@ -269,7 +290,7 @@ impl Browse {
                 let words = words(&self.query);
                 self.installed.as_ref().map(|v| v.iter().filter(|f| matches_all(f, &words)).count())
             }
-            _ if self.searched.is_empty() => None,
+            _ if self.query.trim().is_empty() || (self.results.is_empty() && self.waiting()) => None,
             _ => Some(self.results.iter().filter(|f| s.shows(f)).count()),
         }
     }
@@ -283,6 +304,7 @@ impl Browse {
         self.table.dirty = true;
         if q.is_empty() {
             self.results.clear();
+            self.aur.clear();
             self.problems.clear();
             self.searching = false;
             return;
@@ -299,19 +321,32 @@ impl Browse {
     /// Reads the installed list once. The Updates page shows it while the first check runs.
     pub fn preload(&mut self, ctx: &egui::Context) {
         if self.installed.is_none() && !self.loading_installed && self.installed_error.is_none() {
-            self.load_installed(ctx);
+            self.load(ctx);
         }
     }
 
-    fn load_installed(&mut self, ctx: &egui::Context) {
+    /// The check saved the newest repo packages.
+    pub fn synced(&mut self, ctx: &egui::Context) {
+        self.fresh = true;
+        self.load(ctx);
+    }
+
+    fn load(&mut self, ctx: &egui::Context) {
         self.loading_installed = true;
         let (tx, ctx) = (self.tx.clone(), ctx.clone());
         std::thread::spawn(move || {
-            let _ = tx.send(Msg::Installed(match pm::get() {
+            let installed = match pm::get() {
                 pm::Backend::Brew => brew::installed(),
                 pm::Backend::Apt => apt::installed(),
-                pm::Backend::Pacman => repo::installed(),
-            }));
+                pm::Backend::Pacman => repo::index().and_then(|index| {
+                    let index = Arc::new(index);
+                    // A search can start now. The installed list reads one file per package.
+                    let _ = tx.send(Msg::Index(index.clone()));
+                    ctx.request_repaint();
+                    repo::installed(&index)
+                }),
+            };
+            let _ = tx.send(Msg::Installed(installed));
             ctx.request_repaint();
         });
     }
@@ -323,9 +358,9 @@ impl Browse {
             return;
         }
         self.details.insert(key.clone(), None);
-        let (f, tx, ctx) = (f.clone(), self.tx.clone(), ctx.clone());
+        let (f, index, tx, ctx) = (f.clone(), self.index.clone(), self.tx.clone(), ctx.clone());
         std::thread::spawn(move || {
-            let _ = tx.send(Msg::Details(key, details(&f)));
+            let _ = tx.send(Msg::Details(key, details(&f, index.as_deref())));
             ctx.request_repaint();
         });
     }
@@ -333,9 +368,10 @@ impl Browse {
     /// After an install or a removal: what is installed changed, so every list and detail is old.
     pub fn refresh(&mut self, ctx: &egui::Context) {
         self.details.clear();
-        self.stale = true;
+        // On Arch the new index marks the results, so the same search does not run again.
+        self.stale = !pm::aur();
         if self.installed.is_some() {
-            self.load_installed(ctx);
+            self.load(ctx);
         }
     }
 
@@ -364,12 +400,21 @@ impl Browse {
         while let Ok(m) = self.rx.try_recv() {
             match m {
                 Msg::Search { seq, found, problems } if seq == self.seq => {
-                    self.results = found;
+                    if pm::aur() {
+                        self.aur = found;
+                        self.matched = None;
+                    } else {
+                        self.results = found;
+                    }
                     self.problems = problems;
                     self.searching = false;
                     self.table.dirty = true;
                 }
                 Msg::Search { .. } => {}
+                Msg::Index(i) => {
+                    self.index = Some(i);
+                    self.matched = None;
+                }
                 Msg::Installed(r) => {
                     self.loading_installed = false;
                     match r {
@@ -392,6 +437,10 @@ impl Browse {
         }
         self.preload(ctx);
         let q = self.query.trim();
+        if pm::aur() && self.matched.as_deref() != Some(q) {
+            self.match_query();
+        }
+        let q = self.query.trim();
         if self.scope != Scope::Installed && (q != self.searched || (self.stale && !q.is_empty())) {
             match self.edited {
                 Some(t) if t.elapsed() < DEBOUNCE => ctx.request_repaint_after(DEBOUNCE - t.elapsed()),
@@ -399,6 +448,25 @@ impl Browse {
             }
         }
         self.sync_rows();
+    }
+
+    /// Arch: finds the query in the repo packages in memory, and in the AUR matches that came so far.
+    fn match_query(&mut self) {
+        let q = self.query.trim().to_string();
+        let words = words(&q);
+        self.results.clear();
+        if !words.is_empty() {
+            if let Some(index) = &self.index {
+                self.results = index.search(&words);
+            }
+            // The AUR can have a package with the name of a repo package. The installed one is from the repo.
+            let version = |f: &Found| self.index.as_ref().and_then(|i| i.foreign.get(&f.name).cloned());
+            let aur = self.aur.iter().filter(|f| matches_all(f, &words));
+            self.results.extend(aur.map(|f| Found { installed: version(f), ..f.clone() }));
+            rank(&mut self.results, &words);
+        }
+        self.matched = Some(q);
+        self.table.dirty = true;
     }
 
     fn sync_rows(&mut self) {
@@ -431,7 +499,7 @@ fn matches_all(f: &Found, words: &[String]) -> bool {
     words.iter().all(|w| n.contains(w.as_str()) || d.contains(w.as_str()))
 }
 
-/// Runs on a worker thread. A failed part leaves a problem and the other part's results.
+/// Runs on a worker thread. On Arch it asks only the AUR: the repos are in memory.
 fn search(q: &str) -> (Vec<Found>, Vec<String>) {
     let words = words(q);
     let mut problems = Vec::new();
@@ -449,28 +517,17 @@ fn search(q: &str) -> (Vec<Found>, Vec<String>) {
         });
         return (found, problems);
     }
-    let mut found = repo::search(&words).unwrap_or_else(|e| {
-        problems.push(format!("The repo search failed: {e}"));
-        Vec::new()
-    });
-    let local = pacman::installed().unwrap_or_default();
-    let foreign: HashMap<String, String> = pacman::foreign()
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|n| {
-            let v = local.get(&n)?.clone();
-            Some((n, v))
-        })
-        .collect();
-    match aur::search(&words, &foreign) {
+    let found = match aur::search(&words) {
         Ok(mut v) => {
             v.sort_by(|a, b| popularity(b).total_cmp(&popularity(a)));
             v.truncate(AUR_MAX);
-            found.extend(v);
+            v
         }
-        Err(e) => problems.push(format!("The AUR search failed: {e}.")),
-    }
-    rank(&mut found, &words);
+        Err(e) => {
+            problems.push(format!("The AUR search failed: {e}."));
+            Vec::new()
+        }
+    };
     (found, problems)
 }
 

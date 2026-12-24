@@ -51,8 +51,9 @@ page searches the repos and the AUR, and installs and removes packages. In the s
   `sudo pacman -Sy --needed repo/name`, AUR packages `yay -S --aur --needed name` (paru, or
   `makepkg -si`), apt `apt install --only-upgrade name`. On Arch the dialog warns that a partial
   upgrade is not supported, so run the full upgrade soon after.
-- **Find, install and remove**: the Packages page searches the repos (`pacman -Ss`) and the AUR
-  as you type, and lists the installed packages. Select a package for its details: dependencies,
+- **Find, install and remove**: Upkeep opens on the Packages page with the cursor in the search. Repo
+  matches show with each key, and AUR matches follow. The update check runs in the background at low
+  priority, so it never slows a search. The page also lists the installed packages. Select a package for its details: dependencies,
   what requires it, and for the AUR the maintainer, votes and the PKGBUILD. Install runs
   `sudo pacman -S repo/name`, or `yay -S --aur name` (paru, or `makepkg -si` without a helper).
   Remove runs `sudo pacman -Rs name`. Both run in the window like the upgrade, after a dialog
@@ -118,7 +119,7 @@ Its exit code is 3 when something needs attention, so scripts and status bars ca
 ```
 cargo run                 # this machine
 cargo run -- --demo       # a made-up upgrade, for screenshots
-cargo run -- --page packages --query firefox
+cargo run -- --query firefox
 cargo run -- --update firefox   # asks to update one package on the updates page (Beacon's "update <app>")
 cargo run -- --check      # the check as text
 cargo test
