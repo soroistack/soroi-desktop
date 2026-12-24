@@ -376,6 +376,7 @@ pub fn field(
     hint: &str,
     ic: Option<Icon>,
     bg: Color32,
+    secret: bool,
 ) -> Response {
     let focused = ui.ctx().memory(|m| m.has_focus(id));
     let k = motion::toggle(ui.ctx(), id.with("focus"), focused);
@@ -394,6 +395,7 @@ pub fn field(
     let size = if rect.height() > 40.0 { 14.5 } else { 13.0 };
     let edit = TextEdit::singleline(text)
         .id(id)
+        .password(secret)
         .frame(eframe::egui::Frame::NONE)
         .margin(Margin::ZERO)
         .hint_text(eframe::egui::RichText::new(hint).font(font(W::Medium, size)).color(t.muted))

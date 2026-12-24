@@ -8,7 +8,8 @@ use eframe::egui;
 
 use crate::api::{self, Api, Error};
 use crate::local::Local;
-use crate::model::{Cmd, Event, Now, Shelf};
+use crate::model::{Cmd, Event, Now, Shelf, Start};
+use crate::sound;
 
 /// Spotify needs a moment before the player state shows a command.
 const SETTLE: Duration = Duration::from_millis(600);
@@ -155,7 +156,7 @@ impl Player {
             _ => {}
         }
         let result = match &self.api {
-            Some(api) => api.run(&c),
+            Some(api) => api.run(&c).or_else(|e| if e == Error::NoDevice { play_here(api, &c) } else { Err(e) }),
             None => Err(Error::NoDevice),
         };
         let signed_in = self.api.is_some();
@@ -187,6 +188,21 @@ impl Player {
         }
         true
     }
+}
+
+/// Plays on this computer when no device is active. NoDevice when its player does not run.
+fn play_here(api: &Api, c: &Cmd) -> api::Result<()> {
+    if !matches!(c, Cmd::Start(_) | Cmd::Play) {
+        return Err(Error::NoDevice);
+    }
+    let all = api.devices()?;
+    let id = all.into_iter().find(|d| d.name == sound::device_name()).ok_or(Error::NoDevice)?.id;
+    if let Cmd::Start(s) = c {
+        return api.run(&Cmd::Start(Start { on: Some(id), ..s.clone() }));
+    }
+    api.run(&Cmd::Device(id))?;
+    std::thread::sleep(SETTLE);
+    api.run(&Cmd::Play)
 }
 
 /// How many of the top artists the home page asks for new records.

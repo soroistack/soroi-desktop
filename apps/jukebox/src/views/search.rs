@@ -16,7 +16,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     }
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), Sense::hover());
     let mut q = std::mem::take(&mut app.search.query);
-    let resp = field(ui, t, r, id, &mut q, "Search songs, artists and albums", Some(Icon::Search), t.surface);
+    let resp = field(ui, t, r, id, &mut q, "Search songs, artists and albums", Some(Icon::Search), t.surface, false);
     app.search.query = q;
     if resp.changed() {
         app.query_changed();

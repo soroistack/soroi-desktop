@@ -38,7 +38,7 @@ pub fn show(ctx: &Context, t: &Theme, app: &mut App) {
                 ui.memory_mut(|m| m.request_focus(id));
                 if let Some(p) = &mut app.picker {
                     let hint = "Go to a playlist";
-                    if field(ui, t, head, id, &mut p.filter, hint, Some(Icon::Search), t.base).changed() {
+                    if field(ui, t, head, id, &mut p.filter, hint, Some(Icon::Search), t.base, false).changed() {
                         p.at = 0;
                     }
                 }

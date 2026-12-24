@@ -11,11 +11,19 @@ pub struct Settings {
     pub client_id: String,
     /// The person closed the guide, so the next start does not open it.
     pub skip_guide: bool,
+    /// Runs Spotify's player on this computer while Jukebox is open.
+    pub sound: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: Choice::System, crash_reports: true, client_id: String::new(), skip_guide: false }
+        Settings {
+            theme: Choice::System,
+            crash_reports: true,
+            client_id: String::new(),
+            skip_guide: false,
+            sound: false,
+        }
     }
 }
 
@@ -42,6 +50,7 @@ impl Settings {
                 "crash_reports" => s.crash_reports = v != "false",
                 "client_id" => s.client_id = v.into(),
                 "skip_guide" => s.skip_guide = v == "true",
+                "sound" => s.sound = v == "true",
                 _ => {}
             }
         }
@@ -50,11 +59,12 @@ impl Settings {
 
     fn serialize(&self) -> String {
         format!(
-            "theme={}\ncrash_reports={}\nclient_id={}\nskip_guide={}\n",
+            "theme={}\ncrash_reports={}\nclient_id={}\nskip_guide={}\nsound={}\n",
             self.theme.key(),
             self.crash_reports,
             self.client_id,
-            self.skip_guide
+            self.skip_guide,
+            self.sound
         )
     }
 
@@ -85,6 +95,7 @@ mod tests {
             crash_reports: false,
             client_id: "abc123".into(),
             skip_guide: true,
+            sound: true,
         };
         assert_eq!(Settings::parse(&s.serialize()), s);
         assert_eq!(Settings::parse("theme=neon\nfoo=bar"), Settings::default());

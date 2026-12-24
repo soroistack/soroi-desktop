@@ -8,6 +8,7 @@ use crate::api::Api;
 use crate::art::Covers;
 use crate::model::{Cmd, Collection, Device, Event, LIKED, Now, Shelf, Start, Track};
 use crate::settings::Settings;
+use crate::sound::{Sound, State};
 use crate::theme::parts::{self, Icon};
 use crate::theme::{self, Choice, Palette, Theme, W};
 use crate::{auth, demo, player, views};
@@ -153,6 +154,9 @@ pub struct App {
     /// The guide is past the step that makes the client ID.
     pub has_key: bool,
     pub opened_dashboard: bool,
+    pub sound: Sound,
+    /// The key for the player, only until it is saved.
+    pub sound_key: String,
     signed: (Sender<auth::Outcome>, Receiver<auth::Outcome>),
     pub now: Now,
     pub queue: Vec<Track>,
@@ -186,6 +190,7 @@ pub struct App {
 
 pub const QUERY_ID: &str = "jukebox-query";
 pub const CLIENT_ID: &str = "jukebox-client";
+pub const SOUND_ID: &str = "jukebox-sound";
 pub const FILTER_ID: &str = "jukebox-filter";
 const SEARCH_DELAY: Duration = Duration::from_millis(400);
 /// The most songs one play request names. Playlists and albums have no limit, because Spotify gets their URI.
@@ -221,6 +226,8 @@ impl App {
             signing: None,
             has_key: false,
             opened_dashboard: false,
+            sound: Sound::still(if opts.demo && connected { State::Ready } else { State::Off }),
+            sound_key: String::new(),
             signed: mpsc::channel(),
             now: Now::default(),
             queue: Vec::new(),
@@ -254,6 +261,9 @@ impl App {
             false if app.settings.skip_guide => Page::Now,
             false => Page::Connect,
         }));
+        if app.settings.sound && connected {
+            app.sound = Sound::start(ctx.clone(), None);
+        }
         app
     }
 
@@ -291,7 +301,7 @@ impl App {
         if self.demo {
             (self.connected, self.name) = (true, "Demo".into());
             self.open(Page::Home);
-            return self.toast(true, "Connected", "the demo signs in to nothing");
+            return self.open(Page::Connect);
         }
         // Spotify's client ids are 32 hex digits. This catches a pasted client secret label or URL.
         if id.len() != 32 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -318,10 +328,35 @@ impl App {
 
     /// Closes the guide, also for the next starts. Settings opens it again.
     pub fn skip_guide(&mut self) {
+        if self.connected {
+            return self.open(Page::Home);
+        }
         self.signing = None;
         self.settings.skip_guide = true;
         self.save();
         self.open(Page::Now);
+    }
+
+    /// Takes the key from the guide and starts the player on this computer.
+    pub fn set_up_sound(&mut self, ctx: &egui::Context) {
+        let key = std::mem::take(&mut self.sound_key).trim().to_string();
+        if self.demo {
+            self.sound = Sound::pretend(ctx.clone());
+        } else if key.is_empty() {
+            self.toast(false, "No key", "make it on Spotify's page, and paste it here");
+        } else {
+            self.settings.sound = true;
+            self.save();
+            // The old player has to stop first, because both use one folder.
+            self.sound = Sound::still(State::Off);
+            self.sound = Sound::start(ctx.clone(), Some(key));
+        }
+    }
+
+    pub fn stop_sound(&mut self) {
+        self.sound = Sound::still(State::Off);
+        self.settings.sound = false;
+        self.save();
     }
 
     fn take_sign_in(&mut self, ctx: &egui::Context) {
@@ -333,7 +368,13 @@ impl App {
                 self.restart(ctx, Some(refresh));
                 self.send(Cmd::LoadPlaylists);
                 self.toast(true, "Connected to Spotify", "");
+                // The home page loads behind the guide.
                 self.open(Page::Home);
+                if self.settings.sound {
+                    self.sound = Sound::start(ctx.clone(), None);
+                } else {
+                    self.open(Page::Connect);
+                }
             }
             Ok(None) => self.toast(false, "Not connected", "Spotify sent no refresh token"),
             Err(e) => self.toast(false, "Not connected", &e),
@@ -346,6 +387,7 @@ impl App {
             (self.connected, self.name) = (false, String::new());
             return;
         }
+        self.sound = Sound::still(State::Off);
         auth::forget();
         self.restart(ctx, None);
     }
@@ -785,7 +827,7 @@ impl App {
             }
             return;
         }
-        if focused == Some(Id::unique(CLIENT_ID)) {
+        if focused == Some(Id::unique(CLIENT_ID)) || focused == Some(Id::unique(SOUND_ID)) {
             return;
         }
         // Tab moves between the buttons. There Space and Enter press the button.

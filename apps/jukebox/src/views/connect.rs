@@ -3,8 +3,9 @@ use eframe::egui::{
 };
 
 use super::{at, field};
-use crate::app::{App, CLIENT_ID};
+use crate::app::{App, CLIENT_ID, Page, SOUND_ID};
 use crate::auth;
+use crate::sound::{self, State};
 use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Theme, W, font};
 
@@ -36,7 +37,17 @@ fn guide(ui: &mut Ui, t: &Theme, app: &mut App) {
         "Spotify wants everyone to have their own free key for an app like this. You make it once, and you need Spotify Premium.",
     );
     ui.add_space(10.0);
-    let on = if app.signing.is_some() { 2 } else { app.has_key as usize };
+    let sound = app.sound.state();
+    if app.connected && sound == State::Ready {
+        app.toast(true, "All set", "music plays on this computer now");
+        return app.open(Page::Home);
+    }
+    let on = match (app.connected, &app.signing) {
+        (true, _) if sound == State::Pairing => 4,
+        (true, _) => 3,
+        (false, Some(_)) => 2,
+        (false, None) => app.has_key as usize,
+    };
     // Enter presses the main button, unless Tab moved to another one or the person types.
     let free = ui.memory(|m| m.focused().is_none()) && !app.show_keys;
     let enter = free && ui.input(|i| i.key_pressed(Key::Enter));
@@ -53,14 +64,23 @@ fn guide(ui: &mut Ui, t: &Theme, app: &mut App) {
     if on == 2 {
         body(ui, "agree", |ui| agree(ui, t, app));
     }
+    head(ui, t, 3, on, "Get the sound on this computer");
+    if on == 3 {
+        body(ui, "sound", |ui| player(ui, t, app, &sound));
+    }
+    head(ui, t, 4, on, "Pick Jukebox in a Spotify app, once");
+    if on == 4 {
+        body(ui, "pair", |ui| pair(ui, t));
+    }
 
     ui.add_space(14.0);
-    para(ui, t, "The sound comes from a Spotify app, so keep one open: on this computer, your phone or a speaker.");
     ui.horizontal(|ui| {
         if parts::button(ui, t, "Not now", Btn::Secondary, None, None).clicked() {
             app.skip_guide();
         }
-        if cfg!(target_os = "linux") {
+        if app.connected {
+            para(ui, t, "Then it plays on another device with Spotify open.");
+        } else if cfg!(target_os = "linux") {
             para(ui, t, "Without a key it only controls the Spotify app on this computer.");
         }
     });
@@ -147,7 +167,7 @@ fn paste(ui: &mut Ui, t: &Theme, app: &mut App) {
     }
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::hover());
     let mut text = std::mem::take(&mut app.client_id);
-    let resp = field(ui, t, r, id, &mut text, "Client ID, 32 letters and digits", None, t.surface);
+    let resp = field(ui, t, r, id, &mut text, "Client ID, 32 letters and digits", None, t.surface, false);
     app.client_id = text;
     let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
     ui.add_space(4.0);
@@ -185,4 +205,48 @@ fn agree(ui: &mut Ui, t: &Theme, app: &mut App) {
         "Invalid redirect URI: your app at Spotify needs exactly this address. Add it there, then open the link again.",
     );
     copy_row(ui, t, app, "Redirect URI", auth::REDIRECT);
+}
+
+/// Gets the key for Spotify's player, and starts it.
+fn player(ui: &mut Ui, t: &Theme, app: &mut App, state: &State) {
+    para(
+        ui,
+        t,
+        "Jukebox can run Soloist, Spotify's own player without a window. Then no other Spotify app has to be open. It needs a key too: agree to the terms on Spotify's page, make the key, and paste it here.",
+    );
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::hover());
+    let mut text = std::mem::take(&mut app.sound_key);
+    let resp = field(ui, t, r, Id::unique(SOUND_ID), &mut text, "Soloist API key", None, t.surface, true);
+    app.sound_key = text;
+    let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+    ui.add_space(4.0);
+    let busy = matches!(state, State::Downloading | State::Starting);
+    ui.horizontal(|ui| {
+        if parts::button(ui, t, "Open Spotify's page", Btn::Secondary, Some(Icon::Open), None).clicked() {
+            if app.demo {
+                app.toast(true, "Demo", "this opens Spotify's page in the browser");
+            } else {
+                auth::open_url(sound::KEY_PAGE);
+            }
+        }
+        let go = parts::button(ui, t, "Set up", Btn::Primary, None, Some("Enter")).clicked() || enter;
+        if go && !busy {
+            app.set_up_sound(ui.ctx());
+        }
+    });
+    match state {
+        State::Downloading => para(ui, t, "Downloading the player from Spotify\u{2026}"),
+        State::Starting => para(ui, t, "Starting the player\u{2026}"),
+        State::Failed(why) => {
+            ui.label(RichText::new(why).font(font(W::Medium, 13.0)).color(t.love));
+        }
+        _ => para(ui, t, "Set up downloads it from Spotify (14 MB). Jukebox then keeps it up to date."),
+    }
+}
+
+fn pair(ui: &mut Ui, t: &Theme) {
+    let name = sound::device_name();
+    para(ui, t, "Open Spotify on your phone or computer, in the same network as this computer.");
+    para(ui, t, &format!("Play a song there, press the devices button, and pick \"{name}\"."));
+    para(ui, t, "This is needed only once. Jukebox goes on by itself, and then you can close that app.");
 }

@@ -2,6 +2,7 @@ use eframe::egui::{Align, Align2, CornerRadius, CursorIcon, Layout, Rect, Scroll
 
 use super::{at, heading, title};
 use crate::app::{App, Page};
+use crate::sound::{self, State};
 use crate::theme::parts::{self, Btn};
 use crate::theme::{Choice, Palette, Theme, W, motion};
 
@@ -51,7 +52,36 @@ fn connected(ui: &mut Ui, t: &Theme, app: &mut App) {
         parts::button(ui, t, "Disconnect", Btn::Secondary, None, None)
     });
     if out.clicked() {
-        app.disconnect(ui.ctx());
+        return app.disconnect(ui.ctx());
+    }
+
+    let state = app.sound.state();
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::hover());
+    let name = "Sound on this computer";
+    parts::text(&p, pos2(r.min.x, r.center().y - 8.0), Align2::LEFT_CENTER, name, W::SemiBold, 13.0, t.text);
+    let note = match &state {
+        State::Off => "Off. Music plays on your other Spotify devices".into(),
+        State::Downloading => "Downloading the player from Spotify\u{2026}".into(),
+        State::Starting => "Starting\u{2026}".into(),
+        State::Pairing => "Waits until you pick it in a Spotify app".into(),
+        State::Ready => format!("On, as \"{}\"", sound::device_name()),
+        State::Failed(why) => why.clone(),
+    };
+    let c = if matches!(state, State::Failed(_)) { t.love } else { t.muted };
+    let short = parts::fit(&p, &note, W::Medium, 11.5, r.width() - 110.0);
+    let line = parts::text(&p, pos2(r.min.x, r.center().y + 9.0), Align2::LEFT_CENTER, &short, W::Medium, 11.5, c);
+    if short != note {
+        ui.interact(line, ui.scope_id().with("sound-note"), Sense::hover()).on_hover_text(&note);
+    }
+    let ready = state == State::Ready;
+    let label = if ready { "Turn off" } else { "Set up" };
+    let press = at(ui, r, "sound", Layout::right_to_left(Align::Center), |ui| {
+        parts::button(ui, t, label, Btn::Secondary, None, None)
+    });
+    if press.clicked() && ready {
+        app.stop_sound();
+    } else if press.clicked() {
+        app.open(Page::Connect);
     }
 }
 

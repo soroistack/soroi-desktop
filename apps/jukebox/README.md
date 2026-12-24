@@ -1,7 +1,7 @@
 # Jukebox
 
-A small player for Spotify that you can use without a mouse. It controls the music on your Spotify
-Connect devices, or the Spotify client that runs on this computer. It does not play sound itself.
+A small player for Spotify that you can use without a mouse. It plays on this computer without the Spotify app,
+or on your other Spotify devices.
 
 ![The home page with made-up music](docs/home.png)
 
@@ -25,8 +25,17 @@ start opens a guide:
    with the redirect URI `http://127.0.0.1:47615/callback`.
 2. Paste the client ID.
 3. Agree in the browser.
+4. Make a [Soloist API key](https://developer.spotify.com/dashboard/soloist) and paste it.
+5. Pick Jukebox once in a Spotify app on the same network.
 
 Settings opens the guide again. The client secret is not needed.
+
+## Sound on this computer
+
+Steps 4 and 5 are for the sound. [Soloist](https://developer.spotify.com/documentation/soloist) is Spotify's own player
+without a window. Jukebox downloads it from Spotify, starts it, and stops it when you close Jukebox. Builds work for
+90 days, so Jukebox gets a new one after 30. It runs on Linux and on Macs with Apple silicon. Without it, the music plays
+on another device that has Spotify open.
 
 ## Keys
 
@@ -61,11 +70,14 @@ Settings opens the guide again. The client secret is not needed.
   | `theme`         | `system` | Color theme                                   |
   | `client_id`     |          | Your client ID from the Spotify dashboard     |
   | `skip_guide`    | `false`  | `true` after Not now in the guide             |
+  | `sound`         | `false`  | Runs Soloist while Jukebox is open            |
   | `crash_reports` | `true`   | Sends a report to Soroi Errors after a crash  |
 
 - `~/.local/share/jukebox/token`: the sign-in, readable only by you. Disconnect deletes it.
+- `~/.local/share/jukebox/soloist`: Soloist with its key and sign-in, readable only by you. Its cache is
+  `~/.cache/jukebox`, up to 1 GB.
 
-Songs, playlists and covers stay in memory only.
+Jukebox keeps songs, playlists and covers in memory only.
 
 ## Develop
 

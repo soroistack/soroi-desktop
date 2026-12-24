@@ -7,6 +7,7 @@ mod local;
 mod model;
 mod player;
 mod settings;
+mod sound;
 mod theme;
 mod views;
 
