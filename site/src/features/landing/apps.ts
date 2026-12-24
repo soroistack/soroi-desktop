@@ -858,6 +858,9 @@ export const APPS: DesktopApp[] = [
 
 export const appDir = (app: DesktopApp) => app.dir ?? app.id;
 
+/** The one landing page of an app that is also on the web, at its downloads. */
+export const sharedLanding = (app: DesktopApp) => app.web && `https://${app.web}.soroi.dev/?about=1#download`;
+
 /** The released version, or undefined for an app without a package. */
 export const appVersion = (app: DesktopApp) => (versions as Record<string, string | undefined>)[appDir(app)];
 

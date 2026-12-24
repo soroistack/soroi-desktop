@@ -1,4 +1,4 @@
-import { type DesktopApp, APPS } from "./apps";
+import { type DesktopApp, APPS, sharedLanding } from "./apps";
 import { AppChanges } from "./AppChanges";
 import { AppConfig } from "./AppConfig";
 import { AppInstall } from "./AppInstall";
@@ -32,14 +32,9 @@ export function AppPage({ app }: { app: DesktopApp }) {
           </div>
           <p className="max-w-2xl text-lg leading-8 text-pretty text-fg-muted">{app.summary}</p>
           <div className="flex flex-wrap gap-3">
-            <a href="#install" className={buttonClasses("primary", "lg")}>
-              Install
+            <a href={sharedLanding(app) ?? "#install"} className={buttonClasses("primary", "lg")}>
+              {app.web ? "Download" : "Install"}
             </a>
-            {app.web && (
-              <a href={`https://${app.web}.soroi.dev`} className={buttonClasses("secondary", "lg")}>
-                Open {app.web}.soroi.dev
-              </a>
-            )}
           </div>
           <p className="font-mono text-sm text-fg-subtle">{app.systems}</p>
         </div>
@@ -57,7 +52,7 @@ export function AppPage({ app }: { app: DesktopApp }) {
           ))}
         </section>
       )}
-      <AppInstall app={app} />
+      {!app.web && <AppInstall app={app} />}
       <AppConfig app={app} />
       <AppChanges app={app} />
       <nav aria-label="Other apps" className="grid grid-cols-3 items-end gap-4">

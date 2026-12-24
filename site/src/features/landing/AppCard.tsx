@@ -1,4 +1,4 @@
-import type { DesktopApp } from "./apps";
+import { type DesktopApp, sharedLanding } from "./apps";
 
 const firstSentence = (text: string) => text.split(". ")[0]?.replace(/\.?$/, ".");
 
@@ -12,7 +12,7 @@ export function AppCard({ app }: { app: DesktopApp }) {
         <img src={app.icon} alt="" className="size-10 shrink-0" />
         <div className="min-w-0 flex-1">
           <h4 className="font-medium">
-            <a href={`/${app.id}`} className="after:absolute after:inset-0">
+            <a href={sharedLanding(app) ?? `/${app.id}`} className="after:absolute after:inset-0">
               {app.name}
             </a>
           </h4>
