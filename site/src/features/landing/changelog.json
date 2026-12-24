@@ -2857,6 +2857,16 @@
   ],
   "soroi-notes": [
     {
+      "version": "0.8.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Notes work in narrow windows"
+        }
+      ]
+    },
+    {
       "version": "0.7.0",
       "date": "2026-12-23",
       "changes": [
