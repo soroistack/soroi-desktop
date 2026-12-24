@@ -3963,7 +3963,7 @@
   "tidings": [
     {
       "version": "0.6.1",
-      "date": "2026-12-24",
+      "date": "2026-12-25",
       "changes": [
         {
           "kind": "fix",
@@ -4067,6 +4067,16 @@
     }
   ],
   "upkeep": [
+    {
+      "version": "0.15.1",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
     {
       "version": "0.15.0",
       "date": "2026-12-24",
