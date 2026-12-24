@@ -1,27 +1,21 @@
 //! The live graph's state: every open task is a branch, each tool call is a dot on it, and a done task merges
 //! into main.
 
-use std::cmp::Reverse;
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::BTreeSet;
 
 use crate::format;
 use crate::model::{AgentState, Column, Kind, Need, Task};
 
-/// The height of a label row. Positions on the graph count in the same points.
+/// The height of a row. Every event takes one, and positions on the graph count in the same points.
 pub const ROW: f32 = 21.0;
 /// The position of a start that is long past the bottom.
 const LONG_AGO: f64 = -1e7;
-/// A chat with no news for this many seconds leaves the graph. It comes back when it goes on.
+/// The branch of a chat with no news for this many seconds ends. It forks again when the chat goes on.
 const QUIET: i64 = 3600;
-/// Seconds a quiet lane takes to fade out.
+/// Seconds the top of a quiet lane takes to fade out.
 pub const FADE: f64 = 1.2;
-/// The room between two dots of a lane. One Code Mode script can make many calls at once.
-const DOT_GAP: f64 = 9.0;
-/// Dots that wait for their turn on a lane. More drop the oldest.
-const QUEUE: usize = 40;
-/// The most seconds a graph that was not drawn makes up for.
-const MISSED: f64 = 60.0;
-const CATCH_UP: f64 = 4.0;
+/// The most rows one card adds at once. One Code Mode script can make many calls.
+const BURST: usize = 40;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum EvKind {
@@ -49,18 +43,13 @@ pub struct Ev {
     pub kind: EvKind,
     pub text: String,
     pub failed: bool,
-    pub label: bool,
-    /// How far newer labels pushed this one down.
-    pub dy: f32,
-    /// When the label lost its place.
-    pub gone: Option<f64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum EndKind {
     Merged,
     Closed,
-    /// No news for a while. The lane fades out and keeps no trace.
+    /// No news for a while. The lane stops at its last row.
     Quiet,
 }
 
@@ -88,10 +77,6 @@ pub struct Lane {
     pub marks: Vec<(f64, Column, Need)>,
     /// The last tool call on the lane, which an error that comes next belongs to.
     call: Option<u64>,
-    /// What still has to land on the lane, oldest first. True: the call failed.
-    queue: VecDeque<(EvKind, String, bool)>,
-    /// Where the lane's newest dot landed.
-    landed: f64,
     seen: usize,
 }
 
@@ -104,12 +89,15 @@ impl Lane {
 #[derive(Default)]
 pub struct Graph {
     pub now: f64,
+    /// Where the newest row is.
+    pub tail: f64,
+    /// The position at the top. It glides to `tail`, so a new row pushes the old ones down.
     pub pos: f64,
     pub lanes: Vec<Lane>,
     pub evs: Vec<Ev>,
     /// Lights that run down main after a merge: position and time.
     pub pulses: Vec<(f64, f64)>,
-    /// How many label rows fit. The view sets it.
+    /// How many rows fit. The view sets it.
     pub rows: usize,
     pub lane_w: f32,
     /// Your dot: where it was, the lane it goes to (0: main) and since when.
@@ -117,8 +105,6 @@ pub struct Graph {
     /// The frame that drew it last.
     pub shown: u64,
     ids: u64,
-    speed: f64,
-    last: f64,
     started: bool,
 }
 
@@ -186,55 +172,31 @@ fn name(t: &Task) -> String {
 }
 
 impl Graph {
-    /// Takes in what changed on the board since the last frame. A hidden window draws no frames, so this
-    /// moves the graph through the time it missed. What happened in that time lands in the last seconds.
+    /// Takes in what changed on the board since the last frame. Each change adds a row. With no change the
+    /// graph stands still.
     pub fn tick(&mut self, now: f64, tasks: &[&Task]) {
+        let dt = (now - self.now).clamp(0.0, 0.1);
+        self.now = now;
         if !self.started {
-            self.now = now;
             self.seed(tasks);
             return;
         }
-        self.now = self.now.max(now - MISSED);
-        loop {
-            let dt = (now - self.now).clamp(0.0, 0.1);
-            self.now += dt;
-            let left = now - self.now;
-            self.step(dt, tasks, left < CATCH_UP);
-            if left < 1e-6 {
-                break;
-            }
+        for t in tasks.iter().filter(|t| t.column != Column::Done && !quiet(t)) {
+            self.follow(t);
         }
-    }
-
-    fn step(&mut self, dt: f64, tasks: &[&Task], news: bool) {
-        let now = self.now;
-        let working = tasks.iter().filter(|t| t.column == Column::Working).count();
-        if self.moving(working) {
-            // Calls that wait for their turn speed it up, so the graph never falls far behind.
-            let wait = self.lanes.iter().map(|l| l.queue.len()).max().unwrap_or(0);
-            let want = ((12.0 + 2.5 * working as f64).min(30.0) + 3.0 * wait as f64).min(90.0);
-            self.speed += (want - self.speed) * (1.0 - (-dt * 4.0).exp());
-            self.pos += dt * self.speed;
-        } else {
-            self.speed = 0.0;
+        self.end_lanes(tasks);
+        self.pos += (self.tail - self.pos) * (1.0 - (-dt * 9.0).exp());
+        if self.tail - self.pos < 0.1 {
+            self.pos = self.tail;
         }
-        if news {
-            self.end_lanes(tasks);
-            for t in tasks.iter().filter(|t| t.column != Column::Done && !quiet(t)) {
-                self.follow(t);
-            }
-        }
-        self.place_labels(1.0 - (-dt as f32 * 10.0).exp());
         for l in &mut self.lanes {
             l.at += (l.slot as f32 - l.at) * (1.0 - (-dt as f32 * 6.0).exp());
         }
-        let bottom = self.pos - (self.rows as f64 + 4.0) * ROW as f64;
+        let bottom = self.pos - (self.rows as f64 + 2.0) * ROW as f64;
         let lanes = self.lanes.len();
         self.lanes.retain(|l| {
-            l.end.as_ref().is_none_or(|e| match e.kind {
-                EndKind::Quiet => now - e.time < FADE,
-                _ => e.pos > bottom - 60.0,
-            })
+            let fades = |e: &End| e.kind == EndKind::Quiet && now - e.time < FADE;
+            l.end.as_ref().is_none_or(|e| e.pos > bottom || fades(e))
         });
         let lanes_left = &self.lanes;
         self.evs.retain(|e| e.pos > bottom && lanes_left.iter().any(|l| l.key == e.lane));
@@ -244,15 +206,12 @@ impl Graph {
         self.pulses.retain(|p| now - p.1 < 1.6);
     }
 
-    /// The graph scrolls while Claude works, and a moment longer so the last change gets its room.
-    pub fn moving(&self, working: usize) -> bool {
-        working > 0 || self.now - self.last < 2.5 || self.lanes.iter().any(|l| !l.queue.is_empty())
-    }
-
-    /// Lanes still fade out or glide to their place.
-    pub fn settling(&self) -> bool {
-        let fades = |l: &Lane| l.end.as_ref().is_some_and(|e| e.kind == EndKind::Quiet);
-        self.lanes.iter().any(|l| fades(l) || (l.at - l.slot as f32).abs() > 0.02)
+    /// Something on the graph still glides, fades or lights up.
+    pub fn moving(&self) -> bool {
+        let fades = |l: &Lane| l.end.as_ref().is_some_and(|e| e.kind == EndKind::Quiet && self.now - e.time < FADE);
+        self.pos != self.tail
+            || self.evs.last().is_some_and(|e| self.now - e.time < 4.0)
+            || self.lanes.iter().any(|l| fades(l) || (l.at - l.slot as f32).abs() > 0.02)
     }
 
     /// Closes the gaps that lanes leave behind.
@@ -282,9 +241,10 @@ impl Graph {
         self.ids
     }
 
+    /// The first slot that is empty at the top. An ended lane leaves its slot to the next one.
     fn free_slot(&self) -> usize {
-        let used =
-            |s: usize| self.lanes.iter().any(|l| l.slot == s && l.end.as_ref().is_none_or(|e| self.pos - e.pos < 90.0));
+        let left = |e: &End| e.pos < self.tail && (e.kind != EndKind::Quiet || self.now - e.time > FADE);
+        let used = |s: usize| self.lanes.iter().any(|l| l.slot == s && !l.end.as_ref().is_some_and(left));
         (1..).find(|s| !used(*s)).unwrap_or(1)
     }
 
@@ -298,53 +258,43 @@ impl Graph {
             slot,
             at: slot as f32,
             from,
-            born: self.pos,
+            born: LONG_AGO,
             born_time: self.now,
             end: None,
             marks: vec![(LONG_AGO, Column::Working, Need::None)],
             call: None,
-            queue: VecDeque::new(),
-            landed: LONG_AGO,
             seen: 0,
         });
         self.lanes.len() - 1
     }
 
+    /// Adds a row on top.
     fn event(&mut self, lane: usize, kind: EvKind, text: &str) {
-        // Files show only where the text has room. The rest push older labels down.
-        let room = self.evs.iter().rev().find(|e| e.label && e.gone.is_none());
-        let room = room.map_or(f32::INFINITY, |e| (self.pos - e.pos) as f32 + e.dy);
-        let label = match kind {
-            EvKind::Call => room >= ROW * 1.4,
-            EvKind::File if room < ROW => {
-                // A changed file takes the place of a call that just came in.
-                let last = self.evs.iter_mut().rev().find(|e| e.label && e.gone.is_none());
-                let last = last.filter(|e| e.kind == EvKind::Call);
-                last.map(|e| e.gone = Some(self.now)).is_some()
-            }
-            EvKind::Back => room >= ROW,
-            _ => true,
-        };
+        self.tail += ROW as f64;
         let id = self.id();
         let l = &mut self.lanes[lane];
-        l.landed = self.pos;
-        if matches!(kind, EvKind::File | EvKind::Call) {
-            l.call = Some(id);
+        match kind {
+            EvKind::Fork => l.born = self.tail,
+            EvKind::File | EvKind::Call => l.call = Some(id),
+            _ => {}
         }
         self.evs.push(Ev {
             id,
             time: self.now,
-            pos: self.pos,
+            pos: self.tail,
             lane: l.key,
             task: l.task,
             kind,
             text: text.to_string(),
             failed: false,
-            label,
-            dy: 0.0,
-            gone: None,
         });
-        self.last = self.now;
+    }
+
+    /// Ends a lane at its last row.
+    fn end_quiet(&mut self, lane: usize, time: f64) {
+        let l = &mut self.lanes[lane];
+        let pos = self.evs.iter().rev().find(|e| e.lane == l.key).map_or(LONG_AGO, |e| e.pos);
+        l.end = Some(End { kind: EndKind::Quiet, pos, time, to: 0 });
     }
 
     /// Ends the lanes of tasks that are done or went quiet, and of sub-agents that finished.
@@ -356,12 +306,8 @@ impl Graph {
             }
             let task = tasks.iter().find(|t| t.id == l.task);
             let open = task.filter(|t| t.column != Column::Done && !quiet(t));
-            // A sub-agent's last calls land before it goes back.
-            if l.agent.is_some() && open.is_some() && !l.queue.is_empty() {
-                continue;
-            }
             if l.agent.is_none() && open.is_none() && task.is_some_and(|t| t.column != Column::Done) {
-                self.lanes[i].end = Some(End { kind: EndKind::Quiet, pos: self.pos, time: self.now, to: 0 });
+                self.end_quiet(i, self.now);
                 continue;
             }
             let (kind, end, to) = match (&l.agent, open, task) {
@@ -382,10 +328,9 @@ impl Graph {
                 _ => l.name.clone(),
             };
             self.event(i, kind, &text);
-            self.lanes[i].queue.clear();
-            self.lanes[i].end = Some(End { kind: end, pos: self.pos, time: self.now, to });
+            self.lanes[i].end = Some(End { kind: end, pos: self.tail, time: self.now, to });
             if kind == EvKind::Done {
-                self.pulses.push((self.pos, self.now));
+                self.pulses.push((self.tail, self.now));
             }
         }
     }
@@ -400,29 +345,29 @@ impl Graph {
             i
         });
         self.lanes[i].name = name(t);
-        let new = t.pushed.saturating_sub(self.lanes[i].seen).min(QUEUE);
+        let new = t.pushed.saturating_sub(self.lanes[i].seen).min(BURST);
         self.lanes[i].seen = t.pushed;
         for n in if new > 0 { news(t, new) } else { Vec::new() } {
             match n {
-                News::Tool(kind, s) => self.lanes[i].queue.push_back((kind, s, false)),
-                News::You(s) => self.lanes[i].queue.push_back((EvKind::You, s, false)),
+                News::Tool(kind, s) => self.event(i, kind, &s),
+                News::You(s) => self.event(i, EvKind::You, &s),
                 News::Failed => self.fail(i),
             }
         }
-        self.land(i);
-        if self.lanes[i].queue.is_empty() && self.lanes[i].state() != (t.column, t.need) {
-            self.lanes[i].marks.push((self.pos, t.column, t.need));
+        if self.lanes[i].state() != (t.column, t.need) {
             if t.column == Column::NeedsYou {
                 self.event(i, EvKind::State(t.need), &t.title);
             }
+            self.lanes[i].marks.push((self.tail, t.column, t.need));
         }
         for a in &t.agents {
             let sub = |l: &Lane| l.task == t.id && l.agent.as_ref() == Some(&a.id) && l.end.is_none();
             if let Some(s) = self.lanes.iter().position(sub) {
-                let new = a.steps.iter().skip(self.lanes[s].seen).map(|l| tool_call(l)).map(|(k, s)| (k, s, false));
-                self.lanes[s].queue.extend(new);
+                let skip = self.lanes[s].seen.max(a.steps.len().saturating_sub(BURST));
+                for (kind, text) in a.steps.iter().skip(skip).map(|l| tool_call(l)) {
+                    self.event(s, kind, &text);
+                }
                 self.lanes[s].seen = a.steps.len();
-                self.land(s);
             } else if a.state == AgentState::Running {
                 let s =
                     self.new_lane(t, Some(a.id.clone()), a.description.clone(), self.free_slot(), self.lanes[i].slot);
@@ -432,176 +377,94 @@ impl Graph {
         }
     }
 
-    /// Puts the next dots of a lane on the graph, each with some room to the one before it.
-    fn land(&mut self, lane: usize) {
-        let l = &mut self.lanes[lane];
-        let drop = l.queue.len().saturating_sub(QUEUE);
-        l.queue.drain(..drop);
-        while let Some(next) = self.lanes[lane].queue.front() {
-            if next.0 != EvKind::You && self.pos - self.lanes[lane].landed < DOT_GAP {
-                break;
-            }
-            let Some((kind, text, failed)) = self.lanes[lane].queue.pop_front() else { break };
-            self.event(lane, kind, &text);
-            if let Some(e) = self.evs.last_mut() {
-                e.failed = failed;
-            }
-        }
-    }
-
     /// Marks the lane's last tool call as failed.
     fn fail(&mut self, lane: usize) {
-        let l = &mut self.lanes[lane];
-        if let Some(c) = l.queue.iter_mut().rev().find(|c| c.0 != EvKind::You) {
-            c.2 = true;
-        } else if let Some(e) = self.evs.iter_mut().rev().find(|e| Some(e.id) == l.call) {
+        let call = self.lanes[lane].call;
+        if let Some(e) = self.evs.iter_mut().rev().find(|e| Some(e.id) == call) {
             e.failed = true;
         }
     }
 
-    fn place_labels(&mut self, k: f32) {
-        let mut prev = f32::NEG_INFINITY;
-        for e in self.evs.iter_mut().rev().filter(|e| e.label && e.gone.is_none()) {
-            let want = (self.pos - e.pos) as f32;
-            e.dy += ((prev + ROW - want).max(0.0) - e.dy) * k;
-            let limit = if matches!(e.kind, EvKind::File | EvKind::Call | EvKind::Back) { 3.0 } else { 8.0 };
-            if e.dy > limit * ROW {
-                e.gone = Some(self.now);
-                continue;
-            }
-            prev = want + e.dy;
-        }
-    }
-
-    /// Fills the graph from the cards, so it never starts empty. The log has no times, so file
-    /// changes spread between a card's start and its last change. The other calls fill the room between them.
+    /// Fills the graph from the cards, so it never starts empty. The log has no times, so a card's rows
+    /// spread between its start and its last change, at most 40 seconds apart.
     fn seed(&mut self, tasks: &[&Task]) {
-        *self = Graph {
-            now: self.now,
-            rows: self.rows,
-            lane_w: self.lane_w,
-            head: self.head,
-            shown: self.shown,
-            ids: self.ids,
-            ..Default::default()
-        };
         self.started = true;
-        self.last = f64::NEG_INFINITY;
-        let of = |c: Column| {
-            let mut v: Vec<&Task> =
-                tasks.iter().copied().filter(|t| t.column == c && (c == Column::Done || !quiet(t))).collect();
-            v.sort_by_key(|t| (t.entered, t.id));
-            v
-        };
-        let (waiting, working, mut done) = (of(Column::NeedsYou), of(Column::Working), of(Column::Done));
-        done.sort_by_key(|t| Reverse(t.entered));
-        done.truncate(3);
-        let open = waiting.len() + working.len();
-        let left = self.rows.saturating_sub(open + done.len());
-        let per_working = (left / working.len().max(1)).clamp(1, 8);
-        let left = left.saturating_sub(per_working * working.len() + open);
-        let per_waiting = (left / waiting.len().max(1)).min(3);
         let mut items: Vec<(i64, usize, EvKind, String, bool)> = Vec::new();
-        // Per lane: the calls after its newest label, then after the one before it, and so on.
-        let mut between: Vec<Vec<Vec<(EvKind, bool)>>> = Vec::new();
-        for (n, t) in waiting.iter().chain(&working).chain(&done).enumerate() {
-            let slot = if t.column == Column::Done { self.slots() + 1 } else { n + 1 };
-            let i = self.new_lane(t, None, name(t), slot, 0);
-            let l = &mut self.lanes[i];
-            (l.born, l.born_time, l.seen) = (LONG_AGO, self.now - 60.0, t.pushed);
-            if t.column != Column::Done {
-                items.push((t.created, i, EvKind::Fork, t.title.clone(), false));
+        for (n, t) in tasks.iter().enumerate() {
+            let end = if t.column == Column::Working { t.updated } else { t.entered };
+            let mut calls: Vec<(EvKind, String, bool)> = Vec::new();
+            let mut failed = false;
+            for x in news(t, usize::MAX).into_iter().rev() {
+                match x {
+                    News::Failed => failed = true,
+                    News::Tool(kind, s) => calls.push((kind, s, std::mem::take(&mut failed))),
+                    News::You(s) => calls.push((EvKind::You, s, false)),
+                }
+                if calls.len() == self.rows {
+                    break;
+                }
             }
-            let (end, per) = match t.column {
-                Column::Working => (t.updated, per_working),
-                Column::NeedsYou => (t.entered, per_waiting),
-                Column::Done => (t.entered, 0),
-            };
+            let gap = ((end - t.created) / (calls.len() as i64 + 1)).clamp(0, 40);
+            items.push((t.created.min(end), n, EvKind::Fork, t.title.clone(), false));
+            for (back, (kind, s, failed)) in calls.into_iter().enumerate().rev() {
+                items.push((end - gap * (back as i64 + 1), n, kind, s, failed));
+            }
             match t.column {
                 Column::Working => {}
-                Column::NeedsYou => items.push((end, i, EvKind::State(t.need), t.title.clone(), false)),
-                Column::Done => items.push((end, i, EvKind::Done, t.title.clone(), false)),
+                Column::NeedsYou => items.push((end, n, EvKind::State(t.need), t.title.clone(), false)),
+                Column::Done => items.push((end, n, EvKind::Done, t.title.clone(), false)),
             }
-            let gap = ((end - t.created) / (per as i64 + 2)).clamp(0, 40);
-            let mut failed = false;
-            let mut back = 0;
-            let mut calls = vec![Vec::new()];
-            for n in news(t, usize::MAX).into_iter().rev() {
-                let (kind, s) = match n {
-                    News::Failed => {
-                        failed = true;
-                        continue;
-                    }
-                    News::Tool(kind, s) => (kind, s),
-                    News::You(s) => (EvKind::You, s),
-                };
-                let failed = std::mem::take(&mut failed) && kind != EvKind::You;
-                if kind == EvKind::Call || (back == per && kind == EvKind::File) {
-                    if let Some(v) = calls.last_mut() {
-                        v.push((kind, failed));
-                    }
-                } else if back < per {
-                    back += 1;
-                    items.push((end - gap * back as i64, i, kind, s, failed));
-                    calls.push(Vec::new());
-                }
-            }
-            between.push(calls);
         }
         items.sort_by_key(|x| x.0);
-        let skip = items.len().saturating_sub(self.rows);
-        let kept = items.len() - skip;
-        for i in 0..self.lanes.len() {
-            let t = tasks.iter().find(|t| t.id == self.lanes[i].task);
-            if let Some(t) = t.filter(|t| t.column == Column::NeedsYou) {
-                self.lanes[i].marks[0] = (LONG_AGO, t.column, t.need);
+        items.drain(..items.len().saturating_sub(self.rows));
+
+        let past = self.now - 60.0;
+        let open = |t: &Task| t.column != Column::Done && !quiet(t);
+        let mut lanes = vec![None; tasks.len()];
+        for (n, t) in tasks.iter().enumerate() {
+            if open(t) || items.iter().any(|x| x.1 == n) {
+                let i = self.new_lane(t, None, name(t), 0, 0);
+                let l = &mut self.lanes[i];
+                (l.born_time, l.seen) = (past, t.pushed);
+                if t.column == Column::NeedsYou {
+                    l.marks[0] = (LONG_AGO, t.column, t.need);
+                }
+                lanes[n] = Some(i);
             }
         }
-        for (n, (_, i, kind, text, failed)) in items.into_iter().skip(skip).enumerate() {
-            let back = kept - n;
-            let pos = -(back as f64 * ROW as f64 + (back * 5 % 7) as f64);
+        self.tail = self.pos - items.len() as f64 * ROW as f64;
+        for (_, n, kind, text, failed) in items {
+            let Some(i) = lanes[n] else { continue };
             self.event(i, kind, &text);
-            let Some(e) = self.evs.last_mut() else { continue };
-            (e.pos, e.time, e.failed, e.label) = (pos, self.now - 60.0, failed, true);
+            if let Some(e) = self.evs.last_mut() {
+                (e.time, e.failed) = (past, failed);
+            }
             let l = &mut self.lanes[i];
             match kind {
-                EvKind::Fork => l.born = pos,
                 EvKind::State(need) => {
-                    l.marks = vec![(LONG_AGO, Column::Working, Need::None), (pos, Column::NeedsYou, need)];
+                    l.marks = vec![(LONG_AGO, Column::Working, Need::None), (self.tail, Column::NeedsYou, need)];
                 }
-                EvKind::Done => l.end = Some(End { kind: EndKind::Merged, pos, time: self.now - 60.0, to: 0 }),
+                EvKind::Done => l.end = Some(End { kind: EndKind::Merged, pos: self.tail, time: past, to: 0 }),
                 _ => {}
             }
         }
-        let bottom = -((self.rows + 2) as f64 * ROW as f64);
-        for (i, calls) in between.into_iter().enumerate() {
-            let key = self.lanes[i].key;
-            let mut at: Vec<f64> =
-                self.evs.iter().rev().filter(|e| e.lane == key && e.kind != EvKind::Fork).map(|e| e.pos).collect();
-            if self.lanes[i].state().0 == Column::Working && self.lanes[i].end.is_none() {
-                at.insert(0, 0.0);
+        for (n, t) in tasks.iter().enumerate() {
+            if let Some(i) = lanes[n].filter(|_| t.column != Column::Done && quiet(t)) {
+                self.end_quiet(i, past);
             }
-            at.push(self.lanes[i].born.max(bottom));
-            for (room, calls) in at.windows(2).zip(calls) {
-                let mut pos = room[0];
-                for (n, (kind, failed)) in calls.into_iter().enumerate() {
-                    // Uneven steps, like calls that came in over time.
-                    pos -= DOT_GAP + ((n * 5 + i * 3) % 7) as f64;
-                    if pos < room[1] + DOT_GAP {
-                        break;
-                    }
-                    self.event(i, kind, "");
-                    let Some(e) = self.evs.last_mut() else { break };
-                    (e.pos, e.time, e.failed, e.label) = (pos, self.now - 60.0, failed, false);
-                }
-            }
-            self.lanes[i].call = None;
         }
-        // A done card older than what fits has no lane to show.
-        let shown: Vec<u64> = done.iter().map(|t| t.id).collect();
-        self.lanes.retain(|l| l.end.is_some() || !shown.contains(&l.task));
-        self.last = f64::NEG_INFINITY;
-        self.place_labels(1.0);
+        // Lanes that end before another one forks share its slot. Open lanes sit closest to main.
+        let end = |l: &Lane| l.end.as_ref().map_or(f64::INFINITY, |e| e.pos);
+        self.lanes.sort_by(|a, b| a.born.total_cmp(&b.born).then(end(b).total_cmp(&end(a))));
+        let mut ends: Vec<f64> = Vec::new();
+        for l in &mut self.lanes {
+            let s = ends.iter().position(|e| e + (ROW as f64) < l.born).unwrap_or(ends.len());
+            if s == ends.len() {
+                ends.push(0.0);
+            }
+            ends[s] = end(l);
+            (l.slot, l.at) = (s + 1, (s + 1) as f32);
+        }
     }
 }
 
@@ -642,9 +505,9 @@ mod tests {
         t.push_script("Bash  cargo test");
         t.push(Kind::Error, "Exit code 1");
         run(&mut g, &[&other, &t]);
-        let calls: Vec<&Ev> = g.evs.iter().filter(|e| matches!(e.kind, EvKind::File | EvKind::Call)).collect();
-        assert!(calls.windows(2).all(|w| w[1].pos - w[0].pos >= DOT_GAP));
-        let calls: Vec<(&str, bool)> = calls.iter().map(|e| (e.text.as_str(), e.failed)).collect();
+        assert!(g.evs.windows(2).all(|w| w[1].pos - w[0].pos == ROW as f64));
+        let calls = g.evs.iter().filter(|e| matches!(e.kind, EvKind::File | EvKind::Call));
+        let calls: Vec<(&str, bool)> = calls.map(|e| (e.text.as_str(), e.failed)).collect();
         assert_eq!(
             calls,
             [("cargo test", false), ("views/board.rs", true), ("src/app.rs", false), ("cargo test", true)]
@@ -665,23 +528,40 @@ mod tests {
     }
 
     #[test]
-    fn the_graph_goes_on_while_it_is_not_drawn() {
+    fn only_news_moves_the_graph() {
         let mut g = Graph { rows: 40, ..Default::default() };
         let mut t = task(1, Column::Working, Need::None);
         g.tick(1.0, &[&t]);
-        t.push_script("Edit  src/app.rs");
         run(&mut g, &[&t]);
-        let (at, first) = (g.pos, g.evs.last().map(|e| e.id));
+        let at = g.pos;
+        run(&mut g, &[&t]);
+        assert_eq!(g.pos, at);
         t.push_script("Read  src/a.rs");
         t.push_script("Read  src/b.rs");
         g.tick(g.now + 20.0, &[&t]);
-        assert!(g.pos - at > 200.0);
-        assert!(g.evs.iter().any(|e| Some(e.id) == first));
-        assert_eq!(kinds(&g, 1), [EvKind::Fork, EvKind::File, EvKind::Call, EvKind::Call]);
+        run(&mut g, &[&t]);
+        assert_eq!(g.pos - at, 2.0 * ROW as f64);
+        assert!(kinds(&g, 1).ends_with(&[EvKind::Call, EvKind::Call]));
     }
 
     #[test]
-    fn a_quiet_chat_leaves_and_comes_back() {
+    fn a_restart_fills_the_graph_from_the_logs() {
+        let mut done = task(1, Column::Done, Need::None);
+        let mut old = task(2, Column::NeedsYou, Need::Review);
+        for t in [&mut done, &mut old] {
+            (0..30).for_each(|_| t.push_script("Edit  src/app.rs"));
+        }
+        for at in [&mut old.created, &mut old.updated, &mut old.entered] {
+            *at -= 2 * QUIET;
+        }
+        let mut g = Graph { rows: 40, ..Default::default() };
+        g.tick(1.0, &[&done, &old]);
+        assert_eq!((g.evs.len(), g.evs.last().map(|e| e.pos)), (40, Some(g.pos)));
+        assert!(g.lanes.iter().all(|l| l.end.is_some()));
+    }
+
+    #[test]
+    fn a_quiet_chat_ends_and_forks_again() {
         let mut g = Graph { rows: 40, ..Default::default() };
         let (mut a, b) = (task(1, Column::NeedsYou, Need::Question), task(2, Column::NeedsYou, Need::Question));
         g.tick(1.0, &[&a, &b]);
@@ -690,12 +570,13 @@ mod tests {
         g.tick(1.1, &[&a, &b]);
         assert!(g.lane(1).is_none());
         g.tick(1.2 + FADE, &[&a, &b]);
-        assert_eq!(kinds(&g, 1), []);
-        assert_eq!(g.lane(2).map(|l| l.slot), Some(1));
+        let before = kinds(&g, 1);
+        assert_eq!(before.last(), Some(&EvKind::State(Need::Question)));
 
         a.set(Column::Working, Need::None, "");
         g.tick(1.3 + FADE, &[&a, &b]);
-        assert_eq!(g.lane(1).map(|l| l.slot), Some(2));
+        assert!(g.lane(1).is_some());
+        assert_eq!(kinds(&g, 1), [before, vec![EvKind::Fork]].concat());
     }
 
     #[test]

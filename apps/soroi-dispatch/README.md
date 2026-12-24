@@ -116,10 +116,11 @@ works: a column changes order only when a card comes in or goes out.
 ## Live graph
 
 `v` on the board, or a click on Graph over the Done column, swaps the done cards for a live git graph.
-Every open task is a branch that forks from main. Each tool call lands on it as a dot, also each call inside a
-Code Mode script. A file that Claude changes with Edit or Write is a big dot, and reads, commands and the rest are
-small ones. A red ring marks a call that failed. A chat with no news for an hour leaves the graph, also when it
-waits for you, and comes back when it goes on. A branch turns to a thin line in the color of the card when the
+Every open task is a branch that forks from main. Each tool call adds a row on top with a dot on its branch, also
+each call inside a Code Mode script, and pushes the older rows down. With no news the graph stands still. A file
+that Claude changes with Edit or Write is a big dot, and reads, commands and the rest are small ones. A red ring
+marks a call that failed. The branch of a chat with no news for an hour ends, also when it waits for you, and the
+chat forks again when it goes on. A branch turns to a thin line in the color of the card when the
 task waits for you, and it merges into main when you mark the task done. Sub-agents are branches of their task.
 The gold dot is you: it sits on the selected card's branch. A click on a branch or a line of text selects the
 card and a double click opens it.

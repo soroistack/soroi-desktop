@@ -1,8 +1,6 @@
 //! The Done column as a live graph, like the one on kaarel.dev: branches grow upwards while Claude works.
 
-use eframe::egui::{
-    self, Align2, Color32, CursorIcon, Id, Mesh, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, pos2, vec2,
-};
+use eframe::egui::{Align2, Color32, CursorIcon, Id, Mesh, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, pos2, vec2};
 
 use super::color_of;
 use crate::app::App;
@@ -32,10 +30,6 @@ fn curve(a: Pos2, b: Pos2) -> Vec<Pos2> {
         .collect()
 }
 
-fn curve_h(dx: f32) -> f32 {
-    (12.0 + dx.abs() * 0.5).clamp(16.0, 56.0)
-}
-
 struct Draw<'a> {
     p: Painter,
     t: &'a Theme,
@@ -62,17 +56,17 @@ impl Draw<'_> {
         self.x(lane.map_or(slot as f32, |l| l.at))
     }
 
-    /// A painter for one lane's parts. They fade out together when its chat goes quiet.
-    fn painter_of(&self, l: Option<&Lane>) -> Painter {
+    /// A painter for the top of a lane. It fades out when its chat goes quiet.
+    fn painter_of(&self, l: &Lane) -> Painter {
         let mut p = self.p.clone();
-        if let Some(e) = l.and_then(|l| l.end.as_ref()).filter(|e| e.kind == EndKind::Quiet) {
+        if let Some(e) = l.end.as_ref().filter(|e| e.kind == EndKind::Quiet) {
             p.multiply_opacity(1.0 - ramp(self.g.now - e.time, FADE));
         }
         p
     }
 
     fn y(&self, pos: f64) -> f32 {
-        (self.top + (self.g.pos - pos) as f32).min(self.bottom + 80.0)
+        (self.top + ROW + (self.g.pos - pos) as f32).clamp(self.top, self.bottom + 80.0)
     }
 
     fn tint(&self, lane: &Lane) -> Color32 {
@@ -88,7 +82,7 @@ impl Draw<'_> {
         let start = self.y(l.born);
         let mut pts = if start < self.bottom {
             let from = self.slot_x(l.from);
-            curve(pos2(from, start + curve_h(x - from)), pos2(x, start))
+            curve(pos2(from, start + ROW), pos2(x, start))
         } else {
             vec![pos2(x, self.bottom + 10.0)]
         };
@@ -117,6 +111,8 @@ impl Draw<'_> {
             }
             return;
         }
+        // A quiet lane stops at its last row.
+        let top = l.end.as_ref().map_or(self.top, |e| self.y(e.pos));
         let glow = if selected { 0.3 } else { 0.0 };
         // The fork's curve, then one straight piece per state.
         let bend = pts.len() - 1;
@@ -130,7 +126,7 @@ impl Draw<'_> {
         }
         let mut from = start.min(self.bottom + 10.0);
         for (i, m) in l.marks.iter().enumerate() {
-            let to = l.marks.get(i + 1).map_or(self.top, |n| self.y(n.0));
+            let to = l.marks.get(i + 1).map_or(top, |n| self.y(n.0));
             let seg = [pos2(x, from), pos2(x, to.min(from))];
             let (c, a) = color(m.1, m.2);
             let halo = glow + if m.1 == Column::Working { 0.14 } else { 0.0 };
@@ -140,13 +136,17 @@ impl Draw<'_> {
             self.p.line_segment(seg, (1.4, c.gamma_multiply(a + glow)));
             from = to.min(from);
         }
+        if l.end.is_some() {
+            let (c, a) = l.marks.last().map_or((tint, 0.75), |m| color(m.1, m.2));
+            self.painter_of(l).line_segment([pos2(x, top), pos2(x, self.top)], (1.4, c.gamma_multiply(a)));
+        }
     }
 
     /// Where a merged lane bends into the one it goes back to.
     fn bend(&self, l: &Lane, e: &End) -> Vec<Pos2> {
         let (x, y, to) = (self.x(l.at), self.y(e.pos), self.slot_x(e.to));
-        // The bend grows as the graph scrolls, so a merge flows out of the top.
-        let h = curve_h(to - x).min(4.0 + (self.g.pos - e.pos) as f32).min((self.y(l.born) - y).max(2.0));
+        // The bend grows as its row comes in, so a merge flows out of the top.
+        let h = ROW.min(4.0 + y - self.top).min((self.y(l.born) - y).max(2.0));
         curve(pos2(x, y + h), pos2(to, y))
     }
 
@@ -172,18 +172,13 @@ impl Draw<'_> {
         }
     }
 
-    /// A done task's dot is on main, the rest are on their lane.
+    /// The dot of work that merged is on the lane it went to, the rest are on their own.
     fn ev_x(&self, e: &Ev, lane: Option<&Lane>) -> f32 {
-        let Some(l) = lane.filter(|_| e.kind != EvKind::Done) else { return self.x(0.0) };
-        if let Some(end) = l.end.as_ref().filter(|x| x.kind == EndKind::Merged && e.kind != EvKind::Back) {
-            let y = self.y(e.pos);
-            let on =
-                |w: &[Pos2]| (w[1].y..=w[0].y).contains(&y).then(|| egui::remap(y, w[0].y..=w[1].y, w[0].x..=w[1].x));
-            if let Some(x) = self.bend(l, end).windows(2).find_map(on) {
-                return x;
-            }
+        let Some(l) = lane else { return self.x(0.0) };
+        match &l.end {
+            Some(end) if matches!(e.kind, EvKind::Done | EvKind::Back) => self.slot_x(end.to),
+            _ => self.x(l.at),
         }
-        self.x(l.at)
     }
 
     fn dot(&self, e: &Ev, lane: Option<&Lane>) {
@@ -244,20 +239,19 @@ impl Draw<'_> {
     /// Returns the label's row for the mouse.
     fn label(&self, e: &Ev, lane: Option<&Lane>, on: bool) -> Option<Rect> {
         let t = self.t;
-        let y = self.y(e.pos) + e.dy;
-        if !e.label || self.right - self.text_x < 70.0 || y > self.bottom + ROW {
+        let y = self.y(e.pos);
+        if self.right - self.text_x < 70.0 || y > self.bottom + ROW {
             return None;
         }
         let age = self.g.now - e.time;
-        let a = ramp(age, 0.35) * e.gone.map_or(1.0, |at| 1.0 - ramp(self.g.now - at, 0.3));
+        let a = ((y - self.top) / ROW).min(1.0);
         if a <= 0.0 {
             return None;
         }
-        let from = pos2(self.ev_x(e, lane) + 7.0, self.y(e.pos));
+        let from = pos2(self.ev_x(e, lane) + 7.0, y);
         let fresh = 1.0 - ramp(age - 1.5, 2.5);
         let line = t.muted.gamma_multiply(a * (0.1 + 0.2 * fresh));
-        let mid = pos2(self.text_x - 16.0, from.y);
-        self.p.add(Shape::line(vec![from, mid, pos2(self.text_x - 5.0, y)], Stroke::new(1.0, line)));
+        self.p.line_segment([from, pos2(self.text_x - 5.0, y)], (1.0, line));
 
         let row = Rect::from_min_max(pos2(self.text_x, y - ROW / 2.0), pos2(self.right, y + ROW / 2.0));
         let wide = row.width() >= 230.0;
@@ -406,25 +400,23 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, body: Rect, fill: Color32) ->
         bg,
         k: (g.lane_w / 20.0).clamp(0.7, 1.0),
     };
-    let faded = |l: Option<&Lane>| Draw { p: d.painter_of(l), ..d };
     let lane_of = |key: u64| g.lanes.iter().find(|l| l.key == key);
     for l in &g.lanes {
-        faded(Some(l)).lane_line(l, app.selected == Some(l.task));
+        d.lane_line(l, app.selected == Some(l.task));
     }
     d.main_line();
     for e in &g.evs {
-        let l = lane_of(e.lane);
-        faded(l).dot(e, l);
+        d.dot(e, lane_of(e.lane));
     }
     for l in g.lanes.iter().filter(|l| l.end.as_ref().is_none_or(|e| e.kind == EndKind::Quiet)) {
-        faded(Some(l)).lane_head(l);
+        Draw { p: d.painter_of(l), ..d }.lane_head(l);
     }
     d.you(head_x, g.head.2);
     let mouse = resp.hover_pos();
     let mut hover = None;
     for e in g.evs.iter().rev() {
         let l = lane_of(e.lane);
-        if let Some(row) = faded(l).label(e, l, app.selected == Some(e.task))
+        if let Some(row) = d.label(e, l, app.selected == Some(e.task))
             && mouse.is_some_and(|m| row.contains(m))
         {
             hover = Some(e.task);
@@ -435,13 +427,13 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, body: Rect, fill: Color32) ->
         hover = g.lanes.iter().find(near).map(|l| l.task);
     }
     // Old rows fade out towards the bottom.
-    let low = Rect::from_min_max(pos2(area.min.x, top + (area.max.y - top) * 0.55), area.max);
+    let low = Rect::from_min_max(pos2(area.min.x, top + (area.max.y - top) * 0.8), area.max);
     fade(&d.p, low, bg.gamma_multiply(0.0), bg);
     if g.lane_w >= 15.0 {
-        parts::text(&d.p, pos2(d.x(0.0) - 6.0, top - 16.0), Align2::LEFT_CENTER, "main", W::SemiBold, 11.0, t.muted);
+        parts::text(&d.p, pos2(d.x(0.0) - 11.0, top - 16.0), Align2::LEFT_CENTER, "main", W::SemiBold, 11.0, t.muted);
     }
 
-    if g.moving(working) || g.settling() {
+    if working > 0 || g.moving() {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
     }
     app.graph = g;
