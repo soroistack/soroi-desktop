@@ -3427,6 +3427,16 @@
   ],
   "standby": [
     {
+      "version": "0.7.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Standby work in narrow windows"
+        }
+      ]
+    },
+    {
       "version": "0.6.0",
       "date": "2026-12-23",
       "changes": [
