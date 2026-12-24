@@ -1899,6 +1899,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.33.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Move the Dispatch live graph only on news, with one row per event like a git graph"
+        }
+      ]
+    },
+    {
       "version": "0.32.1",
       "date": "2026-12-25",
       "changes": [
@@ -4069,7 +4079,7 @@
   "upkeep": [
     {
       "version": "0.16.0",
-      "date": "2026-12-24",
+      "date": "2026-12-25",
       "changes": [
         {
           "kind": "new",
