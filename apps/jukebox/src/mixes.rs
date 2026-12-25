@@ -1,4 +1,4 @@
-//! Mixes: the liked songs in groups that fit together. Each song has a score that lives on this computer.
+//! Mixes: the liked songs and the songs of the person's playlists, in groups that fit together. Each song has a score that lives on this computer.
 //! A song that plays to the end rises, a skipped one falls, and one with a low score rests until the person wants it back.
 
 use std::collections::{HashMap, HashSet};
@@ -29,11 +29,32 @@ pub struct Song {
     score: i32,
     /// When it last played to the end, or came into the mix. Unix seconds.
     heard: u64,
+    pub liked: bool,
+    /// It is in a playlist of the person, so it stays when it is no longer liked.
+    listed: bool,
+}
+
+/// Where the songs of a sort come from.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Seen {
+    /// The titles of the liked songs, and of the songs in the playlists.
+    pub liked: HashSet<String>,
+    pub listed: HashSet<String>,
+    /// The version of each playlist, by its URI. A playlist with the same version needs no second look.
+    pub lists: HashMap<String, String>,
 }
 
 impl Song {
-    fn new(track: Track) -> Song {
-        Song { track, score: START, heard: now() }
+    fn new(track: Track, seen: &Seen) -> Song {
+        let mut s = Song { track, score: START, heard: now(), liked: false, listed: false };
+        s.mark(seen);
+        s
+    }
+
+    fn mark(&mut self, seen: &Seen) {
+        let title = self.track.title();
+        self.liked |= seen.liked.contains(&title);
+        self.listed |= seen.listed.contains(&title);
     }
 
     fn days(&self) -> u64 {
@@ -79,6 +100,8 @@ impl Mix {
 #[derive(Default)]
 pub struct Mixes {
     pub list: Vec<Mix>,
+    /// The version of each playlist at the last sort.
+    pub lists: HashMap<String, String>,
     /// False for the demo, which writes no files.
     pub keep: bool,
 }
@@ -117,8 +140,10 @@ fn name(songs: &[Track]) -> String {
 impl Mixes {
     pub fn load() -> Mixes {
         let text = path().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
-        let v = serde_json::from_str(&text).unwrap_or_default();
-        Mixes { list: read(&v), keep: true }
+        let v: Value = serde_json::from_str(&text).unwrap_or_default();
+        let lists = v["lists"].as_object().into_iter().flatten();
+        let lists = lists.filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect();
+        Mixes { list: read(&v), lists, keep: true }
     }
 
     pub fn save(&mut self) {
@@ -135,7 +160,7 @@ impl Mixes {
             }
             // Scores take months to grow, so a crash in the middle must not lose them.
             let new = p.with_extension("new");
-            std::fs::write(&new, write(&self.list).to_string())?;
+            std::fs::write(&new, write(&self.list, &self.lists).to_string())?;
             std::fs::rename(new, p)
         };
         if let Err(e) = write() {
@@ -146,13 +171,10 @@ impl Mixes {
 
     pub fn forget(&mut self) {
         self.list.clear();
+        self.lists.clear();
         if let Some(p) = path().filter(|_| self.keep) {
             let _ = std::fs::remove_file(p);
         }
-    }
-
-    pub fn uris(&self) -> HashSet<String> {
-        self.list.iter().flat_map(|m| &m.songs).map(|s| s.track.uri.clone()).collect()
     }
 
     /// The URIs and titles, so that no other release of a song counts as new either.
@@ -171,70 +193,76 @@ impl Mixes {
     }
 
     /// Takes new groups. The songs keep their scores, and a mix that stays much the same keeps its name.
-    pub fn regroup(&mut self, groups: Vec<Vec<Track>>, rest: Vec<Track>) {
+    pub fn regroup(&mut self, groups: Vec<Vec<Track>>, rest: Vec<Track>, seen: Seen) {
         let old = std::mem::take(&mut self.list);
-        let songs: HashMap<&str, &Song> =
-            old.iter().flat_map(|m| &m.songs).map(|s| (s.track.uri.as_str(), s)).collect();
+        let songs: HashMap<String, &Song> = old.iter().flat_map(|m| &m.songs).map(|s| (s.track.title(), s)).collect();
         let fill = |tracks: Vec<Track>| -> Vec<Song> {
-            let keep = |t: Track| match songs.get(t.uri.as_str()) {
-                Some(s) => Song { track: t, ..(*s).clone() },
-                None => Song::new(t),
+            let keep = |t: Track| {
+                let old = songs.get(&t.title());
+                let new = Song::new(t, &seen);
+                old.map_or(new.clone(), |s| Song { score: s.score, heard: s.heard, ..new })
             };
             tracks.into_iter().map(keep).collect()
         };
         for g in groups {
-            let has: HashSet<&str> = g.iter().map(|t| t.uri.as_str()).collect();
-            let same = |m: &&Mix| m.songs.iter().filter(|s| has.contains(s.track.uri.as_str())).count() * 2 > g.len();
+            let has: HashSet<String> = g.iter().map(Track::title).collect();
+            let same = |m: &&Mix| m.songs.iter().filter(|s| has.contains(&s.track.title())).count() * 2 > g.len();
             let name = old.iter().filter(|m| !m.loose).find(same).map_or_else(|| name(&g), |m| m.name.clone());
             self.list.push(Mix { name, songs: fill(g), loose: false });
         }
         if !rest.is_empty() {
             self.list.push(Mix { name: "Fits no mix yet".into(), songs: fill(rest), loose: true });
         }
+        self.lists = seen.lists;
         self.save();
     }
 
     /// Adds new songs, each to its mix. Returns the name of the mix the last one went to.
-    pub fn add(&mut self, songs: Vec<(Option<usize>, Track)>) -> String {
-        let known = self.uris();
+    pub fn add(&mut self, songs: Vec<(Option<usize>, Track)>, seen: Seen) -> String {
+        self.list.iter_mut().flat_map(|m| &mut m.songs).for_each(|s| s.mark(&seen));
+        let known = self.known();
         let mut to = 0;
-        for (i, t) in songs.into_iter().filter(|(_, t)| !known.contains(&t.uri)) {
+        for (i, t) in songs.into_iter().filter(|(_, t)| !known.contains(&t.title())) {
             let loose = self.list.iter().position(|m| m.loose);
             to = i.filter(|i| *i < self.list.len()).or(loose).unwrap_or_else(|| {
                 self.list.push(Mix { name: "Fits no mix yet".into(), songs: Vec::new(), loose: true });
                 self.list.len() - 1
             });
-            self.list[to].songs.push(Song::new(t));
+            self.list[to].songs.push(Song::new(t, &seen));
         }
+        self.lists = seen.lists;
         self.save();
         self.list.get(to).map_or(String::new(), |m| m.name.clone())
     }
 
-    /// Returns whether the song was there.
-    pub fn remove(&mut self, uri: &str) -> bool {
-        let had = self.song(uri).is_some();
-        if had {
-            self.list.iter_mut().for_each(|m| m.songs.retain(|s| s.track.uri != uri));
-            self.save();
-        }
-        had
+    /// The song is liked now, or no longer. Without a like it stays only when a playlist has it.
+    /// Returns whether that changed a mix.
+    pub fn like(&mut self, uri: &str, on: bool) -> bool {
+        let mut songs = self.list.iter_mut().flat_map(|m| &mut m.songs);
+        let Some(s) = songs.find(|s| s.track.uri == uri).filter(|s| s.liked != on) else { return false };
+        s.liked = on;
+        self.list.iter_mut().for_each(|m| m.songs.retain(|s| s.liked || s.listed));
+        self.save();
+        true
     }
 
-    fn song(&mut self, uri: &str) -> Option<&mut Song> {
-        self.list.iter_mut().flat_map(|m| &mut m.songs).find(|s| s.track.uri == uri)
+    /// The song of a mix, also when another release of it plays.
+    fn song(&mut self, t: &Track) -> Option<&mut Song> {
+        let title = t.title();
+        self.list.iter_mut().flat_map(|m| &mut m.songs).find(|s| s.track.uri == t.uri || s.track.title() == title)
     }
 
     /// The song played to the end.
-    pub fn played(&mut self, uri: &str) {
-        if let Some(s) = self.song(uri) {
+    pub fn played(&mut self, t: &Track) {
+        if let Some(s) = self.song(t) {
             (s.score, s.heard) = ((s.score().max(RESTS) + PLAYED).min(100), now());
             self.save();
         }
     }
 
     /// The person pressed Next at `ms`. Returns whether the song goes to rest because of it.
-    pub fn skipped(&mut self, uri: &str, ms: u64) -> bool {
-        let Some(s) = self.song(uri) else { return false };
+    pub fn skipped(&mut self, t: &Track, ms: u64) -> bool {
+        let Some(s) = self.song(t) else { return false };
         let awake = !s.rests();
         s.score = (s.score + if ms < EARLY_MS { SKIPPED_EARLY } else { SKIPPED_LATE }).max(0);
         let out = awake && s.rests();
@@ -243,8 +271,8 @@ impl Mixes {
     }
 
     /// Takes a song out of the mix, or brings a resting one back. Returns whether it rests now.
-    pub fn toggle_rest(&mut self, uri: &str) -> bool {
-        let Some(s) = self.song(uri) else { return false };
+    pub fn toggle_rest(&mut self, t: &Track) -> bool {
+        let Some(s) = self.song(t) else { return false };
         let rest = !s.rests();
         (s.score, s.heard) = (if rest { 0 } else { START }, now());
         self.save();
@@ -260,17 +288,18 @@ impl Mixes {
     }
 }
 
-fn write(list: &[Mix]) -> Value {
+fn write(list: &[Mix], lists: &HashMap<String, String>) -> Value {
     let song = |s: &Song| {
         let t = &s.track;
         json!({
             "uri": t.uri, "name": t.name, "artists": t.artists, "artist": t.artist, "album": t.album, "ms": t.ms,
-            "art": [t.art.small, t.art.mid, t.art.large], "score": s.score, "heard": s.heard
+            "art": [t.art.small, t.art.mid, t.art.large], "score": s.score, "heard": s.heard,
+            "liked": s.liked, "listed": s.listed
         })
     };
     let mix =
         |m: &Mix| json!({ "name": m.name, "loose": m.loose, "songs": m.songs.iter().map(song).collect::<Vec<_>>() });
-    json!({ "mixes": list.iter().map(mix).collect::<Vec<_>>() })
+    json!({ "mixes": list.iter().map(mix).collect::<Vec<_>>(), "lists": lists })
 }
 
 fn read(v: &Value) -> Vec<Mix> {
@@ -290,6 +319,9 @@ fn read(v: &Value) -> Vec<Mix> {
             },
             score: v["score"].as_i64().unwrap_or(START as i64) as i32,
             heard: v["heard"].as_u64().unwrap_or(0),
+            // The first version had only liked songs, and did not write this down.
+            liked: v["liked"] != false,
+            listed: v["listed"] == true,
         })
     };
     let mix = |v: &Value| Mix {
@@ -305,49 +337,73 @@ mod tests {
     use super::*;
 
     fn song(uri: &str, artist: &str) -> Track {
-        Track { uri: uri.into(), artist: artist.into(), ms: 200_000, ..Default::default() }
+        Track { uri: uri.into(), name: uri.into(), artist: artist.into(), ms: 200_000, ..Default::default() }
+    }
+
+    fn liked(songs: &[Track]) -> Seen {
+        Seen { liked: songs.iter().map(Track::title).collect(), ..Default::default() }
     }
 
     fn mixes() -> Mixes {
         let mut m = Mixes::default();
-        m.regroup(vec![vec![song("a", "Kiln"), song("b", "Kiln"), song("c", "Orbit")]], vec![song("d", "Fern")]);
+        let (group, rest) = (vec![song("a", "Kiln"), song("b", "Kiln"), song("c", "Orbit")], vec![song("d", "Fern")]);
+        let seen = liked(&[group.clone(), rest.clone()].concat());
+        m.regroup(vec![group], rest, seen);
         m
     }
 
     #[test]
     fn three_early_skips_send_a_song_to_rest_and_it_can_come_back() {
-        let mut m = mixes();
+        let (mut m, a) = (mixes(), song("a", "Kiln"));
         assert_eq!(m.list[0].name, "Kiln & Orbit");
-        assert!(!m.skipped("a", 5_000) && !m.skipped("a", 5_000));
-        assert!(m.skipped("a", 5_000));
+        assert!(!m.skipped(&a, 5_000) && !m.skipped(&a, 5_000));
+        assert!(m.skipped(&a, 5_000));
         assert_eq!((m.list[0].resting(), m.list[0].songs[2].track.uri.as_str()), (1, "a"));
         assert!(m.list[0].order().iter().all(|t| t.uri != "a"));
-        assert!(!m.toggle_rest("a"));
+        assert!(!m.toggle_rest(&a));
         assert_eq!(m.list[0].order().len(), 3);
     }
 
     #[test]
     fn time_lowers_a_score_and_a_listen_stops_that() {
-        let mut m = mixes();
-        m.played("b");
+        let (mut m, b) = (mixes(), song("b", "Kiln"));
+        m.played(&b);
         assert_eq!(m.list[0].songs[0].score(), 60);
-        let s = m.song("b").unwrap();
+        let s = m.song(&b).unwrap();
         s.heard -= 29 * DAY;
         assert_eq!(s.score(), 60);
         s.heard -= 200 * DAY;
         assert!(s.rests());
-        m.played("b");
-        assert_eq!(m.song("b").unwrap().score(), 30);
+        m.played(&b);
+        assert_eq!(m.song(&b).unwrap().score(), 30);
     }
 
     #[test]
     fn a_new_sort_keeps_scores_and_names_and_the_file_keeps_all() {
         let mut m = mixes();
         m.list[0].name = "Evenings".into();
-        m.played("a");
-        m.regroup(vec![vec![song("a", "Kiln"), song("b", "Kiln"), song("d", "Fern")]], vec![]);
+        m.played(&song("a", "Kiln"));
+        // Another release of the song has another URI.
+        let again = Track { uri: "a2".into(), ..song("a", "Kiln") };
+        let group = vec![again, song("b", "Kiln"), song("d", "Fern")];
+        let seen = liked(&group);
+        m.regroup(vec![group], vec![], seen);
         assert_eq!((m.list.len(), m.list[0].name.as_str(), m.list[0].songs[0].score()), (1, "Evenings", 60));
-        assert_eq!(m.add(vec![(Some(0), song("e", "Kiln")), (None, song("f", "New"))]), "Fits no mix yet");
-        assert_eq!(read(&write(&m.list)), m.list);
+        let new = vec![(Some(0), song("e", "Kiln")), (None, song("f", "New")), (Some(0), song("a", "Kiln"))];
+        assert_eq!(m.add(new, Seen::default()), "Fits no mix yet");
+        assert_eq!(m.list[0].songs.len(), 4);
+        assert_eq!(read(&write(&m.list, &m.lists)), m.list);
+    }
+
+    #[test]
+    fn a_song_from_a_playlist_stays_without_a_like() {
+        let mut m = mixes();
+        let listed = HashSet::from([song("a", "Kiln").title(), song("p", "Kiln").title()]);
+        m.add(vec![(Some(0), song("p", "Kiln"))], Seen { listed, ..Default::default() });
+        assert!(m.like("a", false) && m.like("b", false));
+        // Spotify says that a playlist song is not liked each time it plays. That is no news.
+        assert!(!m.like("p", false));
+        let left: HashSet<&str> = m.list[0].songs.iter().map(|s| s.track.uri.as_str()).collect();
+        assert_eq!(left, HashSet::from(["a", "c", "p"]));
     }
 }

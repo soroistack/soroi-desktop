@@ -8,9 +8,9 @@ use crate::model::{Collection, songs};
 use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Theme, W, font};
 
-const HOW: &str = "Jukebox puts your liked songs into mixes that fit together. A song you play to the end gets a higher \
-    score. A song you skip, or do not hear for months, gets a lower one, and at a low score it leaves the mix. It stays in \
-    your liked songs, and nothing changes on Spotify.";
+const HOW: &str = "Jukebox puts your liked songs and the songs of your own playlists into mixes that fit together. A song \
+    you play to the end gets a higher score. A song you skip, or do not hear for months, gets a lower one, and at a low \
+    score it leaves the mix. Nothing changes on Spotify.";
 const PRIVACY: &str = "To find what fits, Jukebox sends the names of your artists, with up to 3 songs each, to ListenBrainz, \
     a free and open music database. It does not send who you are. Your scores stay on this computer.";
 
@@ -18,14 +18,14 @@ const PRIVACY: &str = "To find what fits, Jukebox sends the names of your artist
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     app.home.grid.clear();
     if !app.connected {
-        return connect_hint(ui, t, app, "Connect Spotify to make mixes of your liked songs");
+        return connect_hint(ui, t, app, "Connect Spotify to make mixes of your songs");
     }
     let first = app.mixes.list.is_empty();
     let line = match (&app.sorting, &app.sort_error) {
         (Some(text), _) => format!("{text}\u{2026}"),
         (_, Some(e)) => format!("The sort stopped: {e}"),
-        _ if first => "Your liked songs, sorted by what fits together".into(),
-        _ => "New liked songs go to the right mix by themselves".into(),
+        _ if first => "Your liked songs and playlists, sorted by what fits together".into(),
+        _ => "New songs you like or put in a playlist go to the right mix by themselves".into(),
     };
     title(ui, t, "Mixes", &line);
     if first {
@@ -36,7 +36,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         let again = at(ui, r, "again", Layout::right_to_left(Align::Center), |ui| {
             parts::button(ui, t, "Sort all again", Btn::Secondary, None, None)
         });
-        if again.on_hover_text("Makes the mixes new from all liked songs. Scores stay").clicked() {
+        if again.on_hover_text("Makes the mixes new from all liked songs and playlists. Scores stay").clicked() {
             app.sort(true);
         }
     }
@@ -81,7 +81,7 @@ fn tile(ui: &mut Ui, t: &Theme, app: &mut App, i: usize, x: &Collection, rect: R
 
 fn start(ui: &mut Ui, t: &Theme, app: &mut App) {
     if app.sorting.is_some() {
-        return hint(ui, t, "Sorting your liked songs", "The first time takes about half a second per artist");
+        return hint(ui, t, "Sorting your songs", "The first time takes about half a second per artist");
     }
     ui.add_space(14.0);
     ui.scope(|ui| {
@@ -91,7 +91,7 @@ fn start(ui: &mut Ui, t: &Theme, app: &mut App) {
             ui.label(eframe::egui::RichText::new(s).font(font(W::Medium, 13.0)).color(c).line_height(Some(20.0)));
         }
         ui.add_space(6.0);
-        if parts::button(ui, t, "Sort my liked songs", Btn::Primary, Some(Icon::Bars), None).clicked() {
+        if parts::button(ui, t, "Sort my songs", Btn::Primary, Some(Icon::Bars), None).clicked() {
             app.sort(true);
         }
     });

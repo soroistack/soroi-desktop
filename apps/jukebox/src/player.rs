@@ -1,7 +1,7 @@
 //! The background thread that asks Spotify what plays and sends the commands. With a sign-in it uses the Web API.
 //! Without one, or when the Web API refuses, it uses the Spotify client on this computer.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
@@ -9,6 +9,7 @@ use eframe::egui;
 
 use crate::api::{self, Api, Error};
 use crate::local::Local;
+use crate::mixes::Seen;
 use crate::model::{Cmd, Event, LIKED, Now, Shelf, Start, Track};
 use crate::{near, sound};
 
@@ -240,33 +241,83 @@ fn home(api: &Api, out: &Out) -> api::Result<()> {
     Ok(())
 }
 
-/// Reads the liked songs, newest first, and finds the mix of each new one. Without `all` it stops at a page it knows.
-fn sort(api: &Api, out: &Out, known: &HashSet<String>, mixes: &[Vec<String>], all: bool) -> api::Result<()> {
-    let mut songs: Vec<Track> = Vec::new();
+/// One page of a list. A sort asks for many, so it waits when Spotify wants a short break.
+fn page(api: &Api, key: &str, offset: usize) -> api::Result<(Vec<Track>, usize)> {
+    loop {
+        match api.songs(key, offset) {
+            Err(Error::Wait(s)) if s <= 60 => std::thread::sleep(Duration::from_secs(s + 1)),
+            r => return r,
+        }
+    }
+}
+
+/// What a sort has to do, from `Cmd::Sort`.
+struct Sort<'a> {
+    known: &'a HashSet<String>,
+    mixes: &'a [Vec<String>],
+    lists: &'a HashMap<String, String>,
+    all: bool,
+}
+
+/// Reads the liked songs, newest first, and the person's playlists, and finds the mix of each new song. Without `all`
+/// it stops at a page of liked songs it knows, and leaves out the playlists that did not change.
+fn sort(api: &Api, out: &Out, ask: Sort) -> api::Result<()> {
+    let all = ask.all;
+    let tell = |text: String| out.send(Event::Sorting(text));
+    let real = |t: &Track| t.uri.starts_with("spotify:track:");
+    let is_known = |t: &Track| ask.known.contains(&t.uri) || ask.known.contains(&t.title());
+    let mut seen = Seen::default();
+    let mut found: Vec<Track> = Vec::new();
     let mut offset = 0;
     loop {
-        let (page, total) = api.songs(LIKED, offset)?;
+        let (page, total) = page(api, LIKED, offset)?;
         offset += page.len();
-        let (old, empty) = (page.iter().all(|t| known.contains(&t.uri)), page.is_empty());
-        songs.extend(page.into_iter().filter(|t| t.uri.starts_with("spotify:track:")));
+        let done = page.is_empty() || offset >= total || !all && page.iter().all(is_known);
+        seen.liked.extend(page.iter().map(Track::title));
+        found.extend(page.into_iter().filter(real));
         if all {
-            out.send(Event::Sorting(format!("Reading your liked songs: {offset} of {total}")));
+            tell(format!("Reading your liked songs: {offset} of {total}"));
         }
-        if empty || offset >= total || old && !all {
+        if done {
             break;
         }
     }
-    if !all {
-        songs.retain(|t| !known.contains(&t.uri));
+    let mut lists = api.own_playlists()?;
+    let same = |uri: &String, version: &String| !all && !version.is_empty() && ask.lists.get(uri) == Some(version);
+    seen.lists = lists.extract_if(.., |(uri, version)| same(uri, version)).collect();
+    let count = lists.len();
+    for (i, (uri, version)) in lists.into_iter().enumerate() {
+        tell(format!("Reading your playlists: {} of {count}", i + 1));
+        let mut offset = 0;
+        loop {
+            let (page, total) = match page(api, &uri, offset) {
+                Ok(p) => p,
+                // One playlist that does not load must not stop the rest. The next sort tries it again.
+                Err(Error::Other(_)) => break,
+                Err(e) => return Err(e),
+            };
+            offset += page.len();
+            let done = page.is_empty() || offset >= total;
+            let songs: Vec<Track> = page.into_iter().filter(real).collect();
+            seen.listed.extend(songs.iter().map(Track::title));
+            found.extend(songs);
+            if done {
+                seen.lists.insert(uri, version);
+                break;
+            }
+        }
     }
-    let tell = |done, count| out.send(Event::Sorting(format!("Looking up your artists: {done} of {count}")));
-    let near = near::learn(&songs, tell).map_err(Error::Other)?;
+    // A song can be liked and in 3 playlists, also as different releases. The first one stays: the liked one.
+    let mut titles = HashSet::new();
+    found.retain(|t| titles.insert(t.title()) && (all || !is_known(t)));
+    let step = |done, count| tell(format!("Looking up your artists: {done} of {count}"));
+    let near = near::learn(&found, step).map_err(Error::Other)?;
     out.send(if all {
-        let (groups, rest) = near::group(songs, &near);
-        Event::Sorted { groups, rest }
+        let (groups, rest) = near::group(found, &near);
+        Event::Sorted { groups, rest, seen }
     } else {
-        let to = near::place(&songs, mixes, &near);
-        Event::Placed(to.into_iter().zip(songs).collect())
+        let to = near::place(&found, ask.mixes, &near);
+        Event::Placed { songs: to.into_iter().zip(found).collect(), seen }
     });
     Ok(())
 }
@@ -321,11 +372,13 @@ fn load(api: &Api, out: &Out, c: Cmd) {
             Err(Error::SignedOut) => out.send(Event::SignedOut),
             Err(e) => out.send(Event::SongsFailed { key, error: e.to_string() }),
         },
-        Cmd::Sort { known, mixes, all } => match sort(api, out, &known, &mixes, all) {
-            Ok(()) => {}
-            Err(Error::SignedOut) => out.send(Event::SignedOut),
-            Err(e) => out.send(Event::SortFailed(e.to_string())),
-        },
+        Cmd::Sort { known, mixes, lists, all } => {
+            match sort(api, out, Sort { known: &known, mixes: &mixes, lists: &lists, all }) {
+                Ok(()) => {}
+                Err(Error::SignedOut) => out.send(Event::SignedOut),
+                Err(e) => out.send(Event::SortFailed(e.to_string())),
+            }
+        }
         Cmd::Similar { key, seeds, known } => match similar(api, &seeds, &known) {
             Ok(tracks) => out.send(Event::Songs { key, offset: 0, total: tracks.len(), tracks }),
             Err(Error::SignedOut) => out.send(Event::SignedOut),

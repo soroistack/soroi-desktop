@@ -227,6 +227,22 @@ impl Api {
         }
     }
 
+    /// The playlists the person made, each with its version. The ones of other people are left out.
+    pub fn own_playlists(&self) -> Result<Vec<(String, String)>> {
+        let me = self.get("/me")?["id"].clone();
+        let (mut out, mut offset) = (Vec::new(), 0);
+        loop {
+            let v = self.get(&format!("/me/playlists?limit=50&offset={offset}"))?;
+            let page = v["items"].as_array().map_or(&[][..], |a| a);
+            let mine = page.iter().filter(|p| p["owner"]["id"] == me && p["uri"].is_string());
+            out.extend(mine.map(|p| (text(&p["uri"]), text(&p["snapshot_id"]))));
+            offset += page.len();
+            if v["next"].is_null() || page.is_empty() {
+                return Ok(out);
+            }
+        }
+    }
+
     /// One page of a list: the liked songs, a playlist or an album. Returns the songs and the total.
     pub fn songs(&self, key: &str, offset: usize) -> Result<(Vec<Track>, usize)> {
         let id = key.rsplit(':').next().unwrap_or("");

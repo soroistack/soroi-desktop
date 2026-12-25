@@ -10,7 +10,7 @@ or on your other Spotify devices.
 - **Now playing**: the cover, the controls, the volume and the queue. Enter skips to a song in the queue.
 - **Search**: songs and albums, as you type.
 - **Playlists and liked songs**: play from any song, save or remove one.
-- **Mixes**: your liked songs in groups that fit together, each song with a score. See below.
+- **Mixes**: your liked songs and playlists in groups that fit together, each song with a score. See below.
 - **Songs like this one**: F finds new songs that people play next to a song or a mix.
 - **Devices**: move the music to another computer, phone or speaker.
 - **Without a sign-in**, or without Premium, it controls the Spotify client on this computer
@@ -43,7 +43,8 @@ Commands go straight to Soloist and not over the internet, and it tells Jukebox 
 
 ## Mixes
 
-Jukebox sorts your liked songs into mixes, and a new liked song goes to its mix by itself. A song starts with 50 points:
+Jukebox sorts your liked songs and the songs of your own playlists into mixes. A playlist you only follow does not count.
+At each start it looks for new songs and puts them in the right mix. A song starts with 50 points:
 
 | What happens                                 | Points            |
 | -------------------------------------------- | ----------------- |
@@ -52,8 +53,8 @@ Jukebox sorts your liked songs into mixes, and a new liked song goes to its mix 
 | You press Next later                         | -5                |
 | You do not hear it for 30 days               | -1 every 4 days   |
 
-Below 20 points a song rests: the mix does not play it. It stays in your liked songs, and X brings it back. High scores
-play early, and so do songs that waited long. Mixes and scores stay on this computer, and nothing changes on Spotify.
+Below 20 points a song rests: the mix does not play it. It stays on Spotify, and X brings it back. High scores play
+early, and so do songs that waited long. Mixes and scores stay on this computer, and nothing changes on Spotify.
 
 What fits together comes from [ListenBrainz](https://listenbrainz.org), open data about what people play in one sitting.
 It gets the names of your artists with up to 3 songs each, and the names of the songs you want similar ones for. It does

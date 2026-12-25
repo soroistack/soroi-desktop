@@ -554,13 +554,14 @@ impl App {
 
     // Mixes
 
-    /// Makes the mixes from all liked songs, or only finds the mix of the new ones.
+    /// Makes the mixes from all liked songs and playlists, or only finds the mix of the new songs.
     pub fn sort(&mut self, all: bool) {
         if self.sorting.is_some() || !self.connected {
             return;
         }
-        (self.sorting, self.sort_error) = (Some("Looking for new liked songs".into()), None);
-        self.send(Cmd::Sort { known: self.mixes.uris(), mixes: self.mixes.artists(), all });
+        (self.sorting, self.sort_error) = (Some("Looking for new songs".into()), None);
+        let (known, lists) = (self.mixes.known(), self.mixes.lists.clone());
+        self.send(Cmd::Sort { known, mixes: self.mixes.artists(), lists, all });
     }
 
     /// Copies the mixes to the lists, where the pages find them.
@@ -568,7 +569,7 @@ impl App {
         self.lists.retain(|k, _| mixes::number(k).is_none());
         for (i, m) in self.mixes.list.iter().enumerate() {
             let tracks: Vec<Track> = m.songs.iter().map(|s| s.track.clone()).collect();
-            self.saved.extend(tracks.iter().map(|t| t.uri.clone()));
+            self.saved.extend(m.songs.iter().filter(|s| s.liked).map(|s| s.track.uri.clone()));
             self.lists.insert(mixes::key(i), Songs { total: tracks.len(), tracks, ..Default::default() });
         }
     }
@@ -583,8 +584,8 @@ impl App {
         let Some(t) = self.now.track.clone().filter(|t| t.uri != self.left) else { return };
         self.left = t.uri.clone();
         if self.heard() {
-            self.mixes.played(&t.uri);
-        } else if self.mixes.skipped(&t.uri, self.now.position()) {
+            self.mixes.played(&t);
+        } else if self.mixes.skipped(&t, self.now.position()) {
             self.toast(true, &format!("{} rests now", t.name), "you skipped it a lot. X on it brings it back");
         }
         self.show_mixes();
@@ -592,11 +593,11 @@ impl App {
 
     /// Another song plays: the old one ended by itself, or somebody picked a new one.
     fn count_end(&mut self, next: &Now) {
-        let Some(old) = self.now.track.as_ref().map(|t| t.uri.clone()) else { return };
-        if next.track.as_ref().is_some_and(|t| t.uri == old) {
+        let Some(old) = self.now.track.clone() else { return };
+        if next.track.as_ref().is_some_and(|t| t.uri == old.uri) {
             return;
         }
-        if std::mem::take(&mut self.left) != old && self.heard() {
+        if std::mem::take(&mut self.left) != old.uri && self.heard() {
             self.mixes.played(&old);
             self.show_mixes();
         }
@@ -604,8 +605,8 @@ impl App {
 
     /// Takes a song out of its mix, or brings it back.
     pub fn toggle_rest(&mut self, t: &Track) {
-        let (title, detail) = match self.mixes.toggle_rest(&t.uri) {
-            true => ("Out of the mix", "it stays in your liked songs"),
+        let (title, detail) = match self.mixes.toggle_rest(t) {
+            true => ("Out of the mix", "it stays on Spotify"),
             false => ("Back in the mix", "it starts with a score of 50"),
         };
         self.show_mixes();
@@ -904,18 +905,18 @@ impl App {
                     if changed && self.page != Page::List(LIKED.into()) {
                         self.lists.remove(LIKED);
                     }
-                    if !on && self.mixes.remove(&uri) {
+                    if self.mixes.like(&uri, on) {
                         self.show_mixes();
                     }
                     let song = uri.starts_with("spotify:track:");
-                    if on && song && !self.mixes.list.is_empty() && !self.mixes.uris().contains(&uri) {
+                    if changed && on && song && !self.mixes.list.is_empty() && !self.mixes.known().contains(&uri) {
                         self.sort(false);
                     }
                 }
                 Event::Sorting(text) => self.sorting = Some(text),
-                Event::Sorted { groups, rest } => {
+                Event::Sorted { groups, rest, seen } => {
                     self.sorting = None;
-                    self.mixes.regroup(groups, rest);
+                    self.mixes.regroup(groups, rest, seen);
                     self.show_mixes();
                     if matches!(&self.page, Page::List(k) if mixes::number(k).is_some()) {
                         self.open(Page::Mixes);
@@ -927,17 +928,17 @@ impl App {
                         &if n == 1 { "1 mix".into() } else { format!("{n} mixes") },
                     );
                 }
-                Event::Placed(songs) => {
+                Event::Placed { songs, seen } => {
                     self.sorting = None;
                     let loose = songs.iter().all(|s| s.0.is_none());
                     let (n, first) = (songs.len(), songs.first().map(|s| s.1.name.clone()).unwrap_or_default());
+                    let mix = self.mixes.add(songs, seen);
                     if n > 0 {
-                        let mix = self.mixes.add(songs);
                         self.show_mixes();
                         match n {
                             1 if loose => self.toast(true, &first, "fits no mix yet"),
                             1 => self.toast(true, &first, &format!("went to {mix}")),
-                            _ => self.toast(true, &format!("{n} new liked songs"), "went to your mixes"),
+                            _ => self.toast(true, &format!("{n} new songs"), "went to your mixes"),
                         }
                     }
                 }

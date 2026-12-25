@@ -1,5 +1,7 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::Instant;
+
+use crate::mixes::Seen;
 
 /// The key of the liked songs among the lists. The other lists use their Spotify URI.
 pub const LIKED: &str = "liked";
@@ -193,11 +195,14 @@ pub enum Cmd {
         key: String,
         offset: usize,
     },
-    /// Looks for new liked songs and finds their mixes. `mixes` has the artist of every song in every mix.
+    /// Looks for new songs among the liked ones and in the person's playlists, and finds their mixes. `mixes` has the artist of every song in every mix.
     Sort {
+        /// The URIs and titles of the songs that have a mix.
         known: HashSet<String>,
         mixes: Vec<Vec<String>>,
-        /// Reads all liked songs, and makes the mixes new.
+        /// The version of each playlist at the last sort.
+        lists: HashMap<String, String>,
+        /// Reads all songs, and makes the mixes new.
         all: bool,
     },
     /// Loads songs that go with `seeds` as the list `key`, without the ones whose URI or title is in `known`.
@@ -243,15 +248,19 @@ pub enum Event {
         key: String,
         error: String,
     },
-    /// How far the sort of the liked songs is.
+    /// How far the sort of the songs is.
     Sorting(String),
     /// New groups, and the songs without one.
     Sorted {
         groups: Vec<Vec<Track>>,
         rest: Vec<Track>,
+        seen: Seen,
     },
-    /// New liked songs, each with the number of its mix.
-    Placed(Vec<(Option<usize>, Track)>),
+    /// New songs, each with the number of its mix.
+    Placed {
+        songs: Vec<(Option<usize>, Track)>,
+        seen: Seen,
+    },
     SortFailed(String),
     Found {
         id: u64,

@@ -1,11 +1,12 @@
 //! Made-up music for `--demo`: a player that answers every command like Spotify does, without a network or a sound.
 
+use std::collections::HashSet;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, ColorImage};
 
-use crate::mixes::Mixes;
+use crate::mixes::{Mixes, Seen};
 use crate::model::{Art, Cmd, Collection, Device, Event, LIKED, Now, Repeat, Shelf, Start, Track};
 
 /// Artist, album, songs with their length in seconds.
@@ -228,11 +229,26 @@ fn liked() -> Vec<Track> {
     (0..37).map(|i| song(i * 13 + 2)).collect()
 }
 
+fn listed(n: usize) -> Vec<Track> {
+    let (_, first, step, count) = PLAYLISTS[n % PLAYLISTS.len()];
+    (0..count).map(|i| song(first + i * step)).collect()
+}
+
+/// What the mixes come from: the liked songs and one playlist, so that some songs are left to find.
+fn library(liked: &[Track]) -> (Vec<Track>, Seen) {
+    let list = listed(4);
+    let titles = |songs: &[Track]| songs.iter().map(Track::title).collect::<HashSet<String>>();
+    let seen = Seen { liked: titles(liked), listed: titles(&list), ..Default::default() };
+    let more = list.into_iter().filter(|t| !seen.liked.contains(&t.title()));
+    (liked.iter().cloned().chain(more).collect(), seen)
+}
+
 /// The mixes the demo opens with.
 pub fn mixes() -> Mixes {
     let mut m = Mixes::default();
-    let (groups, rest) = sorted(&liked());
-    m.regroup(groups, rest);
+    let (songs, seen) = library(&liked());
+    let (groups, rest) = sorted(&songs);
+    m.regroup(groups, rest, seen);
     m.pretend();
     m
 }
@@ -316,8 +332,7 @@ impl Demo {
         } else if !key.starts_with("spotify:playlist:") {
             (n * 5..n * 5 + 5).map(song).collect()
         } else {
-            let (_, first, step, count) = PLAYLISTS[n % PLAYLISTS.len()];
-            (0..count).map(|i| song(first + i * step)).collect()
+            listed(n)
         }
     }
 
@@ -406,16 +421,16 @@ impl Demo {
                 return self.send(Event::Songs { key, offset, tracks, total: all.len() });
             }
             Cmd::Sort { all: true, .. } => {
-                let (tx, ctx, songs) = (self.tx.clone(), self.ctx.clone(), self.liked.clone());
+                let (tx, ctx, (songs, seen)) = (self.tx.clone(), self.ctx.clone(), library(&self.liked));
                 std::thread::spawn(move || {
                     let steps = (1..=10).map(|n| format!("Looking up your artists: {n} of 10"));
-                    for text in std::iter::once("Reading your liked songs".to_string()).chain(steps) {
+                    for text in std::iter::once("Reading your playlists".to_string()).chain(steps) {
                         let _ = tx.send(Event::Sorting(text));
                         ctx.request_repaint();
                         std::thread::sleep(Duration::from_millis(250));
                     }
                     let (groups, rest) = sorted(&songs);
-                    let _ = tx.send(Event::Sorted { groups, rest });
+                    let _ = tx.send(Event::Sorted { groups, rest, seen });
                     ctx.request_repaint();
                 });
                 return;
@@ -426,8 +441,9 @@ impl Demo {
                     let s = SCENES.iter().position(|s| s.contains(&record(t))).filter(|s| *s < SCENES.len() - 1)?;
                     mixes.iter().position(|m| m.iter().any(|a| scene(a) == Some(&SCENES[s])))
                 };
-                let new = self.liked.iter().filter(|t| !known.contains(&t.uri));
-                return self.send(Event::Placed(new.map(|t| (home(t), t.clone())).collect()));
+                let (mut songs, seen) = library(&self.liked);
+                songs.retain(|t| !known.contains(&t.title()));
+                return self.send(Event::Placed { songs: songs.into_iter().map(|t| (home(&t), t)).collect(), seen });
             }
             Cmd::Similar { key, seeds, known } => {
                 let scene = |t: &Track| SCENES.iter().position(|s| s.contains(&record(t)));
