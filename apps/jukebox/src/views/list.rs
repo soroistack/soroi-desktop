@@ -1,7 +1,7 @@
 use eframe::egui::{Align, Align2, CornerRadius, Id, Key, Layout, Pos2, Rect, Sense, Ui, pos2, vec2};
 
 use super::{ROW_H, at, connect_hint, cover, field, hint, scroll_rows, track_row};
-use crate::app::{App, RENAME_ID};
+use crate::app::{App, RENAME_ID, found_for};
 use crate::mixes::number;
 use crate::model::{Cmd, LIKED, Track, songs};
 use crate::theme::parts::{self, Btn, Icon};
@@ -19,6 +19,9 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, key: &str) {
     if have == 0 {
         return match error {
             Some(e) => hint(ui, t, "Cannot load the songs", &format!("{e}. Ctrl R tries again")),
+            None if loading && key.starts_with("like:") => {
+                hint(ui, t, "Looking for songs you do not have yet\u{2026}", "This takes a few seconds")
+            }
             None if loading => hint(ui, t, "Loading\u{2026}", ""),
             None if key.starts_with("like:") => {
                 hint(ui, t, "Nothing new found", "ListenBrainz does not know this music well enough")
@@ -101,6 +104,9 @@ fn head(ui: &mut Ui, t: &Theme, app: &mut App, key: &str) {
         Some(_) if resting > 0 => format!("{count} \u{b7} {resting} resting"),
         Some(_) => count,
         None if key.starts_with("like:") && total == 0 => String::new(),
+        None if found_for(key).is_some() => {
+            format!("{count} you do not have yet. L likes a song and adds it to the mix")
+        }
         None if key.starts_with("like:") => format!("{count} that people play next to it, from ListenBrainz"),
         None if c.by.is_empty() => count,
         None => format!("{} \u{b7} {count}", c.by),
@@ -114,8 +120,8 @@ fn head(ui: &mut Ui, t: &Theme, app: &mut App, key: &str) {
             app.play_all(key);
         }
         if let Some(i) = mix {
-            let more = parts::button(ui, t, "Find more", Btn::Secondary, Some(Icon::Alike), wide.then_some("F"));
-            if more.on_hover_text("New songs that fit this mix").clicked() {
+            let more = parts::button(ui, t, "Find new songs", Btn::Secondary, Some(Icon::Alike), wide.then_some("F"));
+            if more.on_hover_text("Shows songs that you do not have yet and that fit this mix").clicked() {
                 app.similar_to_mix(i);
             }
             if wide && parts::button(ui, t, "Rename", Btn::Secondary, None, None).clicked() {

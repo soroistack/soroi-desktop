@@ -234,9 +234,9 @@ fn listed(n: usize) -> Vec<Track> {
     (0..count).map(|i| song(first + i * step)).collect()
 }
 
-/// What the mixes come from: the liked songs and one playlist, so that some songs are left to find.
+/// What the mixes come from: the liked songs and a part of one playlist, so that some songs are left to find.
 fn library(liked: &[Track]) -> (Vec<Track>, Seen) {
-    let list = listed(4);
+    let list = listed(4)[..6].to_vec();
     let titles = |songs: &[Track]| songs.iter().map(Track::title).collect::<HashSet<String>>();
     let seen = Seen { liked: titles(liked), listed: titles(&list), ..Default::default() };
     let more = list.into_iter().filter(|t| !seen.liked.contains(&t.title()));

@@ -17,6 +17,8 @@ const SONGS: &str = "session_based_days_7500_session_300_contribution_5_threshol
 const ALIKE: f32 = 0.25;
 /// A small group, or a new song, joins the best mix from here on.
 const FITS: f32 = 0.05;
+/// A playlist says something about its songs when at least this part of it is in one mix.
+const SHARE: f32 = 0.3;
 /// A group with fewer songs is no mix of its own.
 const SMALL: usize = 8;
 
@@ -48,30 +50,61 @@ fn plain(title: &str) -> &str {
     title[..end.unwrap_or(title.len())].trim()
 }
 
+/// The ways ListenBrainz may write the artists of a song. It needs the exact words, and Spotify has only a list of names.
+fn credits(t: &Track) -> Vec<String> {
+    let guests: Vec<&str> =
+        t.artists.strip_prefix(&t.artist).unwrap_or("").split(", ").filter(|g| !g.is_empty()).collect();
+    let mut out = vec![t.artist.clone()];
+    if let Some(first) = guests.first() {
+        // The last names are often of the people who made a remix, and they are not in the credit there.
+        for with in [guests.join(" & "), first.to_string()] {
+            out.push(format!("{} & {with}", t.artist));
+            out.push(format!("{} feat. {with}", t.artist));
+        }
+    }
+    out.dedup();
+    out
+}
+
 /// The ids of the songs and of their artists. None for a song ListenBrainz does not know.
 fn ids(songs: &[&Track]) -> Result<Vec<Option<(String, String)>>, String> {
     let mut out = vec![None; songs.len()];
-    for (n, part) in songs.chunks(50).enumerate() {
-        let names = part.iter().map(|t| json!({ "artist_credit_name": t.artist, "recording_name": plain(&t.name) }));
-        for v in ask("acr-lookup", names.collect())? {
+    let tries: Vec<(usize, String)> =
+        songs.iter().enumerate().flat_map(|(i, t)| credits(t).into_iter().map(move |c| (i, c))).collect();
+    for part in tries.chunks(50) {
+        let name =
+            |(i, c): &(usize, String)| json!({ "artist_credit_name": c, "recording_name": plain(&songs[*i].name) });
+        for v in ask("acr-lookup", part.iter().map(name).collect())? {
             let id = |v: &Value| v.as_str().map(str::to_string);
-            if let Some(i) = v["index"].as_u64()
-                && let Some(slot) = out.get_mut(n * 50 + i as usize)
+            if let Some((i, _)) = v["index"].as_u64().and_then(|n| part.get(n as usize))
+                && out[*i].is_none()
             {
-                *slot = id(&v["recording_mbid"]).zip(id(&v["artist_mbids"][0]));
+                out[*i] = id(&v["recording_mbid"]).zip(id(&v["artist_mbids"][0]));
             }
         }
     }
     Ok(out)
 }
 
+/// Whether the artist comes first in a credit, like "Kiln" in "Kiln feat. Marta" but not in "Kilnwood".
+fn leads(credit: &str, artist: &str) -> bool {
+    let (credit, artist) = (credit.to_lowercase(), artist.to_lowercase());
+    credit.strip_prefix(&artist).is_some_and(|r| !r.starts_with(char::is_alphanumeric))
+}
+
 /// Finds a song whose title is written in another way there. It takes two requests, so only the misses use it.
 fn search(t: &Track) -> Result<Option<(String, String)>, String> {
     let rows = ask("recording-search", json!([{ "query": format!("{} {}", t.artist, plain(&t.name)) }]))?;
-    let by = |r: &&Value| r["artist_credit_name"].as_str().is_some_and(|a| a.to_lowercase() == t.artist.to_lowercase());
-    let Some(name) = rows.iter().find(by).and_then(|r| r["recording_name"].as_str()) else { return Ok(None) };
-    let known = Track { artist: t.artist.clone(), name: name.into(), ..Default::default() };
-    Ok(ids(&[&known])?.remove(0))
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
+    let found = rows.iter().map(|r| Track {
+        artist: text(&r["artist_credit_name"]),
+        name: text(&r["recording_name"]),
+        ..Default::default()
+    });
+    match found.into_iter().find(|f| leads(&f.artist, &t.artist)) {
+        Some(known) => Ok(ids(&[&known])?.remove(0)),
+        None => Ok(None),
+    }
 }
 
 fn path() -> Option<PathBuf> {
@@ -102,13 +135,35 @@ fn save(all: &HashMap<String, Near>) {
     }
 }
 
-/// Learns the artists of the songs. It asks once per artist, and keeps the answers on this computer.
-/// `tell` gets the count of artists that are done, and of all.
-pub fn learn(songs: &[Track], tell: impl Fn(usize, usize)) -> Result<HashMap<String, Near>, String> {
+/// The artist and the ones people play next to it. Empty when ListenBrainz knows none of the songs.
+fn look_up(id: Option<String>, songs: &[&Track]) -> Result<Near, String> {
+    let mut id = id;
+    for t in songs {
+        if id.is_none() {
+            id = search(t)?.map(|i| i.1);
+        }
+    }
+    let Some(id) = id else { return Ok(Near::new()) };
+    // One artist per request: for several, the answer names each neighbour only once.
+    let rows = ask("similar-artists", json!([{ "artist_mbids": [&id], "algorithm": ARTISTS }]))?;
+    let pair = |v: &Value| Some((v["artist_mbid"].as_str()?.to_string(), v["score"].as_u64()? as u32));
+    let mut near: Near = rows.iter().filter_map(pair).collect();
+    let top = near.iter().map(|n| n.1).max().unwrap_or(1);
+    near.insert(0, (id, top));
+    Ok(near)
+}
+
+/// How many artists it asks for at the same time.
+const TOGETHER: usize = 4;
+
+/// Learns the artists of the songs. It asks once per artist, and keeps the answers on this computer. With `again` it
+/// also asks for the artists it did not find before. `tell` gets the count of artists that are done, and of all.
+pub fn learn(songs: &[Track], again: bool, tell: impl Fn(usize, usize)) -> Result<HashMap<String, Near>, String> {
     let mut all = load();
     let mut new: Vec<&Track> = Vec::new();
     let mut seen: HashMap<&str, usize> = HashMap::new();
-    for t in songs.iter().filter(|t| !t.artist.is_empty() && !all.contains_key(&t.artist)) {
+    let known = |t: &Track| all.get(&t.artist).is_some_and(|n| !again || !n.is_empty());
+    for t in songs.iter().filter(|t| !t.artist.is_empty() && !known(t)) {
         let n = seen.entry(&t.artist).or_default();
         *n += 1;
         // Another song helps when the first one is not known.
@@ -122,26 +177,21 @@ pub fn learn(songs: &[Track], tell: impl Fn(usize, usize)) -> Result<HashMap<Str
         let slot = found.entry(t.artist.clone()).or_default();
         *slot = slot.take().or(id.map(|i| i.1));
     }
-    for (i, (name, mut id)) in found.into_iter().enumerate() {
-        tell(i, count);
-        if id.is_none()
-            && let Some(t) = new.iter().find(|t| t.artist == name)
-        {
-            id = search(t)?.map(|i| i.1);
-        }
-        // One artist per request: for several, the answer names each neighbour only once.
-        let rows = match &id {
-            Some(id) => ask("similar-artists", json!([{ "artist_mbids": [id], "algorithm": ARTISTS }]))?,
-            None => Vec::new(),
+    let found: Vec<(String, Option<String>)> = found.into_iter().collect();
+    for (i, part) in found.chunks(TOGETHER).enumerate() {
+        tell(i * TOGETHER, count);
+        let one = |(name, id): &(String, Option<String>)| {
+            let mine: Vec<&Track> = new.iter().filter(|t| t.artist == *name).copied().collect();
+            look_up(id.clone(), &mine)
         };
-        let pair = |v: &Value| Some((v["artist_mbid"].as_str()?.to_string(), v["score"].as_u64()? as u32));
-        let mut near: Near = rows.iter().filter_map(pair).collect();
-        let top = near.iter().map(|n| n.1).max().unwrap_or(1);
-        if let Some(id) = id {
-            near.insert(0, (id, top));
+        let answers: Vec<Result<Near, String>> = std::thread::scope(|scope| {
+            let asked: Vec<_> = part.iter().map(|a| scope.spawn(move || one(a))).collect();
+            asked.into_iter().map(|t| t.join().unwrap_or(Err("the lookup stopped".into()))).collect()
+        });
+        for ((name, _), near) in part.iter().zip(answers) {
+            all.insert(name.clone(), near?);
         }
-        all.insert(name, near);
-        if i % 20 == 19 {
+        if i % 5 == 4 {
             save(&all);
         }
     }
@@ -216,12 +266,50 @@ pub fn group(songs: Vec<Track>, near: &HashMap<String, Near>) -> (Vec<Vec<Track>
         let x = best_big(&like, &count, y).unwrap_or(0);
         join(&mut like, &mut groups, &mut count, x, y);
     }
+    // Songs of one artist nobody knows are no mix of their own.
+    let is_mix = |g: &Vec<usize>, n: usize| n >= SMALL && g.iter().any(|&a| nears[a].len() > 1);
+    let mix: Vec<bool> = groups.iter().zip(&count).map(|(g, n)| is_mix(g, *n)).collect();
     let mut songs: Vec<Vec<Track>> = by.into_iter().map(|(_, s)| s).collect();
-    let mut out: Vec<Vec<Track>> =
-        groups.iter().map(|g| g.iter().flat_map(|&a| std::mem::take(&mut songs[a])).collect()).collect();
+    let (mut out, mut rest) = (Vec::new(), Vec::new());
+    for (g, mix) in groups.iter().zip(mix) {
+        let mine: Vec<Track> = g.iter().flat_map(|&a| std::mem::take(&mut songs[a])).collect();
+        if mix { out.push(mine) } else { rest.extend(mine) }
+    }
     out.sort_by_key(|g| std::cmp::Reverse(g.len()));
-    let rest = out.iter().position(|g| g.len() < SMALL).map_or(Vec::new(), |i| out.split_off(i));
-    (out, rest.into_iter().flatten().collect())
+    (out, rest)
+}
+
+/// Finds a group for the songs that ListenBrainz does not know: the one most songs of the same playlists are in.
+/// `lists` has the titles of the songs in each playlist. Returns the songs that still have no group.
+pub fn settle(groups: &mut [Vec<Track>], rest: Vec<Track>, lists: &[HashSet<String>]) -> Vec<Track> {
+    let titles: Vec<HashSet<String>> = groups.iter().map(|g| g.iter().map(Track::title).collect()).collect();
+    // The share of each playlist that is in each group.
+    let shares: Vec<Vec<f32>> = lists
+        .iter()
+        .map(|l| {
+            let count: Vec<usize> = titles.iter().map(|g| g.intersection(l).count()).collect();
+            let all = count.iter().sum::<usize>().max(1) as f32;
+            count.into_iter().map(|c| c as f32 / all).collect()
+        })
+        .collect();
+    // The songs of one artist stay together.
+    let mut by: HashMap<String, (Vec<usize>, Vec<Track>)> = HashMap::new();
+    for t in rest {
+        let title = t.title();
+        let (on, songs) = by.entry(t.artist.clone()).or_default();
+        on.extend((0..lists.len()).filter(|&l| lists[l].contains(&title)));
+        songs.push(t);
+    }
+    let mut left = Vec::new();
+    for (on, songs) in by.into_values() {
+        let share = |g: usize| on.iter().map(|&l| shares[l][g]).sum::<f32>() / on.len().max(1) as f32;
+        let best = (0..groups.len()).map(|g| (g, share(g))).max_by(|a, b| a.1.total_cmp(&b.1));
+        match best.filter(|b| b.1 >= SHARE) {
+            Some((g, _)) => groups[g].extend(songs),
+            None => left.extend(songs),
+        }
+    }
+    left
 }
 
 fn best_big(like: &[Vec<f32>], count: &[usize], i: usize) -> Option<usize> {
@@ -340,7 +428,7 @@ mod tests {
     #[test]
     fn songs_that_fit_together_share_a_group() {
         let all = [songs("Kiln", 6), songs("Marta", 5), songs("Orbit", 7), songs("Fern", 5)];
-        let all = all.into_iter().chain([songs("Juno", 2), songs("Nobody", 3)]).flatten().collect();
+        let all = all.into_iter().chain([songs("Juno", 2), songs("Nobody", 9)]).flatten().collect();
         let (groups, rest) = group(all, &scenes());
         let who = |g: &[Track]| {
             let mut a: Vec<String> = g.iter().map(|t| t.artist.clone()).collect();
@@ -349,7 +437,7 @@ mod tests {
             a.join(" ")
         };
         assert_eq!(groups.iter().map(|g| who(g)).collect::<Vec<_>>(), ["Juno Kiln Orbit", "Fern Marta"]);
-        assert_eq!((who(&rest).as_str(), rest.len()), ("Nobody", 3));
+        assert_eq!((who(&rest).as_str(), rest.len()), ("Nobody", 9));
     }
 
     #[test]
@@ -357,6 +445,25 @@ mod tests {
         let mixes = [vec!["Marta".to_string()], vec!["Kiln".to_string(), "Kiln".to_string()]];
         let new = [songs("Fern", 1), songs("Orbit", 1), songs("Kiln", 1), songs("Nobody", 1)].concat();
         assert_eq!(place(&new, &mixes, &scenes()), [Some(0), Some(1), Some(1), None]);
+    }
+
+    #[test]
+    fn a_song_nobody_knows_goes_where_its_playlist_is() {
+        let titles = |s: &[Track]| s.iter().map(Track::title).collect::<HashSet<String>>();
+        let named = |artist: &str| Track { name: "x".into(), artist: artist.into(), ..Default::default() };
+        let mut groups = vec![vec![named("Kiln"), named("Orbit")], vec![named("Marta"), named("Fern"), named("Juno")]];
+        let night = titles(&[named("Nobody"), named("Kiln"), named("Orbit"), named("Fern")]);
+        let left = settle(&mut groups, vec![named("Nobody"), named("Alone")], &[night]);
+        assert_eq!((groups[0].len(), groups[1].len()), (3, 3));
+        assert_eq!(left, [named("Alone")]);
+    }
+
+    #[test]
+    fn guests_do_not_hide_an_artist() {
+        let t = Track { artist: "Kiln".into(), artists: "Kiln, Marta, Fern".into(), ..Default::default() };
+        let all = ["Kiln", "Kiln & Marta & Fern", "Kiln feat. Marta & Fern", "Kiln & Marta", "Kiln feat. Marta"];
+        assert_eq!(credits(&t), all);
+        assert!(leads("KILN feat. Marta", "Kiln") && leads("Kiln", "Kiln") && !leads("Kilnwood", "Kiln"));
     }
 
     #[test]

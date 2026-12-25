@@ -56,9 +56,12 @@ At each start it looks for new songs and puts them in the right mix. A song star
 Below 20 points a song rests: the mix does not play it. It stays on Spotify, and X brings it back. High scores play
 early, and so do songs that waited long. Mixes and scores stay on this computer, and nothing changes on Spotify.
 
+**Find new songs** in a mix shows songs that you do not have yet and that fit it. L likes one and adds it to that mix.
+
 What fits together comes from [ListenBrainz](https://listenbrainz.org), open data about what people play in one sitting.
 It gets the names of your artists with up to 3 songs each, and the names of the songs you want similar ones for. It does
 not get your name or your scores. Without a sort or F, Jukebox sends it nothing.
+A song it does not know goes to the mix that most songs of the same playlist are in.
 
 ## Keys
 

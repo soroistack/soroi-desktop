@@ -282,13 +282,14 @@ fn sort(api: &Api, out: &Out, ask: Sort) -> api::Result<()> {
             break;
         }
     }
+    let mut mates: Vec<HashSet<String>> = Vec::new();
     let mut lists = api.own_playlists()?;
     let same = |uri: &String, version: &String| !all && !version.is_empty() && ask.lists.get(uri) == Some(version);
     seen.lists = lists.extract_if(.., |(uri, version)| same(uri, version)).collect();
     let count = lists.len();
     for (i, (uri, version)) in lists.into_iter().enumerate() {
         tell(format!("Reading your playlists: {} of {count}", i + 1));
-        let mut offset = 0;
+        let (mut offset, mut titles) = (0, HashSet::new());
         loop {
             let (page, total) = match page(api, &uri, offset) {
                 Ok(p) => p,
@@ -299,21 +300,24 @@ fn sort(api: &Api, out: &Out, ask: Sort) -> api::Result<()> {
             offset += page.len();
             let done = page.is_empty() || offset >= total;
             let songs: Vec<Track> = page.into_iter().filter(real).collect();
-            seen.listed.extend(songs.iter().map(Track::title));
+            titles.extend(songs.iter().map(Track::title));
             found.extend(songs);
             if done {
                 seen.lists.insert(uri, version);
                 break;
             }
         }
+        seen.listed.extend(titles.iter().cloned());
+        mates.push(titles);
     }
     // A song can be liked and in 3 playlists, also as different releases. The first one stays: the liked one.
     let mut titles = HashSet::new();
     found.retain(|t| titles.insert(t.title()) && (all || !is_known(t)));
     let step = |done, count| tell(format!("Looking up your artists: {done} of {count}"));
-    let near = near::learn(&found, step).map_err(Error::Other)?;
+    let near = near::learn(&found, all, step).map_err(Error::Other)?;
     out.send(if all {
-        let (groups, rest) = near::group(found, &near);
+        let (mut groups, rest) = near::group(found, &near);
+        let rest = near::settle(&mut groups, rest, &mates);
         Event::Sorted { groups, rest, seen }
     } else {
         let to = near::place(&found, ask.mixes, &near);

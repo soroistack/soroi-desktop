@@ -6,7 +6,7 @@ use eframe::egui::{self, Align2, Id, Key as K, Margin, Modifiers, Order, Sense, 
 
 use crate::api::Api;
 use crate::art::Covers;
-use crate::mixes::{self, Mixes};
+use crate::mixes::{self, Mixes, Seen};
 use crate::model::{Cmd, Collection, Device, Event, LIKED, Now, Shelf, Start, Track};
 use crate::settings::Settings;
 use crate::sound::{Sound, State};
@@ -204,8 +204,14 @@ pub const CLIENT_ID: &str = "jukebox-client";
 pub const SOUND_ID: &str = "jukebox-sound";
 pub const FILTER_ID: &str = "jukebox-filter";
 pub const RENAME_ID: &str = "jukebox-rename";
-/// Starts the key of a list of similar songs.
+/// Starts the key of a list of similar songs. After it comes the URI of a song, or the key of a mix.
 const LIKE: &str = "like:";
+
+/// The number of the mix that a list has new songs for.
+pub fn found_for(key: &str) -> Option<usize> {
+    mixes::number(key.strip_prefix(LIKE)?)
+}
+
 const SEARCH_DELAY: Duration = Duration::from_millis(400);
 /// The most songs one play request names. Playlists and albums have no limit, because Spotify gets their URI.
 const PLAY_MAX: usize = 100;
@@ -559,6 +565,8 @@ impl App {
         if self.sorting.is_some() || !self.connected {
             return;
         }
+        // Without a real mix, a new song has no place to go. So the first songs that come later start a full sort.
+        let all = all || self.mixes.list.iter().all(|m| m.loose);
         (self.sorting, self.sort_error) = (Some("Looking for new songs".into()), None);
         let (known, lists) = (self.mixes.known(), self.mixes.lists.clone());
         self.send(Cmd::Sort { known, mixes: self.mixes.artists(), lists, all });
@@ -625,22 +633,34 @@ impl App {
     pub fn similar_to_mix(&mut self, i: usize) {
         let Some(m) = self.mixes.list.get(i) else { return };
         let (name, seeds) = (m.name.clone(), m.order().into_iter().take(5).collect());
-        self.similar(&name, seeds);
+        self.find_similar(format!("{LIKE}{}", mixes::key(i)), format!("New songs for {name}"), seeds);
+    }
+
+    /// Puts a song that was found for a mix into that mix. Returns whether the page shows such songs.
+    fn keep(&mut self, uri: &str) -> bool {
+        let Page::List(key) = &self.page else { return false };
+        let song = self.tracks().iter().find(|t| t.uri == uri).cloned();
+        let Some((i, t)) = found_for(key).zip(song) else { return false };
+        let seen = Seen { liked: [t.title()].into(), lists: self.mixes.lists.clone(), ..Default::default() };
+        let name = t.name.clone();
+        let mix = self.mixes.add(vec![(Some(i), t)], seen);
+        self.show_mixes();
+        self.toast(true, &name, &format!("is in your liked songs and in {mix}"));
+        true
     }
 
     /// Opens songs that go with these ones and are not in a mix yet.
     pub fn similar(&mut self, name: &str, seeds: Vec<Track>) {
         let Some(first) = seeds.first() else { return };
+        self.find_similar(format!("{LIKE}{}", first.uri), format!("Songs like {name}"), seeds);
+    }
+
+    fn find_similar(&mut self, key: String, name: String, seeds: Vec<Track>) {
+        let Some(first) = seeds.first() else { return };
         if !self.connected {
             return self.toast(false, "Not connected", "connect Spotify in Settings first");
         }
-        let key = format!("{LIKE}{}", first.uri);
-        let list = Collection {
-            uri: key.clone(),
-            name: format!("Songs like {name}"),
-            art: first.art.clone(),
-            ..Default::default()
-        };
+        let list = Collection { uri: key.clone(), name, art: first.art.clone(), ..Default::default() };
         self.lists.insert(key.clone(), Songs { loading: true, ..Default::default() });
         // From one list of similar songs to the next, Esc still goes to the page before the first one.
         let back = self.back.clone().filter(|_| matches!(&self.page, Page::List(k) if k.starts_with(LIKE)));
@@ -909,7 +929,10 @@ impl App {
                         self.show_mixes();
                     }
                     let song = uri.starts_with("spotify:track:");
-                    if changed && on && song && !self.mixes.list.is_empty() && !self.mixes.known().contains(&uri) {
+                    // Another release of a song in a mix is not new.
+                    let known = self.mixes.known();
+                    let twin = self.now.track.as_ref().is_some_and(|t| t.uri == uri && known.contains(&t.title()));
+                    if on && song && !twin && !self.mixes.list.is_empty() && !known.contains(&uri) && !self.keep(&uri) {
                         self.sort(false);
                     }
                 }
@@ -918,7 +941,10 @@ impl App {
                     self.sorting = None;
                     self.mixes.regroup(groups, rest, seen);
                     self.show_mixes();
-                    if matches!(&self.page, Page::List(k) if mixes::number(k).is_some()) {
+                    // The numbers of the mixes are new, also in the lists of new songs for them.
+                    self.lists.retain(|k, _| found_for(k).is_none());
+                    if matches!(&self.page, Page::List(k) if mixes::number(k).or(found_for(k)).is_some()) {
+                        self.back = None;
                         self.open(Page::Mixes);
                     }
                     let n = self.mixes.list.iter().filter(|m| !m.loose).count();
