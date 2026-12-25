@@ -118,6 +118,16 @@
   ],
   "beacon": [
     {
+      "version": "0.8.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
       "version": "0.8.0",
       "date": "2026-12-23",
       "changes": [
