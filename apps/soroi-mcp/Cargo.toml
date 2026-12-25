@@ -1,6 +1,6 @@
 [package]
 name = "soroi-mcp"
-version = "0.2.1"
+version = "0.2.2"
 edition.workspace = true
 description = "MCP server for the Soroi Desktop apps: Claude finds files, checks disk space, updates apps, adds Dispatch tasks and looks through videos"
 license.workspace = true
