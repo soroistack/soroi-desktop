@@ -7613,7 +7613,7 @@ dependencies = [
 
 [[package]]
 name = "soroi-sheets"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "crc32fast",
  "dirs",
