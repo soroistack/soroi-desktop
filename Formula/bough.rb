@@ -3,24 +3,24 @@
 class Bough < Formula
   desc "Git graph with diffs, staging and the everyday git actions"
   homepage "https://desktop.soroi.dev/bough"
-  version "0.3.1"
+  version "0.3.2"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/bough-v0.3.1/bough-v0.3.1-aarch64-apple-darwin.tar.gz"
-      sha256 "7c37eb587f3e8a2310ff3c187cdfc9bc8df93de4e5a356b1e39ed929a2615b6a"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/bough-v0.3.2/bough-v0.3.2-aarch64-apple-darwin.tar.gz"
+      sha256 "df5c53d4c49eb98663eae9093cb07dd5134dd071321c83882172aeb8d97e5ea6"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/bough-v0.3.1/bough-v0.3.1-x86_64-apple-darwin.tar.gz"
-      sha256 "cacc985579c6a720acc37377a859e917022ae4c7f0e7549a168f711246effe79"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/bough-v0.3.2/bough-v0.3.2-x86_64-apple-darwin.tar.gz"
+      sha256 "97fdc5ba272fbfa65361c144f9811b4c6171e65717f076e7c31674a99875bfb5"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/bough-v0.3.1/bough-v0.3.1-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "a1f2803656acda056f346a23e9b22f4e0af8d9f5083c00404bdd8dd53414a222"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/bough-v0.3.2/bough-v0.3.2-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "c86920a15ca0ae0d9bc2c796fd2774e6574f7da3dce01e1ed83ac85d304284fd"
     end
   end
 
