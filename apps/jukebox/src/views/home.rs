@@ -2,18 +2,19 @@ use eframe::egui::{
     Align, Align2, CornerRadius, CursorIcon, Layout, Painter, Rect, Response, ScrollArea, Sense, Ui, pos2, vec2,
 };
 
-use super::{at, connect_hint, cover, hint};
+use super::{at, connect_hint, cover, hint, mixes};
 use crate::app::{App, Spot};
+use crate::mixes::number;
 use crate::model::{Collection, LIKED};
 use crate::theme::parts::{self, Icon};
 use crate::theme::{Theme, W, motion};
 
 /// The smallest tile. The tiles of a row grow to fill it.
-const TILE: f32 = 150.0;
+pub(super) const TILE: f32 = 150.0;
 const SONG_W: f32 = 290.0;
 const SONG_H: f32 = 56.0;
 /// The space a tile's background takes around its cover.
-const PAD: f32 = 8.0;
+pub(super) const PAD: f32 = 8.0;
 
 /// What played lately, the person's top songs and artists, and new records.
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
@@ -37,6 +38,11 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     ScrollArea::vertical().id_salt("home").auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         tiles(ui, t, app, "Recently played", recent, wait);
+        let mut mixes = mixes::tiles(app);
+        mixes.retain(|c| number(&c.uri).and_then(|i| app.mixes.list.get(i)).is_some_and(|m| !m.loose));
+        if !mixes.is_empty() {
+            tiles(ui, t, app, "Your mixes", Some(mixes), false);
+        }
         top_songs(ui, t, app, songs, wait);
         tiles(ui, t, app, "Latest from your artists", latest, wait);
         tiles(ui, t, app, "Your top artists", artists, wait);
@@ -55,14 +61,14 @@ fn heading(ui: &mut Ui, t: &Theme, name: &str) {
 }
 
 /// The columns that fit in the width, and the width of one.
-fn columns(ui: &Ui, min: f32) -> (usize, f32) {
+pub(super) fn columns(ui: &Ui, min: f32) -> (usize, f32) {
     let w = ui.available_width() - 4.0;
     let n = ((w / min) as usize).max(1);
     (n, w / n as f32)
 }
 
 /// Adds a spot to the last row of the grid, paints its background, and says whether it is the selected one.
-fn place(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect, spot: Spot) -> (Response, bool) {
+pub(super) fn place(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect, spot: Spot) -> (Response, bool) {
     let i = app.home.grid.iter().map(Vec::len).sum::<usize>();
     let id = ui.scope_id().with(("spot", i));
     let resp = ui.interact(rect, id, Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
@@ -107,6 +113,8 @@ fn tiles(ui: &mut Ui, t: &Theme, app: &mut App, name: &str, all: Option<Vec<Coll
         if x.uri == LIKED {
             ui.painter().rect_filled(c, CornerRadius::same(4), Theme::tint(t.foam, 0.16));
             parts::icon(ui.painter(), c.center(), Icon::Saved, side * 0.36, t.foam);
+        } else if let Some(i) = number(&x.uri) {
+            mixes::covers(ui, t, app, i, c);
         } else {
             cover(ui, t, app, &x.art.mid, c);
         }
@@ -170,7 +178,15 @@ fn top_songs(ui: &mut Ui, t: &Theme, app: &mut App, count: Option<usize>, wait: 
 }
 
 /// A name with a quieter line under it. Returns whether one of them was cut.
-fn lines(p: &Painter, t: &Theme, at: eframe::egui::Pos2, w: f32, name: &str, by: &str, playing: bool) -> bool {
+pub(super) fn lines(
+    p: &Painter,
+    t: &Theme,
+    at: eframe::egui::Pos2,
+    w: f32,
+    name: &str,
+    by: &str,
+    playing: bool,
+) -> bool {
     let (n, b) = (parts::fit(p, name, W::SemiBold, 13.0, w), parts::fit(p, by, W::Medium, 12.0, w));
     let c = if playing { t.readable(t.iris, t.overlay) } else { t.text };
     parts::text(p, at - vec2(0.0, 9.0), Align2::LEFT_CENTER, &n, W::SemiBold, 13.0, c);

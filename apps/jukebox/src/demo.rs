@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, ColorImage};
 
+use crate::mixes::Mixes;
 use crate::model::{Art, Cmd, Collection, Device, Event, LIKED, Now, Repeat, Shelf, Start, Track};
 
 /// Artist, album, songs with their length in seconds.
@@ -141,6 +142,7 @@ fn song(i: usize) -> Track {
         uri: format!("spotify:track:demo{i}"),
         name: name.into(),
         artists: artist.to_string(),
+        artist: artist.to_string(),
         album: album.to_string(),
         art: art(i / 5),
         ms: secs * 1000,
@@ -207,6 +209,34 @@ fn devices() -> Vec<Device> {
         .collect()
 }
 
+/// The records whose songs fit together. The last one stands alone.
+const SCENES: [&[usize]; 5] = [&[0, 3, 7, 9], &[1, 6], &[2, 4], &[5], &[8]];
+
+fn record(t: &Track) -> usize {
+    t.uri.trim_start_matches("spotify:track:demo").parse::<usize>().unwrap_or(0) / 5
+}
+
+/// The songs in groups that fit together, and the ones without a group.
+fn sorted(songs: &[Track]) -> (Vec<Vec<Track>>, Vec<Track>) {
+    let of = |s: &&[usize]| songs.iter().filter(|t| s.contains(&record(t))).cloned().collect::<Vec<Track>>();
+    let mut groups: Vec<Vec<Track>> = SCENES.iter().map(of).collect();
+    let rest = groups.pop().unwrap_or_default();
+    (groups, rest)
+}
+
+fn liked() -> Vec<Track> {
+    (0..37).map(|i| song(i * 13 + 2)).collect()
+}
+
+/// The mixes the demo opens with.
+pub fn mixes() -> Mixes {
+    let mut m = Mixes::default();
+    let (groups, rest) = sorted(&liked());
+    m.regroup(groups, rest);
+    m.pretend();
+    m
+}
+
 struct Demo {
     ctx: egui::Context,
     tx: Sender<Event>,
@@ -229,7 +259,7 @@ pub fn spawn(ctx: egui::Context, tx: Sender<Event>) -> Sender<Cmd> {
         queued: Vec::new(),
         rest: Vec::new(),
         past: Vec::new(),
-        liked: (0..37).map(|i| song(i * 13 + 2)).collect(),
+        liked: liked(),
         devices: devices(),
     };
     std::thread::spawn(move || {
@@ -374,6 +404,37 @@ impl Demo {
                 let all = self.songs(&key);
                 let tracks = all.iter().skip(offset).take(50).cloned().collect();
                 return self.send(Event::Songs { key, offset, tracks, total: all.len() });
+            }
+            Cmd::Sort { all: true, .. } => {
+                let (tx, ctx, songs) = (self.tx.clone(), self.ctx.clone(), self.liked.clone());
+                std::thread::spawn(move || {
+                    let steps = (1..=10).map(|n| format!("Looking up your artists: {n} of 10"));
+                    for text in std::iter::once("Reading your liked songs".to_string()).chain(steps) {
+                        let _ = tx.send(Event::Sorting(text));
+                        ctx.request_repaint();
+                        std::thread::sleep(Duration::from_millis(250));
+                    }
+                    let (groups, rest) = sorted(&songs);
+                    let _ = tx.send(Event::Sorted { groups, rest });
+                    ctx.request_repaint();
+                });
+                return;
+            }
+            Cmd::Sort { known, mixes, .. } => {
+                let scene = |a: &String| SCENES.iter().find(|s| s.iter().any(|&r| RECORDS[r].0 == *a));
+                let home = |t: &Track| {
+                    let s = SCENES.iter().position(|s| s.contains(&record(t))).filter(|s| *s < SCENES.len() - 1)?;
+                    mixes.iter().position(|m| m.iter().any(|a| scene(a) == Some(&SCENES[s])))
+                };
+                let new = self.liked.iter().filter(|t| !known.contains(&t.uri));
+                return self.send(Event::Placed(new.map(|t| (home(t), t.clone())).collect()));
+            }
+            Cmd::Similar { key, seeds, known } => {
+                let scene = |t: &Track| SCENES.iter().position(|s| s.contains(&record(t)));
+                let fits = |t: &Track| seeds.iter().any(|s| scene(s) == scene(t) && s.uri != t.uri);
+                let mut tracks: Vec<Track> = (0..50).map(|i| song(i * 7)).filter(|t| fits(t)).collect();
+                tracks.retain(|t| !known.contains(&t.uri));
+                return self.send(Event::Songs { key, offset: 0, total: tracks.len(), tracks });
             }
             Cmd::Find { id, text } => {
                 let words: Vec<String> = text.to_lowercase().split_whitespace().map(str::to_string).collect();

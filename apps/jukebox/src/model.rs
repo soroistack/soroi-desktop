@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::time::Instant;
 
 /// The key of the liked songs among the lists. The other lists use their Spotify URI.
@@ -18,9 +19,18 @@ pub struct Track {
     pub uri: String,
     pub name: String,
     pub artists: String,
+    /// The first of the artists. Mixes go by it.
+    pub artist: String,
     pub album: String,
     pub art: Art,
     pub ms: u64,
+}
+
+impl Track {
+    /// The same for every release of a song.
+    pub fn title(&self) -> String {
+        format!("{} {}", self.artist, self.name).to_lowercase()
+    }
 }
 
 /// A playlist, an album or an artist.
@@ -173,6 +183,8 @@ pub enum Cmd {
         uri: String,
         on: bool,
     },
+    /// What the player on this computer plays, from the player itself. None when it does not play.
+    Heard(Option<Box<Now>>),
     LoadDevices,
     LoadPlaylists,
     LoadHome,
@@ -180,6 +192,19 @@ pub enum Cmd {
     Load {
         key: String,
         offset: usize,
+    },
+    /// Looks for new liked songs and finds their mixes. `mixes` has the artist of every song in every mix.
+    Sort {
+        known: HashSet<String>,
+        mixes: Vec<Vec<String>>,
+        /// Reads all liked songs, and makes the mixes new.
+        all: bool,
+    },
+    /// Loads songs that go with `seeds` as the list `key`, without the ones whose URI or title is in `known`.
+    Similar {
+        key: String,
+        seeds: Vec<Track>,
+        known: HashSet<String>,
     },
     /// `id` tells an old answer from the current one.
     Find {
@@ -218,6 +243,16 @@ pub enum Event {
         key: String,
         error: String,
     },
+    /// How far the sort of the liked songs is.
+    Sorting(String),
+    /// New groups, and the songs without one.
+    Sorted {
+        groups: Vec<Vec<Track>>,
+        rest: Vec<Track>,
+    },
+    /// New liked songs, each with the number of its mix.
+    Placed(Vec<(Option<usize>, Track)>),
+    SortFailed(String),
     Found {
         id: u64,
         tracks: Vec<Track>,

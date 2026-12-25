@@ -64,6 +64,10 @@ pub enum Icon {
     Phone,
     Speaker,
     Tv,
+    /// Bars of different heights: the mixes with their scores.
+    Bars,
+    /// Two circles that share a part: songs that go together.
+    Alike,
 }
 
 fn arc(center: Pos2, r: f32, from: f32, to: f32) -> Vec<Pos2> {
@@ -156,6 +160,15 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
         Icon::Saved => {
             p.circle_stroke(pt(8.0, 8.0), 6.2 * k, st);
             line(&[(5.2, 8.2), (7.2, 10.2), (10.9, 6.0)]);
+        }
+        Icon::Bars => {
+            line(&[(3.0, 13.0), (3.0, 7.0)]);
+            line(&[(8.0, 13.0), (8.0, 3.0)]);
+            line(&[(13.0, 13.0), (13.0, 9.5)]);
+        }
+        Icon::Alike => {
+            p.circle_stroke(pt(5.9, 8.0), 4.1 * k, st);
+            p.circle_stroke(pt(10.1, 8.0), 4.1 * k, st);
         }
         Icon::AddQueue => {
             line(&[(2.0, 4.0), (14.0, 4.0)]);

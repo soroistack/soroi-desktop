@@ -1,8 +1,9 @@
-use eframe::egui::{Align, Align2, CornerRadius, Layout, Rect, Sense, Ui, pos2, vec2};
+use eframe::egui::{Align, Align2, CornerRadius, Id, Key, Layout, Pos2, Rect, Sense, Ui, pos2, vec2};
 
-use super::{ROW_H, at, connect_hint, cover, hint, scroll_rows, track_row};
-use crate::app::App;
-use crate::model::{Cmd, LIKED, songs};
+use super::{ROW_H, at, connect_hint, cover, field, hint, scroll_rows, track_row};
+use crate::app::{App, RENAME_ID};
+use crate::mixes::number;
+use crate::model::{Cmd, LIKED, Track, songs};
 use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Theme, W};
 
@@ -19,16 +20,55 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, key: &str) {
         return match error {
             Some(e) => hint(ui, t, "Cannot load the songs", &format!("{e}. Ctrl R tries again")),
             None if loading => hint(ui, t, "Loading\u{2026}", ""),
+            None if key.starts_with("like:") => {
+                hint(ui, t, "Nothing new found", "ListenBrainz does not know this music well enough")
+            }
             None => hint(ui, t, "No songs here", ""),
         };
     }
     // The rows after the loaded ones are empty until their page arrives.
+    let mix = number(key);
     let last = scroll_rows(ui, app, key, ROW_H, have, |ui, app, i| {
-        if let Some(x) = app.tracks().get(i).cloned() {
-            track_row(ui, t, app, i, &x, false);
+        let Some(x) = app.tracks().get(i).cloned() else { return };
+        // A mix and its list have the same order.
+        match mix.and_then(|m| app.mixes.list.get(m)?.songs.get(i)).map(|s| (s.score(), s.rests())) {
+            Some((score, rests)) => scored_row(ui, t, app, i, &x, score, rests),
+            None => track_row(ui, t, app, i, &x, false),
         }
     });
     app.load_more(key, last);
+}
+
+/// A song of a mix. A thin line under its score shows how safe its place is.
+fn scored_row(ui: &mut Ui, t: &Theme, app: &mut App, i: usize, x: &Track, score: i32, rests: bool) {
+    let row = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width() - 4.0, ROW_H));
+    ui.scope(|ui| {
+        if rests {
+            ui.set_opacity(0.5);
+        }
+        track_row(ui, t, app, i, x, false);
+        let r = Rect::from_center_size(pos2(row.min.x + 20.0, row.center().y), vec2(26.0, 30.0));
+        let color = match score {
+            70.. => t.foam,
+            35.. => t.subtle,
+            _ => t.love,
+        };
+        let color = t.readable(color, t.surface);
+        let p = ui.painter();
+        let text = score.to_string();
+        parts::text(p, r.center() - vec2(0.0, 5.0), Align2::CENTER_CENTER, &text, W::MonoMedium, 11.5, color);
+        let line = Rect::from_min_size(pos2(r.min.x, r.max.y - 8.0), vec2(r.width(), 3.0));
+        p.rect_filled(line, CornerRadius::same(2), t.hl_med);
+        let full = Rect::from_min_size(line.min, vec2(line.width() * score as f32 / 100.0, 3.0));
+        p.rect_filled(full, CornerRadius::same(2), color);
+        let tip = match rests {
+            true => format!("Score {score}. It rests, so the mix does not play it. X brings it back"),
+            false => format!("Score {score}. It rests below 20. X takes it out now"),
+        };
+        if ui.interact(r, ui.scope_id().with(("score", i)), Sense::click()).on_hover_text(tip).clicked() {
+            app.pick = Some(i);
+        }
+    });
 }
 
 fn head(ui: &mut Ui, t: &Theme, app: &mut App, key: &str) {
@@ -36,7 +76,10 @@ fn head(ui: &mut Ui, t: &Theme, app: &mut App, key: &str) {
     let c = app.collection(key).cloned().unwrap_or_default();
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 104.0), Sense::hover());
     let art = Rect::from_min_size(r.min, vec2(104.0, 104.0));
-    if key == LIKED {
+    let mix = number(key);
+    if let Some(i) = mix {
+        super::mixes::covers(ui, t, app, i, art);
+    } else if key == LIKED {
         ui.painter().rect_filled(art, CornerRadius::same(4), Theme::tint(t.foam, 0.16));
         parts::icon(ui.painter(), art.center(), Icon::Saved, 40.0, t.foam);
     } else {
@@ -45,28 +88,72 @@ fn head(ui: &mut Ui, t: &Theme, app: &mut App, key: &str) {
     let x = art.max.x + 20.0;
     let p = ui.painter().clone();
     let w = r.max.x - x;
-    let name = if key == LIKED { "Liked songs" } else { &c.name };
-    let short = parts::fit(&p, name, W::Bold, 22.0, w);
-    let title = parts::text(&p, pos2(x, r.min.y + 4.0), Align2::LEFT_TOP, &short, W::Bold, 22.0, t.text);
-    if short != name {
-        ui.interact(title, ui.scope_id().with("title"), Sense::hover()).on_hover_text(name);
+    let (resting, mine) = mix.and_then(|i| app.mixes.list.get(i)).map_or((0, ""), |m| (m.resting(), m.name.as_str()));
+    let mine = mine.to_string();
+    let name = if key == LIKED { "Liked songs" } else { mix.map_or(&c.name, |_| &mine) };
+    if let Some(i) = mix.filter(|_| app.renaming.is_some()) {
+        rename(ui, t, app, i, Rect::from_min_size(pos2(x, r.min.y), vec2(w.min(360.0), 34.0)));
+    } else {
+        heading(ui, t, name, pos2(x, r.min.y + 4.0), w);
     }
     let count = if total > 0 { songs(total) } else { songs(c.count) };
-    let sub = if c.by.is_empty() { count } else { format!("{} \u{b7} {count}", c.by) };
+    let sub = match mix {
+        Some(_) if resting > 0 => format!("{count} \u{b7} {resting} resting"),
+        Some(_) => count,
+        None if key.starts_with("like:") && total == 0 => String::new(),
+        None if key.starts_with("like:") => format!("{count} that people play next to it, from ListenBrainz"),
+        None if c.by.is_empty() => count,
+        None => format!("{} \u{b7} {count}", c.by),
+    };
     let sub = parts::fit(&p, &sub, W::Medium, 12.5, w);
     parts::text(&p, pos2(x, r.min.y + 36.0), Align2::LEFT_TOP, &sub, W::Medium, 12.5, t.muted);
+    let wide = w > 380.0;
     let b = Rect::from_min_max(pos2(x, r.max.y - 34.0), pos2(r.max.x, r.max.y - 2.0));
     at(ui, b, "head", Layout::left_to_right(Align::Center), |ui| {
         if parts::button(ui, t, "Play", Btn::Primary, Some(Icon::Play), None).clicked() {
             app.play_all(key);
         }
-        if parts::button(ui, t, "Shuffle", Btn::Secondary, Some(Icon::Shuffle), None).clicked() {
+        if let Some(i) = mix {
+            let more = parts::button(ui, t, "Find more", Btn::Secondary, Some(Icon::Alike), wide.then_some("F"));
+            if more.on_hover_text("New songs that fit this mix").clicked() {
+                app.similar_to_mix(i);
+            }
+            if wide && parts::button(ui, t, "Rename", Btn::Secondary, None, None).clicked() {
+                app.renaming = Some(mine.clone());
+                ui.memory_mut(|m| m.request_focus(Id::unique(RENAME_ID)));
+            }
+        } else if parts::button(ui, t, "Shuffle", Btn::Secondary, Some(Icon::Shuffle), None).clicked() {
             app.send(Cmd::Shuffle(true));
             app.play_all(key);
         }
-        if app.back.is_some() && parts::button(ui, t, "Back", Btn::Secondary, Some(Icon::Back), Some("Esc")).clicked() {
+        if app.back.is_some()
+            && parts::button(ui, t, "Back", Btn::Secondary, Some(Icon::Back), wide.then_some("Esc")).clicked()
+        {
             let page = app.back.take();
             app.open(page.unwrap_or(crate::app::Page::Now));
         }
     });
+}
+
+fn heading(ui: &mut Ui, t: &Theme, name: &str, at: Pos2, w: f32) {
+    let short = parts::fit(ui.painter(), name, W::Bold, 22.0, w);
+    let title = parts::text(ui.painter(), at, Align2::LEFT_TOP, &short, W::Bold, 22.0, t.text);
+    if short != name {
+        ui.interact(title, ui.scope_id().with("title"), Sense::hover()).on_hover_text(name);
+    }
+}
+
+/// The field for a new name. Enter saves it, and Esc or a click somewhere else does not.
+fn rename(ui: &mut Ui, t: &Theme, app: &mut App, i: usize, r: Rect) {
+    let mut name = app.renaming.clone().unwrap_or_default();
+    let resp = at(ui, r, "rename", Layout::left_to_right(Align::Center), |ui| {
+        field(ui, t, r, Id::unique(RENAME_ID), &mut name, "Name", None, t.surface, false)
+    });
+    app.renaming = Some(name);
+    if resp.lost_focus() {
+        if ui.input(|i| i.key_pressed(Key::Enter)) {
+            app.rename(i);
+        }
+        app.renaming = None;
+    }
 }

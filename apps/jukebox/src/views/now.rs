@@ -99,6 +99,9 @@ fn names(ui: &mut Ui, t: &Theme, app: &mut App, track: &Track, r: Rect) {
         if parts::icon_button(ui, t, ic, saved.then_some(t.foam)).on_hover_text(tip).clicked() {
             app.toggle_saved(&track.uri);
         }
+        if parts::icon_button(ui, t, Icon::Alike, None).on_hover_text("Songs like this one  F").clicked() {
+            app.similar(&track.name, vec![track.clone()]);
+        }
     });
 }
 

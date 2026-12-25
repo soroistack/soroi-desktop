@@ -1,6 +1,7 @@
 //! The background thread that asks Spotify what plays and sends the commands. With a sign-in it uses the Web API.
 //! Without one, or when the Web API refuses, it uses the Spotify client on this computer.
 
+use std::collections::HashSet;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
@@ -8,15 +9,17 @@ use eframe::egui;
 
 use crate::api::{self, Api, Error};
 use crate::local::Local;
-use crate::model::{Cmd, Event, Now, Shelf, Start};
-use crate::sound;
+use crate::model::{Cmd, Event, LIKED, Now, Shelf, Start, Track};
+use crate::{near, sound};
 
 /// Spotify needs a moment before the player state shows a command.
 const SETTLE: Duration = Duration::from_millis(600);
 
 pub fn spawn(ctx: egui::Context, api: Option<Api>, tx: Sender<Event>) -> Sender<Cmd> {
     let (cmd, rx) = channel();
-    std::thread::spawn(move || Player { api, local: None, uri: String::new(), out: Out { ctx, tx } }.run(rx));
+    std::thread::spawn(move || {
+        Player { api, local: None, here: None, uri: String::new(), out: Out { ctx, tx } }.run(rx)
+    });
     cmd
 }
 
@@ -44,6 +47,8 @@ impl Out {
 struct Player {
     api: Option<Api>,
     local: Option<Local>,
+    /// What this computer's own player plays. While it plays, nobody has to ask the Web API.
+    here: Option<Now>,
     /// The song the queue belongs to.
     uri: String,
     out: Out,
@@ -82,7 +87,10 @@ impl Player {
                 Ok(first) => {
                     let batch = std::iter::once(first).chain(rx.try_iter()).collect();
                     for c in thin(batch) {
-                        if self.command(c) {
+                        if let Cmd::Heard(now) = c {
+                            self.here = now.map(|n| *n);
+                            next = Instant::now();
+                        } else if self.command(c) {
                             next = Instant::now() + SETTLE;
                         }
                     }
@@ -95,9 +103,11 @@ impl Player {
 
     /// Asks what plays, and tells the window. Returns the time to the next question.
     fn poll(&mut self) -> Duration {
-        let mut web = false;
-        let mut now = None;
-        if let Some(api) = &self.api {
+        let mut now = self.here.clone();
+        let mut web = now.is_some() && self.api.is_some();
+        if now.is_none()
+            && let Some(api) = &self.api
+        {
             match api.now() {
                 Ok(n) => {
                     web = n.is_some();
@@ -115,7 +125,10 @@ impl Player {
         if now.is_none() {
             now = self.local().and_then(Local::now);
         }
-        let wait = pause(now.as_ref(), web || (self.api.is_some() && now.is_none()));
+        let wait = match self.here {
+            Some(_) => Duration::from_secs(60),
+            None => pause(now.as_ref(), web || (self.api.is_some() && now.is_none())),
+        };
         let now = now.unwrap_or_default();
         let uri = now.track.as_ref().map(|t| t.uri.clone()).unwrap_or_default();
         self.out.send(Event::Now(Box::new(now)));
@@ -146,7 +159,13 @@ impl Player {
     /// Runs one command. Returns true when it changes what plays.
     fn command(&mut self, c: Cmd) -> bool {
         match c {
-            Cmd::LoadDevices | Cmd::LoadPlaylists | Cmd::LoadHome | Cmd::Load { .. } | Cmd::Find { .. } => {
+            Cmd::LoadDevices
+            | Cmd::LoadPlaylists
+            | Cmd::LoadHome
+            | Cmd::Load { .. }
+            | Cmd::Find { .. }
+            | Cmd::Sort { .. }
+            | Cmd::Similar { .. } => {
                 if let Some(api) = self.api.clone() {
                     let out = self.out.clone();
                     std::thread::spawn(move || load(&api, &out, c));
@@ -156,6 +175,7 @@ impl Player {
             _ => {}
         }
         let result = match &self.api {
+            _ if self.here.is_some() && sound::control(&c) => Ok(()),
             Some(api) => api.run(&c).or_else(|e| if e == Error::NoDevice { play_here(api, &c) } else { Err(e) }),
             None => Err(Error::NoDevice),
         };
@@ -220,6 +240,67 @@ fn home(api: &Api, out: &Out) -> api::Result<()> {
     Ok(())
 }
 
+/// Reads the liked songs, newest first, and finds the mix of each new one. Without `all` it stops at a page it knows.
+fn sort(api: &Api, out: &Out, known: &HashSet<String>, mixes: &[Vec<String>], all: bool) -> api::Result<()> {
+    let mut songs: Vec<Track> = Vec::new();
+    let mut offset = 0;
+    loop {
+        let (page, total) = api.songs(LIKED, offset)?;
+        offset += page.len();
+        let (old, empty) = (page.iter().all(|t| known.contains(&t.uri)), page.is_empty());
+        songs.extend(page.into_iter().filter(|t| t.uri.starts_with("spotify:track:")));
+        if all {
+            out.send(Event::Sorting(format!("Reading your liked songs: {offset} of {total}")));
+        }
+        if empty || offset >= total || old && !all {
+            break;
+        }
+    }
+    if !all {
+        songs.retain(|t| !known.contains(&t.uri));
+    }
+    let tell = |done, count| out.send(Event::Sorting(format!("Looking up your artists: {done} of {count}")));
+    let near = near::learn(&songs, tell).map_err(Error::Other)?;
+    out.send(if all {
+        let (groups, rest) = near::group(songs, &near);
+        Event::Sorted { groups, rest }
+    } else {
+        let to = near::place(&songs, mixes, &near);
+        Event::Placed(to.into_iter().zip(songs).collect())
+    });
+    Ok(())
+}
+
+/// How many songs a list of similar songs has at most.
+const SIMILAR: usize = 25;
+
+fn similar(api: &Api, seeds: &[Track], known: &HashSet<String>) -> api::Result<Vec<Track>> {
+    let found = near::similar(seeds).map_err(Error::Other)?;
+    // ListenBrainz knows several releases of a song, and some do not play here. Two tries fit in one request.
+    let tries: Vec<Vec<String>> = found.into_iter().map(|ids| ids.into_iter().take(2).collect()).collect();
+    let mut out: Vec<Track> = Vec::new();
+    for part in tries.chunks(25) {
+        // The answer has the order of the ids.
+        let mut tracks = api.tracks(&part.concat())?.into_iter();
+        for ids in part {
+            let mut releases: Vec<Track> = tracks.by_ref().take(ids.len()).flatten().collect();
+            if releases.is_empty() {
+                continue;
+            }
+            let t = releases.swap_remove(0);
+            let same = |o: &Track| o.artist == t.artist && o.name == t.name;
+            if !known.contains(&t.uri) && !known.contains(&t.title()) && !out.iter().chain(seeds).any(same) {
+                out.push(t);
+            }
+        }
+        if out.len() >= SIMILAR {
+            break;
+        }
+    }
+    out.truncate(SIMILAR);
+    Ok(out)
+}
+
 fn load(api: &Api, out: &Out, c: Cmd) {
     match c {
         Cmd::LoadDevices => match api.devices() {
@@ -237,6 +318,16 @@ fn load(api: &Api, out: &Out, c: Cmd) {
         },
         Cmd::Load { key, offset } => match api.songs(&key, offset) {
             Ok((tracks, total)) => out.send(Event::Songs { key, offset, tracks, total }),
+            Err(Error::SignedOut) => out.send(Event::SignedOut),
+            Err(e) => out.send(Event::SongsFailed { key, error: e.to_string() }),
+        },
+        Cmd::Sort { known, mixes, all } => match sort(api, out, &known, &mixes, all) {
+            Ok(()) => {}
+            Err(Error::SignedOut) => out.send(Event::SignedOut),
+            Err(e) => out.send(Event::SortFailed(e.to_string())),
+        },
+        Cmd::Similar { key, seeds, known } => match similar(api, &seeds, &known) {
+            Ok(tracks) => out.send(Event::Songs { key, offset: 0, total: tracks.len(), tracks }),
             Err(Error::SignedOut) => out.send(Event::SignedOut),
             Err(e) => out.send(Event::SongsFailed { key, error: e.to_string() }),
         },

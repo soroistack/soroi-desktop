@@ -46,7 +46,7 @@ fn connected(ui: &mut Ui, t: &Theme, app: &mut App) {
     let p = ui.painter().clone();
     let who = if app.name.is_empty() { "Connected".into() } else { format!("Connected as {}", app.name) };
     parts::text(&p, pos2(r.min.x, r.center().y - 8.0), Align2::LEFT_CENTER, &who, W::SemiBold, 13.0, t.text);
-    let note = "Disconnect deletes the sign-in from this computer";
+    let note = "Disconnect deletes the sign-in and your mixes from this computer";
     parts::text(&p, pos2(r.min.x, r.center().y + 9.0), Align2::LEFT_CENTER, note, W::Medium, 11.5, t.muted);
     let out = at(ui, r, "disconnect", Layout::right_to_left(Align::Center), |ui| {
         parts::button(ui, t, "Disconnect", Btn::Secondary, None, None)

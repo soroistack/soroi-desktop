@@ -6,12 +6,15 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use eframe::egui;
 use serde_json::Value;
+
+use crate::model::{Art, Cmd, Device, Now, Repeat, Track};
 
 const DOWNLOAD: &str = "https://soloist-builds.spotifycdn.com";
 /// Where the person makes the key for Soloist.
@@ -53,9 +56,10 @@ impl Sound {
     }
 
     /// Starts Soloist in the background, and downloads it first when it is missing or old. `key` replaces the saved key.
-    pub fn start(ctx: egui::Context, key: Option<String>) -> Sound {
+    /// `player` hears what it plays.
+    pub fn start(ctx: egui::Context, key: Option<String>, player: Sender<Cmd>) -> Sound {
         let (state, stop) = (Arc::new(Mutex::new(State::Starting)), Arc::new(AtomicBool::new(false)));
-        let status = Status { state: state.clone(), ctx };
+        let status = Status { state: state.clone(), ctx, player: Some(player) };
         let done = stop.clone();
         let worker = std::thread::spawn(move || {
             if let Err(e) = run(&status, &done, key) {
@@ -68,7 +72,7 @@ impl Sound {
     /// Goes through the states for the demo, without a download.
     pub fn pretend(ctx: egui::Context) -> Sound {
         let sound = Sound::still(State::Downloading);
-        let status = Status { state: sound.state.clone(), ctx };
+        let status = Status { state: sound.state.clone(), ctx, player: None };
         std::thread::spawn(move || {
             for (wait, state) in [(1, State::Pairing), (5, State::Ready)] {
                 std::thread::sleep(Duration::from_secs(wait));
@@ -87,9 +91,16 @@ impl Sound {
 struct Status {
     state: Arc<Mutex<State>>,
     ctx: egui::Context,
+    player: Option<Sender<Cmd>>,
 }
 
 impl Status {
+    fn heard(&self, now: Option<Now>) {
+        if let Some(p) = &self.player {
+            let _ = p.send(Cmd::Heard(now.map(Box::new)));
+        }
+    }
+
     fn set(&self, s: State) {
         *self.state.lock().unwrap_or_else(|e| e.into_inner()) = s;
         self.ctx.request_repaint();
@@ -273,10 +284,11 @@ fn watch(status: &Status, stop: &AtomicBool, home: &Path, child: &mut Child) -> 
         let _ = t.kill();
         let _ = t.wait();
     }
+    status.heard(None);
     end
 }
 
-/// Starts `soloist ctl trace`, which prints one event per line, and reads the sign-in from it.
+/// Starts `soloist ctl trace`, which prints one event per line, and reads the sign-in and the music from it.
 fn follow(status: &Status, home: &Path) -> Option<Child> {
     let mut cmd = Command::new(home.join("soloist"));
     cmd.args(["ctl", "trace", "--data-dir"]).arg(home.join("data"));
@@ -284,30 +296,176 @@ fn follow(status: &Status, home: &Path) -> Option<Child> {
     let out = child.stdout.take()?;
     let status = status.clone();
     std::thread::spawn(move || {
+        let mut here = Here::default();
         for line in BufReader::new(out).lines().map_while(Result::ok) {
-            if let Some(on) = signed_in(&line) {
-                status.set(if on { State::Ready } else { State::Pairing });
+            let Some(v) = event(&line) else { continue };
+            if v["type"] == "auth_state" {
+                status.set(if v["logged_in"] == true { State::Ready } else { State::Pairing });
+            }
+            if here.take(&v) {
+                status.heard((here.active && here.now.track.is_some()).then(|| here.now.clone()));
             }
         }
+        status.heard(None);
     });
     Some(child)
 }
 
-/// Whether Soloist has a sign-in, from a trace line like `1747654321000 {"type":"auth_state","logged_in":true}`.
-fn signed_in(line: &str) -> Option<bool> {
-    let v: Value = serde_json::from_str(line.split_once(' ')?.1).ok()?;
-    (v["type"] == "auth_state").then(|| v["logged_in"] == true)
+/// The event of a trace line like `1747654321000 {"type":"auth_state","logged_in":true}`.
+fn event(line: &str) -> Option<Value> {
+    serde_json::from_str(line.split_once(' ')?.1).ok()
+}
+
+/// What this computer plays, kept up to date from the events.
+#[derive(Default)]
+struct Here {
+    now: Now,
+    /// Spotify plays on this computer, not on another device.
+    active: bool,
+}
+
+impl Here {
+    /// Takes an event. Returns whether it changed something.
+    fn take(&mut self, v: &Value) -> bool {
+        match v["type"].as_str().unwrap_or("") {
+            "auth_state" | "device_changed" => self.active = v["is_active"] == true && v["logged_in"] != false,
+            "playback_state" => {
+                self.active = v["is_active"] == true;
+                self.now.track = track(&v["item"]);
+                self.now.playing = matches!(v["status"].as_str(), Some("playing" | "buffering"));
+                self.now.context = text(&v["context"]["uri"]);
+                self.now.volume = v["volume"].as_u64().map(|v| v.min(100) as u8);
+                self.now.device = Some(Device {
+                    name: device_name().into(),
+                    kind: "Computer".into(),
+                    active: true,
+                    ..Device::default()
+                });
+                self.options(&v["options"]);
+                self.position(&v["position"]);
+            }
+            "playback_changed" => {
+                self.now.ms = self.now.position();
+                self.now.at = Instant::now();
+                self.now.playing = matches!(v["status"].as_str(), Some("playing" | "buffering"));
+            }
+            "position_sync" => self.position(&v["position"]),
+            "volume_changed" => self.now.volume = v["volume"].as_u64().map(|v| v.min(100) as u8),
+            "options_changed" => self.options(&v["options"]),
+            _ => return false,
+        }
+        true
+    }
+
+    fn options(&mut self, v: &Value) {
+        self.now.shuffle = v["shuffle"] == true;
+        self.now.repeat = Repeat::from_key(v["repeat"].as_str().unwrap_or(""));
+    }
+
+    fn position(&mut self, v: &Value) {
+        let unix = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+        let age = v["timestamp_ms"].as_u64().map_or(0, |t| unix.saturating_sub(t));
+        let moved = if self.now.playing { age } else { 0 };
+        (self.now.ms, self.now.at) = (v["position_ms"].as_f64().unwrap_or(0.0) as u64 + moved, Instant::now());
+    }
+}
+
+fn text(v: &Value) -> String {
+    v.as_str().unwrap_or("").to_string()
+}
+
+fn track(v: &Value) -> Option<Track> {
+    let uri = v["uri"].as_str().filter(|u| !u.is_empty())?;
+    let d = &v["decorations"];
+    let cover = |sizes: [&str; 3]| {
+        let all = d["visual_identity"]["cover"].as_array()?;
+        let found = sizes.iter().find_map(|s| all.iter().find(|c| c["size"] == *s)).or(all.first())?;
+        Some(text(&found["url"]))
+    };
+    let creators = d["creators"].as_array().map_or(&[][..], |a| a);
+    let artists: Vec<String> = creators
+        .iter()
+        .map(|c| text(&c["entity"]["decorations"]["identity"]["name"]))
+        .filter(|n| !n.is_empty())
+        .collect();
+    Some(Track {
+        uri: uri.into(),
+        name: text(&d["identity"]["name"]),
+        artists: artists.join(", "),
+        artist: artists.first().cloned().unwrap_or_default(),
+        album: text(&d["parent"]["entity"]["decorations"]["identity"]["name"]),
+        art: Art {
+            small: cover(["small", "default", "large"]).unwrap_or_default(),
+            mid: cover(["default", "large", "small"]).unwrap_or_default(),
+            large: cover(["xlarge", "large", "default"]).unwrap_or_default(),
+        },
+        ms: d["playback"]["duration_ms"].as_u64().unwrap_or(0),
+    })
+}
+
+/// Sends a command straight to Soloist. It takes about 20 ms, and the Web API goes over the internet.
+/// False when it is not a command for Soloist, or when Soloist did not take it.
+pub fn control(c: &Cmd) -> bool {
+    let Some(calls) = calls(c) else { return false };
+    let Ok(home) = home() else { return false };
+    calls.iter().all(|args| {
+        let mut cmd = Command::new(home.join("soloist"));
+        cmd.arg("ctl").args(args).arg("--data-dir").arg(home.join("data"));
+        cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+    })
+}
+
+fn calls(c: &Cmd) -> Option<Vec<Vec<String>>> {
+    let one = |args: &[&str]| Some(vec![args.iter().map(|a| a.to_string()).collect()]);
+    match c {
+        Cmd::Play => one(&["play"]),
+        Cmd::Pause => one(&["pause"]),
+        Cmd::Next => one(&["next"]),
+        Cmd::Prev => one(&["prev"]),
+        Cmd::Seek(ms) => one(&["seek", &ms.to_string()]),
+        Cmd::Volume(v) => one(&["volume", &v.to_string()]),
+        Cmd::Shuffle(on) => one(&["shuffle", if *on { "on" } else { "off" }]),
+        Cmd::Repeat(r) => one(&["repeat", r.key()]),
+        Cmd::Enqueue(t) if t.uri.starts_with("spotify:track:") => one(&["add-to-queue", &t.uri]),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     #[test]
-    fn reads_the_sign_in_from_the_trace() {
-        let line = r#"1747654321000 {"type":"auth_state","logged_in":true,"is_active":false,"device_name":"Jukebox"}"#;
-        assert_eq!(signed_in(line), Some(true));
-        assert_eq!(signed_in(&line.replace("true", "false")), Some(false));
-        assert_eq!(signed_in(r#"1 {"type":"volume_changed","volume":42}"#), None);
+    fn follows_the_music_from_the_trace() {
+        let song = |name: &str| {
+            json!({ "uri": format!("spotify:track:{name}"), "entity_type": "track", "decorations": {
+                "identity": { "name": name },
+                "visual_identity": { "cover": [{ "url": "s", "size": "small" }, { "url": "l", "size": "large" }] },
+                "parent": { "entity": { "decorations": { "identity": { "name": "Album" } } } },
+                "creators": [
+                    { "entity": { "decorations": { "identity": { "name": "A" } } } },
+                    { "entity": { "decorations": { "identity": { "name": "B" } } } }
+                ],
+                "playback": { "duration_ms": 210000 }
+            } })
+        };
+        let state = json!({
+            "type": "playback_state", "status": "paused", "is_active": true, "volume": 65, "item": song("one"),
+            "context": { "uri": "spotify:playlist:p" }, "options": { "shuffle": true, "repeat": "track" },
+            "position": { "position_ms": 45000, "timestamp_ms": 1747654321000u64, "speed": 0.0 }
+        });
+        let mut here = Here::default();
+        assert!(here.take(&event(&format!("1747654321000 {state}")).unwrap()));
+        let t = here.now.track.clone().unwrap();
+        assert_eq!((t.name.as_str(), t.artists.as_str(), t.album.as_str(), t.ms), ("one", "A, B", "Album", 210000));
+        assert_eq!((t.art.small.as_str(), t.art.mid.as_str(), t.art.large.as_str()), ("s", "l", "l"));
+        assert_eq!((here.now.position(), here.now.volume, here.now.repeat), (45000, Some(65), Repeat::One));
+        here.take(&json!({ "type": "volume_changed", "volume": 42 }));
+        assert_eq!((here.now.volume, here.active), (Some(42), true));
+        here.take(&json!({ "type": "device_changed", "is_active": false, "device_name": "Jukebox" }));
+        assert!(!here.active);
+        assert!(!here.take(&json!({ "type": "queue_changed", "upcoming": [] })));
     }
 }

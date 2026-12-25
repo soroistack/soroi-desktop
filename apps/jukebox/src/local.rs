@@ -65,6 +65,7 @@ mod linux {
             uri: id,
             name,
             artists: artists.join(", "),
+            artist: artists.first().map(|a| a.to_string()).unwrap_or_default(),
             album: text(m.get("xesam:album")),
             art: Art { small: art.clone(), mid: art.clone(), large: art },
             ms: number(m.get("mpris:length")) / 1000,

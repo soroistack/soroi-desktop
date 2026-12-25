@@ -4,7 +4,9 @@ mod art;
 mod auth;
 mod demo;
 mod local;
+mod mixes;
 mod model;
+mod near;
 mod player;
 mod settings;
 mod sound;
@@ -16,15 +18,15 @@ use eframe::egui;
 const USAGE: &str = "usage: jukebox [--theme <name>] [--page <page>]
        jukebox --demo
 
-  --page   home (default), now, search, liked, settings or connect (the sign-in guide)
+  --page   home (default), now, search, liked, mixes, settings or connect (the sign-in guide)
   --demo   Plays made-up songs without a network or a sound. Every control works.
   --theme  system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
            catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
 
 Keys: Space play or pause, N next, B previous, arrows seek and select, Enter play, Q queue,
-L save, / search, P playlists, D devices, - and + volume, M mute, S shuffle, R repeat, ? all keys.
+L save, F similar songs, / search, P playlists, D devices, - and + volume, M mute, S shuffle, R repeat, ? all keys.
 
-Settings: ~/.config/jukebox/settings. Sign-in: ~/.local/share/jukebox/token";
+Settings: ~/.config/jukebox/settings. Sign-in and mixes: ~/.local/share/jukebox";
 
 /// Where crash and bug reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://jukebox@errors.soroi.dev/desktop-jukebox";

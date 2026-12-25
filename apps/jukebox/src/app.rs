@@ -6,12 +6,13 @@ use eframe::egui::{self, Align2, Id, Key as K, Margin, Modifiers, Order, Sense, 
 
 use crate::api::Api;
 use crate::art::Covers;
+use crate::mixes::{self, Mixes};
 use crate::model::{Cmd, Collection, Device, Event, LIKED, Now, Shelf, Start, Track};
 use crate::settings::Settings;
 use crate::sound::{Sound, State};
 use crate::theme::parts::{self, Icon};
 use crate::theme::{self, Choice, Palette, Theme, W};
-use crate::{auth, demo, player, views};
+use crate::{auth, demo, near, player, views};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -20,6 +21,7 @@ pub enum Page {
     Search,
     /// The liked songs, a playlist or an album, by its key.
     List(String),
+    Mixes,
     Settings,
     /// The guide to the sign-in.
     Connect,
@@ -47,9 +49,10 @@ impl Options {
                         "now" => Page::Now,
                         "search" => Page::Search,
                         "liked" => Page::List(LIKED.into()),
+                        "mixes" => Page::Mixes,
                         "settings" => Page::Settings,
                         "connect" => Page::Connect,
-                        _ => return Err("--page is home, now, search, liked, settings or connect".into()),
+                        _ => return Err("--page is home, now, search, liked, mixes, settings or connect".into()),
                     })
                 }
                 _ => return Err(format!("unknown argument {a}")),
@@ -165,6 +168,14 @@ pub struct App {
     pub album: Option<Collection>,
     pub lists: HashMap<String, Songs>,
     pub home: Home,
+    pub mixes: Mixes,
+    /// How far the sort of the liked songs is, while it runs.
+    pub sorting: Option<String>,
+    pub sort_error: Option<String>,
+    /// The new name of the open mix, while the person types it.
+    pub renaming: Option<String>,
+    /// The song that already got its score change, until the next one plays.
+    left: String,
     /// Songs known to be in the liked songs.
     pub saved: HashSet<String>,
     pub search: Search,
@@ -192,6 +203,9 @@ pub const QUERY_ID: &str = "jukebox-query";
 pub const CLIENT_ID: &str = "jukebox-client";
 pub const SOUND_ID: &str = "jukebox-sound";
 pub const FILTER_ID: &str = "jukebox-filter";
+pub const RENAME_ID: &str = "jukebox-rename";
+/// Starts the key of a list of similar songs.
+const LIKE: &str = "like:";
 const SEARCH_DELAY: Duration = Duration::from_millis(400);
 /// The most songs one play request names. Playlists and albums have no limit, because Spotify gets their URI.
 const PLAY_MAX: usize = 100;
@@ -236,6 +250,11 @@ impl App {
             album: None,
             lists: HashMap::new(),
             home: Home::default(),
+            mixes: if opts.demo { demo::mixes() } else { Mixes::load() },
+            sorting: None,
+            sort_error: None,
+            renaming: None,
+            left: String::new(),
             saved: HashSet::new(),
             search: Search::default(),
             focus_query: false,
@@ -252,8 +271,12 @@ impl App {
             toast: None,
             show_keys: false,
         };
+        app.show_mixes();
         if connected {
             app.send(Cmd::LoadPlaylists);
+            if !app.mixes.list.is_empty() {
+                app.sort(false);
+            }
         }
         app.has_key = !app.client_id.is_empty();
         app.open(opts.page.unwrap_or(match connected {
@@ -262,13 +285,16 @@ impl App {
             false => Page::Connect,
         }));
         if app.settings.sound && connected {
-            app.sound = Sound::start(ctx.clone(), None);
+            app.sound = Sound::start(ctx.clone(), None, app.cmd.clone());
         }
         app
     }
 
     /// Sends a command, and shows its effect at once.
     pub fn send(&mut self, c: Cmd) {
+        if c == Cmd::Next {
+            self.count_next();
+        }
         self.now.apply(&c);
         let _ = self.cmd.send(c);
     }
@@ -349,7 +375,7 @@ impl App {
             self.save();
             // The old player has to stop first, because both use one folder.
             self.sound = Sound::still(State::Off);
-            self.sound = Sound::start(ctx.clone(), Some(key));
+            self.sound = Sound::start(ctx.clone(), Some(key), self.cmd.clone());
         }
     }
 
@@ -371,7 +397,7 @@ impl App {
                 // The home page loads behind the guide.
                 self.open(Page::Home);
                 if self.settings.sound {
-                    self.sound = Sound::start(ctx.clone(), None);
+                    self.sound = Sound::start(ctx.clone(), None, self.cmd.clone());
                 } else {
                     self.open(Page::Connect);
                 }
@@ -381,12 +407,18 @@ impl App {
         }
     }
 
-    /// Forgets the sign-in and everything that came with it.
+    /// Forgets the sign-in and everything that came with it, also the mixes.
     pub fn disconnect(&mut self, ctx: &egui::Context) {
+        self.mixes.forget();
         if self.demo {
             (self.connected, self.name) = (false, String::new());
-            return;
+            return self.show_mixes();
         }
+        near::forget();
+        self.sign_out(ctx);
+    }
+
+    fn sign_out(&mut self, ctx: &egui::Context) {
         self.sound = Sound::still(State::Off);
         auth::forget();
         self.restart(ctx, None);
@@ -401,8 +433,10 @@ impl App {
         self.playlists.clear();
         self.album = None;
         self.lists.clear();
+        (self.sorting, self.sort_error) = (None, None);
         self.home = Home::default();
         self.saved.clear();
+        self.show_mixes();
         self.search = Search::default();
         self.covers = Covers::new(ctx);
         let (tx, events) = mpsc::channel();
@@ -430,6 +464,7 @@ impl App {
             self.pick = None;
             self.scroll.0 = 0.0;
             self.back = None;
+            self.renaming = None;
         }
         self.page = page;
     }
@@ -475,8 +510,9 @@ impl App {
             }
             Spot::Tile(c) if c.uri.starts_with("spotify:album:") => self.open_album(c),
             Spot::Tile(c) => {
+                let from = self.page.clone();
                 self.open(Page::List(c.uri));
-                self.back = Some(Page::Home);
+                self.back = Some(from);
             }
         }
     }
@@ -505,11 +541,111 @@ impl App {
             self.home = Home::default();
             self.open(Page::Home);
         }
-        if let Page::List(key) = &self.page {
-            let key = key.clone();
-            self.lists.remove(&key);
-            self.load(&key, 0);
+        match self.page.clone() {
+            Page::Mixes => self.sort(false),
+            Page::List(key) if mixes::number(&key).is_some() => self.sort(false),
+            Page::List(key) if !key.starts_with(LIKE) => {
+                self.lists.remove(&key);
+                self.load(&key, 0);
+            }
+            _ => {}
         }
+    }
+
+    // Mixes
+
+    /// Makes the mixes from all liked songs, or only finds the mix of the new ones.
+    pub fn sort(&mut self, all: bool) {
+        if self.sorting.is_some() || !self.connected {
+            return;
+        }
+        (self.sorting, self.sort_error) = (Some("Looking for new liked songs".into()), None);
+        self.send(Cmd::Sort { known: self.mixes.uris(), mixes: self.mixes.artists(), all });
+    }
+
+    /// Copies the mixes to the lists, where the pages find them.
+    fn show_mixes(&mut self) {
+        self.lists.retain(|k, _| mixes::number(k).is_none());
+        for (i, m) in self.mixes.list.iter().enumerate() {
+            let tracks: Vec<Track> = m.songs.iter().map(|s| s.track.clone()).collect();
+            self.saved.extend(tracks.iter().map(|t| t.uri.clone()));
+            self.lists.insert(mixes::key(i), Songs { total: tracks.len(), tracks, ..Default::default() });
+        }
+    }
+
+    /// Whether so much of the song played that it counts as heard.
+    fn heard(&self) -> bool {
+        self.now.track.as_ref().is_some_and(|t| t.ms > 0 && self.now.position() * 5 >= t.ms * 4)
+    }
+
+    /// The person pressed Next: the song that plays gets a lower score, or a higher one near its end.
+    fn count_next(&mut self) {
+        let Some(t) = self.now.track.clone().filter(|t| t.uri != self.left) else { return };
+        self.left = t.uri.clone();
+        if self.heard() {
+            self.mixes.played(&t.uri);
+        } else if self.mixes.skipped(&t.uri, self.now.position()) {
+            self.toast(true, &format!("{} rests now", t.name), "you skipped it a lot. X on it brings it back");
+        }
+        self.show_mixes();
+    }
+
+    /// Another song plays: the old one ended by itself, or somebody picked a new one.
+    fn count_end(&mut self, next: &Now) {
+        let Some(old) = self.now.track.as_ref().map(|t| t.uri.clone()) else { return };
+        if next.track.as_ref().is_some_and(|t| t.uri == old) {
+            return;
+        }
+        if std::mem::take(&mut self.left) != old && self.heard() {
+            self.mixes.played(&old);
+            self.show_mixes();
+        }
+    }
+
+    /// Takes a song out of its mix, or brings it back.
+    pub fn toggle_rest(&mut self, t: &Track) {
+        let (title, detail) = match self.mixes.toggle_rest(&t.uri) {
+            true => ("Out of the mix", "it stays in your liked songs"),
+            false => ("Back in the mix", "it starts with a score of 50"),
+        };
+        self.show_mixes();
+        self.toast(true, title, detail);
+    }
+
+    pub fn rename(&mut self, i: usize) {
+        let name = self.renaming.take().unwrap_or_default().trim().to_string();
+        if let Some(m) = self.mixes.list.get_mut(i).filter(|_| !name.is_empty()) {
+            m.name = name;
+            self.mixes.save();
+        }
+    }
+
+    /// Opens songs that go with a mix.
+    pub fn similar_to_mix(&mut self, i: usize) {
+        let Some(m) = self.mixes.list.get(i) else { return };
+        let (name, seeds) = (m.name.clone(), m.order().into_iter().take(5).collect());
+        self.similar(&name, seeds);
+    }
+
+    /// Opens songs that go with these ones and are not in a mix yet.
+    pub fn similar(&mut self, name: &str, seeds: Vec<Track>) {
+        let Some(first) = seeds.first() else { return };
+        if !self.connected {
+            return self.toast(false, "Not connected", "connect Spotify in Settings first");
+        }
+        let key = format!("{LIKE}{}", first.uri);
+        let list = Collection {
+            uri: key.clone(),
+            name: format!("Songs like {name}"),
+            art: first.art.clone(),
+            ..Default::default()
+        };
+        self.lists.insert(key.clone(), Songs { loading: true, ..Default::default() });
+        // From one list of similar songs to the next, Esc still goes to the page before the first one.
+        let back = self.back.clone().filter(|_| matches!(&self.page, Page::List(k) if k.starts_with(LIKE)));
+        self.open_album(list);
+        self.back = back.or(self.back.take());
+        self.send(Cmd::Similar { key, seeds, known: self.mixes.known() });
     }
 
     pub fn collection(&self, key: &str) -> Option<&Collection> {
@@ -548,28 +684,35 @@ impl App {
         }
         match self.page.clone() {
             Page::Now => self.send(Cmd::Skip(row + 1)),
-            Page::List(key) if key != LIKED => {
+            Page::List(key) if key.starts_with("spotify:") => {
                 self.send(Cmd::Start(Start { context: Some(key), at: Some(t.uri), ..Default::default() }))
             }
-            Page::List(_) => self.play_liked(row),
+            Page::List(key) => match mixes::number(&key).and_then(|i| self.mixes.list.get(i)) {
+                Some(m) => {
+                    let rest = m.order().into_iter().filter(|o| o.uri != t.uri);
+                    self.play_songs(std::iter::once(t.clone()).chain(rest).collect())
+                }
+                None => self.play_songs(self.tracks()[row..].to_vec()),
+            },
             _ => self.send(Cmd::Start(Start { uris: vec![t.uri], ..Default::default() })),
         }
         self.pick = Some(row);
     }
 
-    /// The Web API has no URI for the liked songs, so it gets the songs from this row on.
-    fn play_liked(&mut self, row: usize) {
-        let uris = self.tracks().iter().skip(row).map(|t| t.uri.clone()).filter(|u| !u.is_empty());
-        let uris: Vec<String> = uris.take(PLAY_MAX).collect();
+    /// Plays songs of a list that Spotify has no URI for.
+    fn play_songs(&mut self, songs: Vec<Track>) {
+        let uris: Vec<String> = songs.into_iter().map(|t| t.uri).filter(|u| !u.is_empty()).take(PLAY_MAX).collect();
         if !uris.is_empty() {
             self.send(Cmd::Start(Start { uris, ..Default::default() }));
         }
     }
 
-    /// Plays the whole list of the page from the top.
+    /// Plays a whole list from the top. A mix picks its own order.
     pub fn play_all(&mut self, key: &str) {
-        if key == LIKED {
-            self.play_liked(0);
+        if let Some(m) = mixes::number(key).and_then(|i| self.mixes.list.get(i)) {
+            self.play_songs(m.order());
+        } else if !key.starts_with("spotify:") {
+            self.play_songs(self.lists.get(key).map_or(Vec::new(), |l| l.tracks.clone()));
         } else {
             self.send(Cmd::Start(Start { context: Some(key.into()), ..Default::default() }));
         }
@@ -709,7 +852,10 @@ impl App {
         let events: Vec<Event> = self.events.try_iter().collect();
         for e in events {
             match e {
-                Event::Now(n) => self.now = *n,
+                Event::Now(n) => {
+                    self.count_end(&n);
+                    self.now = *n;
+                }
                 Event::Queue(q) => self.queue = q,
                 Event::Devices(d) => self.devices = d,
                 Event::Playlists(p) => self.playlists = p,
@@ -723,7 +869,7 @@ impl App {
                 Event::HomeFailed(e) => self.home.error = Some(e),
                 Event::Songs { key, offset, mut tracks, total } => {
                     // The songs of an album come without the album.
-                    if let Some(a) = self.album.as_ref().filter(|a| a.uri == key) {
+                    if let Some(a) = self.album.as_ref().filter(|a| a.uri == key && !key.starts_with(LIKE)) {
                         for t in &mut tracks {
                             (t.album, t.art) = (a.name.clone(), a.art.clone());
                         }
@@ -758,11 +904,48 @@ impl App {
                     if changed && self.page != Page::List(LIKED.into()) {
                         self.lists.remove(LIKED);
                     }
+                    if !on && self.mixes.remove(&uri) {
+                        self.show_mixes();
+                    }
+                    let song = uri.starts_with("spotify:track:");
+                    if on && song && !self.mixes.list.is_empty() && !self.mixes.uris().contains(&uri) {
+                        self.sort(false);
+                    }
                 }
+                Event::Sorting(text) => self.sorting = Some(text),
+                Event::Sorted { groups, rest } => {
+                    self.sorting = None;
+                    self.mixes.regroup(groups, rest);
+                    self.show_mixes();
+                    if matches!(&self.page, Page::List(k) if mixes::number(k).is_some()) {
+                        self.open(Page::Mixes);
+                    }
+                    let n = self.mixes.list.iter().filter(|m| !m.loose).count();
+                    self.toast(
+                        true,
+                        "Your mixes are ready",
+                        &if n == 1 { "1 mix".into() } else { format!("{n} mixes") },
+                    );
+                }
+                Event::Placed(songs) => {
+                    self.sorting = None;
+                    let loose = songs.iter().all(|s| s.0.is_none());
+                    let (n, first) = (songs.len(), songs.first().map(|s| s.1.name.clone()).unwrap_or_default());
+                    if n > 0 {
+                        let mix = self.mixes.add(songs);
+                        self.show_mixes();
+                        match n {
+                            1 if loose => self.toast(true, &first, "fits no mix yet"),
+                            1 => self.toast(true, &first, &format!("went to {mix}")),
+                            _ => self.toast(true, &format!("{n} new liked songs"), "went to your mixes"),
+                        }
+                    }
+                }
+                Event::SortFailed(e) => (self.sorting, self.sort_error) = (None, Some(e)),
                 Event::Name(n) => self.name = n,
                 Event::SignedOut => {
                     if self.connected {
-                        self.disconnect(ctx);
+                        self.sign_out(ctx);
                         self.toast(false, "Spotify ended the sign-in", "connect again in Settings");
                     }
                 }
@@ -806,7 +989,8 @@ impl App {
             (K::Num2, Page::Now),
             (K::Num3, Page::Search),
             (K::Num4, Page::List(LIKED.into())),
-            (K::Num5, Page::Settings),
+            (K::Num5, Page::Mixes),
+            (K::Num6, Page::Settings),
         ] {
             if press(k, Modifiers::COMMAND) {
                 self.open(page);
@@ -827,7 +1011,7 @@ impl App {
             }
             return;
         }
-        if focused == Some(Id::unique(CLIENT_ID)) || focused == Some(Id::unique(SOUND_ID)) {
+        if [CLIENT_ID, SOUND_ID, RENAME_ID].iter().any(|id| focused == Some(Id::unique(id))) {
             return;
         }
         // Tab moves between the buttons. There Space and Enter press the button.
@@ -855,7 +1039,7 @@ impl App {
         if plain(K::D) {
             self.open_picker(PickKind::Devices);
         }
-        if self.page == Page::Home {
+        if matches!(self.page, Page::Home | Page::Mixes) {
             self.home_keys(ctx);
         }
         self.player_keys(ctx);
@@ -886,7 +1070,7 @@ impl App {
         }
     }
 
-    /// The arrows and Enter on the home page. Left and right still seek while nothing is selected.
+    /// The arrows and Enter on the home page and among the mixes. Left and right still seek while nothing is selected.
     fn home_keys(&mut self, ctx: &egui::Context) {
         let count = self.home.grid.iter().map(Vec::len).sum::<usize>();
         if count == 0 {
@@ -1007,7 +1191,19 @@ impl App {
             Some((_, Spot::Song(n))) if self.page == Page::Home => self.home.songs.as_ref()?.get(*n).cloned(),
             _ => self.tracks().get(i).cloned(),
         });
+        let mix = if let Page::List(key) = &self.page { mixes::number(key) } else { None };
+        if let Some(i) = mix.filter(|_| row.is_none())
+            && plain(K::F)
+        {
+            return self.similar_to_mix(i);
+        }
         let Some(t) = row.clone().or(self.now.track.clone()) else { return };
+        if plain(K::F) {
+            return self.similar(&t.name.clone(), vec![t]);
+        }
+        if mix.is_some() && row.is_some() && plain(K::X) {
+            return self.toggle_rest(&t);
+        }
         if plain(K::L) {
             self.toggle_saved(&t.uri);
         }

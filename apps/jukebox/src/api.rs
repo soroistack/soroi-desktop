@@ -297,6 +297,13 @@ impl Api {
         Ok(v["albums"]["items"].as_array().map_or(Vec::new(), |a| a.iter().map(collection).collect()))
     }
 
+    /// The details of up to 50 songs, in the order of the ids. None for a song that cannot play here.
+    pub fn tracks(&self, ids: &[String]) -> Result<Vec<Option<Track>>> {
+        let v = self.get(&format!("/tracks?ids={}", ids.join(",")))?;
+        let one = |v: &Value| track(v).filter(|_| v["is_playable"] != false);
+        Ok(v["tracks"].as_array().map_or(Vec::new(), |a| a.iter().map(one).collect()))
+    }
+
     pub fn saved(&self, uri: &str) -> Result<bool> {
         Ok(self.get(&format!("/me/library/contains?uris={}", encode(uri)))?[0] == true)
     }
@@ -375,6 +382,7 @@ fn track(v: &Value) -> Option<Track> {
         uri: uri.into(),
         name: text(&v["name"]),
         artists,
+        artist: text(&v["artists"][0]["name"]),
         album,
         art: images.into_iter().find(|i| i.is_array()).map_or(Art::default(), art),
         ms: v["duration_ms"].as_u64().unwrap_or(0),

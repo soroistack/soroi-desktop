@@ -3,6 +3,7 @@ mod connect;
 mod home;
 mod keys;
 mod list;
+mod mixes;
 mod now;
 mod picker;
 mod search;
@@ -14,6 +15,7 @@ use eframe::egui::{
 };
 
 use crate::app::{App, Page, PickKind};
+use crate::mixes::number;
 use crate::model::{LIKED, Track, time};
 use crate::theme::parts::{self, Icon};
 use crate::theme::{Theme, W, font, motion};
@@ -52,6 +54,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         Page::Now => now::show(ui, t, app),
         Page::Search => search::show(ui, t, app),
         Page::List(key) => list::show(ui, t, app, &key),
+        Page::Mixes => mixes::show(ui, t, app),
         Page::Settings => settings::show(ui, t, app),
         Page::Connect => {}
     });
@@ -80,7 +83,8 @@ fn rail_ui(ui: &mut Ui, t: &Theme, app: &mut App, narrow: bool) {
         (Page::Now, Icon::Note, "Now playing", "Ctrl 2"),
         (Page::Search, Icon::Search, "Search", "/"),
         (Page::List(LIKED.into()), Icon::Saved, "Liked songs", "Ctrl 4"),
-        (Page::Settings, Icon::Gear, "Settings", "Ctrl 5"),
+        (Page::Mixes, Icon::Bars, "Mixes", "Ctrl 5"),
+        (Page::Settings, Icon::Gear, "Settings", "Ctrl 6"),
     ];
     // An album lights up the page it was opened from.
     let here = items.iter().map(|i| &i.0).find(|p| **p == app.page).cloned().or(app.back.clone());
@@ -255,7 +259,10 @@ fn track_row(ui: &mut Ui, t: &Theme, app: &mut App, i: usize, x: &Track, compact
     let mut left = rect.min.x + 8.0;
     if !compact {
         let num = pos2(left + 12.0, cy);
-        if playing {
+        let scored = matches!(&app.page, Page::List(k) if number(k).is_some());
+        if scored {
+            // The mix puts the score here.
+        } else if playing {
             parts::icon(&p, num, Icon::Volume, 14.0, t.iris);
         } else {
             parts::text(&p, num, Align2::CENTER_CENTER, &(i + 1).to_string(), W::MonoMedium, 11.0, t.muted);

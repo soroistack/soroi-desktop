@@ -10,6 +10,8 @@ or on your other Spotify devices.
 - **Now playing**: the cover, the controls, the volume and the queue. Enter skips to a song in the queue.
 - **Search**: songs and albums, as you type.
 - **Playlists and liked songs**: play from any song, save or remove one.
+- **Mixes**: your liked songs in groups that fit together, each song with a score. See below.
+- **Songs like this one**: F finds new songs that people play next to a song or a mix.
 - **Devices**: move the music to another computer, phone or speaker.
 - **Without a sign-in**, or without Premium, it controls the Spotify client on this computer
   (over MPRIS, Linux only): play, pause, skip, seek, volume, shuffle and repeat.
@@ -37,6 +39,26 @@ without a window. Jukebox downloads it from Spotify, starts it, and stops it whe
 90 days, so Jukebox gets a new one after 30. It runs on Linux and on Macs with Apple silicon. Without it, the music plays
 on another device that has Spotify open.
 
+Commands go straight to Soloist and not over the internet, and it tells Jukebox at once when the song changes.
+
+## Mixes
+
+Jukebox sorts your liked songs into mixes, and a new liked song goes to its mix by itself. A song starts with 50 points:
+
+| What happens                                 | Points            |
+| -------------------------------------------- | ----------------- |
+| It plays to the end (80 % counts)            | +10               |
+| You press Next in the first 30 seconds       | -15               |
+| You press Next later                         | -5                |
+| You do not hear it for 30 days               | -1 every 4 days   |
+
+Below 20 points a song rests: the mix does not play it. It stays in your liked songs, and X brings it back. High scores
+play early, and so do songs that waited long. Mixes and scores stay on this computer, and nothing changes on Spotify.
+
+What fits together comes from [ListenBrainz](https://listenbrainz.org), open data about what people play in one sitting.
+It gets the names of your artists with up to 3 songs each, and the names of the songs you want similar ones for. It does
+not get your name or your scores. Without a sort or F, Jukebox sends it nothing.
+
 ## Keys
 
 ? or F1 shows all shortcuts in the app.
@@ -51,11 +73,14 @@ on another device that has Spotify open.
 | D              | Picks the device                                 |
 | Up, Down, J, K | Selects a song                                   |
 | Enter          | Plays it, or skips to it in the queue            |
-| Shift Enter    | On Home: plays an album or a playlist at once    |
+| Shift Enter    | On Home and Mixes: plays it at once              |
 | Q              | Adds it to the queue                             |
 | L              | Saves it to the liked songs, or removes it       |
+| F              | Finds songs like it                              |
+| X              | In a mix: takes the song out, or brings it back  |
 | A              | In a search: songs or albums                     |
-| Ctrl 1 to 5    | Home, Now playing, Search, Liked songs, Settings |
+| Ctrl 1 to 3    | Home, Now playing, Search                        |
+| Ctrl 4 to 6    | Liked songs, Mixes, Settings                     |
 | /, Ctrl F      | Search                                           |
 | P              | Picks a playlist                                 |
 | Ctrl R         | Loads the page again                             |
@@ -77,7 +102,10 @@ on another device that has Spotify open.
 - `~/.local/share/jukebox/soloist`: Soloist with its key and sign-in, readable only by you. Its cache is
   `~/.cache/jukebox`, up to 1 GB.
 
-Jukebox keeps songs, playlists and covers in memory only.
+- `~/.local/share/jukebox/mixes.json`: the mixes and scores. `near.json` next to it: which artists fit together.
+  Disconnect deletes both.
+
+Everything else, like playlists and covers, stays in memory only.
 
 ## Develop
 
