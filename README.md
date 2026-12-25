@@ -26,6 +26,7 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Tidings](apps/tidings)         | Notifications: popups, history, do not disturb, app rules         |
 | [Lineup](apps/lineup)           | Display manager: arrange screens, modes, scale and brightness     |
 | [Tailor](apps/tailor)           | Settings: themes, fonts, cursor, keyboard, touchpad, night light  |
+| [Bough](apps/bough)             | Git graph: branches, diffs, staging and the everyday git actions  |
 | [Moorings](apps/moorings)       | Dev servers: what runs on which port, from which worktree         |
 | [Swarm](apps/swarm)             | Torrents: magnet links, search, play videos while they download   |
 | [Gangway](apps/gangway)         | SSH hosts: find one, see if it answers, connect                   |

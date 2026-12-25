@@ -25,6 +25,8 @@ pub enum Action {
     OpenWeb(String),
     /// Sets the date, reminder and task state of a page.
     Plan(String, Plan),
+    /// Goes from the open page to the page list in a narrow window.
+    List,
     /// Shows every planned page in the sidebar, or the first few.
     AllPlanned,
     /// Opens or closes the date menu under this rect.

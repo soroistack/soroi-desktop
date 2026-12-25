@@ -48,107 +48,111 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         parts::float_frame(t).fill(t.surface).inner_margin(22).show(ui, |ui| {
             let inner = w - 44.0;
             ui.set_width(inner);
-            ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-            let (head, _) = ui.allocate_exact_size(vec2(inner, 28.0), Sense::hover());
-            parts::text(ui.painter(), head.left_center(), Align2::LEFT_CENTER, "Settings", W::SemiBold, 20.0, t.text);
-            ui.add_space(10.0);
+            // A low window scrolls the dialog.
+            ui.set_max_height(screen.height() - 68.0);
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                let (head, _) = ui.allocate_exact_size(vec2(inner, 28.0), Sense::hover());
+                parts::text(ui.painter(), head.left_center(), Align2::LEFT_CENTER, "Settings", W::SemiBold, 20.0, t.text);
+                ui.add_space(10.0);
 
-            line(ui, t, "Theme", W::SemiBold, 12.0, t.subtle);
-            let sys = app.system_palette(ctx);
-            let chip_w = (inner - 6.0) / 2.0;
-            let choices: Vec<(String, Theme, Choice)> = std::iter::once(("System".to_string(), sys.theme(), Choice::System))
-                .chain(Palette::ALL.into_iter().map(|p| (p.label().to_string(), p.theme(), Choice::Fixed(p))))
-                .collect();
-            for pair in choices.chunks(2) {
-                ui.horizontal(|ui| {
-                    for (label, swatch, choice) in pair {
-                        if theme_chip(ui, t, label, swatch, app.settings.theme == *choice, chip_w) {
-                            theme = Some(*choice);
+                line(ui, t, "Theme", W::SemiBold, 12.0, t.subtle);
+                let sys = app.system_palette(ctx);
+                let chip_w = (inner - 6.0) / 2.0;
+                let choices: Vec<(String, Theme, Choice)> = std::iter::once(("System".to_string(), sys.theme(), Choice::System))
+                    .chain(Palette::ALL.into_iter().map(|p| (p.label().to_string(), p.theme(), Choice::Fixed(p))))
+                    .collect();
+                for pair in choices.chunks(2) {
+                    ui.horizontal(|ui| {
+                        for (label, swatch, choice) in pair {
+                            if theme_chip(ui, t, label, swatch, app.settings.theme == *choice, chip_w) {
+                                theme = Some(*choice);
+                            }
                         }
-                    }
-                });
-            }
-            ui.add_space(14.0);
-
-            line(ui, t, "Reports", W::SemiBold, 12.0, t.subtle);
-            reports = soroi_desktop_report::rows(ui, t, &mut crash, inner);
-            ui.add_space(14.0);
-
-            line(ui, t, "Documents", W::SemiBold, 12.0, t.subtle);
-            line(ui, t, "Every document is saved on this computer first, so Docs works offline.", W::Regular, 13.0, t.text);
-            let folder = if app.demo {
-                "Demo documents, kept in memory".to_string()
-            } else {
-                crate::store::default_dir().map_or("No data folder".into(), |d| d.join("documents").display().to_string())
-            };
-            line(ui, t, &folder, W::Mono, 12.0, t.muted);
-            ui.add_space(14.0);
-
-            line(ui, t, "Soroi sync", W::SemiBold, 12.0, t.subtle);
-            if let Some(a) = &app.account {
-                let workspace = if a.workspace.is_empty() { "your workspace" } else { a.workspace.as_str() };
-                line(ui, t, &format!("Connected to {workspace} as {}.", a.email), W::Medium, 13.0, t.text);
-                let color = if matches!(app.sync_status, SyncStatus::Failed(_)) { t.readable(t.love, t.surface) } else { t.muted };
-                line(ui, t, &sync_line(app), W::Medium, 12.5, color);
-                line(ui, t, &a.server, W::Mono, 12.0, t.muted);
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    sync_now = parts::button(ui, t, "Sync now", Btn::Secondary, Some(Icon::Refresh), None).clicked();
-                    disconnect = parts::button(ui, t, "Disconnect", Btn::Ghost, None, None)
-                        .on_hover_text("Stops syncing. Your documents stay on this computer.")
-                        .clicked();
-                });
-            } else if let Some(p) = &app.connect.pending {
-                line(ui, t, "Finish signing in in your browser.", W::Medium, 13.5, t.text);
-                line(ui, t, "Confirm there, and Docs starts syncing. You can keep working meanwhile.", W::Regular, 13.0, t.subtle);
-                ui.add_space(8.0);
-                let mut cancel = false;
-                ui.horizontal(|ui| {
-                    if parts::button(ui, t, "Open the browser again", Btn::Secondary, None, None).clicked() {
-                        signin::open_url(&p.url);
-                    }
-                    cancel = parts::button(ui, t, "Cancel", Btn::Ghost, None, None).clicked();
-                });
-                if cancel {
-                    app.connect.pending = None;
-                }
-                ctx.request_repaint_after(std::time::Duration::from_millis(250));
-            } else {
-                line(
-                    ui,
-                    t,
-                    "Connect a Soroi account to use your documents in the web app and on your other computers. Nothing leaves this computer until you do.",
-                    W::Regular,
-                    13.0,
-                    t.text,
-                );
-                ui.add_space(4.0);
-                line(ui, t, "Server", W::SemiBold, 11.5, t.muted);
-                egui::Frame::NONE
-                    .fill(t.base)
-                    .corner_radius(8)
-                    .inner_margin(egui::Margin::symmetric(12, 8))
-                    .show(ui, |ui| {
-                        let resp = ui.add(
-                            TextEdit::singleline(&mut app.connect.server)
-                                .frame(egui::Frame::NONE)
-                                .font(font(W::Mono, 12.5))
-                                .desired_width(f32::INFINITY),
-                        );
-                        connect |= resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     });
-                ui.add_space(6.0);
-                connect |= wide_button(ui, t, "Connect to Soroi", inner).clicked();
-            }
-            if let Some(e) = &app.connect.error {
-                ui.add_space(4.0);
-                line(ui, t, e, W::Medium, 12.5, t.readable(t.love, t.surface));
-            }
-            ui.add_space(12.0);
-            let (r, resp) = ui.allocate_exact_size(vec2(inner, 20.0), Sense::click());
-            let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
-            parts::text(ui.painter(), Rect::from_min_size(r.min, r.size()).right_center(), Align2::RIGHT_CENTER, "Close", W::Medium, 13.0, if resp.hovered() { t.text } else { t.subtle });
-            close |= resp.clicked();
+                }
+                ui.add_space(14.0);
+
+                line(ui, t, "Reports", W::SemiBold, 12.0, t.subtle);
+                reports = soroi_desktop_report::rows(ui, t, &mut crash, inner);
+                ui.add_space(14.0);
+
+                line(ui, t, "Documents", W::SemiBold, 12.0, t.subtle);
+                line(ui, t, "Every document is saved on this computer first, so Docs works offline.", W::Regular, 13.0, t.text);
+                let folder = if app.demo {
+                    "Demo documents, kept in memory".to_string()
+                } else {
+                    crate::store::default_dir().map_or("No data folder".into(), |d| d.join("documents").display().to_string())
+                };
+                line(ui, t, &folder, W::Mono, 12.0, t.muted);
+                ui.add_space(14.0);
+
+                line(ui, t, "Soroi sync", W::SemiBold, 12.0, t.subtle);
+                if let Some(a) = &app.account {
+                    let workspace = if a.workspace.is_empty() { "your workspace" } else { a.workspace.as_str() };
+                    line(ui, t, &format!("Connected to {workspace} as {}.", a.email), W::Medium, 13.0, t.text);
+                    let color = if matches!(app.sync_status, SyncStatus::Failed(_)) { t.readable(t.love, t.surface) } else { t.muted };
+                    line(ui, t, &sync_line(app), W::Medium, 12.5, color);
+                    line(ui, t, &a.server, W::Mono, 12.0, t.muted);
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        sync_now = parts::button(ui, t, "Sync now", Btn::Secondary, Some(Icon::Refresh), None).clicked();
+                        disconnect = parts::button(ui, t, "Disconnect", Btn::Ghost, None, None)
+                            .on_hover_text("Stops syncing. Your documents stay on this computer.")
+                            .clicked();
+                    });
+                } else if let Some(p) = &app.connect.pending {
+                    line(ui, t, "Finish signing in in your browser.", W::Medium, 13.5, t.text);
+                    line(ui, t, "Confirm there, and Docs starts syncing. You can keep working meanwhile.", W::Regular, 13.0, t.subtle);
+                    ui.add_space(8.0);
+                    let mut cancel = false;
+                    ui.horizontal(|ui| {
+                        if parts::button(ui, t, "Open the browser again", Btn::Secondary, None, None).clicked() {
+                            signin::open_url(&p.url);
+                        }
+                        cancel = parts::button(ui, t, "Cancel", Btn::Ghost, None, None).clicked();
+                    });
+                    if cancel {
+                        app.connect.pending = None;
+                    }
+                    ctx.request_repaint_after(std::time::Duration::from_millis(250));
+                } else {
+                    line(
+                        ui,
+                        t,
+                        "Connect a Soroi account to use your documents in the web app and on your other computers. Nothing leaves this computer until you do.",
+                        W::Regular,
+                        13.0,
+                        t.text,
+                    );
+                    ui.add_space(4.0);
+                    line(ui, t, "Server", W::SemiBold, 11.5, t.muted);
+                    egui::Frame::NONE
+                        .fill(t.base)
+                        .corner_radius(8)
+                        .inner_margin(egui::Margin::symmetric(12, 8))
+                        .show(ui, |ui| {
+                            let resp = ui.add(
+                                TextEdit::singleline(&mut app.connect.server)
+                                    .frame(egui::Frame::NONE)
+                                    .font(font(W::Mono, 12.5))
+                                    .desired_width(f32::INFINITY),
+                            );
+                            connect |= resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        });
+                    ui.add_space(6.0);
+                    connect |= wide_button(ui, t, "Connect to Soroi", inner).clicked();
+                }
+                if let Some(e) = &app.connect.error {
+                    ui.add_space(4.0);
+                    line(ui, t, e, W::Medium, 12.5, t.readable(t.love, t.surface));
+                }
+                ui.add_space(12.0);
+                let (r, resp) = ui.allocate_exact_size(vec2(inner, 20.0), Sense::click());
+                let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
+                parts::text(ui.painter(), Rect::from_min_size(r.min, r.size()).right_center(), Align2::RIGHT_CENTER, "Close", W::Medium, 13.0, if resp.hovered() { t.text } else { t.subtle });
+                close |= resp.clicked();
+            });
         });
     });
     if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {

@@ -44,6 +44,10 @@ pub struct ServerAccount {
     pub key_bundle_sig: String,
     pub keyset: String,
     pub recovery_keyset: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kem_public: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kem_sig: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -127,6 +131,7 @@ pub struct Rotate {
     pub vault_id: String,
     pub key_version: u32,
     pub inbox_public: String,
+    pub inbox_kem_public: String,
     pub inbox_private: String,
     pub previous_key: String,
     pub grants: Vec<Grant>,
@@ -147,8 +152,19 @@ pub struct NewVault {
     pub kind: String,
     pub name: String,
     pub inbox_public: String,
+    pub inbox_kem_public: String,
     pub inbox_private: String,
     pub my_grant: String,
+}
+
+/// This person's copy of a vault key, sealed again with ML-KEM.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpgradeKey {
+    pub vault_id: String,
+    pub key_version: u32,
+    pub my_grant: String,
+    pub inbox_kem_public: String,
 }
 
 /// The calls sync and the relay need. Tests use an in-memory server.
@@ -158,6 +174,8 @@ pub trait Remote {
     fn account_get(&self) -> Result<Option<ServerAccount>>;
     fn account_create(&self, a: &ServerAccount) -> Result<()>;
     fn account_update_keyset(&self, keyset: &str, recovery_keyset: Option<&str>) -> Result<()>;
+    /// False: another device in use has an app that cannot open `s2.` boxes yet.
+    fn add_kem(&self, kem_public: &str, kem_sig: &str) -> Result<bool>;
     fn people_keys(&self, user_ids: &[String]) -> Result<Vec<Member>>;
     fn pull(&self, cursors: &BTreeMap<String, u64>) -> Result<Vec<PulledVault>>;
     fn push(
@@ -167,6 +185,7 @@ pub trait Remote {
     ) -> Result<Vec<(String, Pushed)>>;
     fn vault_create(&self, v: &NewVault) -> Result<()>;
     fn grant_keys(&self, vault_id: &str, key_version: u32, grants: &[Grant]) -> Result<u32>;
+    fn upgrade_key(&self, u: &UpgradeKey) -> Result<()>;
     fn rotate(&self, r: &Rotate) -> Result<()>;
     fn history(&self, item_id: &str) -> Result<Vec<VersionRow>>;
 }
@@ -346,6 +365,14 @@ impl Remote for Api {
         self.mutate("e2e.account.updateKeyset", input).map(|_| ())
     }
 
+    fn add_kem(&self, kem_public: &str, kem_sig: &str) -> Result<bool> {
+        let v = self.mutate(
+            "e2e.account.addKem",
+            json!({ "kemPublic": kem_public, "kemSig": kem_sig }),
+        )?;
+        Ok(v["ok"] == true)
+    }
+
     fn people_keys(&self, user_ids: &[String]) -> Result<Vec<Member>> {
         parse(self.query("e2e.people.keys", Some(json!({ "userIds": user_ids })))?)
     }
@@ -393,6 +420,10 @@ impl Remote for Api {
             json!({ "vaultId": vault_id, "keyVersion": key_version, "grants": grants }),
         )?;
         Ok(v["granted"].as_u64().unwrap_or(0) as u32)
+    }
+
+    fn upgrade_key(&self, u: &UpgradeKey) -> Result<()> {
+        self.mutate("e2e.vaults.upgradeKey", json!(u)).map(|_| ())
     }
 
     fn rotate(&self, r: &Rotate) -> Result<()> {

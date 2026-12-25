@@ -1,10 +1,9 @@
 use eframe::egui::{Align, Align2, CursorIcon, Layout, Sense, Ui, pos2, vec2};
 
-use super::title;
 use crate::actions::Action;
 use crate::app::{App, count};
 use crate::theme::parts::{self, Btn, Icon};
-use crate::theme::{Theme, W};
+use crate::theme::{Theme, W, layout};
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let sub = match &app.snap {
@@ -28,13 +27,13 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     };
     let daemon = app.daemon_runs();
     let waiting = app.snap.as_ref().map_or(0, |s| s.daemon.waiting);
-    let has_notes = app.snap.as_ref().is_some_and(|s| !s.notes.is_empty());
+    let narrow = ui.available_width() < 700.0;
     ui.allocate_ui_with_layout(vec2(ui.available_width(), 40.0), Layout::left_to_right(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         let (mark, _) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::hover());
         parts::brand(ui.painter(), t, mark);
         ui.add_space(12.0);
-        title(ui, t, "Notifications", &sub);
+        layout::title(ui, t, "Notifications", &sub, if narrow { 80.0 } else { 440.0 });
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             let theme = parts::icon_button(ui, t, Icon::Gear, app.theme_menu).on_hover_text("Settings");
@@ -45,17 +44,30 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             if parts::icon_button(ui, t, Icon::Refresh, false).on_hover_text("Read again (R)").clicked() {
                 app.refresh();
             }
-            let armed = app.clear_is_armed();
-            let (label, kind) = if armed { ("Click again to clear", Btn::Primary) } else { ("Clear all", Btn::Ghost) };
-            let clear =
-                ui.add_enabled_ui(has_notes, |ui| parts::button(ui, t, label, kind, Some(Icon::Trash), None)).inner;
-            if clear.on_hover_text("Delete every notification from the history").clicked() {
-                app.clear_all(ui.ctx());
+            if !narrow {
+                clear(ui, t, app);
+                ui.add_space(8.0);
+                dnd(ui, t, app, daemon, waiting);
             }
-            ui.add_space(8.0);
-            dnd(ui, t, app, daemon, waiting);
         });
     });
+    if narrow {
+        ui.allocate_ui_with_layout(vec2(ui.available_width(), 30.0), Layout::left_to_right(Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            dnd(ui, t, app, daemon, waiting);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| clear(ui, t, app));
+        });
+    }
+}
+
+fn clear(ui: &mut Ui, t: &Theme, app: &mut App) {
+    let has_notes = app.snap.as_ref().is_some_and(|s| !s.notes.is_empty());
+    let armed = app.clear_is_armed();
+    let (label, kind) = if armed { ("Click again to clear", Btn::Primary) } else { ("Clear all", Btn::Ghost) };
+    let clear = ui.add_enabled_ui(has_notes, |ui| parts::button(ui, t, label, kind, Some(Icon::Trash), None)).inner;
+    if clear.on_hover_text("Delete every notification from the history").clicked() {
+        app.clear_all(ui.ctx());
+    }
 }
 
 /// The do not disturb switch, its label and how many popups wait.

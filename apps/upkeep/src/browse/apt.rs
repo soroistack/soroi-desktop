@@ -17,7 +17,7 @@ pub fn search(words: &[String]) -> Result<Vec<Found>, String> {
     if words.is_empty() {
         return Ok(Vec::new());
     }
-    let escaped: Vec<String> = words.iter().map(|w| super::repo::escape(w)).collect();
+    let escaped: Vec<String> = words.iter().map(|w| escape(w)).collect();
     let mut args = vec!["search", "--"];
     args.extend(escaped.iter().map(String::as_str));
     let out = run("apt-cache", &args, &[])?;
@@ -29,6 +29,17 @@ pub fn search(words: &[String]) -> Result<Vec<Found>, String> {
     found.truncate(MAX);
     versions(&mut found);
     Ok(found)
+}
+
+fn escape(word: &str) -> String {
+    let mut s = String::with_capacity(word.len());
+    for c in word.chars() {
+        if "\\.+*?()|[]{}^$".contains(c) {
+            s.push('\\');
+        }
+        s.push(c);
+    }
+    s
 }
 
 /// `name - summary` lines. The versions come later, from `apt list`.
@@ -174,6 +185,12 @@ mod tests {
         assert_eq!(v.len(), 2);
         assert_eq!(v[0].name, "vim");
         assert_eq!(v[0].desc, "Vi IMproved - enhanced vi editor");
+    }
+
+    #[test]
+    fn words_are_not_regex() {
+        assert_eq!(escape("c++"), "c\\+\\+");
+        assert_eq!(escape("lib.so"), "lib\\.so");
     }
 
     #[test]

@@ -222,7 +222,8 @@ fn header(ui: &mut Ui, t: &Theme, m: &Monitor, s: &Setup, changed: bool, last_on
     glyph(&p, t, pos2(r.min.x + 22.0, r.center().y), s, m.internal(), true);
     let x = r.min.x + 54.0;
     let w = r.width() - 54.0 - 120.0;
-    let title = clipped(ui, pos2(x, r.center().y - 10.0), &m.label(), W::Bold, 17.0, t.text, w);
+    let title_w = if changed { w - 72.0 } else { w };
+    let title = clipped(ui, pos2(x, r.center().y - 10.0), &m.label(), W::Bold, 17.0, t.text, title_w);
     let mut sub = vec![m.name.clone()];
     if !m.make.is_empty() && !m.internal() {
         sub.push(m.make.trim_end_matches('.').to_string());

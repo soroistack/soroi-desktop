@@ -1,6 +1,6 @@
 use eframe::egui::{Align, Align2, CornerRadius, CursorIcon, Layout, Rect, ScrollArea, Sense, Ui, pos2, vec2};
 
-use super::downloads::{state_color, status_line};
+use super::downloads::{resume_label, state_color, status_line};
 use crate::app::App;
 use crate::fmt;
 use crate::model::{File, State, Torrent};
@@ -28,15 +28,17 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
 
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        if x.main_media().is_some()
+        if x.state != State::Missing
+            && x.main_media().is_some()
             && parts::button(ui, t, "Play", Btn::Primary, Some(Icon::Play), Some("Enter"))
                 .on_hover_text("Streams the video in the player while it downloads")
                 .clicked()
         {
             app.play(x.id, None);
         }
-        let (label, ic) = if x.state.running() { ("Pause", Icon::Pause) } else { ("Resume", Icon::Down) };
-        if parts::button(ui, t, label, Btn::Secondary, Some(ic), Some("Space")).clicked() {
+        let (label, ic) = if x.state.running() { ("Pause", Icon::Pause) } else { (resume_label(&x), Icon::Down) };
+        let kind = if x.state == State::Missing { Btn::Primary } else { Btn::Secondary };
+        if parts::button(ui, t, label, kind, Some(ic), Some("Space")).clicked() {
             app.toggle_pause(x.id);
         }
         if parts::icon_button(ui, t, Icon::Folder, None).on_hover_text("Open the folder (O)").clicked() {
@@ -124,16 +126,23 @@ fn file_row(ui: &mut Ui, t: &Theme, app: &mut App, x: &Torrent, f: &File) {
     if resp.clicked() {
         app.toggle_file(x.id, f.idx);
     }
-    let play_w = if f.playable() { 34.0 } else { 0.0 };
+    let playable = f.playable() && x.state != State::Missing;
+    let play_w = if playable { 34.0 } else { 0.0 };
     let x0 = rect.min.x + 34.0;
     let tw = rect.max.x - x0 - play_w - 8.0;
     let tc = if f.selected { t.text } else { t.muted };
     let name = parts::fit(&p, f.name(), W::Medium, 12.5, tw);
     parts::text(&p, pos2(x0, rect.min.y + 13.0), Align2::LEFT_CENTER, &name, W::Medium, 12.5, tc);
     let frac = if f.len > 0 { f.done as f32 / f.len as f32 } else { 1.0 };
-    let meta = format!("{} \u{b7} {:.0}%", fmt::size(f.len), (frac * 100.0).floor());
-    parts::text(&p, pos2(x0, rect.min.y + 29.0), Align2::LEFT_CENTER, &meta, W::Medium, 11.0, t.muted);
-    if f.playable() {
+    let note = match x.state {
+        State::Missing if f.missing => " \u{b7} Deleted".to_string(),
+        State::Missing => String::new(),
+        _ => format!(" \u{b7} {:.0}%", (frac * 100.0).floor()),
+    };
+    let meta = format!("{}{note}", fmt::size(f.len));
+    let mc = if f.missing { t.love } else { t.muted };
+    parts::text(&p, pos2(x0, rect.min.y + 29.0), Align2::LEFT_CENTER, &meta, W::Medium, 11.0, mc);
+    if playable {
         let b = Rect::from_center_size(pos2(rect.max.x - 18.0, rect.center().y), vec2(30.0, 30.0));
         let play = super::at(ui, b, ("play", f.idx), Layout::left_to_right(Align::Center), |ui| {
             parts::icon_button(ui, t, Icon::Play, Some(t.iris))

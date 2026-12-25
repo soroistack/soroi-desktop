@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, CursorIcon, EventFilter, Galley, Id, Pos2, Rect, ScrollArea, Sense,
-    Stroke, Ui, pos2, text::CCursor, vec2,
+    Stroke, Ui, emath::TSTransform, pos2, text::CCursor, vec2,
 };
 
 use super::{Editor, Outcome};
@@ -17,6 +17,9 @@ use crate::model::Document;
 use crate::theme::Theme;
 
 const DESK_PAD: f32 = 32.0;
+/// The desk and the page margin around the text in a window narrower than the page.
+const TIGHT_PAD: f32 = 8.0;
+const TIGHT_MARGIN: f32 = 16.0;
 const SELECTION: Color32 = Color32::from_rgba_premultiplied(0x1b, 0x24, 0x08, 0x47);
 
 pub fn editor_id(doc_id: &str) -> Id {
@@ -187,28 +190,41 @@ pub fn show(ui: &mut Ui, t: &Theme, ed: &mut Editor, d: &mut Document, images: &
 
     let full = ui.max_rect();
     ui.painter().rect_filled(full, 0.0, t.base);
-    let total = vec2(page_w + 2.0 * DESK_PAD, pages as f32 * stride - layout::PAGE_GAP + 2.0 * DESK_PAD);
+    // A narrow window first shows smaller page margins, then a smaller page. The lines break as on paper.
+    let tight = full.width() < page_w + 2.0 * DESK_PAD;
+    let pad = if tight { TIGHT_PAD } else { DESK_PAD };
+    let side = if tight { ((full.width() - col_w) / 2.0 - pad).clamp(TIGHT_MARGIN, margin) } else { margin };
+    let page_w = col_w + 2.0 * side;
+    let zoom = (full.width() / (page_w + 2.0 * pad)).min(1.0);
+    let total = vec2(page_w + 2.0 * pad, pages as f32 * stride - layout::PAGE_GAP + 2.0 * pad) * zoom;
+    // The drawing and the mouse work in page coordinates. This takes them to the screen.
+    let to_screen = TSTransform::from_scaling(zoom);
+    let to_page = to_screen.inverse();
     let follow = std::mem::take(&mut ed.follow);
     ScrollArea::both().id_salt(("doc-scroll", &d.id)).auto_shrink([false, false]).show(ui, |ui| {
         let avail = ui.available_width();
         let (area, _) = ui.allocate_exact_size(vec2(total.x.max(avail), total.y), Sense::hover());
         // egui drops focus from an id that no widget registers, so the pages use the editor id.
         let resp = ui.interact(area, id, Sense::click_and_drag());
+        let area = to_page * area;
+        let clip = to_page * ui.clip_rect();
         let left = area.center().x - page_w / 2.0;
-        let page0 = pos2(left, area.min.y + DESK_PAD);
-        ed.origin = page0 + vec2(margin, margin);
-        let p = ui.painter_at(ui.clip_rect());
+        let page0 = pos2(left, area.min.y + pad);
+        ed.origin = page0 + vec2(side, margin);
+        let mut p = ui.painter().clone();
+        p.set_clip_rect(clip);
+        let first_shape = p.add(egui::Shape::Noop);
         let shadow = egui::epaint::Shadow { offset: [0, 2], blur: 14, spread: 0, color: Color32::from_black_alpha(if t.dark { 110 } else { 38 }) };
         let font9 = egui::FontId::new(9.0 * PX_PER_PT, egui::FontFamily::Name(crate::fonts::family_name(0, false, false).into()));
         for i in 0..pages {
             let r = Rect::from_min_size(page0 + vec2(0.0, i as f32 * stride), vec2(page_w, page_h));
-            if !ui.clip_rect().intersects(r) {
+            if !clip.intersects(r) {
                 continue;
             }
             p.add(shadow.as_shape(r, CornerRadius::ZERO));
             p.rect_filled(r, 0.0, Color32::WHITE);
             if pages > 1 {
-                p.text(pos2(r.max.x - margin, r.max.y - margin / 2.0), Align2::RIGHT_CENTER, format!("{}", i + 1), font9.clone(), MUTED);
+                p.text(pos2(r.max.x - side, r.max.y - margin / 2.0), Align2::RIGHT_CENTER, format!("{}", i + 1), font9.clone(), MUTED);
             }
         }
 
@@ -216,7 +232,7 @@ pub fn show(ui: &mut Ui, t: &Theme, ed: &mut Editor, d: &mut Document, images: &
         let lay = ed.layout.as_ref().unwrap();
         for pl in &lay.placed {
             let screen = Rect::from_min_size(ed.origin + vec2(0.0, pl.y), vec2(col_w, pl.height));
-            if !ui.clip_rect().expand(40.0).intersects(screen) {
+            if !clip.expand(40.0).intersects(screen) {
                 continue;
             }
             let selected = ed.has_selection() && pl.block >= a.block && pl.block <= b.block;
@@ -238,15 +254,19 @@ pub fn show(ui: &mut Ui, t: &Theme, ed: &mut Editor, d: &mut Document, images: &
                     p.line_segment([c.center_top(), c.center_bottom()], Stroke::new(1.5, INK));
                 }
                 ctx.request_repaint_after(Duration::from_millis(530));
-                ctx.output_mut(|o| o.ime = Some(egui::output::IMEOutput { rect: area, cursor_rect: c, purpose: Default::default(), should_interrupt_composition: false }));
+                ctx.output_mut(|o| o.ime = Some(egui::output::IMEOutput { rect: to_screen * area, cursor_rect: to_screen * c, purpose: Default::default(), should_interrupt_composition: false }));
             }
             if follow {
-                ui.scroll_to_rect(c.expand2(vec2(40.0, 60.0)), None);
+                ui.scroll_to_rect(to_screen * c.expand2(vec2(40.0, 60.0)), None);
             }
+        }
+        if zoom < 1.0 {
+            let last_shape = p.add(egui::Shape::Noop);
+            ctx.graphics_mut(|g| g.entry(p.layer_id()).transform_range(first_shape, last_shape, to_screen));
         }
 
         // Mouse.
-        let pointer = ctx.input(|i| i.pointer.interact_pos());
+        let pointer = ctx.input(|i| i.pointer.interact_pos()).map(|pt| to_page * pt);
         let pressed = ctx.input(|i| i.pointer.primary_pressed());
         let down = ctx.input(|i| i.pointer.primary_down());
         let mods = ctx.input(|i| i.modifiers);
@@ -273,12 +293,11 @@ pub fn show(ui: &mut Ui, t: &Theme, ed: &mut Editor, d: &mut Document, images: &
                     ed.cursor = pos;
                 }
                 // Dragging past the visible part scrolls.
-                if let Some(pt) = pointer {
-                    let clip = ui.clip_rect();
-                    if pt.y < clip.min.y + 20.0 || pt.y > clip.max.y - 20.0 {
-                        ui.scroll_to_rect(Rect::from_center_size(pt, vec2(10.0, 10.0)), None);
-                        ctx.request_repaint();
-                    }
+                if let Some(pt) = pointer
+                    && (pt.y < clip.min.y + 20.0 || pt.y > clip.max.y - 20.0)
+                {
+                    ui.scroll_to_rect(to_screen * Rect::from_center_size(pt, vec2(10.0, 10.0)), None);
+                    ctx.request_repaint();
                 }
             } else {
                 ed.dragging = false;

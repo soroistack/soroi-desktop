@@ -7,7 +7,7 @@ use crate::app::App;
 use crate::library::Kind;
 use crate::settings::Mode;
 use crate::theme::parts::{self, Btn, Icon};
-use crate::theme::{Theme, W, motion};
+use crate::theme::{Theme, W, layout, motion};
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     topbar(ui, t, app);
@@ -19,10 +19,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         });
         return;
     }
-    let side = 290.0;
-    let gap = 24.0;
-    let left = Rect::from_min_size(avail.min, vec2(side, avail.height()));
-    let right = Rect::from_min_max(avail.min + vec2(side + gap, 0.0), avail.max);
+    let (left, right) = layout::split(avail, 290.0, 24.0, 390.0);
     column(ui, left, "sets", |ui| super::sets::show(ui, t, app));
     column(ui, right, "detail", |ui| super::detail::show(ui, t, app));
 }
@@ -79,6 +76,7 @@ pub fn every_label(min: u32) -> String {
 
 fn topbar(ui: &mut Ui, t: &Theme, app: &mut App) {
     let sub = subtitle(app);
+    let narrow = ui.available_width() < 700.0;
     ui.allocate_ui_with_layout(
         vec2(ui.available_width(), 40.0),
         Layout::left_to_right(Align::Center),
@@ -87,7 +85,12 @@ fn topbar(ui: &mut Ui, t: &Theme, app: &mut App) {
             let (mark, _) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::hover());
             parts::brand(ui.painter(), t, mark);
             ui.add_space(12.0);
-            super::title(ui, t, "Backdrop", &sub);
+            let keep = match app.settings.mode {
+                _ if narrow => 210.0,
+                Mode::Picture => 420.0,
+                Mode::Timed => 540.0,
+            };
+            layout::title(ui, t, "Backdrop", &sub, keep);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 10.0;
                 let (r, _) = ui.allocate_exact_size(vec2(29.0, 29.0), Sense::hover());
@@ -118,12 +121,26 @@ fn topbar(ui: &mut Ui, t: &Theme, app: &mut App) {
                 {
                     app.open_folder();
                 }
-                rotation_status(ui, t, app);
-                ui.add_space(6.0);
-                mode_switch(ui, t, app);
+                if !narrow {
+                    rotation_status(ui, t, app);
+                    ui.add_space(6.0);
+                    mode_switch(ui, t, app);
+                }
             });
         },
     );
+    if narrow {
+        ui.allocate_ui_with_layout(
+            vec2(ui.available_width(), 40.0),
+            Layout::left_to_right(Align::Center),
+            |ui| {
+                mode_switch(ui, t, app);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    rotation_status(ui, t, app)
+                });
+            },
+        );
+    }
 }
 
 /// Shows whether `backdrop --daemon` runs. Without it the image changes only on --apply.

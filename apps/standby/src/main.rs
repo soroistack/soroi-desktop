@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod actions;
 mod app;
 mod demo;
@@ -24,7 +27,7 @@ Power profiles and the charge limit go through TLP. Idle timers live in hypridle
 Lid actions go to systemd-logind. Applying system settings asks for your password once.
 Keys: Enter apply, Esc undo changes, R refresh.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://140edcb029f2ac6017ef3a70c1aea0c6@errors.soroi.dev/desktop-standby";
 
 fn main() -> Result<(), String> {
@@ -58,7 +61,7 @@ fn main() -> Result<(), String> {
         .with_title("Standby")
         .with_app_id("standby")
         .with_inner_size([1180.0, 860.0])
-        .with_min_inner_size([620.0, 560.0]);
+        .with_min_inner_size([480.0, 480.0]);
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);

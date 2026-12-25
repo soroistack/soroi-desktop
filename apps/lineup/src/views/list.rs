@@ -6,7 +6,7 @@ use crate::hypr::model::{Monitor, hz_label};
 use crate::hypr::sidecar::Remembered;
 use crate::layout::{Setup, logical_size};
 use crate::theme::parts::{self, Icon};
-use crate::theme::{Theme, W};
+use crate::theme::{Theme, W, layout};
 
 enum Act {
     Select(String),
@@ -125,13 +125,14 @@ fn port_row(ui: &mut Ui, t: &Theme, name: &str, kind: &str, connected: bool, m: 
     let dot = if connected { t.foam } else { t.hl_high };
     p.circle_filled(pos2(r.min.x + 12.0, mid), 3.5, dot);
     let n = parts::text(p, pos2(r.min.x + 26.0, mid), Align2::LEFT_CENTER, name, W::MonoMedium, 12.0, t.text);
-    parts::text(p, pos2(n.max.x + 8.0, mid), Align2::LEFT_CENTER, kind, W::Medium, 11.5, t.muted);
+    let k = parts::text(p, pos2(n.max.x + 8.0, mid), Align2::LEFT_CENTER, kind, W::Medium, 11.5, t.muted);
     let (label, c) = match (connected, m) {
         (true, Some(m)) => (m.label(), t.subtle),
         (true, None) => ("Plugged in".into(), t.subtle),
         (false, _) => ("Empty".into(), t.muted),
     };
-    parts::text(p, pos2(r.max.x - 8.0, mid), Align2::RIGHT_CENTER, &label, W::Medium, 12.0, c);
+    let label = layout::cut(p, &label, W::Medium, 12.0, c, r.max.x - 20.0 - k.max.x);
+    p.galley(Align2::RIGHT_CENTER.anchor_size(pos2(r.max.x - 8.0, mid), label.size()).min, label, c);
 }
 
 fn remembered_row(ui: &mut Ui, t: &Theme, r: &Remembered, enabled: bool, acts: &mut Vec<Act>) {

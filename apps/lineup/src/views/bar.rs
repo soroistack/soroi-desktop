@@ -4,7 +4,7 @@ use eframe::egui::{self, Align, Align2, CornerRadius, Id, Layout, Margin, Order,
 
 use crate::app::{App, CONFIRM_SECS};
 use crate::theme::parts::{self, Btn, Icon};
-use crate::theme::{Theme, W};
+use crate::theme::{Theme, W, layout};
 
 pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
     if app.confirm.is_some() {
@@ -32,7 +32,9 @@ fn pending(ctx: &egui::Context, t: &Theme, app: &mut App) {
                         (None, n) => format!("{n} screens changed"),
                     };
                     label(ui, &msg, W::SemiBold, 13.0, t.text);
-                    label(ui, "Nothing moves until you apply", W::Medium, 12.0, t.muted);
+                    if ctx.content_rect().width() >= 640.0 {
+                        label(ui, "Nothing moves until you apply", W::Medium, 12.0, t.muted);
+                    }
                     ui.add_space(12.0);
                     if app.busy.is_some() {
                         let (r, _) = ui.allocate_exact_size(vec2(20.0, 28.0), Sense::hover());
@@ -69,7 +71,7 @@ fn confirm(ctx: &egui::Context, t: &Theme, app: &mut App) {
         .anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0))
         .show(ctx, |ui| {
             parts::float_frame(t).fill(t.surface).inner_margin(Margin::same(22)).show(ui, |ui| {
-                ui.set_width(420.0);
+                ui.set_width(layout::dialog_width(ctx, 420.0));
                 ui.spacing_mut().item_spacing.y = 6.0;
                 label(ui, "Keep this layout?", W::Bold, 17.0, t.text);
                 let secs = left.ceil() as u32;

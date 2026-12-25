@@ -5,7 +5,7 @@ use crate::app::{App, Page};
 use crate::state::Snapshot;
 use crate::sys::{light, xkb};
 use crate::theme::parts;
-use crate::theme::{Theme, W, motion};
+use crate::theme::{Theme, W, layout, motion};
 
 /// The current value under each page name, so the list doubles as an overview.
 fn summary(page: Page, s: &Snapshot) -> String {
@@ -92,6 +92,40 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             }
             p.galley(pos2(x, rect.center().y + 2.0), g, t.muted);
         }
+        if resp.clicked() {
+            app.page = page;
+            app.popup = None;
+        }
+    }
+}
+
+const TAB_COLS: usize = 3;
+const TAB_H: f32 = 32.0;
+
+pub fn tabs_height(app: &App) -> f32 {
+    let rows = app.pages().len().div_ceil(TAB_COLS) as f32;
+    rows * (TAB_H + 2.0) - 2.0
+}
+
+/// The pages in three columns, for a narrow window. They leave out the current values.
+pub fn tabs(ui: &mut Ui, t: &Theme, app: &mut App) {
+    let area = ui.available_rect_before_wrap();
+    let w = (area.width() - 2.0 * (TAB_COLS - 1) as f32) / TAB_COLS as f32;
+    for (n, page) in app.pages().into_iter().enumerate() {
+        let at = vec2((n % TAB_COLS) as f32 * (w + 2.0), (n / TAB_COLS) as f32 * (TAB_H + 2.0));
+        let rect = eframe::egui::Rect::from_min_size(area.min + at, vec2(w, TAB_H));
+        let on = app.page == page;
+        let resp = ui.interact(rect, ui.scope_id().with(page.key()), Sense::click());
+        let resp = resp.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(format!("Ctrl+{}", n + 1));
+        let hover = motion::toggle(ui.ctx(), resp.id.with("hover"), resp.hovered());
+        let p = ui.painter();
+        p.rect_filled(rect, CornerRadius::same(8), t.overlay.gamma_multiply(if on { 1.0 } else { 0.6 * hover }));
+        parts::icon(p, pos2(rect.min.x + 18.0, rect.center().y), page.icon(), 15.0, if on { t.iris } else { t.subtle });
+        let c = if on { t.text } else { t.subtle };
+        // "Mouse and touchpad" is "Mouse" here.
+        let label = page.label().split(" and ").next().unwrap_or_default();
+        let g = layout::cut(p, label, W::SemiBold, 12.5, c, w - 40.0);
+        p.galley(Align2::LEFT_CENTER.anchor_size(pos2(rect.min.x + 34.0, rect.center().y), g.size()).min, g, c);
         if resp.clicked() {
             app.page = page;
             app.popup = None;

@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod actions;
 mod app;
 mod archive;
@@ -40,7 +43,7 @@ const USAGE: &str = "usage: tidings [--theme <name>] [--demo] [--filter <text>] 
 Keys: / filter, arrows select, Enter show again, Delete delete, D do not disturb, Ctrl C copy.
 History: ~/.local/share/tidings/history.jsonl. App rules: ~/.config/tidings/rules.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://381fb42681af2ce8dbd2904867488246@errors.soroi.dev/desktop-tidings";
 
 fn main() -> Result<(), String> {
@@ -102,7 +105,7 @@ fn main() -> Result<(), String> {
         .with_title("Tidings")
         .with_app_id("tidings")
         .with_inner_size([1180.0, 780.0])
-        .with_min_inner_size([860.0, 540.0]);
+        .with_min_inner_size([480.0, 480.0]);
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);

@@ -13,7 +13,9 @@ use eframe::egui::{
 
 use crate::app::App;
 use crate::theme::parts;
-use crate::theme::{Theme, W, font};
+use crate::theme::{Theme, W, font, layout};
+
+const MIN_DETAIL: f32 = 400.0;
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     topbar::show(ui, t, app);
@@ -21,25 +23,21 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let rect = ui.available_rect_before_wrap();
     ui.allocate_rect(rect, Sense::hover());
     let gap = 14.0;
-    let canvas_h = (rect.height() * 0.46).clamp(240.0, 420.0);
+    let list_w = (rect.width() * 0.42).clamp(340.0, 470.0);
+    let narrow = rect.width() < list_w + gap + MIN_DETAIL;
+    let canvas_h =
+        if narrow { (rect.height() * 0.3).clamp(180.0, 260.0) } else { (rect.height() * 0.46).clamp(240.0, 420.0) };
     let top = Rect::from_min_size(rect.min, vec2(rect.width(), canvas_h));
     let rest = Rect::from_min_max(pos2(rect.min.x, top.max.y + gap), rect.max);
-    let list_w = (rest.width() * 0.42).clamp(340.0, 470.0);
-    let left = Rect::from_min_size(rest.min, vec2(list_w, rest.height()));
-    let right = Rect::from_min_max(pos2(left.max.x + gap, rest.min.y), rest.max);
     canvas::show(ui, t, app, top);
+    // No room for the list too. A click in the arrangement selects a screen.
+    if narrow && rest.height() < 320.0 {
+        ui.scope_builder(UiBuilder::new().max_rect(rest), |ui| detail::show(ui, t, app));
+        return;
+    }
+    let (left, right) = layout::split(rest, list_w, gap, MIN_DETAIL);
     ui.scope_builder(UiBuilder::new().max_rect(left), |ui| list::show(ui, t, app));
     ui.scope_builder(UiBuilder::new().max_rect(right), |ui| detail::show(ui, t, app));
-}
-
-/// Page name in Bold 20 with a muted subtitle on the same baseline.
-pub fn title(ui: &mut Ui, t: &Theme, name: &str, sub: &str) {
-    let p = ui.painter().clone();
-    let ns = parts::text_size(&p, name, W::Bold, 20.0);
-    let ss = parts::text_size(&p, sub, W::Medium, 12.0);
-    let (r, _) = ui.allocate_exact_size(vec2(ns.x + 10.0 + ss.x, ns.y.max(30.0)), Sense::hover());
-    let n = parts::text(&p, r.left_center(), Align2::LEFT_CENTER, name, W::Bold, 20.0, t.text);
-    parts::text(&p, pos2(n.max.x + 10.0, n.bottom() - 1.0), Align2::LEFT_BOTTOM, sub, W::Medium, 12.0, t.muted);
 }
 
 /// A small heading with a hairline under it, and an optional count on the right.

@@ -16,12 +16,22 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let mut actions = Vec::new();
     {
         let n = &mut app.notes;
-        let side = Rect::from_min_size(full.min, vec2(sidebar::WIDTH, full.height()));
-        let main = Rect::from_min_max(pos2(side.max.x, full.min.y), full.max);
-        let mut s = ui.new_child(UiBuilder::new().max_rect(side));
-        sidebar::show(&mut s, t, n, &mut actions);
-        let mut m = ui.new_child(UiBuilder::new().max_rect(main));
-        page::show(&mut m, t, n, &mut actions);
+        let folded = sidebar::folded(&ctx);
+        let list = n.list || (n.open.is_none() && n.opening.is_none());
+        let side_w = match (folded, list) {
+            (false, _) => sidebar::WIDTH,
+            (true, true) => full.width(),
+            (true, false) => 0.0,
+        };
+        let (side, main) = full.split_left_right_at_x(full.min.x + side_w);
+        if side_w > 0.0 {
+            let mut s = ui.new_child(UiBuilder::new().max_rect(side));
+            sidebar::show(&mut s, t, n, &mut actions);
+        }
+        if side_w < full.width() {
+            let mut m = ui.new_child(UiBuilder::new().max_rect(main));
+            page::show(&mut m, t, n, &mut actions);
+        }
     }
     images_in(&ctx, app);
     apply(&ctx, app, actions);
@@ -67,6 +77,7 @@ fn apply(ctx: &egui::Context, app: &mut App, actions: Vec<Action>) {
             }
             Action::PickImage => app.pick_image(ctx),
             Action::Plan(id, plan) => app.set_plan(&id, plan),
+            Action::List => app.notes.list = true,
             Action::AllPlanned => app.notes.all_planned = !app.notes.all_planned,
             Action::When(anchor) => app.toggle_when(anchor),
             _ => {
@@ -75,6 +86,7 @@ fn apply(ctx: &egui::Context, app: &mut App, actions: Vec<Action>) {
                     Action::Search => n.search = if n.search.is_some() { None } else { Some(Search::default()) },
                     Action::NewTitled(title) => {
                         flush(n);
+                        n.list = false;
                         n.open_created = Some(title.clone());
                         n.worker.send(Cmd::Create(title));
                     }
@@ -120,11 +132,14 @@ pub fn overlays(ctx: &egui::Context, t: &Theme, app: &mut App) {
             let screen = ctx.content_rect();
             let alpha = ((4.0 - age) / 0.3).min(1.0);
             let w = 16.0 + ctx.fonts_mut(|f| f.layout_no_wrap(text.clone(), crate::theme::font(W::Medium, 13.0), t.text).size().x) + 16.0;
+            let w = w.min(screen.width() - 24.0);
+            let side_w = if sidebar::folded(ctx) { 0.0 } else { sidebar::WIDTH };
             egui::Area::new(Id::unique("toast"))
                 .order(Order::Tooltip)
-                .fixed_pos(pos2(screen.center().x - w / 2.0 + sidebar::WIDTH / 2.0, screen.max.y - 64.0))
+                .fixed_pos(pos2(screen.center().x - w / 2.0 + side_w / 2.0, screen.max.y - 64.0))
                 .show(ctx, |ui| {
                     ui.set_opacity(alpha);
+                    ui.set_max_width(w);
                     parts::float_frame(t).inner_margin(egui::Margin::symmetric(16, 10)).show(ui, |ui| {
                         ui.label(egui::RichText::new(text).font(crate::theme::font(W::Medium, 13.0)).color(t.text));
                     });

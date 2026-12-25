@@ -3,24 +3,24 @@
 class Headroom < Formula
   desc "See what fills your disks, as a sunburst of folders and files"
   homepage "https://desktop.soroi.dev/headroom"
-  version "0.5.2"
+  version "0.7.1"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/headroom-v0.5.2/headroom-v0.5.2-aarch64-apple-darwin.tar.gz"
-      sha256 "0436a01c45f84aaef3cde2102547fd576c1d17e5bedef5b7bca8d4806d0af25a"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/headroom-v0.7.1/headroom-v0.7.1-aarch64-apple-darwin.tar.gz"
+      sha256 "2fd58823bf2f6465e53f19f45b919a05320269b81e637bc721942a4e35fccc7a"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/headroom-v0.5.2/headroom-v0.5.2-x86_64-apple-darwin.tar.gz"
-      sha256 "cc79609b3af4e02d2a89ecf63a91247c63b10cf5b9530f55d2add7778be110d9"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/headroom-v0.7.1/headroom-v0.7.1-x86_64-apple-darwin.tar.gz"
+      sha256 "967d69b203218802e088fc5dbf75f69b98b553206dd837be0d91672717f53a94"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/headroom-v0.5.2/headroom-v0.5.2-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "b4b45cdee713c9b248bfe127a583ecedcbefc4714e3958ead9d69526b62ee50e"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/headroom-v0.7.1/headroom-v0.7.1-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "93e62fcf89c7165cf27ed044da4b8bc17fc3eb9e612d053ab6863c2f448b6dc1"
     end
   end
 

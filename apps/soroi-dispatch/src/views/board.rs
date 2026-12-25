@@ -1,6 +1,6 @@
 use eframe::egui::{Align2, CornerRadius, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2, vec2};
 
-use super::state_color;
+use super::{graph, state_color};
 use crate::app::App;
 use crate::format;
 use crate::model::{Column, Need, Task};
@@ -9,10 +9,13 @@ use crate::theme::{Theme, W};
 
 const GAP: f32 = 14.0;
 const PAD: f32 = 14.0;
+const HEAD_H: f32 = 30.0;
 /// The narrowest a column gets before the board wraps.
 const MIN_COL: f32 = 250.0;
 /// The key of the one scroll area in a narrow window.
 const STACKED: &str = "stacked";
+/// The live graph's height in a narrow window.
+const GRAPH_H: f32 = 460.0;
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let rect = ui.available_rect_before_wrap();
@@ -31,6 +34,9 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     app.per_row = per_row;
     let rows = n / per_row;
     let w = (rect.width() - GAP * (per_row - 1) as f32) / per_row as f32;
+    // The live graph takes the room the cards can spare.
+    let graph = app.settings.done_graph;
+    let w = if graph && per_row > 1 { (w * 0.84).max(MIN_COL) } else { w };
     let h = (rect.height() - GAP * (rows - 1) as f32) / rows as f32;
     let mut clicked = None;
     let mut opened = None;
@@ -45,7 +51,18 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     }
     for (i, c) in Column::ALL.into_iter().enumerate().filter(|_| per_row > 1) {
         let (cx, cy) = ((i % per_row) as f32, (i / per_row) as f32);
-        let col = Rect::from_min_size(pos2(rect.min.x + cx * (w + GAP), rect.min.y + cy * (h + GAP)), vec2(w, h));
+        let mut col = Rect::from_min_size(pos2(rect.min.x + cx * (w + GAP), rect.min.y + cy * (h + GAP)), vec2(w, h));
+        if c == Column::Done && graph {
+            col.max.x = rect.max.x;
+            let head = Rect::from_min_size(col.min, vec2(col.width(), HEAD_H));
+            graph_heading(ui, t, app, head);
+            let body = Rect::from_min_max(pos2(col.min.x, head.max.y + 6.0), col.max);
+            let (c1, o1) = graph::show(ui, t, app, body, column_fill(t));
+            clicked = clicked.or(c1);
+            opened = opened.or(o1);
+            switch(ui, t, app, head);
+            continue;
+        }
         let to = if paged.is_none_or(|p| p == c) { jump(app, c.key()) } else { None };
         let (c1, o1, view) =
             ui.scope_builder(UiBuilder::new().max_rect(col), |ui| column(ui, t, app, c, col, to)).inner;
@@ -55,6 +72,9 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             Some(v) => app.board_views.insert(c.key(), v),
             None => app.board_views.remove(c.key()),
         };
+        if c == Column::Done {
+            switch(ui, t, app, Rect::from_min_size(col.min, vec2(col.width(), HEAD_H)));
+        }
     }
     app.scroll_to_selected = false;
     if let Some(id) = clicked {
@@ -62,6 +82,20 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     }
     if let Some(id) = opened {
         app.open(id);
+    }
+}
+
+fn graph_heading(ui: &Ui, t: &Theme, app: &App, head: Rect) {
+    let p = ui.painter().with_clip_rect(Rect::from_min_max(head.min, head.max - vec2(90.0, 0.0)));
+    let at = pos2(head.min.x + 2.0, head.center().y);
+    let r = parts::text(&p, at, Align2::LEFT_CENTER, "Live", W::SemiBold, 13.0, t.subtle);
+    let at = pos2(r.max.x + 8.0, at.y);
+    parts::text(&p, at, Align2::LEFT_CENTER, &graph::stats(app), W::Medium, 12.0, t.muted);
+}
+
+fn switch(ui: &mut Ui, t: &Theme, app: &mut App, head: Rect) {
+    if graph::switch(ui, t, head, app.settings.done_graph) {
+        app.toggle_graph();
     }
 }
 
@@ -90,7 +124,7 @@ fn column(
     let cards = app.column(c);
     let cleaned = cleaned(app, c);
     let p = ui.painter().clone();
-    let head = Rect::from_min_size(rect.min, vec2(rect.width(), 30.0));
+    let head = Rect::from_min_size(rect.min, vec2(rect.width(), HEAD_H));
     heading(&p, t, c, cards.len(), head);
     let body = Rect::from_min_max(pos2(rect.min.x, head.max.y + 6.0), rect.max);
     p.rect_filled(body, CornerRadius::same(12), column_fill(t));
@@ -125,7 +159,7 @@ fn view_of<R>(o: &eframe::egui::scroll_area::ScrollAreaOutput<R>) -> View {
 }
 
 /// All four columns one under the other in one scroll area, each as tall as its cards.
-fn stacked(ui: &mut Ui, t: &Theme, app: &App, rect: Rect, to: Option<f32>) -> (Option<u64>, Option<u64>, View) {
+fn stacked(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect, to: Option<f32>) -> (Option<u64>, Option<u64>, View) {
     let mut out = (None, None);
     let view = ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| {
         let area = ScrollArea::vertical().id_salt(STACKED).auto_shrink([false, false]);
@@ -133,10 +167,22 @@ fn stacked(ui: &mut Ui, t: &Theme, app: &App, rect: Rect, to: Option<f32>) -> (O
             ui.spacing_mut().item_spacing.y = 0.0;
             let w = ui.available_width();
             for c in Column::ALL {
+                let (head, _) = ui.allocate_exact_size(vec2(w, HEAD_H), Sense::hover());
+                if c == Column::Done && app.settings.done_graph {
+                    graph_heading(ui, t, app, head);
+                    switch(ui, t, app, head);
+                    ui.add_space(6.0);
+                    let (body, _) = ui.allocate_exact_size(vec2(w, GRAPH_H), Sense::hover());
+                    let (c1, o1) = graph::show(ui, t, app, body, column_fill(t));
+                    out = (out.0.or(c1), out.1.or(o1));
+                    continue;
+                }
+                heading(ui.painter(), t, c, app.column(c).len(), head);
+                if c == Column::Done {
+                    switch(ui, t, app, head);
+                }
                 let cards = app.column(c);
                 let cleaned = cleaned(app, c);
-                let (head, _) = ui.allocate_exact_size(vec2(w, 30.0), Sense::hover());
-                heading(ui.painter(), t, c, cards.len(), head);
                 ui.add_space(6.0);
                 let bg = ui.painter().add(eframe::egui::Shape::Noop);
                 let top = ui.cursor().min.y;

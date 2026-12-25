@@ -1,6 +1,26 @@
 {
   "backdrop": [
     {
+      "version": "0.9.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Backdrop work in narrow windows"
+        }
+      ]
+    },
+    {
+      "version": "0.8.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
+    {
       "version": "0.7.1",
       "date": "2026-12-15",
       "changes": []
@@ -97,6 +117,26 @@
     }
   ],
   "beacon": [
+    {
+      "version": "0.8.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.8.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
     {
       "version": "0.7.0",
       "date": "2026-12-22",
@@ -202,7 +242,84 @@
       ]
     }
   ],
+  "bough": [
+    {
+      "version": "0.3.1",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Fit Bough to low and tiny windows"
+        }
+      ]
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Bough work in narrow windows"
+        }
+      ]
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add Bough, a git graph app"
+        }
+      ]
+    }
+  ],
   "burrow": [
+    {
+      "version": "0.17.2",
+      "date": "2026-12-25",
+      "changes": []
+    },
+    {
+      "version": "0.17.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.17.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Burrow work in narrow windows"
+        }
+      ]
+    },
+    {
+      "version": "0.16.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
     {
       "version": "0.15.0",
       "date": "2026-12-21",
@@ -436,6 +553,36 @@
   ],
   "dayglass": [
     {
+      "version": "0.7.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.7.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Dayglass work in narrow windows"
+        }
+      ]
+    },
+    {
+      "version": "0.6.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
+    {
       "version": "0.5.2",
       "date": "2026-12-15",
       "changes": []
@@ -607,6 +754,36 @@
   ],
   "earshot": [
     {
+      "version": "0.7.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.7.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Earshot work in narrow windows"
+        }
+      ]
+    },
+    {
+      "version": "0.6.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
+    {
       "version": "0.5.1",
       "date": "2026-12-15",
       "changes": []
@@ -679,6 +856,36 @@
   ],
   "gangway": [
     {
+      "version": "0.5.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.5.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Gangway work in narrow windows"
+        }
+      ]
+    },
+    {
+      "version": "0.4.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
+    {
       "version": "0.3.3",
       "date": "2026-12-18",
       "changes": []
@@ -735,6 +942,36 @@
     }
   ],
   "headroom": [
+    {
+      "version": "0.7.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.7.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Headroom work in narrow windows"
+        }
+      ]
+    },
+    {
+      "version": "0.6.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
     {
       "version": "0.5.2",
       "date": "2026-12-15",
@@ -821,6 +1058,16 @@
   ],
   "latch": [
     {
+      "version": "0.3.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
       "version": "0.3.0",
       "date": "2026-12-09",
       "changes": [
@@ -880,6 +1127,26 @@
     }
   ],
   "lineup": [
+    {
+      "version": "0.7.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Lineup work in narrow windows"
+        }
+      ]
+    },
+    {
+      "version": "0.6.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
     {
       "version": "0.5.2",
       "date": "2026-12-15",
@@ -988,6 +1255,40 @@
   ],
   "lookout": [
     {
+      "version": "0.8.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.8.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Lookout work in narrow windows"
+        }
+      ]
+    },
+    {
+      "version": "0.7.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        },
+        {
+          "kind": "fix",
+          "text": "Upgrade vulnerable vite in the sites"
+        }
+      ]
+    },
+    {
       "version": "0.6.2",
       "date": "2026-12-15",
       "changes": []
@@ -1077,6 +1378,36 @@
     }
   ],
   "mailroom": [
+    {
+      "version": "0.7.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.7.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Mailroom work in narrow windows"
+        }
+      ]
+    },
+    {
+      "version": "0.6.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
     {
       "version": "0.5.2",
       "date": "2026-12-15",
@@ -1170,6 +1501,36 @@
   ],
   "manifest": [
     {
+      "version": "0.6.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.6.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Manifest work in narrow windows"
+        }
+      ]
+    },
+    {
+      "version": "0.5.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
+    {
       "version": "0.4.4",
       "date": "2026-12-15",
       "changes": []
@@ -1251,6 +1612,26 @@
   ],
   "matinee": [
     {
+      "version": "0.2.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
+    {
       "version": "0.1.2",
       "date": "2026-12-15",
       "changes": []
@@ -1277,6 +1658,36 @@
     }
   ],
   "moorings": [
+    {
+      "version": "0.6.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.6.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Moorings work in narrow windows"
+        }
+      ]
+    },
+    {
+      "version": "0.5.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
     {
       "version": "0.4.3",
       "date": "2026-12-18",
@@ -1344,6 +1755,26 @@
     }
   ],
   "pinhole": [
+    {
+      "version": "0.7.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.7.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
     {
       "version": "0.6.2",
       "date": "2026-12-15",
@@ -1445,6 +1876,16 @@
     }
   ],
   "skyline": [
+    {
+      "version": "0.5.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
     {
       "version": "0.5.0",
       "date": "2026-12-22",
@@ -1592,6 +2033,112 @@
     }
   ],
   "soroi-dispatch": [
+    {
+      "version": "0.33.0",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Move the Dispatch live graph only on news, with one row per event like a git graph"
+        }
+      ]
+    },
+    {
+      "version": "0.32.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.32.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Let the Dispatch window get as narrow as its layout"
+        },
+        {
+          "kind": "new",
+          "text": "Show what each limit reset refills, when it expires and extra usage"
+        },
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
+    {
+      "version": "0.31.3",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Stay in needs you after answering a permission in Dispatch"
+        },
+        {
+          "kind": "fix",
+          "text": "Make the tool call dots on the Dispatch live graph easier to see"
+        }
+      ]
+    },
+    {
+      "version": "0.31.2",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Move a Dispatch card to needs you on a result line while a background server still runs"
+        }
+      ]
+    },
+    {
+      "version": "0.31.1",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Keep the focus on the next card when you mark a task done under the Dispatch live graph"
+        }
+      ]
+    },
+    {
+      "version": "0.31.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show every tool call as a dot in the Dispatch live graph and keep it moving on other screens"
+        }
+      ]
+    },
+    {
+      "version": "0.30.0",
+      "date": "2026-12-22",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show the done column as a live graph in Dispatch"
+        }
+      ]
+    },
+    {
+      "version": "0.29.1",
+      "date": "2026-12-22",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Run previews that start with a script path or hold a link as commands in Dispatch"
+        },
+        {
+          "kind": "fix",
+          "text": "Set the Soroi issue of a done card to Done again"
+        }
+      ]
+    },
     {
       "version": "0.29.0",
       "date": "2026-12-22",
@@ -2429,6 +2976,41 @@
   ],
   "soroi-docs": [
     {
+      "version": "0.7.2",
+      "date": "2026-12-25",
+      "changes": []
+    },
+    {
+      "version": "0.7.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.7.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Docs work in narrow windows"
+        }
+      ]
+    },
+    {
+      "version": "0.6.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
+    {
       "version": "0.5.0",
       "date": "2026-12-15",
       "changes": [
@@ -2481,6 +3063,16 @@
   ],
   "soroi-mcp": [
     {
+      "version": "0.2.2",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
       "version": "0.2.1",
       "date": "2026-12-15",
       "changes": [
@@ -2512,6 +3104,36 @@
     }
   ],
   "soroi-notes": [
+    {
+      "version": "0.8.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.8.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Notes work in narrow windows"
+        }
+      ]
+    },
+    {
+      "version": "0.7.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
     {
       "version": "0.6.1",
       "date": "2026-12-15",
@@ -2622,6 +3244,36 @@
   ],
   "soroi-pdf": [
     {
+      "version": "0.4.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.4.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make PDF work in narrow windows"
+        }
+      ]
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
+    {
       "version": "0.2.1",
       "date": "2026-12-15",
       "changes": []
@@ -2648,6 +3300,26 @@
     }
   ],
   "soroi-photos": [
+    {
+      "version": "0.3.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
     {
       "version": "0.2.1",
       "date": "2026-12-15",
@@ -2679,6 +3351,30 @@
     }
   ],
   "soroi-secrets": [
+    {
+      "version": "0.5.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Seal secrets vault keys with post-quantum encryption"
+        },
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.5.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
     {
       "version": "0.4.2",
       "date": "2026-12-15",
@@ -2877,6 +3573,36 @@
   ],
   "soroi-sheets": [
     {
+      "version": "0.8.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.8.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Sheets work in narrow windows"
+        }
+      ]
+    },
+    {
+      "version": "0.7.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
+    {
       "version": "0.6.2",
       "date": "2026-12-15",
       "changes": []
@@ -2981,6 +3707,26 @@
   ],
   "soroi-time": [
     {
+      "version": "0.7.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.7.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
+    {
       "version": "0.6.1",
       "date": "2026-12-15",
       "changes": []
@@ -3032,6 +3778,46 @@
     }
   ],
   "standby": [
+    {
+      "version": "0.7.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.7.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Standby work in narrow windows"
+        }
+      ]
+    },
+    {
+      "version": "0.6.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
+    {
+      "version": "0.5.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add keep awake switch to Standby"
+        }
+      ]
+    },
     {
       "version": "0.4.2",
       "date": "2026-12-15",
@@ -3100,6 +3886,46 @@
   ],
   "swarm": [
     {
+      "version": "0.6.2",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.6.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Stop Swarm downloading deleted files again by itself"
+        }
+      ]
+    },
+    {
+      "version": "0.6.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Swarm work in narrow windows"
+        }
+      ]
+    },
+    {
+      "version": "0.5.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
+    {
       "version": "0.4.1",
       "date": "2026-12-15",
       "changes": []
@@ -3146,6 +3972,36 @@
     }
   ],
   "tailor": [
+    {
+      "version": "0.10.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.10.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Tailor work in narrow windows"
+        }
+      ]
+    },
+    {
+      "version": "0.9.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
     {
       "version": "0.8.0",
       "date": "2026-12-22",
@@ -3302,6 +4158,16 @@
   ],
   "tether": [
     {
+      "version": "0.2.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
       "version": "0.2.0",
       "date": "2026-12-14",
       "changes": [
@@ -3369,6 +4235,36 @@
     }
   ],
   "tidings": [
+    {
+      "version": "0.6.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.6.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Tidings work in narrow windows"
+        }
+      ]
+    },
+    {
+      "version": "0.5.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
     {
       "version": "0.4.2",
       "date": "2026-12-15",
@@ -3445,6 +4341,60 @@
     }
   ],
   "upkeep": [
+    {
+      "version": "0.16.0",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Open Upkeep on a package search that answers at once"
+        }
+      ]
+    },
+    {
+      "version": "0.15.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.15.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Keep the Upkeep stage names apart in narrow windows"
+        },
+        {
+          "kind": "new",
+          "text": "Make Upkeep work in narrow windows"
+        }
+      ]
+    },
+    {
+      "version": "0.14.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
+    {
+      "version": "0.13.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make the Upkeep progress dialog more satisfying"
+        }
+      ]
+    },
     {
       "version": "0.12.3",
       "date": "2026-12-18",
@@ -3693,6 +4643,36 @@
   ],
   "uplink": [
     {
+      "version": "0.8.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.8.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Uplink work in narrow windows"
+        }
+      ]
+    },
+    {
+      "version": "0.7.0",
+      "date": "2026-12-23",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
+    {
       "version": "0.6.2",
       "date": "2026-12-15",
       "changes": []
@@ -3778,6 +4758,30 @@
     }
   ],
   "viewfinder": [
+    {
+      "version": "0.7.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.7.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Keep the Viewfinder color picker inside a narrow window"
+        },
+        {
+          "kind": "new",
+          "text": "Make Viewfinder work in narrow windows"
+        }
+      ]
+    },
     {
       "version": "0.6.0",
       "date": "2026-12-15",

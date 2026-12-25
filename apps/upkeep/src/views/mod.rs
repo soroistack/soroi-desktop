@@ -14,17 +14,18 @@ use eframe::egui::{
 
 use crate::check::{Level, Note, Pkg};
 use crate::theme::parts::{self, Icon};
-use crate::theme::{Theme, W, font};
+use crate::theme::{Theme, W, font, layout};
 use crate::version::{self, Change};
 
-/// Page name in Bold 20 with a muted subtitle on the same baseline.
-pub fn title(ui: &mut Ui, t: &Theme, name: &str, sub: &str) {
-    let p = ui.painter().clone();
-    let ns = parts::text_size(&p, name, W::Bold, 20.0);
-    let ss = parts::text_size(&p, sub, W::Medium, 12.0);
-    let (r, _) = ui.allocate_exact_size(vec2(ns.x + 10.0 + ss.x, ns.y.max(30.0)), Sense::hover());
-    let n = parts::text(&p, r.left_center(), Align2::LEFT_CENTER, name, W::Bold, 20.0, t.text);
-    parts::text(&p, pos2(n.max.x + 10.0, n.bottom() - 1.0), Align2::LEFT_BOTTOM, sub, W::Medium, 12.0, t.muted);
+/// The table and the side panel. In a narrow window the panel goes under the table. When both would get too short,
+/// only one shows: the panel while a package is selected, else the table.
+pub fn table_and_side(rect: Rect, selected: bool) -> (Option<Rect>, Option<Rect>) {
+    let side_w = (rect.width() * 0.3).clamp(320.0, 420.0);
+    let (table, side) = layout::split(rect, (rect.width() - side_w - 12.0).max(560.0), 12.0, 300.0);
+    if side.min.x > rect.min.x || rect.height() >= 440.0 {
+        return (Some(table), Some(side));
+    }
+    if selected { (None, Some(rect)) } else { (Some(rect), None) }
 }
 
 pub fn level_color(t: &Theme, l: Level) -> Color32 {

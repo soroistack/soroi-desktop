@@ -2,7 +2,7 @@
 
 use eframe::egui::{Align2, CursorIcon, Rect, ScrollArea, Sense, Ui, UiBuilder, pos2, vec2};
 
-use super::{chart, label, list, topbar};
+use super::{chart, elided, label, list, topbar};
 use crate::app::App;
 use crate::format;
 use crate::theme::parts::{self, Icon};
@@ -82,9 +82,16 @@ fn crumbs(ui: &mut Ui, t: &Theme, app: &mut App) {
         .collect();
     let sep = "/";
     let sep_w = parts::text_size(&p, sep, W::Medium, 13.0).x + 12.0;
-    let widths: Vec<f32> = names.iter().map(|n| parts::text_size(&p, n, W::SemiBold, 13.0).x + 4.0).collect();
+    let mut widths: Vec<f32> = names.iter().map(|n| parts::text_size(&p, n, W::SemiBold, 13.0).x + 4.0).collect();
     let right = focus_summary(&p, t, v, row);
     let room = right - (up.max.x + 12.0) - 20.0;
+    let last = names.len() - 1;
+    if last == 0 {
+        widths[0] = widths[0].min(room);
+    } else {
+        widths[0] = widths[0].min(room * 0.5);
+        widths[last] = widths[last].min((room - widths[0] - 2.0 * sep_w - 14.0).max(40.0));
+    }
     // Keep the root and as many of the last parts as fit. Hidden parts turn into one "…".
     let mut keep_from = 1;
     while keep_from < names.len() {
@@ -111,7 +118,7 @@ fn crumbs(ui: &mut Ui, t: &Theme, app: &mut App) {
             x = r.max.x;
             continue;
         }
-        let last = i == names.len() - 1;
+        let last = i == last;
         let r = Rect::from_min_size(pos2(x, row.min.y), vec2(widths[i], row.height()));
         let resp = ui.interact(r, ui.scope_id().with(("crumb", chain[i])), Sense::click());
         let c = if last {
@@ -122,7 +129,8 @@ fn crumbs(ui: &mut Ui, t: &Theme, app: &mut App) {
             t.subtle
         };
         let w = if last { W::SemiBold } else { W::Medium };
-        label(&p, pos2(x, y), Align2::LEFT_CENTER, &names[i], w, 13.0, c);
+        let g = elided(&p, &names[i], w, 13.0, c, widths[i]);
+        p.galley(Align2::LEFT_CENTER.anchor_size(pos2(x, y), g.size()).min, g, c);
         if !last && resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
             v.set_focus(chain[i]);
         }
@@ -135,6 +143,9 @@ fn focus_summary(p: &eframe::egui::Painter, t: &Theme, v: &crate::app::View, row
     let f = v.tree.get(v.focus);
     let root = v.tree.root().size;
     let y = row.center().y;
+    if row.width() < 640.0 {
+        return label(p, pos2(row.max.x, y), Align2::RIGHT_CENTER, &format::size(f.size), W::MonoMedium, 13.0, t.text).min.x;
+    }
     let share = format!("{} of the scan", format::percent(f.size, root));
     let a = label(p, pos2(row.max.x, y), Align2::RIGHT_CENTER, &share, W::Medium, 12.0, t.muted);
     let b = label(p, pos2(a.min.x - 10.0, y), Align2::RIGHT_CENTER, &format::count(f.files.into(), "file", "files"), W::Medium, 12.0, t.muted);

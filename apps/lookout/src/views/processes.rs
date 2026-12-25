@@ -5,7 +5,7 @@ use eframe::egui::{
     vec2,
 };
 
-use super::{card, title};
+use super::card;
 use crate::app::{App, SEARCH_ID, frac};
 use crate::battery::Battery;
 use crate::format;
@@ -13,7 +13,7 @@ use crate::procs::{Row, SortKey, Usage};
 use crate::sampler::Proc;
 use crate::signal::Sig;
 use crate::theme::parts::{self, Btn, Icon};
-use crate::theme::{Theme, W, font};
+use crate::theme::{Theme, W, font, layout as rows};
 
 pub const ROW_H: f32 = 30.0;
 const HEAD_H: f32 = 38.0;
@@ -45,15 +45,34 @@ const COLS: [Col; 8] = [
     Col { key: SortKey::Command, title: "Command", width: 0.0, align: Align3::Left },
 ];
 
-/// Left x of each column, and the command column's width.
-fn layout(rect: Rect) -> ([f32; 8], f32) {
-    let mut xs = [0.0; 8];
-    let mut x = rect.left() + PAD;
-    for (i, c) in COLS.iter().enumerate() {
-        xs[i] = x;
-        x += c.width + GAP;
+/// The command column needs this much. A narrow table leaves out other columns for it, in this order.
+const COMMAND_MIN: f32 = 200.0;
+const HIDE: [usize; 5] = [4, 5, 6, 1, 0];
+
+struct Cols {
+    x: [f32; 8],
+    /// A hidden column has no width.
+    w: [f32; 8],
+}
+
+fn layout(rect: Rect) -> Cols {
+    let mut w = COLS.map(|c| c.width);
+    let command = |w: &[f32; 8]| rect.width() - 2.0 * PAD - w.iter().filter(|w| **w > 0.0).map(|w| w + GAP).sum::<f32>();
+    for i in HIDE {
+        if command(&w) < COMMAND_MIN {
+            w[i] = 0.0;
+        }
     }
-    (xs, (rect.right() - PAD - xs[7]).max(40.0))
+    w[7] = command(&w).max(40.0);
+    let mut x = [0.0; 8];
+    let mut at = rect.left() + PAD;
+    for i in 0..8 {
+        x[i] = at;
+        if w[i] > 0.0 {
+            at += w[i] + GAP;
+        }
+    }
+    Cols { x, w }
 }
 
 enum Act {
@@ -89,7 +108,8 @@ fn topbar(ui: &mut Ui, t: &Theme, app: &mut App) {
         let (mark, _) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::hover());
         parts::brand(ui.painter(), t, mark);
         ui.add_space(12.0);
-        title(ui, t, &app.host, &sub);
+        let narrow = ui.available_width() < 640.0;
+        rows::title(ui, t, &app.host, &sub, if narrow { 212.0 } else { 280.0 });
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             let theme = parts::icon_button(ui, t, Icon::Gear, app.theme_menu).on_hover_text("Settings");
@@ -102,7 +122,7 @@ fn topbar(ui: &mut Ui, t: &Theme, app: &mut App) {
             if parts::icon_button(ui, t, ic, app.paused).on_hover_text(tip).clicked() {
                 app.paused = !app.paused;
             }
-            live_status(ui, t, app.paused);
+            live_status(ui, t, app.paused, narrow);
             if let Some(b) = app.snap.as_ref().and_then(|s| s.battery) {
                 ui.add_space(8.0);
                 battery_status(ui, t, b);
@@ -117,8 +137,8 @@ fn short_cpu(brand: &str) -> String {
     brand[..cut].replace("(R)", "").replace("(TM)", "").replace("  ", " ").trim().to_string()
 }
 
-pub fn live_status(ui: &mut Ui, t: &Theme, paused: bool) {
-    let (dot, label) = if paused { (t.gold, "Paused") } else { (t.foam, "Live, every 1.5 s") };
+pub fn live_status(ui: &mut Ui, t: &Theme, paused: bool, narrow: bool) {
+    let (dot, label) = if paused { (t.gold, "Paused") } else { (t.foam, if narrow { "Live" } else { "Live, every 1.5 s" }) };
     let p = ui.painter().clone();
     let ts = parts::text_size(&p, label, W::Medium, 12.0);
     let (rect, _) = ui.allocate_exact_size(vec2(ts.x + 16.0, 20.0), Sense::hover());
@@ -155,17 +175,26 @@ fn battery_status(ui: &mut Ui, t: &Theme, b: Battery) {
 }
 
 /// CPU takes two parts of the row, memory, swap and load one part each.
+/// A narrow window has two in a row. When that window is low too, swap and load go.
 fn cards(ui: &mut Ui, t: &Theme, app: &App) {
     let w = ui.available_width();
     let gap = 12.0;
-    let unit = (w - 3.0 * gap) / 5.0;
-    let (row, _) = ui.allocate_exact_size(vec2(w, card::HEIGHT), Sense::hover());
-    let rects = [
-        Rect::from_min_size(row.min, vec2(2.0 * unit, row.height())),
-        Rect::from_min_size(row.min + vec2(2.0 * unit + gap, 0.0), vec2(unit, row.height())),
-        Rect::from_min_size(row.min + vec2(3.0 * unit + 2.0 * gap, 0.0), vec2(unit, row.height())),
-        Rect::from_min_size(row.min + vec2(4.0 * unit + 3.0 * gap, 0.0), vec2(unit, row.height())),
-    ];
+    let rects = if w < 900.0 {
+        let n = if ui.available_height() < 560.0 { 2 } else { 4 };
+        let size = vec2((w - gap) / 2.0, card::NARROW_HEIGHT);
+        let lines = (n / 2) as f32;
+        let (area, _) = ui.allocate_exact_size(vec2(w, lines * (size.y + gap) - gap), Sense::hover());
+        (0..n).map(|i| Rect::from_min_size(area.min + vec2((i % 2) as f32, (i / 2) as f32) * (size + vec2(gap, gap)), size)).collect()
+    } else {
+        let unit = (w - 3.0 * gap) / 5.0;
+        let (row, _) = ui.allocate_exact_size(vec2(w, card::HEIGHT), Sense::hover());
+        vec![
+            Rect::from_min_size(row.min, vec2(2.0 * unit, row.height())),
+            Rect::from_min_size(row.min + vec2(2.0 * unit + gap, 0.0), vec2(unit, row.height())),
+            Rect::from_min_size(row.min + vec2(3.0 * unit + 2.0 * gap, 0.0), vec2(unit, row.height())),
+            Rect::from_min_size(row.min + vec2(4.0 * unit + 3.0 * gap, 0.0), vec2(unit, row.height())),
+        ]
+    };
     let Some(s) = &app.snap else {
         for r in rects {
             ui.painter().rect_filled(r, CornerRadius::same(10), t.surface);
@@ -213,6 +242,9 @@ fn cards(ui: &mut Ui, t: &Theme, app: &App) {
     ui.interact(rects[1], Id::unique("memory-card"), Sense::hover()).on_hover_text(
         "RAM that apps and the system use. The file cache does not count: the system frees it when apps need the space.",
     );
+    if rects.len() < 4 {
+        return;
+    }
     ui.interact(rects[2], Id::unique("swap-card"), Sense::hover()).on_hover_text(
         "Disk space that holds memory when RAM runs out.\n\
          High swap with high memory makes apps slow, because the disk is much slower than RAM.",
@@ -227,11 +259,16 @@ fn cards(ui: &mut Ui, t: &Theme, app: &App) {
 
 fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App) {
     let mut search_rect = Rect::NOTHING;
+    let narrow = ui.available_width() < 640.0;
     ui.allocate_ui_with_layout(vec2(ui.available_width(), 48.0), Layout::left_to_right(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
         let on = usize::from(app.settings.tree);
         if let Some(i) = parts::segmented(ui, t, "view-mode", &["List", "Tree"], on) {
             app.change(|s| s.tree = i == 1);
+        }
+        if narrow {
+            search_rect = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::hover()).0;
+            return;
         }
         let p = ui.painter().clone();
         let ks = parts::kbd_size(&p, "Tab");
@@ -305,12 +342,11 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App) {
     let p = ui.painter().clone();
     p.rect_filled(rect, CornerRadius::same(10), t.surface);
     let head = Rect::from_min_size(rect.min, vec2(rect.width(), HEAD_H));
-    let (xs, cmd_w) = layout(rect);
+    let cols = layout(rect);
     let mut acts = Vec::new();
 
-    for (i, c) in COLS.iter().enumerate() {
-        let w = if i == 7 { cmd_w } else { c.width };
-        let cell = Rect::from_min_size(pos2(xs[i], head.min.y), vec2(w, HEAD_H));
+    for (i, c) in COLS.iter().enumerate().filter(|(i, _)| cols.w[*i] > 0.0) {
+        let cell = Rect::from_min_size(pos2(cols.x[i], head.min.y), vec2(cols.w[i], HEAD_H));
         let resp = ui.interact(cell, Id::unique(("head", i)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
         let on = app.settings.sort == c.key;
         let color = if on { t.iris } else if resp.hovered() { t.text } else { t.subtle };
@@ -344,7 +380,7 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App) {
         } else {
             format!("No processes match \u{201c}{}\u{201d}", app.filter.trim())
         };
-        parts::text(&p, body.center(), Align2::CENTER_CENTER, &msg, W::Medium, 13.0, t.muted);
+        rows::centered(&p, body.center(), &msg, W::Medium, 13.0, t.muted, body.width() - 32.0);
         return;
     }
 
@@ -375,7 +411,7 @@ fn table(ui: &mut Ui, t: &Theme, app: &mut App) {
                     let proc = &snap.procs[row.idx];
                     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::click());
                     let on = selected == Some(proc.pid);
-                    paint_row(ui, t, r, proc, row, on, resp.hovered(), mem_max, me, home, cmd_w);
+                    paint_row(ui, t, r, proc, row, on, resp.hovered(), mem_max, me, home, &cols);
                     if resp.clicked() || resp.secondary_clicked() {
                         acts.push(Act::Select(proc.pid));
                     }
@@ -417,7 +453,7 @@ fn paint_row(
     mem_max: u64,
     me: u32,
     home: Option<&str>,
-    cmd_w: f32,
+    cols: &Cols,
 ) {
     let p = ui.painter();
     if row.divider {
@@ -430,17 +466,21 @@ fn paint_row(
     } else if hover {
         p.rect_filled(fill_rect, CornerRadius::same(6), t.overlay);
     }
-    let (xs, _) = layout(r);
+    let xs = cols.x;
     let mid = r.center().y;
     let cell = |i: usize| Rect::from_min_size(pos2(xs[i], r.min.y), vec2(COLS[i].width, r.height()));
     let right = |i: usize, s: &str, w: W, c: Color32| {
-        parts::text(p, pos2(xs[i] + COLS[i].width, mid), Align2::RIGHT_CENTER, s, w, 12.0, c);
+        if cols.w[i] > 0.0 {
+            parts::text(p, pos2(xs[i] + COLS[i].width, mid), Align2::RIGHT_CENTER, s, w, 12.0, c);
+        }
     };
 
     right(0, &proc.pid.to_string(), W::Mono, t.subtle);
-    let uc = if proc.uid == me { t.text } else if proc.uid == 0 { t.gold } else { t.subtle };
-    let user = clip(&proc.user, 11);
-    parts::text(p, pos2(xs[1], mid), Align2::LEFT_CENTER, &user, W::Medium, 12.0, uc);
+    if cols.w[1] > 0.0 {
+        let uc = if proc.uid == me { t.text } else if proc.uid == 0 { t.gold } else { t.subtle };
+        let user = clip(&proc.user, 11);
+        parts::text(p, pos2(xs[1], mid), Align2::LEFT_CENTER, &user, W::Medium, 12.0, uc);
+    }
 
     // A short meter left of the number. Idle rows get none, so busy rows stand out.
     let bar = |i: usize, f: f32, c: Color32| {
@@ -465,7 +505,9 @@ fn paint_row(
         'T' | 't' => t.iris,
         _ => t.muted,
     };
-    parts::text(p, pos2(cell(5).center().x, mid), Align2::CENTER_CENTER, &proc.state.to_string(), W::MonoMedium, 12.0, sc);
+    if cols.w[5] > 0.0 {
+        parts::text(p, pos2(cell(5).center().x, mid), Align2::CENTER_CENTER, &proc.state.to_string(), W::MonoMedium, 12.0, sc);
+    }
     right(6, &format::cpu_time(u.cpu_time_ms), W::Mono, t.subtle);
 
     let mut job = LayoutJob::default();
@@ -486,7 +528,7 @@ fn paint_row(
     if !args.is_empty() {
         job.append(args, 10.0, fmt(W::Mono, 11.0, t.muted));
     }
-    job.wrap = TextWrapping::truncate_at_width(cmd_w);
+    job.wrap = TextWrapping::truncate_at_width(cols.w[7]);
     let g = p.layout_job(job);
     p.galley(pos2(xs[7], mid - g.size().y / 2.0), g, t.text);
 }
@@ -552,46 +594,28 @@ pub fn action_bar(ctx: &egui::Context, t: &Theme, app: &mut App) {
         None => (Usage { cpu: proc.cpu, mem: proc.mem, ..Default::default() }, 0),
     };
     let mut act = None;
+    let width = ctx.content_rect().width();
     egui::Area::new(Id::unique("action-bar"))
         .order(Order::Foreground)
         .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -24.0))
         .show(ctx, |ui| {
             parts::float_frame(t).inner_margin(Margin { left: 16, right: 8, top: 8, bottom: 8 }).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    let p = ui.painter().clone();
-                    let name_w = parts::text_size(&p, &proc.name, W::SemiBold, 13.0).x.min(220.0);
-                    let (r, _) = ui.allocate_exact_size(vec2(name_w, 28.0), Sense::hover());
-                    let mut job = LayoutJob::single_section(
-                        proc.name.clone(),
-                        TextFormat { font_id: font(W::SemiBold, 13.0), color: t.text, ..Default::default() },
-                    );
-                    job.wrap = TextWrapping::truncate_at_width(220.0);
-                    let g = p.layout_job(job);
-                    p.galley(pos2(r.min.x, r.center().y - g.size().y / 2.0), g, t.text);
-                    let label = format!("PID {}", proc.pid);
-                    let tw = parts::text_size(&p, &label, W::MonoMedium, 11.0).x + 16.0;
-                    let (r, _) = ui.allocate_exact_size(vec2(tw, 28.0), Sense::hover());
-                    parts::tag(&p, t, r.left_center(), &label, t.iris, true);
-                    let mut meta = format!("{} · {:.1}% CPU · {}", proc.user, usage.cpu, format::bytes_short(usage.mem));
-                    if descendants > 0 {
-                        meta.push_str(&format!(" with {descendants} child processes"));
-                    }
-                    ui.label(egui::RichText::new(meta).font(font(W::Medium, 12.0)).color(t.muted));
-                    ui.add_space(8.0);
-                    if parts::button(ui, t, "Copy PID", Btn::Ghost, Some(Icon::Copy), None).clicked() {
-                        act = Some(Act::Copy(proc.pid.to_string()));
-                    }
-                    if parts::button(ui, t, "Terminate", Btn::Secondary, Some(Icon::Stop), Some(&parts::key_hint("Del"))).clicked() {
-                        act = Some(Act::Ask(proc.pid, Sig::Term));
-                    }
-                    if parts::button(ui, t, "Kill", Btn::Danger, Some(Icon::Skull), Some(&parts::key_hint("Shift Del"))).clicked() {
-                        act = Some(Act::Ask(proc.pid, Sig::Kill));
-                    }
-                    if parts::icon_button(ui, t, Icon::X, false).on_hover_text("Deselect (Esc)").clicked() {
-                        act = Some(Act::Select(u32::MAX));
-                    }
-                });
+                let mut meta = format!("{} · {:.1}% CPU · {}", proc.user, usage.cpu, format::bytes_short(usage.mem));
+                if descendants > 0 {
+                    meta.push_str(&format!(" with {descendants} child processes"));
+                }
+                // One row needs the width of the old window minimum. A narrower window gets the buttons under the name.
+                if width < 960.0 {
+                    let w = (width - 48.0).min(560.0);
+                    ui.allocate_ui_with_layout(vec2(w, 28.0), Layout::left_to_right(Align::Center), |ui| about(ui, t, &proc, &meta, 160.0));
+                    ui.allocate_ui_with_layout(vec2(w, 28.0), Layout::left_to_right(Align::Center), |ui| buttons(ui, t, proc.pid, &mut act));
+                } else {
+                    ui.horizontal(|ui| {
+                        about(ui, t, &proc, &meta, 220.0);
+                        ui.add_space(8.0);
+                        buttons(ui, t, proc.pid, &mut act);
+                    });
+                }
             });
         });
     match act {
@@ -599,5 +623,35 @@ pub fn action_bar(ctx: &egui::Context, t: &Theme, app: &mut App) {
         Some(Act::Ask(_, sig)) => app.ask(sig),
         Some(Act::Select(_)) => app.table.selected = None,
         _ => {}
+    }
+}
+
+/// The process name, its PID and what it uses.
+fn about(ui: &mut Ui, t: &Theme, proc: &Proc, meta: &str, name_max: f32) {
+    ui.spacing_mut().item_spacing.x = 8.0;
+    let p = ui.painter().clone();
+    let g = rows::cut(&p, &proc.name, W::SemiBold, 13.0, t.text, name_max);
+    let (r, _) = ui.allocate_exact_size(vec2(g.size().x, 28.0), Sense::hover());
+    p.galley(pos2(r.min.x, r.center().y - g.size().y / 2.0), g, t.text);
+    let label = format!("PID {}", proc.pid);
+    let tw = parts::text_size(&p, &label, W::MonoMedium, 11.0).x + 16.0;
+    let (r, _) = ui.allocate_exact_size(vec2(tw, 28.0), Sense::hover());
+    parts::tag(&p, t, r.left_center(), &label, t.iris, true);
+    ui.add(egui::Label::new(egui::RichText::new(meta).font(font(W::Medium, 12.0)).color(t.muted)).truncate());
+}
+
+fn buttons(ui: &mut Ui, t: &Theme, pid: u32, act: &mut Option<Act>) {
+    ui.spacing_mut().item_spacing.x = 8.0;
+    if parts::button(ui, t, "Copy PID", Btn::Ghost, Some(Icon::Copy), None).clicked() {
+        *act = Some(Act::Copy(pid.to_string()));
+    }
+    if parts::button(ui, t, "Terminate", Btn::Secondary, Some(Icon::Stop), Some(&parts::key_hint("Del"))).clicked() {
+        *act = Some(Act::Ask(pid, Sig::Term));
+    }
+    if parts::button(ui, t, "Kill", Btn::Danger, Some(Icon::Skull), Some(&parts::key_hint("Shift Del"))).clicked() {
+        *act = Some(Act::Ask(pid, Sig::Kill));
+    }
+    if parts::icon_button(ui, t, Icon::X, false).on_hover_text("Deselect (Esc)").clicked() {
+        *act = Some(Act::Select(u32::MAX));
     }
 }

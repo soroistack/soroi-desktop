@@ -3,7 +3,7 @@ use eframe::egui::{Align, Align2, CornerRadius, CursorIcon, Id, Layout, Rect, Sc
 use crate::app::{App, Ask};
 use crate::files::{self, Purpose};
 use crate::theme::parts::{self, Btn, Icon};
-use crate::theme::{Theme, W};
+use crate::theme::{Theme, W, font, layout};
 use crate::util::{format_bytes, when};
 
 const WIDTH: f32 = 760.0;
@@ -30,7 +30,9 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         Some(_) => "Kept on this computer and synced with Soroi.".to_string(),
         None => "Kept on this computer. Connect Soroi in Settings to use them on the web too.".to_string(),
     };
-    parts::text(&p, head.left_top() + vec2(0.0, 38.0), Align2::LEFT_TOP, &sub, W::Regular, 13.0, t.subtle);
+    let sub = p.layout(sub, font(W::Regular, 13.0), t.subtle, w);
+    let head = head.with_max_y(head.max.y + sub.size().y - sub.rows[0].height());
+    p.galley(head.left_top() + vec2(0.0, 38.0), sub, t.subtle);
     let mut act = None;
     let buttons = Rect::from_min_max(pos2(head.max.x - 300.0, head.min.y + 4.0), pos2(head.max.x, head.min.y + 36.0));
     ui.scope_builder(UiBuilder::new().max_rect(buttons).layout(Layout::right_to_left(Align::Center)), |ui| {
@@ -69,13 +71,17 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                             act = Some(Act::Open(e.id.clone()));
                         }
                         parts::icon(&p, pos2(row.min.x + 26.0, row.center().y), Icon::Page, 16.0, t.love);
-                        let name = parts::text(&p, pos2(row.min.x + 46.0, row.center().y - 8.0), Align2::LEFT_CENTER, &e.name, W::Medium, 14.0, t.text);
+                        let time = parts::text(&p, pos2(folder.min.x - 14.0, row.center().y), Align2::RIGHT_CENTER, &when(e.updated), W::Medium, 12.0, t.muted);
+                        let unsynced = e.base.is_none() && app.account.is_some();
+                        let room = time.min.x - row.min.x - 58.0 - if unsynced { 120.0 } else { 0.0 };
+                        let title = layout::cut(&p, &e.name, W::Medium, 14.0, t.text, room);
+                        let name = Align2::LEFT_CENTER.anchor_size(pos2(row.min.x + 46.0, row.center().y - 8.0), title.size());
+                        p.galley(name.min, title, t.text);
                         let pages = if e.pages == 1 { "1 page".to_string() } else { format!("{} pages", e.pages) };
                         parts::text(&p, pos2(row.min.x + 46.0, row.center().y + 10.0), Align2::LEFT_CENTER, &format!("{pages} · {}", format_bytes(e.size)), W::Regular, 12.0, t.muted);
-                        if e.base.is_none() && app.account.is_some() {
+                        if unsynced {
                             parts::tag(&p, t, pos2(name.max.x + 10.0, name.center().y), "Not synced yet", t.gold, false);
                         }
-                        parts::text(&p, pos2(folder.min.x - 14.0, row.center().y), Align2::RIGHT_CENTER, &when(e.updated), W::Medium, 12.0, t.muted);
                         for (r, ic, tip, kind) in [(folder, Icon::Folder, reveal_tip, 0), (bin, Icon::Trash, "Delete this PDF", 1)] {
                             let b = ui.interact(r, Id::unique((kind, &e.id)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
                             if b.hovered() {
@@ -106,10 +112,17 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                             p.rect_filled(row, round, t.overlay);
                         }
                         let name = path.file_name().map_or(String::new(), |n| n.to_string_lossy().into_owned());
-                        let r = parts::text(&p, pos2(row.min.x + 20.0, row.center().y), Align2::LEFT_CENTER, &name, W::Medium, 13.0, t.text);
+                        let title = layout::cut(&p, &name, W::Medium, 13.0, t.text, w - 40.0);
+                        let r = Align2::LEFT_CENTER.anchor_size(pos2(row.min.x + 20.0, row.center().y), title.size());
+                        p.galley(r.min, title, t.text);
                         let dir = path.parent().map_or(String::new(), |d| d.display().to_string());
                         let dir = crate::util::home_short(&dir);
-                        parts::text(&p, pos2(r.max.x + 12.0, row.center().y), Align2::LEFT_CENTER, &dir, W::Regular, 12.0, t.muted);
+                        let room = row.max.x - r.max.x - 32.0;
+                        if room > 40.0 {
+                            let dir = layout::cut(&p, &dir, W::Regular, 12.0, t.muted, room);
+                            let at = Align2::LEFT_CENTER.anchor_size(pos2(r.max.x + 12.0, row.center().y), dir.size());
+                            p.galley(at.min, dir, t.muted);
+                        }
                         if resp.clicked() {
                             act = Some(Act::OpenFile(path.clone()));
                         }

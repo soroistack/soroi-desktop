@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod app;
 mod battery;
 mod demo;
@@ -23,7 +26,7 @@ const USAGE: &str = "usage: lookout [--theme <name>] [--demo]
 
 Keys: / filter, arrows select, Del terminate, Shift+Del kill, Tab list or tree, Space pause.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://d79629140bb3fa4dc4d3d9e5835e429b@errors.soroi.dev/desktop-lookout";
 
 fn main() -> Result<(), String> {
@@ -32,11 +35,11 @@ fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("-h" | "--help") => {
-            print_out(USAGE);
+            println!("{USAGE}");
             return Ok(());
         }
         Some("-V" | "--version") => {
-            print_out(&format!("lookout {}", env!("CARGO_PKG_VERSION")));
+            println!("lookout {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
         Some("--list") => {
@@ -53,7 +56,7 @@ fn main() -> Result<(), String> {
         .with_title("Lookout")
         .with_app_id("lookout")
         .with_inner_size([1360.0, 860.0])
-        .with_min_inner_size([960.0, 600.0]);
+        .with_min_inner_size([480.0, 480.0]);
     // macOS shows it in the Dock and X11 in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);
@@ -96,13 +99,7 @@ fn print_list(args: &[String]) {
         let cmd: String = if p.cmd.is_empty() { p.name.clone() } else { p.cmd.chars().take(100).collect() };
         out += &format!("\n{:>7.1}  {:>9}  {:>7}  {cmd}{more}", r.usage.cpu, format::bytes_short(r.usage.mem), p.pid);
     }
-    print_out(&out);
-}
-
-/// Writes a line to stdout. `println!` panics when the reader is gone, like `lookout --list | head`.
-fn print_out(text: &str) {
-    use std::io::Write;
-    let _ = writeln!(std::io::stdout(), "{text}");
+    println!("{out}");
 }
 
 fn icon() -> Option<egui::IconData> {

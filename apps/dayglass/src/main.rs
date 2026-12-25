@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod account;
 mod app;
 mod demo;
@@ -71,7 +74,7 @@ hl.window_rule({
   "format": "󰃭  {}",
 },"#;
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://7ea85238d8977298eeb80375892dfdca@errors.soroi.dev/desktop-dayglass";
 
 fn main() -> Result<(), String> {
@@ -135,7 +138,7 @@ fn main() -> Result<(), String> {
             [400.0, 700.0]
         })
         .with_min_inner_size(if opts.full {
-            [900.0, 580.0]
+            [480.0, 560.0]
         } else {
             [360.0, 560.0]
         });

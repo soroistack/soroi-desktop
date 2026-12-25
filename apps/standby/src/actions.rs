@@ -10,13 +10,14 @@ use eframe::egui;
 use crate::demo;
 use crate::model::{Config, Profile};
 use crate::sys::helper::Request;
-use crate::sys::hypridle;
+use crate::sys::{awake, hypridle};
 
 pub enum Job {
     /// `battery` is the battery the charge limit is for, when it has thresholds.
     Apply { draft: Box<Config>, live: Box<Config>, battery: Option<String>, tlp: bool },
     Now(Profile),
     FullCharge(String),
+    KeepAwake(bool),
 }
 
 pub struct Outcome {
@@ -79,6 +80,7 @@ fn run(job: Job) -> Outcome {
             }
         }
         Job::FullCharge(_) => Outcome::fail("Charge limit still on", "macOS manages charging itself"),
+        Job::KeepAwake(_) => Outcome::fail("Nothing changed", "Not available on macOS"),
     }
 }
 
@@ -121,7 +123,15 @@ fn run(job: Job) -> Outcome {
             Ok(_) => Outcome::ok("Charging to full", "The limit comes back on the next boot or Apply"),
             Err(e) => Outcome::fail("Charge limit still on", e),
         },
+        Job::KeepAwake(on) => match awake::set(on) {
+            Ok(()) => awake_outcome(on),
+            Err(e) => Outcome::fail("Keep awake not changed", e),
+        },
     }
+}
+
+fn awake_outcome(on: bool) -> Outcome {
+    if on { Outcome::ok("Keeping awake", "Your idle timers are paused") } else { Outcome::ok("Idle timers are back", "") }
 }
 
 fn run_demo(d: &demo::Shared, job: Job) -> Outcome {
@@ -145,6 +155,10 @@ fn run_demo(d: &demo::Shared, job: Job) -> Outcome {
         Job::FullCharge(_) => {
             s.config.limit = None;
             Outcome::ok("Charging to full", "Demo: nothing on this machine changed")
+        }
+        Job::KeepAwake(on) => {
+            s.awake = on;
+            awake_outcome(on)
         }
     }
 }

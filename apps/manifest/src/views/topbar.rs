@@ -1,10 +1,9 @@
 use eframe::egui::{Align, Align2, Layout, Sense, Ui, pos2, vec2};
 
-use super::title;
 use crate::app::App;
 use crate::hw::Status;
 use crate::theme::parts::{self, Btn, Icon};
-use crate::theme::{Theme, W};
+use crate::theme::{Theme, W, layout};
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let (host, sub) = match &app.snap {
@@ -36,7 +35,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         let (mark, _) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::hover());
         parts::brand(ui.painter(), t, mark);
         ui.add_space(12.0);
-        title(ui, t, &host, &sub);
+        let narrow = ui.available_width() < 640.0;
+        layout::title(ui, t, &host, &sub, if narrow { 215.0 } else { 320.0 });
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             let theme = parts::icon_button(ui, t, Icon::Gear, app.theme_menu).on_hover_text("Settings");
@@ -47,10 +47,12 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             if parts::icon_button(ui, t, Icon::Refresh, false).on_hover_text("Scan again (R)").clicked() {
                 app.refresh();
             }
-            if parts::button(ui, t, "Add device", Btn::Secondary, Some(Icon::Bluetooth), None)
-                .on_hover_text("Pair a Bluetooth device")
-                .clicked()
-            {
+            let add = if narrow {
+                parts::icon_button(ui, t, Icon::Bluetooth, false)
+            } else {
+                parts::button(ui, t, "Add device", Btn::Secondary, Some(Icon::Bluetooth), None)
+            };
+            if add.on_hover_text("Pair a Bluetooth device").clicked() {
                 app.open_pairing(ui.ctx());
             }
             ui.add_space(4.0);

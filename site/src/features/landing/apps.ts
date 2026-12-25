@@ -1,5 +1,6 @@
 import backdropIcon from "~/assets/icons/backdrop.svg";
 import beaconIcon from "~/assets/icons/beacon.svg";
+import boughIcon from "~/assets/icons/bough.svg";
 import burrowIcon from "~/assets/icons/burrow.svg";
 import tetherIcon from "~/assets/icons/tether.svg";
 import dayglassIcon from "~/assets/icons/dayglass.svg";
@@ -32,6 +33,7 @@ import upkeepIcon from "~/assets/icons/upkeep.svg";
 import uplinkIcon from "~/assets/icons/uplink.svg";
 import viewfinderIcon from "~/assets/icons/viewfinder.svg";
 import beaconShot from "~/assets/screenshots/beacon.png";
+import boughShot from "~/assets/screenshots/bough.png";
 import burrowShot from "~/assets/screenshots/burrow.png";
 import tetherShot from "~/assets/screenshots/tether.png";
 import dayglassShot from "~/assets/screenshots/dayglass.png";
@@ -303,6 +305,27 @@ export const APPS: DesktopApp[] = [
       height: 1058,
     },
     systems: "Linux and macOS",
+  },
+  {
+    id: "bough",
+    name: "Bough",
+    job: "Git graph",
+    group: "system",
+    summary:
+      "Your branches as coloured lanes, each commit with its diff, and the everyday git actions one key away. A small, fast alternative to GitKraken with no account.",
+    facts: [
+      ["Commit", "Uncommitted changes sit on top of the graph. Stage whole files or single hunks, write the message, commit."],
+      ["Asks first", "Merge, rebase and everything that can lose work say what will happen before they run."],
+      ["Your git", "It runs the git on your computer, so your config, hooks, SSH keys and logins work as in a terminal."],
+    ],
+    icon: boughIcon,
+    shot: {
+      src: boughShot,
+      alt: "Bough: branches, tags and stashes on the left, the commit graph with coloured lanes in the middle, and the selected commit with its author, hash and changed files on the right",
+      width: 1600,
+      height: 1000,
+    },
+    systems: "Linux and macOS. It needs git.",
   },
   {
     id: "gangway",

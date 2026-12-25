@@ -34,7 +34,7 @@ fn open(path: PathBuf, opts: Options) -> Result<(), String> {
         .with_title("Viewfinder")
         .with_app_id("viewfinder")
         .with_inner_size(size)
-        .with_min_inner_size([900.0, 560.0]);
+        .with_min_inner_size([480.0, 480.0]);
     eframe::run_native(
         "Viewfinder",
         crate::shell::native_options(viewport, test),

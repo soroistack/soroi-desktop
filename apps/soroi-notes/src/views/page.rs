@@ -7,7 +7,7 @@ use crate::editor;
 use crate::format;
 use crate::plan::{self, Plan};
 use crate::theme::{Theme, W, font, parts};
-use crate::views::{Action, kbd, mod_key, primary_button};
+use crate::views::{Action, kbd, mod_key, primary_button, sidebar};
 
 const COLUMN: f32 = 720.0;
 const BAR: f32 = 52.0;
@@ -111,6 +111,17 @@ pub fn show(ui: &mut Ui, t: &Theme, n: &mut Notes, actions: &mut Vec<Action>) {
 
     // Top bar: save state on the left, page actions on the right.
     let bar = Rect::from_min_size(full.min, vec2(full.width(), BAR));
+    let mut left = bar.min.x + 24.0;
+    if sidebar::folded(ui.ctx()) {
+        let r = Rect::from_min_size(pos2(bar.min.x + 16.0, bar.center().y - 15.0), vec2(30.0, 30.0));
+        if parts::icon_button(ui, t, Id::unique("list"), r, parts::Icon::Left, false, false)
+            .on_hover_text("All pages")
+            .clicked()
+        {
+            actions.push(Action::List);
+        }
+        left = r.max.x + 10.0;
+    }
     let status = if o.read_only && !o.dirty() {
         ("Read-only here", t.gold)
     } else if let Some(e) = &o.save_error {
@@ -129,11 +140,11 @@ pub fn show(ui: &mut Ui, t: &Theme, n: &mut Notes, actions: &mut Vec<Action>) {
     } else {
         status.0.to_string()
     };
-    let status_text = parts::fit(ui.painter(), &status_text, W::Medium, 12.5, bar.width() - 220.0);
+    let status_text = parts::fit(ui.painter(), &status_text, W::Medium, 12.5, bar.max.x - left - 196.0);
     let c = if status.1 == t.love { t.readable(t.love, t.base) } else { status.1 };
     parts::text(
         ui.painter(),
-        pos2(bar.min.x + 24.0, bar.center().y),
+        pos2(left, bar.center().y),
         Align2::LEFT_CENTER,
         &status_text,
         W::Medium,
@@ -314,8 +325,9 @@ pub fn show(ui: &mut Ui, t: &Theme, n: &mut Notes, actions: &mut Vec<Action>) {
                         }
                         let title = if b.title.trim().is_empty() { "Untitled" } else { b.title.as_str() };
                         parts::icon(ui.painter(), pos2(r.min.x + 7.0, r.center().y), parts::Icon::Page, 13.0, t.muted);
-                        parts::text(ui.painter(), pos2(r.min.x + 22.0, r.center().y), Align2::LEFT_CENTER, title, W::Medium, 13.0, t.readable(t.iris, t.base));
-                        parts::text(ui.painter(), pos2(r.max.x, r.center().y), Align2::RIGHT_CENTER, &format::relative(&b.updated_at, now), W::Medium, 11.5, t.muted);
+                        let when = parts::text(ui.painter(), pos2(r.max.x, r.center().y), Align2::RIGHT_CENTER, &format::relative(&b.updated_at, now), W::Medium, 11.5, t.muted);
+                        let title = parts::fit(ui.painter(), title, W::Medium, 13.0, when.min.x - r.min.x - 34.0);
+                        parts::text(ui.painter(), pos2(r.min.x + 22.0, r.center().y), Align2::LEFT_CENTER, &title, W::Medium, 13.0, t.readable(t.iris, t.base));
                         if resp.clicked() {
                             actions.push(Action::Open(b.id.clone()));
                         }

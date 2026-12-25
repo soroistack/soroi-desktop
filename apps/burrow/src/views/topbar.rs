@@ -11,22 +11,31 @@ use crate::format;
 use crate::fs;
 use crate::places;
 use crate::theme::parts::{self, Icon};
-use crate::theme::{Theme, W, font, motion};
+use crate::theme::{Theme, W, font, layout, motion};
 
 const H: f32 = 34.0;
 
-pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
+pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, narrow: bool) {
+    let mut crumbs = Rect::NOTHING;
     ui.allocate_ui_with_layout(vec2(ui.available_width(), 38.0), Layout::left_to_right(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        let (mark, _) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::hover());
-        parts::brand(ui.painter(), t, mark);
-        ui.add_space(10.0);
+        if !narrow || !app.picking() {
+            let (mark, _) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::hover());
+            parts::brand(ui.painter(), t, mark);
+            ui.add_space(10.0);
+        }
         if let Some(p) = &app.pick {
             let title: String = p.title().chars().take(40).collect();
-            let (r, _) = ui.allocate_exact_size(vec2(parts::text_size(ui.painter(), &title, W::Bold, 14.0).x + 10.0, 30.0), Sense::hover());
-            parts::text(ui.painter(), r.left_center(), Align2::LEFT_CENTER, &title, W::Bold, 14.0, t.text);
+            // The buttons in a narrow row take 270 px.
+            let room = if narrow { ui.available_width() - 270.0 } else { f32::INFINITY };
+            let g = layout::cut(ui.painter(), &title, W::Bold, 14.0, t.text, room);
+            let (r, _) = ui.allocate_exact_size(vec2(g.size().x + 10.0, 30.0), Sense::hover());
+            ui.painter().galley(Align2::LEFT_CENTER.anchor_size(r.left_center(), g.size()).min, g, t.text);
         }
         let ctx = ui.ctx().clone();
+        if narrow && parts::icon_button(ui, t, Icon::Sidebar, app.side_open.is_some()).on_hover_text("Places and drives").clicked() {
+            app.side_open = if app.side_open.is_some() { None } else { Some(app.dir.clone()) };
+        }
         if nav(ui, t, Icon::Back, !app.back.is_empty()).on_hover_text("Back (Alt Left)").clicked() {
             app.go_back(&ctx);
         }
@@ -37,7 +46,6 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             app.up(&ctx);
         }
         ui.add_space(6.0);
-        let mut crumbs = Rect::NOTHING;
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             let theme = parts::icon_button(ui, t, Icon::Gear, app.theme_menu).on_hover_text("Settings");
@@ -63,16 +71,23 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             if app.job.as_ref().is_some_and(|j| j.stoppable()) && parts::icon_button(ui, t, Icon::X, false).on_hover_text("Stop").clicked() {
                 app.stop_job();
             }
-            status(ui, t, app);
-            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), H), Sense::hover());
-            crumbs = r;
+            if !narrow {
+                status(ui, t, app, false);
+                crumbs = ui.allocate_exact_size(vec2(ui.available_width(), H), Sense::hover()).0;
+            } else if !app.picking() {
+                status(ui, t, app, true);
+            }
         });
-        if app.search.is_some() && crumbs != Rect::NOTHING {
-            super::search::field(ui, t, app, crumbs);
-        } else {
-            breadcrumb(ui, t, app, crumbs);
-        }
     });
+    if narrow {
+        crumbs = ui.allocate_exact_size(vec2(ui.available_width(), H), Sense::hover()).0;
+    }
+    let ui = &mut ui.new_child(eframe::egui::UiBuilder::new().max_rect(crumbs));
+    if app.search.is_some() && crumbs != Rect::NOTHING {
+        super::search::field(ui, t, app, crumbs);
+    } else {
+        breadcrumb(ui, t, app, crumbs);
+    }
 }
 
 /// Icon button that dims and ignores clicks when there is nowhere to go.
@@ -125,7 +140,7 @@ fn breadcrumb(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     }
     let segs = segments(app);
     let sep_w = 18.0;
-    let widths: Vec<f32> = segs
+    let mut widths: Vec<f32> = segs
         .iter()
         .enumerate()
         .map(|(i, (l, _, ic))| {
@@ -139,6 +154,12 @@ fn breadcrumb(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     let total = |skip: usize| widths[0] + widths[1 + skip..].iter().map(|w| w + sep_w).sum::<f32>() + if skip > 0 { 30.0 + sep_w } else { 0.0 };
     while segs.len() > 2 && skip < segs.len() - 2 && total(skip) > room {
         skip += 1;
+    }
+    // The last part gets shorter when even it does not fit.
+    let over = total(skip) - room;
+    if over > 0.0 {
+        let last = widths.len() - 1;
+        widths[last] = (widths[last] - over).max(48.0);
     }
     let mut x = rect.min.x + 6.0;
     let mid = rect.center().y;
@@ -169,7 +190,8 @@ fn breadcrumb(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
             parts::icon(&p, pos2(tx + 7.0, mid), *ic, 14.0, if last { t.iris } else { c });
             tx += 20.0;
         }
-        parts::text(&p, pos2(tx, mid), Align2::LEFT_CENTER, label, if last { W::SemiBold } else { W::Medium }, 13.0, c);
+        let g = layout::cut(&p, label, if last { W::SemiBold } else { W::Medium }, 13.0, c, r.max.x - 7.0 - tx);
+        p.galley(Align2::LEFT_CENTER.anchor_size(pos2(tx, mid), g.size()).min, g, c);
         if resp.clicked() {
             go = Some(path.clone());
         }
@@ -258,7 +280,8 @@ fn tab_complete(text: &str, home: &Path, cwd: &Path) -> String {
     format!("{head}{common}{slash}")
 }
 
-fn status(ui: &mut Ui, t: &Theme, app: &App) {
+/// What the window shows or does. A narrow window leaves out the free space, which the sidebar has too.
+fn status(ui: &mut Ui, t: &Theme, app: &App, narrow: bool) {
     let p = ui.painter().clone();
     let (found, indexing) = if app.search.is_some() { super::search::status(app) } else { Default::default() };
     let busy = app.job.is_some() || app.listing.loading || indexing;
@@ -270,12 +293,14 @@ fn status(ui: &mut Ui, t: &Theme, app: &App) {
         found
     } else {
         let n = app.table.rows.len();
-        let free = places::drive_for(&app.places.drives, &app.dir).map(|d| format!(" · {} free", format::size(d.free))).unwrap_or_default();
+        let drive = places::drive_for(&app.places.drives, &app.dir).filter(|_| !narrow);
+        let free = drive.map(|d| format!(" · {} free", format::size(d.free))).unwrap_or_default();
         format!("{}{free}", format::count(n, "item", "items"))
     };
-    let ts = parts::text_size(&p, &label, W::Medium, 12.0);
-    let (rect, _) = ui.allocate_exact_size(vec2(ts.x + 22.0, 20.0), Sense::hover());
-    let r = parts::text(&p, rect.right_center(), Align2::RIGHT_CENTER, &label, W::Medium, 12.0, t.muted);
+    let g = layout::cut(&p, &label, W::Medium, 12.0, t.muted, ui.available_width() - 24.0);
+    let (rect, _) = ui.allocate_exact_size(vec2(g.size().x + 22.0, 20.0), Sense::hover());
+    let r = Align2::RIGHT_CENTER.anchor_size(rect.right_center(), g.size());
+    p.galley(r.min, g, t.muted);
     if busy {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
         spinner(&p, ui.input(|i| i.time), pos2(r.min.x - 12.0, r.center().y), 6.0, t.iris);

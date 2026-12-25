@@ -1,3 +1,4 @@
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
 use serde_json::Value;
@@ -201,6 +202,8 @@ pub struct Task {
     /// One line under the title: what Claude does now, what it needs, or its result.
     pub status: String,
     pub log: Vec<Entry>,
+    /// Not saved: how many entries and script lines came in since Dispatch started. The live graph follows it.
+    pub pushed: usize,
     pub created: i64,
     pub updated: i64,
     /// When the card came into its column. The board sorts by it, so cards keep their place
@@ -321,6 +324,7 @@ impl Task {
             need: Need::Question,
             status: String::new(),
             log: Vec::new(),
+            pushed: 0,
             created: now,
             updated: now,
             entered: now,
@@ -402,6 +406,7 @@ impl Task {
             text.to_string()
         };
         self.log.push(Entry { kind, text });
+        self.pushed += 1;
         if self.log.len() > LOG_MAX {
             self.log.drain(..self.log.len() - LOG_MAX);
         }
@@ -413,6 +418,7 @@ impl Task {
             Some(e) if e.kind == Kind::Script && e.text.chars().count() < ENTRY_MAX => {
                 e.text.push('\n');
                 e.text.push_str(line.trim_end());
+                self.pushed += 1;
             }
             _ => self.push(Kind::Script, line),
         }
@@ -477,7 +483,7 @@ pub enum Outcome {
 impl Outcome {
     /// A needs input line that asks for nothing, like "nothing yet, the test still runs; I'll
     /// report once it ends". Claude sometimes writes it instead of a waiting line.
-    pub fn asks_nothing(&self) -> bool {
+    fn asks_nothing(&self) -> bool {
         let Outcome::Needs(s) = self else { return false };
         let s = s.to_lowercase();
         ["nothing", "none", "no input", "n/a"].iter().any(|w| s.starts_with(w))
@@ -492,6 +498,17 @@ impl Outcome {
             ]
             .iter()
             .any(|w| s.contains(w))
+    }
+
+    /// The card stays in Working after this turn. `background`: a command that looks like a wait
+    /// still runs. It can also be a server left on for you, so it never holds back a clear answer.
+    pub fn waits(&self, background: bool) -> bool {
+        match self {
+            Outcome::Waiting(_) => true,
+            Outcome::Plain(_) => background,
+            Outcome::Needs(_) => background && self.asks_nothing(),
+            Outcome::Done(_) | Outcome::Failed(_) => false,
+        }
     }
 
     pub fn text(&self) -> &str {
@@ -649,10 +666,15 @@ pub fn previews(text: &str) -> Vec<String> {
     text.lines().filter_map(preview_of).collect()
 }
 
-/// A preview line that is a shell command to run in a terminal, like `cargo run -p burrow`:
-/// not a link and not a file path.
+/// A preview line that is a shell command to run in a terminal, like `cargo run -p burrow` or
+/// `/home/me/start.sh --demo`: not a link, and not a path unless it starts with a program.
 pub fn is_command(preview: &str) -> bool {
-    !preview.contains("://") && !preview.starts_with(['/', '~'])
+    if preview.starts_with(['/', '~']) {
+        let program = format::expand(preview.split_whitespace().next().unwrap_or_default());
+        return program.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
+    }
+    // A command can have a link in it, like `BASE_URL=http://localhost:3104 pnpm dev`.
+    !preview.split_once("://").is_some_and(|(scheme, _)| scheme.chars().all(|c| c.is_ascii_alphanumeric()))
 }
 
 pub fn is_image(path: &str) -> bool {
@@ -746,13 +768,16 @@ mod tests {
         assert_eq!(outcome("Here is the answer.\nIt is 4."), Outcome::Plain("It is 4.".into()));
         assert!(matches!(outcome(""), Outcome::Plain(_)));
         assert_eq!(outcome("Deploy runs.\nwaiting: deploy #14"), Outcome::Waiting("deploy #14".into()));
+        assert!(outcome("waiting: deploy #14").waits(false));
+        assert!(outcome("The role test still runs.").waits(true));
+        assert!(!outcome("The role test still runs.").waits(false));
         assert!(
-            outcome("needs input: nothing yet, the role test is still running; I'll report once it ends")
-                .asks_nothing()
+            outcome("needs input: nothing yet, the role test is still running; I'll report once it ends").waits(true)
         );
-        assert!(outcome("needs input: None, I'll continue when it finishes").asks_nothing());
-        assert!(!outcome("needs input: which port should the server use?").asks_nothing());
-        assert!(!outcome("result: nothing to do").asks_nothing());
+        assert!(outcome("needs input: None, I'll continue when it finishes").waits(true));
+        for clear in ["needs input: which port should the server use?", "result: ready to check", "failed: no login"] {
+            assert!(!outcome(clear).waits(true), "{clear}");
+        }
         assert_eq!(without_marker("Did it.\n\nresult: ok\n"), "Did it.");
         assert_eq!(without_marker("result: ok"), "");
         assert_eq!(without_marker("Just text."), "Just text.");
@@ -763,6 +788,8 @@ mod tests {
         assert_eq!(previews("preview: `cargo run -p burrow`"), vec!["cargo run -p burrow"]);
         assert!(is_command("cargo run -p burrow"));
         assert!(!is_command("http://localhost:5173/x") && !is_command("/tmp/a.png"));
+        assert!(is_command("cd /tmp && BASE_URL=http://localhost:3104 pnpm dev"));
+        assert!(is_command("/bin/sh --demo") && !is_command("/etc/passwd") && !is_command("/tmp"));
         let text = "Fixed.\n**Ticket:** `KAA-50` Dispatch\nresult: done";
         assert_eq!(ticket(text).as_deref(), Some("KAA-50"));
         assert_eq!(without_marker(text), "Fixed.");

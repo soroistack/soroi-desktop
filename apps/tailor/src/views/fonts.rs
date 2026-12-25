@@ -1,4 +1,4 @@
-use eframe::egui::{Align2, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind, Ui, pos2, text::LayoutJob, vec2};
+use eframe::egui::{Align2, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind, Ui, pos2, text::{LayoutJob, TextWrapping}, vec2};
 
 use super::{page_head, row, section, select};
 use crate::app::{App, Popup};
@@ -85,9 +85,14 @@ fn preview(ui: &mut Ui, t: &Theme, app: &mut App, family: &str, size: f32, mono:
     };
     let clip = Rect::from_min_max(r.min + vec2(18.0, 0.0), r.max - vec2(18.0, 0.0));
     let p = p.with_clip_rect(clip);
-    let g1 = p.layout_job(LayoutJob::simple_singleline(big.into(), id(1.45), t.text));
+    let line = |s: &str, f: FontId, c| {
+        let mut job = LayoutJob::simple_singleline(s.into(), f, c);
+        job.wrap = TextWrapping::truncate_at_width(clip.width());
+        p.layout_job(job)
+    };
+    let g1 = line(big, id(1.45), t.text);
     p.galley(pos2(r.min.x + 18.0, r.min.y + 16.0), g1.clone(), t.text);
-    let g2 = p.layout_job(LayoutJob::simple_singleline(small.into(), id(1.0), t.subtle));
+    let g2 = line(small, id(1.0), t.subtle);
     p.galley(pos2(r.min.x + 18.0, r.min.y + 24.0 + g1.size().y), g2, t.subtle);
     if fam.is_none() {
         parts::text(&p, pos2(r.max.x - 18.0, r.min.y + 14.0), Align2::RIGHT_TOP, "Preview in Tailor's font", W::Medium, 10.5, t.muted);

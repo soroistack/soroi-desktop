@@ -1,9 +1,13 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod accounts;
 mod app;
 mod claude;
 mod cleanup;
 mod demo;
 mod format;
+mod graph;
 mod history;
 mod mcp;
 mod model;
@@ -47,7 +51,7 @@ Task keys: Enter send, Shift+Enter new line, Esc back to the board.
 Tasks are saved in ~/.local/share/soroi-dispatch/tasks.json. Dispatch runs `claude`, so it uses your
 own Claude Code login and subscription.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://b9eac1616f67bc6d2e0f937040ca8e22@errors.soroi.dev/desktop-dispatch";
 
 fn main() -> Result<(), String> {
@@ -90,7 +94,7 @@ fn main() -> Result<(), String> {
         .with_title("Dispatch")
         .with_app_id("soroi-dispatch")
         .with_inner_size([1280.0, 800.0])
-        .with_min_inner_size([900.0, 560.0]);
+        .with_min_inner_size([480.0, 480.0]);
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);

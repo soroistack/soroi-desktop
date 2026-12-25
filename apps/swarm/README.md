@@ -10,6 +10,8 @@ search, and play a video while it still downloads.
   running Swarm gets the link.
 - **Downloads**: name, progress, speed, peers and time left. Pause, resume, remove with or without
   the files, open the folder. Pick the files of a torrent in the details panel.
+- **Deleted files**: when you delete the files of a torrent, it stops and says so. It downloads again
+  only when you click Download again. Files that come back, for example from the trash, are checked.
 - **Stream**: Play downloads the file in order and serves it on `127.0.0.1` with seek support.
   It opens in the system default video player, or in any installed player or command you pick in
   Settings. The link stays the same after a restart, so players like [Matinee](../matinee) resume
@@ -74,7 +76,8 @@ Debian and Ubuntu: `sudo apt install soroi-swarm` from the Soroi apt repository.
   | `source`        |                | A Torznab source: `name|url|api key`, one line per source  |
   | `crash_reports` | `true`         | Sends a report to Soroi Errors after a crash               |
 
-- `~/.local/share/swarm/`: the session (torrents and progress), the DHT state and the stream token.
+- `~/.local/share/swarm/`: the session (torrents and progress), torrents with deleted files, the DHT
+  state and the stream token.
 
 ## Develop
 

@@ -267,6 +267,7 @@ pub fn parse(text: &str) -> Board {
                 need: if s(o, "column") == "todo" { Need::Question } else { Need::from_key(&s(o, "need")) },
                 status: s(o, "status"),
                 log,
+                pushed: 0,
                 created: i(o, "created"),
                 updated: i(o, "updated"),
                 entered: o.get("entered").and_then(Value::as_i64).unwrap_or_else(|| i(o, "updated")),
@@ -354,6 +355,7 @@ mod tests {
             report: "It is in auth.rs".into(),
             ..Agent::default()
         });
+        t.pushed = 0;
         let mut b = Board {
             tasks: vec![t],
             limits: BTreeMap::from([(

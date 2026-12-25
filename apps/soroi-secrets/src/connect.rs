@@ -33,7 +33,7 @@ pub enum Link {
     /// The person has a Secrets account on Soroi already.
     Join {
         conn: Connection,
-        account: ServerAccount,
+        account: Box<ServerAccount>,
         password: String,
         secret: String,
     },
@@ -116,7 +116,7 @@ impl App {
             Found::Other(account) => {
                 self.link = Link::Join {
                     conn,
-                    account,
+                    account: Box::new(account),
                     password: String::new(),
                     secret: String::new(),
                 }
@@ -248,7 +248,7 @@ impl App {
         };
         self.link_retry = Some(back);
         self.spawn(ctx, move || {
-            match Session::join(store, &api, account, &password, &secret, previous) {
+            match Session::join(store, &api, *account, &password, &secret, previous) {
                 Ok(s) => Done::Linked {
                     session: s,
                     conn: Some(conn),

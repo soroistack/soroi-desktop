@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod app;
 mod audio;
 mod settings;
@@ -20,7 +23,7 @@ const USAGE: &str = "usage: earshot [--theme <name>] [--demo]
 
 Keys: Up and Down change the default output volume, M mutes it, Esc closes menus.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://86ef27e4008e3a02f229092f2a366bec@errors.soroi.dev/desktop-earshot";
 
 fn main() -> Result<(), String> {
@@ -47,7 +50,7 @@ fn main() -> Result<(), String> {
         .with_title("Earshot")
         .with_app_id("earshot")
         .with_inner_size([1180.0, 760.0])
-        .with_min_inner_size([760.0, 480.0]);
+        .with_min_inner_size([480.0, 480.0]);
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);

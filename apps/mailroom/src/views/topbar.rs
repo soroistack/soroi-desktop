@@ -1,11 +1,10 @@
 use eframe::egui::{Align, Align2, CornerRadius, CursorIcon, Layout, Sense, Ui, pos2, vec2};
 
-use super::title;
 use crate::app::App;
 use crate::format::count;
 use crate::server::Listen;
 use crate::theme::parts::{self, Btn, Icon};
-use crate::theme::{Theme, W};
+use crate::theme::{Theme, W, layout};
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let unread = app.unread();
@@ -13,12 +12,13 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     if unread > 0 {
         sub.push_str(&format!(" \u{00b7} {unread} unread"));
     }
+    let narrow = ui.available_width() < 700.0;
     ui.allocate_ui_with_layout(vec2(ui.available_width(), 40.0), Layout::left_to_right(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         let (mark, _) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::hover());
         parts::brand(ui.painter(), t, mark);
         ui.add_space(12.0);
-        title(ui, t, "Mailroom", &sub);
+        layout::title(ui, t, "Mailroom", &sub, if narrow { 190.0 } else { 550.0 });
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             let theme = parts::icon_button(ui, t, Icon::Gear, app.theme_menu).on_hover_text("Settings");
@@ -39,12 +39,21 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                     app.delete_all();
                 }
             }
-            ui.add_space(4.0);
-            status(ui, t, app);
-            ui.add_space(14.0);
-            background(ui, t, app);
+            if !narrow {
+                ui.add_space(4.0);
+                status(ui, t, app);
+                ui.add_space(14.0);
+                background(ui, t, app);
+            }
         });
     });
+    if narrow {
+        ui.allocate_ui_with_layout(vec2(ui.available_width(), 30.0), Layout::left_to_right(Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            status(ui, t, app);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| background(ui, t, app));
+        });
+    }
 }
 
 /// Where mail is caught, as a dot and the address. A taken port gets a "Try again" button.

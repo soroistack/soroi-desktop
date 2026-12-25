@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod account;
 mod api;
 mod app;
@@ -34,7 +37,7 @@ Keys: V select, H highlight, D draw, T text, N note, Ctrl+F search, Ctrl+C copy,
 Ctrl+Y redo, Ctrl+S save, Ctrl+Shift+S save as new, Ctrl+P print, Ctrl+O open, Ctrl+plus and
 Ctrl+minus zoom, Ctrl+0 fit the width, Page Up and Page Down.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://038cec3083b81a42ec5465e676687ca5@errors.soroi.dev/desktop-pdf";
 
 fn main() -> Result<(), String> {
@@ -61,7 +64,7 @@ fn main() -> Result<(), String> {
         .with_title("PDF")
         .with_app_id("soroi-pdf")
         .with_inner_size([1360.0, 900.0])
-        .with_min_inner_size([720.0, 460.0])
+        .with_min_inner_size([480.0, 460.0])
         .with_drag_and_drop(true);
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {

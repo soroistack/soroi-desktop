@@ -12,11 +12,22 @@ use crate::pick::request::Mode;
 use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Theme, W, font};
 
-pub const H: f32 = 52.0;
+/// The height of the bar. A narrow one has the text on top and the buttons under it.
+pub fn height(width: f32) -> f32 {
+    if width < 620.0 { 92.0 } else { 52.0 }
+}
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     ui.painter().rect_filled(rect, CornerRadius::same(10), t.surface);
-    let mut child = ui.new_child(UiBuilder::new().max_rect(rect.shrink2(vec2(12.0, 0.0))).layout(Layout::right_to_left(Align::Center)));
+    let inner = rect.shrink2(vec2(12.0, 0.0));
+    let narrow = rect.height() > 52.0;
+    let (top, bottom) = if narrow { inner.shrink2(vec2(0.0, 5.0)).split_top_bottom_at_fraction(0.5) } else { (inner, inner) };
+    if narrow {
+        let mut row = ui.new_child(UiBuilder::new().max_rect(top).layout(Layout::right_to_left(Align::Center)));
+        choices(&mut row, t, app);
+        name_or_summary(&mut row, t, app);
+    }
+    let mut child = ui.new_child(UiBuilder::new().max_rect(bottom).layout(Layout::right_to_left(Align::Center)));
     let ui = &mut child;
     ui.spacing_mut().item_spacing.x = 8.0;
     let ctx = ui.ctx().clone();
@@ -29,11 +40,18 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     if parts::button(ui, t, "Cancel", Btn::Ghost, None, Some("Esc")).clicked() {
         app.pick_cancel(&ctx);
     }
-    filters(ui, t, app);
-    choices(ui, t, app);
+    filters(ui, t, app, if narrow { 20 } else { 34 });
+    if !narrow {
+        choices(ui, t, app);
+        name_or_summary(ui, t, app);
+    }
+}
+
+/// The name to save as, or what is picked, in the room that is left.
+fn name_or_summary(ui: &mut Ui, t: &Theme, app: &mut App) {
     let left = ui.available_rect_before_wrap();
     let left = Rect::from_min_max(left.min, pos2(left.max.x - 8.0, left.max.y));
-    if mode == Mode::Save {
+    if app.pick.as_ref().is_some_and(|p| p.req.mode == Mode::Save) {
         name_field(ui, t, app, left);
     } else {
         line(ui, t, left, &app.pick_summary());
@@ -49,8 +67,8 @@ fn line(ui: &Ui, t: &Theme, r: Rect, s: &str) {
 }
 
 /// A button that shows the current option and opens the list of all. Returns the option that was picked.
-fn dropdown(ui: &mut Ui, t: &Theme, label: &str, options: &[String], on: usize) -> Option<usize> {
-    let short: String = if label.chars().count() > 34 { label.chars().take(32).chain("...".chars()).collect() } else { label.into() };
+fn dropdown(ui: &mut Ui, t: &Theme, label: &str, options: &[String], on: usize, max: usize) -> Option<usize> {
+    let short: String = if label.chars().count() > max { label.chars().take(max - 2).chain("...".chars()).collect() } else { label.into() };
     // Two spaces keep room for the arrow. Geist has no arrow glyph, so the arrow is drawn.
     let resp = parts::button(ui, t, &short, Btn::Secondary, None, Some("  "));
     parts::icon(ui.painter(), pos2(resp.rect.max.x - 18.0, resp.rect.center().y), Icon::Down, 12.0, t.text.gamma_multiply(0.7));
@@ -69,7 +87,7 @@ fn dropdown(ui: &mut Ui, t: &Theme, label: &str, options: &[String], on: usize) 
     picked
 }
 
-fn filters(ui: &mut Ui, t: &Theme, app: &mut App) {
+fn filters(ui: &mut Ui, t: &Theme, app: &mut App, max: usize) {
     let Some(p) = &app.pick else { return };
     // A folder pick shows no files, so a file filter has nothing to do.
     if p.req.filters.is_empty() || p.req.mode.picks_folder() {
@@ -80,7 +98,7 @@ fn filters(ui: &mut Ui, t: &Theme, app: &mut App) {
     if let [one] = names.as_slice() {
         let (r, _) = ui.allocate_exact_size(vec2(parts::text_size(ui.painter(), one, W::Medium, 12.0).x.min(220.0), 20.0), Sense::hover());
         parts::text(&ui.painter().with_clip_rect(r), r.left_center(), Align2::LEFT_CENTER, one, W::Medium, 12.0, t.muted);
-    } else if let Some(i) = dropdown(ui, t, &names[on], &names, on) {
+    } else if let Some(i) = dropdown(ui, t, &names[on], &names, on, max) {
         app.set_pick_filter(i);
     }
 }
@@ -100,7 +118,7 @@ fn choices(ui: &mut Ui, t: &Theme, app: &mut App) {
         }
         let names: Vec<String> = c.options.iter().map(|(_, l)| l.clone()).collect();
         let on = c.options.iter().position(|(id, _)| *id == c.value).unwrap_or(0);
-        let resp = ui.push_id(&c.id, |ui| dropdown(ui, t, &format!("{}: {}", c.label, names[on]), &names, on)).inner;
+        let resp = ui.push_id(&c.id, |ui| dropdown(ui, t, &format!("{}: {}", c.label, names[on]), &names, on, 34)).inner;
         if let Some(i) = resp {
             c.value = c.options[i].0.clone();
         }

@@ -1,0 +1,4 @@
+Section: vcs
+Depends: ${gui:Depends}, git
+Recommends: zenity
+Description: git graph with diffs, staging and the everyday git actions

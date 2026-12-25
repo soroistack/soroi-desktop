@@ -147,8 +147,8 @@ pub struct SettingsForm {
 pub struct ResetsForm {
     /// The login, as an index in `App::accounts`.
     pub row: usize,
-    /// Per login: Claude Code has `/limit-reset` on. Read when the view opens.
-    pub command_on: Vec<bool>,
+    /// Per login: what Claude Code keeps in `.claude.json`. Read when the view opens.
+    pub cached: Vec<crate::resets::Cached>,
     pub message: Option<String>,
 }
 
@@ -277,6 +277,10 @@ pub struct App {
     pub board_page: Option<Page>,
     /// Each board scroll area's position, view height and content height, from the last frame.
     pub board_views: HashMap<&'static str, (f32, f32, f32)>,
+    /// The live graph in the Done column.
+    pub graph: crate::graph::Graph,
+    /// The demo's last made-up step, so its graph moves.
+    demo_beat: u64,
     /// The transcript follows new text, because you are at its end.
     pub log_follow: bool,
     /// Which sent message the reply box shows while you go through them with Up and Down.
@@ -465,6 +469,8 @@ impl App {
             log_scroll: None,
             board_page: None,
             board_views: HashMap::new(),
+            graph: Default::default(),
+            demo_beat: 0,
             log_follow: true,
             history_at: None,
             last_in: HashMap::new(),
@@ -591,8 +597,10 @@ impl App {
     pub fn open_shot(&mut self, id: u64, p: &str, shots: &[String]) {
         if crate::model::is_command(p) {
             let cwd = self.task(id).map(|t| t.cwd.to_string_lossy().to_string()).unwrap_or_default();
+            // Your own shell runs it, so a PATH set in .bashrc works, like the one for pnpm.
             // The shell stays open after the command, so its output stays readable.
-            let line = format!("cd {} && {p}; exec \"${{SHELL:-sh}}\"", crate::resets::quote(&cwd));
+            let (cwd, command) = (crate::resets::quote(&cwd), crate::resets::quote(p));
+            let line = format!("cd {cwd} && \"${{SHELL:-sh}}\" -ic {command}; exec \"${{SHELL:-sh}}\"");
             match crate::resets::terminal(&line) {
                 Ok(term) => self.say(&format!("Running {} in {term}", format::line(p, 50))),
                 Err(e) => self.say(&e),
@@ -695,11 +703,35 @@ impl App {
             .find_map(|(ci, c)| self.column(*c).iter().position(|t| t.id == id).map(|row| (ci, row)))
     }
 
+    /// The columns that show cards. The live graph takes the place of the Done cards.
+    fn card_columns(&self) -> &'static [Column] {
+        if self.settings.done_graph { &[Column::Working, Column::NeedsYou] } else { &Column::ALL }
+    }
+
+    /// Keeps the graph going on every screen, once the board has shown it.
+    fn tick_graph(&mut self, now: f64) {
+        if self.graph.rows > 0 {
+            let mut g = std::mem::take(&mut self.graph);
+            g.tick(now, &self.visible());
+            self.graph = g;
+        }
+    }
+
+    pub fn toggle_graph(&mut self) {
+        self.settings.done_graph = !self.settings.done_graph;
+        if !self.demo {
+            self.settings.save();
+        }
+    }
+
     fn move_selection(&mut self, dc: isize, dr: isize) {
+        let columns = self.card_columns();
         let Some((ci, row)) = self.selected.and_then(|id| self.place(id)) else {
-            self.selected = self.visible().first().map(|t| t.id);
+            self.selected = columns.iter().find_map(|c| self.column(*c).first().map(|t| t.id));
             return;
         };
+        // A done card picked in the graph has no row, so any arrow goes back to the cards.
+        let (dc, dr) = if ci < columns.len() { (dc, dr) } else { (-1, 0) };
         if dr != 0 {
             let col = self.column(Column::ALL[ci]);
             let r = row as isize + dr;
@@ -710,7 +742,7 @@ impl App {
                 let step = self.per_row.max(1) as isize * dr.signum();
                 let mut c = ci as isize + step;
                 let mut found = None;
-                while (0..Column::ALL.len() as isize).contains(&c) {
+                while (0..columns.len() as isize).contains(&c) {
                     let next = self.column(Column::ALL[c as usize]);
                     found = if dr > 0 { next.first() } else { next.last() }.map(|t| t.id);
                     if found.is_some() {
@@ -719,7 +751,7 @@ impl App {
                     c += step;
                 }
                 // Past the last card: wrap to the first one, and back.
-                let all: Vec<u64> = Column::ALL.iter().flat_map(|c| self.column(*c)).map(|t| t.id).collect();
+                let all: Vec<u64> = columns.iter().flat_map(|c| self.column(*c)).map(|t| t.id).collect();
                 let wrap = if dr > 0 { all.first() } else { all.last() };
                 self.selected = found.or(wrap.copied());
             } else {
@@ -732,7 +764,7 @@ impl App {
                 self.last_in.insert(Column::ALL[ci], id);
             }
             let mut c = ci as isize + dc;
-            while (0..Column::ALL.len() as isize).contains(&c) {
+            while (0..columns.len() as isize).contains(&c) {
                 let to = Column::ALL[c as usize];
                 let col = self.column(to);
                 if !col.is_empty() {
@@ -758,8 +790,18 @@ impl App {
             && was != now
         {
             let col = self.column(was);
-            if let Some(n) = near.into_iter().find(|n| col.iter().any(|t| t.id == *n)) {
+            let next = near.into_iter().find(|n| col.iter().any(|t| t.id == *n));
+            if let Some(n) = next {
                 self.last_in.insert(was, n);
+            }
+            // The live graph has no done cards, so the selection stays with the cards you can see.
+            if now == Column::Done && self.settings.done_graph {
+                let first = || self.card_columns().iter().rev().find_map(|c| self.column(*c).first().map(|t| t.id));
+                if let Some(n) = next.or_else(first) {
+                    self.selected = Some(n);
+                    self.scroll_to_selected = true;
+                    return;
+                }
             }
         }
         let col = self.column(now);
@@ -866,8 +908,8 @@ impl App {
     pub fn open_resets(&mut self, login: Option<&str>) {
         let name = login.map_or_else(|| self.default_account().name.clone(), str::to_string);
         let row = self.accounts.iter().position(|a| a.name == name).unwrap_or(0);
-        let command_on = self.accounts.iter().map(|a| crate::resets::command_on(a, &self.home)).collect();
-        self.resets_form = Some(ResetsForm { row, command_on, message: None });
+        let cached = self.accounts.iter().map(|a| crate::resets::cached(a, &self.home)).collect();
+        self.resets_form = Some(ResetsForm { row, cached, message: None });
     }
 
     pub fn open_stats(&mut self) {
@@ -989,7 +1031,7 @@ impl App {
             f.message = None;
         }
         if take(ctx, K::Enter, Modifiers::NONE)
-            && f.command_on.get(f.row).copied().unwrap_or(false)
+            && f.cached.get(f.row).is_some_and(|c| c.command_on)
             && let Some(a) = self.accounts.get(f.row)
         {
             let folder = self.settings.folder_path();
@@ -1931,9 +1973,7 @@ impl App {
             let ended = if *busy { claude::ended_turn(std::path::Path::new(dir), *offset) } else { None };
             if let Some(text) = &ended
                 && let Some(t) = self.task_mut(*id)
-                && !t.status.starts_with("Waiting")
-                && !matches!(crate::model::outcome(text), Outcome::Waiting(_))
-                && !crate::model::outcome(text).asks_nothing()
+                && !crate::model::outcome(text).waits(t.status.starts_with("Waiting"))
             {
                 t.finish_turn(text);
                 self.dirty = true;
@@ -2275,8 +2315,7 @@ impl App {
                     t.updated = format::now();
                 } else {
                     let outcome = crate::model::outcome(&text);
-                    let explicit = matches!(outcome, Outcome::Needs(_) | Outcome::Failed(_)) && !outcome.asks_nothing();
-                    if matches!(outcome, Outcome::Waiting(_)) || (waiting && !explicit) {
+                    if outcome.waits(waiting) {
                         // Claude goes on by itself when its background wait ends.
                         let what = outcome.text();
                         let status = if what.to_lowercase().starts_with("wait") {
@@ -2547,6 +2586,9 @@ impl App {
         if take(ctx, K::M, Modifiers::NONE) || take(ctx, K::M, Modifiers::COMMAND) {
             self.open_mcp(None);
         }
+        if take(ctx, K::V, Modifiers::NONE) {
+            self.toggle_graph();
+        }
         if let Some(p) = page_key(ctx) {
             self.board_page = Some(p);
         }
@@ -2568,7 +2610,13 @@ impl App {
             }
             self.card_keys(ctx, id, true, None);
             if self.task(id).is_some_and(|t| t.ask.is_some()) {
+                let next = self.next_needing_you();
                 self.answer_keys(ctx, id);
+                // The answered card goes to Working. Stay in Needs you, on the next card there.
+                if next != Some(id) && self.task(id).is_some_and(|t| t.column == Column::Working) {
+                    self.selected = next;
+                    self.scroll_to_selected = true;
+                }
             }
         }
         for (k, dc, dr) in [
@@ -3273,9 +3321,17 @@ impl eframe::App for App {
         {
             self.screen = Screen::Board;
         }
+        if self.demo {
+            let beat = (ctx.input(|i| i.time) / 0.9) as u64;
+            if beat != self.demo_beat {
+                self.demo_beat = beat;
+                demo::step(&mut self.board, beat);
+            }
+        }
         self.track_selection();
         self.keys(&ctx);
         self.track_selection();
+        self.tick_graph(ctx.input(|i| i.time));
         if self.dirty && self.saved.elapsed() > Duration::from_millis(800) {
             self.save_now();
         }

@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod actions;
 mod app;
 mod demo;
@@ -26,7 +29,7 @@ const USAGE: &str = "usage: manifest [--theme <name>] [--demo] [--filter <text>]
 Keys: / filter, arrows select, Enter eject or connect, Ctrl C copy details, R scan again.
 Reads sysfs. Eject needs udisks2, Bluetooth needs BlueZ.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://31a52deee157c6d481ab9cbda42a9498@errors.soroi.dev/desktop-manifest";
 
 fn main() -> Result<(), String> {
@@ -56,7 +59,7 @@ fn main() -> Result<(), String> {
         .with_title("Manifest")
         .with_app_id("manifest")
         .with_inner_size([1280.0, 820.0])
-        .with_min_inner_size([900.0, 580.0]);
+        .with_min_inner_size([480.0, 480.0]);
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);
