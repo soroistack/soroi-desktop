@@ -6,7 +6,7 @@ MCP works: Claude, Codex, Cursor, Gemini CLI and others. Ask in a chat:
 - "find my tax pdf in Downloads" (Burrow)
 - "check what's using my space and what we could clear" (Headroom, then Burrow's trash)
 - "update my apps" (Upkeep checks, then opens its Updates page for you to start)
-- "add a Dispatch task: fix the login page in ~/Code/site" (Dispatch)
+- "add a Dispatch task: fix the login page in ~/Code/site", "archive the finished chats" (Dispatch)
 - "find the scene in this movie where ..." (subtitles and frames of a video, then Matinee plays it)
 - "which dev servers run?", "what did the signup mail say?", "start a timer for Website"
 

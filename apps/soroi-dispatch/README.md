@@ -42,6 +42,8 @@ and says in one line what it needs from you. Keyboard only.
 - **Another chat**: tell Claude "make another chat for this". Claude writes a brief and runs
   `soroi-dispatch --spawn`, which adds a new card that starts at once in Claude's folder, on the
   same login. The current chat stays open, and both chats note the other's number.
+- **Close from outside**: `soroi-dispatch --archive 12 13` archives cards and `--done 12` marks them
+  done. A card that works or waits for a permission stays. The Soroi MCP has a tool for each.
 - **Browser chat**: chats run in Code Mode, where Claude Code turns Claude in Chrome off. When a
   step needs a browser, Claude runs `soroi-dispatch --spawn --browser`: a new card with Chrome on
   and Code Mode off works on it in the background, and its result comes back to the first chat

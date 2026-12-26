@@ -46,6 +46,12 @@ impl Options {
     }
 }
 
+/// The task numbers of an inbox file from `--archive` or `--done`, and true for done.
+fn close_request(v: &serde_json::Value) -> Option<(Vec<u64>, bool)> {
+    let ids = |k: &str| v.get(k)?.as_array().map(|a| a.iter().filter_map(serde_json::Value::as_u64).collect());
+    ids("archive").map(|i| (i, false)).or_else(|| ids("done").map(|i| (i, true)))
+}
+
 /// A page key in the chat or on the board.
 #[derive(Clone, Copy)]
 pub enum Page {
@@ -1915,6 +1921,11 @@ impl App {
             let Ok(mut v) = std::fs::read_to_string(&f).map(|t| serde_json::from_str::<serde_json::Value>(&t)) else {
                 continue;
             };
+            if let Some((ids, done)) = v.as_ref().ok().and_then(close_request) {
+                let _ = std::fs::remove_file(&f);
+                self.close_cards(&ids, done);
+                continue;
+            }
             let start = v.as_ref().ok().and_then(|v| v.get("start")).and_then(serde_json::Value::as_bool) == Some(true);
             let from = v.as_ref().ok().and_then(|v| v.get("from")).and_then(serde_json::Value::as_u64);
             let id = self.board.new_id();
@@ -1951,6 +1962,28 @@ impl App {
             self.start(id);
         }
         if added > 0 {
+            self.dirty = true;
+        }
+    }
+
+    /// `--archive` and `--done`. Skips a card that works, asks for a permission or is closed already,
+    /// and keeps the card you have selected.
+    fn close_cards(&mut self, ids: &[u64], done: bool) {
+        for &id in ids {
+            let closable =
+                self.task(id).is_some_and(|t| !t.archived && t.ask.is_none() && !(done && t.column == Column::Done));
+            if !closable || self.in_turn(id) {
+                continue;
+            }
+            let selected = self.selected;
+            if done {
+                self.mark_done(id)
+            } else {
+                self.archive(id)
+            }
+            if selected != Some(id) {
+                self.selected = selected;
+            }
             self.dirty = true;
         }
     }
@@ -3375,5 +3408,18 @@ impl eframe::App for App {
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         self.applied.unwrap_or(Theme::MAIN).base.to_normalized_gamma_f32()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_close_request_is_not_a_task() {
+        let read = |s: &str| close_request(&serde_json::from_str(s).unwrap());
+        assert_eq!(read(r#"{"archive":[3,4]}"#), Some((vec![3, 4], false)));
+        assert_eq!(read(r#"{"done":[5]}"#), Some((vec![5], true)));
+        assert_eq!(read(r#"{"title":"done","prompt":"archive"}"#), None);
     }
 }

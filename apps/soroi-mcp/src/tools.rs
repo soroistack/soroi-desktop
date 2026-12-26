@@ -107,6 +107,22 @@ const TOOLS: &[Tool] = &[
         required: &[],
     },
     Tool {
+        bin: "soroi-dispatch",
+        since: (0, 34, 0),
+        name: "dispatch_archive_tasks",
+        description: "Archives tasks on the Dispatch board: their cards leave the board, and search still finds them. Nothing is deleted. Refuses a task that still works or waits for a permission. Archive only tasks the person asked to close or that you made yourself.",
+        props: || json!({ "tasks": { "type": "array", "items": { "type": "integer" }, "description": "Task numbers from dispatch_list_tasks." } }),
+        required: &["tasks"],
+    },
+    Tool {
+        bin: "soroi-dispatch",
+        since: (0, 34, 0),
+        name: "dispatch_mark_tasks_done",
+        description: "Marks tasks on the Dispatch board done. Dispatch may then set the task's issue to Done and clean up its worktrees and branches later, so call it only when the person said the work is done. To only take cards off the board use dispatch_archive_tasks.",
+        props: || json!({ "tasks": { "type": "array", "items": { "type": "integer" }, "description": "Task numbers from dispatch_list_tasks." } }),
+        required: &["tasks"],
+    },
+    Tool {
         bin: "ffmpeg",
         since: NONE,
         name: "matinee_video_info",
@@ -576,6 +592,18 @@ pub fn call(name: &str, args: &Value) -> Result<Vec<Value>, String> {
             apps::run("soroi-dispatch", &a, Some(&dir))?
         }
         "dispatch_list_tasks" => apps::run("soroi-dispatch", &["--list"], None)?,
+        "dispatch_archive_tasks" | "dispatch_mark_tasks_done" => {
+            let ids: Vec<String> = args["tasks"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_u64)
+                .map(|i| i.to_string())
+                .collect();
+            let flag = if name == "dispatch_archive_tasks" { "--archive" } else { "--done" };
+            let a: Vec<&str> = std::iter::once(flag).chain(ids.iter().map(String::as_str)).collect();
+            apps::run("soroi-dispatch", &a, None)?
+        }
         "matinee_video_info" => video::info(&apps::path(&s("path")))?,
         "matinee_frames" => {
             let count = args["count"].as_u64().unwrap_or(16).clamp(1, 48) as usize;
