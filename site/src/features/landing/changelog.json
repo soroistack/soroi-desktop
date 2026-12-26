@@ -2069,6 +2069,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.34.0",
+      "date": "2026-12-26",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Archive Dispatch cards from the command line and MCP"
+        }
+      ]
+    },
+    {
       "version": "0.33.0",
       "date": "2026-12-25",
       "changes": [
