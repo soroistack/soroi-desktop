@@ -2069,6 +2069,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.35.0",
+      "date": "2026-12-27",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show on Dispatch cards if you can close them, or if they are not merged or not released"
+        }
+      ]
+    },
+    {
       "version": "0.34.0",
       "date": "2026-12-26",
       "changes": [
