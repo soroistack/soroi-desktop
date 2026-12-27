@@ -164,7 +164,7 @@ mod tests {
 
     fn task(id: u64, title: &str, chat: &[&str]) -> Task {
         let mut t = Task::new(id, title, "/home/me/Code/soroi".into(), "first message");
-        t.log = chat.iter().map(|s| Entry { kind: Kind::Claude, text: s.to_string() }).collect();
+        t.log = chat.iter().map(|s| Entry { kind: Kind::Claude, text: s.to_string(), at: 0 }).collect();
         t.updated = id as i64;
         t
     }

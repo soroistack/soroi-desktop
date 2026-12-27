@@ -74,6 +74,8 @@ impl Kind {
 pub struct Entry {
     pub kind: Kind,
     pub text: String,
+    /// Unix seconds. 0: not known, for chats saved before Dispatch kept it.
+    pub at: i64,
 }
 
 /// A permission question from Claude that waits for the user.
@@ -421,6 +423,10 @@ impl Task {
     }
 
     pub fn push(&mut self, kind: Kind, text: &str) {
+        self.push_at(kind, text, format::now());
+    }
+
+    pub fn push_at(&mut self, kind: Kind, text: &str, at: i64) {
         let text = text.trim_end();
         if text.trim().is_empty() {
             return;
@@ -430,7 +436,7 @@ impl Task {
         } else {
             text.to_string()
         };
-        self.log.push(Entry { kind, text });
+        self.log.push(Entry { kind, text, at });
         self.pushed += 1;
         if self.log.len() > LOG_MAX {
             self.log.drain(..self.log.len() - LOG_MAX);

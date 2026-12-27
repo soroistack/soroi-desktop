@@ -263,6 +263,7 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
             ui.add_space(if tight { 2.0 } else { 12.0 });
             match e.kind {
                 Kind::You => {
+                    sent(ui, t, e.at);
                     let r = you(ui, t, app, &e.text);
                     mine.push((r, e.text.clone()));
                     if recent.contains(&i) && unread.contains(&e.text) {
@@ -275,6 +276,7 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
                     if text.is_empty() {
                         continue;
                     }
+                    sent(ui, t, e.at);
                     super::markdown::show(ui, t, &text, BODY, t.text);
                     let shots = crate::model::previews(&e.text);
                     if !shots.is_empty() {
@@ -478,6 +480,13 @@ fn pinned(ui: &mut Ui, t: &Theme, app: &mut App, text: &str, view: Rect, offset:
     if resp.clicked() {
         app.log_scroll = Some((offset + at.min.y - view.min.y - 8.0).max(0.0));
         app.log_follow = false;
+    }
+}
+
+/// When a message was sent, above it: `Dec 27, 14:56`.
+fn sent(ui: &mut Ui, t: &Theme, at: i64) {
+    if at > 0 {
+        note(ui, t, &format::date_time(at, format::now()));
     }
 }
 

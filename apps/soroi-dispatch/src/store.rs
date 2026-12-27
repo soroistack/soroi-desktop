@@ -171,7 +171,7 @@ pub fn serialize(b: &Board) -> String {
                 "created": t.created, "updated": t.updated, "entered": t.entered, "cost": t.cost, "context": t.context, "window": t.window, "archived": t.archived, "cleanup": t.cleanup, "cleanup_session": t.cleanup_session,
                 "left": t.left, "swept": t.swept, "browser": t.browser, "from": t.from,
                 "agents": t.agents.iter().map(agent_json).collect::<Vec<_>>(),
-                "log": t.log.iter().map(|e| json!([e.kind.key(), e.text])).collect::<Vec<_>>(),
+                "log": t.log.iter().map(|e| json!([e.kind.key(), e.text, e.at])).collect::<Vec<_>>(),
             })
         })
         .collect();
@@ -236,7 +236,8 @@ pub fn parse(text: &str) -> Board {
                 .flatten()
                 .filter_map(|e| {
                     let kind = Kind::from_key(e.get(0)?.as_str()?)?;
-                    Some(Entry { kind, text: e.get(1)?.as_str()?.to_string() })
+                    let at = e.get(2).and_then(Value::as_i64).unwrap_or_default();
+                    Some(Entry { kind, text: e.get(1)?.as_str()?.to_string(), at })
                 })
                 .collect();
             Some(Task {
@@ -375,6 +376,8 @@ mod tests {
         assert_eq!(b.new_id(), 11);
         assert_eq!(parse("not json"), Board::default());
         assert_eq!(parse(r#"{"tasks":[{"title":"no id"}]}"#).tasks.len(), 0);
+        let old = parse(r#"{"tasks":[{"id":1,"log":[["you","hi"]]}]}"#);
+        assert_eq!(old.tasks[0].log, [crate::model::Entry { kind: Kind::You, text: "hi".into(), at: 0 }]);
     }
 
     #[test]

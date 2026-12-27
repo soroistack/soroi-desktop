@@ -2281,7 +2281,7 @@ impl App {
             E::ApiKey(source) => {
                 t.push(Kind::Error, &format!("This turn bills an API key ({source}), not your Claude subscription"))
             }
-            E::Text(s) => {
+            E::Text { text: s, at } => {
                 if let Some(last) = s.lines().map(str::trim).rfind(|l| !l.is_empty()) {
                     t.status = format::line(last, 300);
                 }
@@ -2295,7 +2295,7 @@ impl App {
                 if let Some(id) = crate::model::ticket(&s) {
                     t.ticket = id;
                 }
-                t.push(Kind::Claude, &s);
+                t.push_at(Kind::Claude, &s, at);
             }
             E::Tool { name, summary, script } => {
                 let line = format!("{name}  {summary}");

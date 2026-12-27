@@ -64,7 +64,11 @@ pub enum Event {
     Session(String),
     /// The model id the turn runs on, like `claude-opus-5-5`.
     Model(String),
-    Text(String),
+    /// The time is when Claude wrote it: a window that was closed reads it later.
+    Text {
+        text: String,
+        at: i64,
+    },
     /// Tokens in the model's context after this reply: input plus cache reads and writes.
     /// Only the main conversation counts, not subagents.
     Context(u64),
@@ -659,9 +663,10 @@ pub fn parse(v: &Value, cwd: &Path) -> Vec<Event> {
                     out.push(Event::Context(used));
                 }
             }
+            let at = crate::tokens::unix(&s(v, "timestamp")).unwrap_or_else(crate::format::now);
             for b in v.pointer("/message/content").and_then(Value::as_array).into_iter().flatten() {
                 match b.get("type").and_then(Value::as_str) {
-                    Some("text") => out.push(Event::Text(s(b, "text"))),
+                    Some("text") => out.push(Event::Text { text: s(b, "text"), at }),
                     Some("tool_use") => {
                         let name = s(b, "name");
                         let input = b.get("input").cloned().unwrap_or(Value::Null);
@@ -918,14 +923,14 @@ mod tests {
         let keyed =
             json!({"type": "system", "subtype": "init", "session_id": "s2", "apiKeySource": "ANTHROPIC_API_KEY"});
         assert_eq!(parse(&keyed, cwd), vec![Event::Session("s2".into()), Event::ApiKey("ANTHROPIC_API_KEY".into())]);
-        let tool = json!({"type": "assistant", "message": {"content": [
+        let tool = json!({"type": "assistant", "timestamp": "1970-01-02T00:00:01.5Z", "message": {"content": [
             {"type": "text", "text": "Looking."},
             {"type": "tool_use", "name": "Bash", "input": {"command": "ls"}},
         ]}});
         assert_eq!(
             parse(&tool, cwd),
             vec![
-                Event::Text("Looking.".into()),
+                Event::Text { text: "Looking.".into(), at: 86_401 },
                 Event::Tool { name: "Bash".into(), summary: "ls".into(), script: false }
             ]
         );
