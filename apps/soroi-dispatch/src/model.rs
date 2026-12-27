@@ -95,7 +95,13 @@ pub enum Need {
     Ask,
     Question,
     Failed,
-    /// Claude says it finished. You check it and mark the task done when all of it is ready.
+    /// Claude says nothing is left, so you can mark the task done.
+    Ready,
+    /// The work is built but not on the default branch.
+    Unmerged,
+    /// The work is on the default branch but not released or deployed.
+    Unreleased,
+    /// Claude finished, and something else is still open, like a draft to send.
     Review,
 }
 
@@ -106,12 +112,31 @@ impl Need {
             Need::Ask => "ask",
             Need::Question => "question",
             Need::Failed => "failed",
+            Need::Ready => "ready",
+            Need::Unmerged => "unmerged",
+            Need::Unreleased => "unreleased",
             Need::Review => "review",
         }
     }
 
     pub fn from_key(s: &str) -> Need {
-        [Need::Ask, Need::Question, Need::Failed, Need::Review].into_iter().find(|n| n.key() == s).unwrap_or(Need::None)
+        use Need::*;
+        [Ask, Question, Failed, Ready, Unmerged, Unreleased, Review]
+            .into_iter()
+            .find(|n| n.key() == s)
+            .unwrap_or(Need::None)
+    }
+
+    /// The word that tells you what to do with a card in "Needs you".
+    pub fn label(self) -> &'static str {
+        match self {
+            Need::None | Need::Ask | Need::Question => "Needs you",
+            Need::Failed => "Failed",
+            Need::Ready => "Can close",
+            Need::Unmerged => "Not merged",
+            Need::Unreleased => "Not released",
+            Need::Review => "Check",
+        }
     }
 }
 
@@ -445,7 +470,7 @@ impl Task {
     pub fn finish_turn(&mut self, text: &str) {
         match outcome(text) {
             // Only you move a task to Done: Claude's "done" may be one step of a bigger task.
-            Outcome::Done(s) => self.set(Column::NeedsYou, Need::Review, &s),
+            Outcome::Done(need, s) => self.set(Column::NeedsYou, need, &s),
             Outcome::Needs(s) => self.set(Column::NeedsYou, Need::Question, &s),
             Outcome::Failed(s) => self.set(Column::NeedsYou, Need::Failed, &s),
             Outcome::Waiting(s) => self.set(Column::Working, Need::None, &s),
@@ -471,7 +496,8 @@ impl Task {
 
 #[derive(Debug, PartialEq)]
 pub enum Outcome {
-    Done(String),
+    /// Claude finished its turn's work. The need says what is still open.
+    Done(Need, String),
     Needs(String),
     Failed(String),
     /// Claude ends the turn only to wait for a background command and goes on by itself.
@@ -507,13 +533,13 @@ impl Outcome {
             Outcome::Waiting(_) => true,
             Outcome::Plain(_) => background,
             Outcome::Needs(_) => background && self.asks_nothing(),
-            Outcome::Done(_) | Outcome::Failed(_) => false,
+            Outcome::Done(..) | Outcome::Failed(_) => false,
         }
     }
 
     pub fn text(&self) -> &str {
         match self {
-            Outcome::Done(s) | Outcome::Needs(s) | Outcome::Failed(s) | Outcome::Waiting(s) | Outcome::Plain(s) => s,
+            Outcome::Done(_, s) | Outcome::Needs(s) | Outcome::Failed(s) | Outcome::Waiting(s) | Outcome::Plain(s) => s,
         }
     }
 }
@@ -682,14 +708,17 @@ pub fn is_image(path: &str) -> bool {
     matches!(ext.as_deref(), Some("png" | "jpg" | "jpeg" | "gif" | "webp"))
 }
 
-/// Reads the `result:`, `needs input:` or `failed:` line Claude ends its turn with.
+/// Reads the line Claude ends its turn with, like `can close:`, `not merged:` or `needs input:`.
 pub fn outcome(text: &str) -> Outcome {
     let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     for l in lines.iter().rev().take(6) {
         let clean = l.trim_start_matches(['*', '_', '`', '>', '-', ' ']).replace("**", "");
         let lower = clean.to_lowercase();
         for (mark, make) in [
-            ("result:", Outcome::Done as fn(String) -> Outcome),
+            ("can close:", (|s| Outcome::Done(Need::Ready, s)) as fn(String) -> Outcome),
+            ("not merged:", |s| Outcome::Done(Need::Unmerged, s)),
+            ("not released:", |s| Outcome::Done(Need::Unreleased, s)),
+            ("result:", |s| Outcome::Done(Need::Review, s)),
             ("needs input:", Outcome::Needs),
             ("failed:", Outcome::Failed),
             ("waiting:", Outcome::Waiting),
@@ -762,7 +791,10 @@ mod tests {
 
     #[test]
     fn reads_the_marker_line() {
-        assert_eq!(outcome("Fixed it.\n\nresult: login test is stable"), Outcome::Done("login test is stable".into()));
+        assert_eq!(
+            outcome("Fixed it.\n\nresult: login test is stable"),
+            Outcome::Done(Need::Review, "login test is stable".into())
+        );
         assert_eq!(outcome("**Needs input:** which port?\n"), Outcome::Needs("which port?".into()));
         assert_eq!(outcome("x\nFAILED: `cargo` is missing"), Outcome::Failed("`cargo` is missing".into()));
         assert_eq!(outcome("Here is the answer.\nIt is 4."), Outcome::Plain("It is 4.".into()));
@@ -810,6 +842,15 @@ mod tests {
         t.finish_turn("done\nresult: ok");
         assert_eq!((t.column, t.need, t.status.as_str()), (Column::NeedsYou, Need::Review, "ok"));
         assert_eq!(outcome("x\nresult: shipped").text(), "shipped");
+        for (line, need) in [
+            ("**Can close:** it is live", Need::Ready),
+            ("not merged: it is live", Need::Unmerged),
+            ("not released: it is live", Need::Unreleased),
+        ] {
+            t.finish_turn(line);
+            assert_eq!((t.column, t.need, t.status.as_str()), (Column::NeedsYou, need, "it is live"));
+            assert_eq!(Need::from_key(need.key()), need);
+        }
         t.finish_turn("failed: no network");
         assert_eq!((t.column, t.need), (Column::NeedsYou, Need::Failed));
     }

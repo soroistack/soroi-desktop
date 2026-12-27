@@ -256,15 +256,11 @@ impl Draw<'_> {
         let row = Rect::from_min_max(pos2(self.text_x, y - ROW / 2.0), pos2(self.right, y + ROW / 2.0));
         let wide = row.width() >= 230.0;
         let mut x = self.text_x;
+        let word;
         let pill = match e.kind {
             EvKind::State(n) => {
-                let word = match n {
-                    Need::Review => "check",
-                    Need::Failed => "failed",
-                    Need::Ask => "allow?",
-                    _ => "needs you",
-                };
-                Some((word, color_of(t, Column::NeedsYou, n)))
+                word = if n == Need::Ask { "allow?".to_string() } else { n.label().to_lowercase() };
+                Some((word.as_str(), color_of(t, Column::NeedsYou, n)))
             }
             EvKind::Done => Some(("done", t.gold)),
             EvKind::Closed => Some(("closed", t.muted)),

@@ -23,12 +23,20 @@ use crate::runner;
 pub const SYSTEM: &str = "You work inside Dispatch, a kanban board for Claude Code tasks. \
 The user sees one card per task and reads only the last line of your turn on that card. \
 End every turn with exactly one last line in one of these forms:\n\
-result: <one short line: what is done>\n\
+can close: <one short line: what is done>\n\
+not merged: <one short line: what is built and what to look at>\n\
+not released: <one short line: what is merged and what is left>\n\
+result: <one short line: what is done and what is still open>\n\
 needs input: <one short line: the decision, answer or action you need from the user>\n\
 failed: <one short line: why the task cannot be done>\n\
-Ask questions with a needs input line, not with a tool. The user reads a result line as \
-ready for a check and marks the task done only when all of it is ready, so name what is \
-still open (like the release) in the result line.\n\
+Ask questions with a needs input line, not with a tool. The words before the colon are the label on \
+the card, and the user closes the card when it says can close. When you need no answer and did not fail, \
+check git and take the first of these that is true:\n\
+1. not merged: this task changed files in a git repository and the change is not on the remote default \
+branch. Uncommitted edits, a local commit and a pushed branch all count, also when the user asked for no more.\n\
+2. not released: the change is on the remote default branch, but the project's release or deploy is still open.\n\
+3. result: something else is still open, like a draft to send or a check only the user can do. Name it.\n\
+4. can close: nothing is left.\n\
 When the user can look at what you made (a page, a UI change, a picture, a document), add one line \
 for each thing to look at, at most 3, just before the last line:\n\
 preview: <URL, absolute file path or shell command>\n\
@@ -238,7 +246,7 @@ hand it to a browser chat with this command, with a brief on stdin:\n\
 EOF\n\
 It runs in the background, off the board, with Claude in Chrome and without Code Mode. It cannot see this chat, \
 so the brief must stand alone: the URLs, what to do or find, and exactly what to report back. Its last message comes \
-back to this chat as a message from the user once it ends with a result or failed line. Meanwhile go on with what \
+back to this chat as a message from the user once it is finished or failed. Meanwhile go on with what \
 does not need it, or end the turn with \"waiting: browser chat\". A login, CAPTCHA or question there shows up for \
 the user as its own card.",
         program.display()

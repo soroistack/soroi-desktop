@@ -74,7 +74,7 @@ fn header(
 ) -> (egui::Pos2, Arc<egui::Galley>) {
     let p = ui.painter();
     let title = parts::wrapped(p, &task.title, W::Bold, 20.0, t.text, r.width() - 140.0, 1);
-    let label = if running && task.column == Column::Working { "Working" } else { task.column.label() };
+    let label = if task.column == Column::NeedsYou { task.need.label() } else { task.column.label() };
     let tr = parts::tag(p, t, pos2(r.max.x - 2.0 - tag_w(p, label), r.min.y + 13.0), label, state_color(t, task));
     if running {
         let dot = pos2(tr.min.x - 12.0, tr.center().y);
@@ -488,12 +488,7 @@ fn note(ui: &mut Ui, t: &Theme, text: &str) {
 /// Where a turn left the card. It stays at that point of the chat; new messages come below it.
 fn outcome(ui: &mut Ui, t: &Theme, column: Column, need: crate::model::Need, status: &str) {
     let c = super::color_of(t, column, need);
-    let label = match (column, need) {
-        (Column::Done, _) => "Done",
-        (_, crate::model::Need::Failed) => "Failed",
-        (_, crate::model::Need::Review) => "Check",
-        _ => "Needs you",
-    };
+    let label = if column == Column::Done { "Done" } else { need.label() };
     egui::Frame::NONE.fill(Theme::tint(c, 0.10)).corner_radius(8).inner_margin(Margin::symmetric(12, 9)).show(
         ui,
         |ui| {

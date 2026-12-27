@@ -19,7 +19,7 @@ and says in one line what it needs from you. Keyboard only.
   a reply box. `Enter` sends, `Shift+Enter` adds a line. `Ctrl+V` with an image on the clipboard adds it as
   `[Image #1]`, and Claude gets the picture with the message, like a paste in Claude Code. Links,
   also ones in backticks, open in the browser on a click. Previews show under the message that gave
-  them, and each "Check" or "Needs you" line stays where that turn ended. Once your last message scrolls
+  them, and each label line, like "Can close" or "Needs you", stays where that turn ended. Once your last message scrolls
   out of view, it stays pinned at the top of the chat, like in Claude Code; a click goes back to it.
   Under the title it shows the git worktrees the chat made or worked in, read from its transcript,
   or the folder it started in when it has none.
@@ -131,15 +131,25 @@ card and a double click opens it.
 
 Each turn runs `claude -p` in the task's folder with stream-json input and output. Claude Code
 asks for permissions on that stream, and Dispatch shows the question on the card until you answer.
-Dispatch tells Claude to end each turn with one line: `result:`, `needs input:` or `failed:`.
-That line picks the column. Done means the whole task is ready, and only you decide that: a
-`result:` line puts the card in Needs you with a "check" tag, and `Ctrl+Enter`, on the board or in the task
-view, moves it to Done.
+Dispatch tells Claude to end each turn with one line, and that line picks the column and the label:
+
+| Line            | Label        | Meaning                                                   |
+| --------------- | ------------ | --------------------------------------------------------- |
+| `can close:`    | Can close    | Nothing is left                                           |
+| `not merged:`   | Not merged   | Built, but not on the default branch yet                  |
+| `not released:` | Not released | On the default branch, the release or deploy is still open |
+| `result:`       | Check        | Finished, but something else is open, like a draft to send |
+| `needs input:`  | Needs you    | Claude waits for your answer                              |
+| `failed:`       | Failed       | Claude cannot do the task                                 |
+
+All of these put the card in Needs you. Done means the whole task is ready, and only you decide that:
+`Ctrl+Enter`, on the board or in the task view, moves the card to Done. The label is what Claude found at the
+end of its last turn. It does not change when another chat merges the work later.
 
 A turn that only waits for a background command, like a `sleep` before a deploy check, keeps the
 card in Working. Claude ends it with `waiting:`, or with no clear line while Dispatch sees a background
 wait, and Claude Code goes on by itself when the command ends. The card moves with that next turn. A
-`result:` line always goes to Needs you, also when a server Claude started still runs.
+line from the table always goes to Needs you, also when a server Claude started still runs.
 
 Dispatch also asks Claude to add a `preview: <URL or path>` line when there is something to look
 at: the dev server page, the deployed page, or a PNG screenshot for a small visual change. It

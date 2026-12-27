@@ -2358,10 +2358,10 @@ impl App {
                         };
                         t.set(Column::Working, Need::None, &status);
                         self.waited.insert(id, status);
-                    } else if t.cleanup && matches!(outcome, Outcome::Done(_)) {
+                    } else if t.cleanup && matches!(outcome, Outcome::Done(..)) {
                         cleaned = true;
                     } else {
-                        if t.browser && t.from != 0 && matches!(outcome, Outcome::Done(_) | Outcome::Failed(_)) {
+                        if t.browser && t.from != 0 && matches!(outcome, Outcome::Done(..) | Outcome::Failed(_)) {
                             report = Some((t.from, format!("Browser chat #{} ({}) ended:\n\n{text}", t.id, t.title)));
                         }
                         t.finish_turn(&text);
