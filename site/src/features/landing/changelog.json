@@ -1910,6 +1910,18 @@
       ]
     }
   ],
+  "rove": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-27",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add Rove, a browser without ads and cookie banners"
+        }
+      ]
+    }
+  ],
   "skyline": [
     {
       "version": "0.5.1",
