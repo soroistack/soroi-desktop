@@ -7,19 +7,17 @@ use std::time::Duration;
 
 use cef::*;
 use serde_json::{Value, json};
+use soroi_desktop_theme::Palette;
 
 use crate::access::{self, Access};
 use crate::pages::{self, Instead};
 use crate::settings::{self, Dirs};
-use crate::{apps, demo, extension, library, lists, names, plain, search, tabs, trim};
+use crate::{apps, demo, extension, library, lists, names, plain, search, tabs, theme, trim};
 
 const NEW_TAB: &str = "chrome://newtab/";
 /// The window opens after this time also when the extension did not start.
 const START_TIME: Duration = Duration::from_secs(4);
 const LISTS_TIME: Duration = Duration::from_secs(10);
-
-/// The window gets shades of this color, light or dark like the desktop. The pages of the extension fit to it.
-const COLOR: u32 = 0xff7d6699;
 
 pub struct Start {
     pub dirs: Dirs,
@@ -33,6 +31,8 @@ struct AppData {
     start: Start,
     token: String,
     lists_ready: bool,
+    /// The theme of the desktop, when Rove knows it.
+    palette: Option<Palette>,
     /// Asked for at the start: after an update, the running file has no path any more.
     program: PathBuf,
 }
@@ -58,7 +58,9 @@ pub fn is_helper_process() -> bool {
 pub fn run(start: Start) -> Result<(), String> {
     api_hash(sys::CEF_API_VERSION_LAST, 0);
     let lists_ready = lists::are_ready(&start.dirs.lists) || get_first_lists(&start.dirs.lists);
-    let token = extension::write(&start.dirs.extension, &start.dirs.lists).map_err(|e| format!("cannot start: {e}"))?;
+    let palette = soroi_desktop_theme::detect_system();
+    let token = extension::write(&start.dirs.extension, &start.dirs.lists, palette)
+        .map_err(|e| format!("cannot start: {e}"))?;
     // Chromium takes the icon and the name of its windows from here.
     unsafe { std::env::set_var("CHROME_DESKTOP", "rove.desktop") };
     if let Err(e) = library::change(&start.dirs.lists) {
@@ -80,7 +82,7 @@ pub fn run(start: Start) -> Result<(), String> {
         ..Default::default()
     };
     let program = std::env::current_exe().unwrap_or("rove".into());
-    let _ = APP.set(AppData { start, token, lists_ready, program });
+    let _ = APP.set(AppData { start, token, lists_ready, palette, program });
     let args = args::Args::new();
     let mut app = Rove::new(first_run);
     if initialize(Some(args.as_main_args()), Some(&settings), Some(&mut app), std::ptr::null_mut()) != 1 {
@@ -128,7 +130,12 @@ wrap_app! {
 
         fn on_before_command_line_processing(&self, _process: Option<&CefString>, line: Option<&mut CommandLine>) {
             let Some(line) = line else { return };
-            line.append_switch_with_value(Some(&"load-extension".into()), Some(&path(&app().start.dirs.extension)));
+            let dir = &app().start.dirs.extension;
+            let mut extensions = dir.to_string_lossy().into_owned();
+            if app().palette.is_some() {
+                extensions = format!("{extensions},{}", extension::theme_dir(dir).display());
+            }
+            line.append_switch_with_value(Some(&"load-extension".into()), Some(&extensions.as_str().into()));
             // Without this, Chromium shows tips about its own features.
             line.append_switch_with_value(Some(&"propagate-iph-for-testing".into()), Some(&"".into()));
             // Chromium keeps no page with an `unload` script for the back button. New versions ignore these scripts.
@@ -155,6 +162,7 @@ wrap_browser_process_handler! {
                 set_first_choices();
             }
             trim::apply();
+            theme::apply(app().palette);
             block_in_private_windows();
             let dirs = &app().start.dirs;
             apps::load(&dirs.apps);
@@ -207,9 +215,6 @@ fn get_first_lists(dir: &Path) -> bool {
 fn set_first_choices() {
     set_preference("extensions.pinned_extensions", &json!([extension::ID]));
     set_preference("devtools.preferences", &json!({ "currentDockState": "\"right\"" }));
-    if let Some(context) = request_context_get_global_context() {
-        context.set_chrome_color_scheme(ColorVariant::NEUTRAL, COLOR);
-    }
     search::choose(search::FIRST);
 }
 
@@ -253,6 +258,10 @@ pub fn token() -> &'static str {
 /// What the demo shows as blocked on the last days.
 pub fn sample() -> Option<Vec<u32>> {
     app().start.demo.then(|| demo::BLOCKED.to_vec())
+}
+
+pub fn palette() -> Option<Palette> {
+    app().palette
 }
 
 pub fn lists_ready() -> bool {
@@ -324,6 +333,9 @@ pub fn open_pages() {
     let start = &app().start;
     if PAGES_ARE_OPEN.replace(true) {
         return;
+    }
+    if let Some(palette) = app().palette {
+        theme::tint_menus(palette);
     }
     let mut urls = if start.demo { demo::start() } else { start.url.iter().cloned().collect() };
     if WINDOW_IS_OPEN.get() {

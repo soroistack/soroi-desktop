@@ -14,6 +14,7 @@ mod rules;
 mod search;
 mod settings;
 mod tabs;
+mod theme;
 mod tools;
 mod trim;
 

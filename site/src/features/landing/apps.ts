@@ -701,6 +701,7 @@ export const APPS: DesktopApp[] = [
     facts: [
       ["Ads", "Ads and trackers are never downloaded. A new tab shows how many Rove blocked, day by day."],
       ["Banners", "Rove answers cookie banners with reject, or with essential only. It never presses accept. Offers that open by themselves are closed."],
+      ["Theme", "Rove takes the colors of your GTK theme, or light and dark from your desktop. Websites get the same choice."],
       ["Extensions", "Install them from the Chrome Web Store. Rove saves no passwords, so add the password manager you use."],
       ["AI apps", "Connect Claude Code or any app that supports MCP in the settings. It works with your logins, so connect only apps you trust. Disconnect stops it at once."],
       ["Left out", "Google sign-in, sync, usage reports and Safe Browsing. So Rove does not warn about known fake sites."],

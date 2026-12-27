@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use cef::*;
 use serde_json::{Value, json};
 
-use crate::{apps, browser, extension, plain, search, tabs};
+use crate::{apps, browser, extension, plain, search, tabs, theme};
 
 pub const SCHEME: &str = "rove";
 const PAGES: [(&str, &str); 4] =
@@ -58,10 +58,11 @@ pub fn instead_of(url: &str) -> Option<Instead> {
 fn page(name: &str) -> Option<String> {
     let (_, title) = PAGES.iter().find(|(own, _)| *own == name)?;
     let id = extension::ID;
+    let colors = browser::palette().map(theme::css).unwrap_or_default();
     Some(format!(
         "<!doctype html><html lang=en><meta charset=utf-8><title>{title}</title>\
          <link rel=icon href=\"chrome-extension://{id}/icon-32.png\">\
-         <style>:root{{color-scheme:light dark;background:light-dark(#fdf8fb,#1d1a21)}}\
+         <style>:root{{color-scheme:light dark;--base:light-dark(#fdf8fb,#1d1a21);background:var(--base)}}{colors}\
          body{{margin:0}}iframe{{display:block;width:100%;height:100vh;border:0}}</style>\
          <iframe src=\"chrome-extension://{id}/{name}.html\" title=\"{title}\" allow=\"clipboard-write\"></iframe>"
     ))

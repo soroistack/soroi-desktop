@@ -2,9 +2,11 @@
 
 use std::fs;
 use std::io::Result;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use crate::{lists, settings};
+use soroi_desktop_theme::Palette;
+
+use crate::{lists, settings, theme};
 
 /// Follows from the key in the manifest.
 pub const ID: &str = "lnjlodphdpnghldmedlmeokmoebaolkd";
@@ -34,18 +36,27 @@ const FILES: [(&str, &[u8]); 21] = [
 ];
 
 /// Writes the extension to the disk, where Chromium loads it from, and gives its token.
-pub fn write(dir: &Path, lists_dir: &Path) -> Result<String> {
+pub fn write(dir: &Path, lists_dir: &Path, palette: Option<Palette>) -> Result<String> {
     let token = token(&dir.with_file_name("token"))?;
     for (name, content) in FILES {
-        if name == "app.js" {
-            let text = String::from_utf8_lossy(content).replace("APP_TOKEN", &token);
-            put(&dir.join(name), text.as_bytes())?;
-        } else {
-            put(&dir.join(name), content)?;
+        let text = || String::from_utf8_lossy(content);
+        match name {
+            "app.js" => put(&dir.join(name), text().replace("APP_TOKEN", &token).as_bytes())?,
+            "style.css" => put(&dir.join(name), (text() + &*palette.map(theme::css).unwrap_or_default()).as_bytes())?,
+            _ => put(&dir.join(name), content)?,
         }
+    }
+    if let Some(palette) = palette {
+        let dir = theme_dir(dir);
+        fs::create_dir_all(&dir)?;
+        put(&dir.join("manifest.json"), theme::manifest(palette).as_bytes())?;
     }
     copy_lists(dir, lists_dir)?;
     Ok(token)
+}
+
+pub fn theme_dir(dir: &Path) -> PathBuf {
+    dir.with_file_name("theme")
 }
 
 /// Without lists the files are empty, so the browser also starts without a network.

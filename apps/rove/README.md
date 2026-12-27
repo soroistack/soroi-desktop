@@ -9,6 +9,9 @@ A Chromium browser that keeps ads, trackers and cookie banners out. AI apps can 
   private windows too.
 - **New tab**: a dot chart of what was blocked on each of the last 30 days, and the sites you open most. Only the counts
   are saved, on this computer.
+- **Your theme**: the window and the pages of Rove take the colors of your GTK theme when it is Rosé Pine, Catppuccin,
+  Tokyo Night, Gruvbox, Nord or Dracula. With another theme they are light or dark like the desktop, and websites are
+  too. A change shows at the next start.
 - **Extensions**: install them from the Chrome Web Store.
 - **One browser for you and your AI apps**: they work in the same tabs, with the same logins. A dot marks the tabs an
   AI app used.

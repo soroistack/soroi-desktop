@@ -6706,6 +6706,7 @@ dependencies = [
  "cef",
  "dirs",
  "serde_json",
+ "soroi-desktop-theme",
  "ureq",
 ]
 
