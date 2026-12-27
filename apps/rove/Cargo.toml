@@ -1,0 +1,17 @@
+[package]
+name = "rove"
+version = "0.1.0"
+edition.workspace = true
+description = "A Chromium browser that blocks ads and cookie banners, and that AI apps can use over MCP"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["browser", "adblock", "mcp", "chromium", "gui"]
+categories = ["gui", "web-programming"]
+
+[dependencies]
+# "dox" turns off its own 330 MB download. build.rs links the library.
+cef = { version = "=158.1.1", default-features = false, features = ["dox"] }
+dirs.workspace = true
+serde_json.workspace = true
+ureq = { version = "3.5.2", default-features = false, features = ["rustls", "gzip"] }

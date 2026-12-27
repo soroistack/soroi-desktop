@@ -23,6 +23,7 @@ import secretsIcon from "~/assets/icons/secrets.svg";
 import sheetsIcon from "~/assets/icons/sheets.svg";
 import matineeIcon from "~/assets/icons/matinee.svg";
 import pinholeIcon from "~/assets/icons/pinhole.svg";
+import roveIcon from "~/assets/icons/rove.svg";
 import skylineIcon from "~/assets/icons/skyline.svg";
 import standbyIcon from "~/assets/icons/standby.svg";
 import swarmIcon from "~/assets/icons/swarm.svg";
@@ -55,6 +56,7 @@ import secretsShot from "~/assets/screenshots/secrets.png";
 import sheetsShot from "~/assets/screenshots/sheets.png";
 import matineeShot from "~/assets/screenshots/matinee.png";
 import pinholeShot from "~/assets/screenshots/pinhole.png";
+import roveShot from "~/assets/screenshots/rove.png";
 import skylineShot from "~/assets/screenshots/skyline.png";
 import standbyShot from "~/assets/screenshots/standby.png";
 import swarmShot from "~/assets/screenshots/swarm.png";
@@ -89,7 +91,7 @@ export const GROUPS: { id: GroupId; title: string; platforms: string; note: stri
     id: "desktop",
     title: "Desktop",
     platforms: "Linux and macOS",
-    note: "The pieces around your windows: a status bar, a launcher, a terminal, notes, files, images, videos, torrents, screenshots, the lock screen and the wallpaper.",
+    note: "The pieces around your windows: a status bar, a launcher, a browser, a terminal, notes, files, images, videos, torrents, screenshots, the lock screen and the wallpaper.",
   },
 ];
 
@@ -690,6 +692,29 @@ export const APPS: DesktopApp[] = [
     web: "photos",
   },
   {
+    id: "rove",
+    name: "Rove",
+    job: "Browser",
+    group: "desktop",
+    summary:
+      "A Chromium browser that keeps ads, trackers and cookie banners out. Chrome extensions work in it, and AI apps can use the same tabs as you.",
+    facts: [
+      ["Ads", "Ads and trackers are never downloaded. A new tab shows how many Rove blocked, day by day."],
+      ["Banners", "Rove answers cookie banners with reject, or with essential only. It never presses accept. Offers that open by themselves are closed."],
+      ["Extensions", "Install them from the Chrome Web Store. Rove saves no passwords, so add the password manager you use."],
+      ["AI apps", "Connect Claude Code or any app that supports MCP in the settings. It works with your logins, so connect only apps you trust. Disconnect stops it at once."],
+      ["Left out", "Google sign-in, sync, usage reports and Safe Browsing. So Rove does not warn about known fake sites."],
+    ],
+    icon: roveIcon,
+    shot: {
+      src: roveShot,
+      alt: "Rove: a new tab with the number of blocked ads and trackers, and a column of dots for each of the last 30 days",
+      width: 1280,
+      height: 800,
+    },
+    systems: "Arch Linux. It uses the cef package for Chromium.",
+  },
+  {
     id: "tether",
     name: "Tether",
     job: "Terminal",
@@ -866,6 +891,8 @@ export const appHasDeb = (app: DesktopApp) => appVersion(app) !== undefined && d
 
 /** True when a release wrote the app's Homebrew formula, so `brew install` finds it. */
 export const appHasBrew = (app: DesktopApp) => brews.includes(appDir(app));
+
+export const runsOnMac = (app: DesktopApp) => app.systems.includes("macOS");
 
 export const SETUP_VERSION = versions["soroi-setup"];
 export const MCP_VERSION = versions["soroi-mcp"];

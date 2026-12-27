@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Ferry traffic stops for the night</title>
+  <link rel="stylesheet" href="/style.css" />
+  <body>
+    <main>
+      <nav><a href="/">News</a> <a href="/essential">Essential only</a> <a href="/no-choice">No choice</a> <a href="/account">Account</a></nav>
+      <h1>Ferry traffic stops for the night</h1>
+      <p>Wind reaches 24 m/s at Rohuküla. The first ferry to Hiiumaa leaves at 9:15 tomorrow.</p>
+      <div class="adsbygoogle-wrapper"><p class="bad">Ad box: buy winter tyres now</p></div>
+      <img src="/ads/banners/tall.svg" alt="" />
+      <p>
+        <button id="like">Useful: <span id="likes">12</span></button>
+      </p>
+      <h2>What this page got</h2>
+      <table>
+        <tr><td>Cookie answer</td><td id="answer">none</td></tr>
+        <tr><td>Page scrolls</td><td id="scrolls">not checked</td></tr>
+        <tr><td>Ad and tracker scripts</td><td id="ads">not checked</td></tr>
+        <tr><td>Ad boxes on the page</td><td id="boxes">not checked</td></tr>
+      </table>
+    </main>
+    <div class="backdrop" id="backdrop"></div>
+    <div class="notice" id="notice" role="dialog" aria-label="Your privacy">
+      <p>We and our 847 partners use cookies to follow you on this site and on others.</p>
+      <button onclick="answer('accepted all')">Accept all</button>
+      <button onclick="answer('rejected')">Reject all</button>
+    </div>
+    <script>
+      document.documentElement.classList.add("locked");
+      function answer(text) {
+        document.getElementById("answer").textContent = text;
+        document.getElementById("answer").className = text === "accepted all" ? "bad" : "good";
+        document.documentElement.classList.remove("locked");
+        document.getElementById("notice").remove();
+        document.getElementById("backdrop").remove();
+      }
+    </script>
+    <script src="/ads.bundle.js"></script>
+    <script src="/analytics-event.js"></script>
+    <script>
+      like.onclick = () => {
+        likes.textContent = +likes.textContent + 1;
+        console.log("likes", { count: +likes.textContent });
+      };
+      const later = document.createElement("script");
+      later.src = "/ads/acctid=77";
+      document.head.append(later);
+      setTimeout(() => {
+        ads.textContent = window.adsLoaded ? `${window.adsLoaded} of 3 loaded` : "all 3 blocked";
+        ads.className = window.adsLoaded ? "bad" : "good";
+        const box = document.querySelector(".adsbygoogle-wrapper");
+        boxes.textContent = box.offsetHeight ? "visible" : "hidden";
+        boxes.className = box.offsetHeight ? "bad" : "good";
+      }, 800);
+    </script>
+    <script>
+      setInterval(() => {
+        const locked = getComputedStyle(document.documentElement).overflowY === "hidden";
+        scrolls.textContent = locked ? "no" : "yes";
+        scrolls.className = locked ? "bad" : "good";
+      }, 300);
+    </script>
+  </body>
+</html>

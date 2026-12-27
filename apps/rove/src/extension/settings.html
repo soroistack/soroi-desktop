@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="page still">
+<h1>Settings</h1>
+<div class="row">
+  <label for="ads">Block ads and trackers<p id="lists"></p></label>
+  <input id="ads" type="checkbox" name="block_ads">
+</div>
+<div class="row">
+  <div>Tabs</div>
+  <div class="choice" role="radiogroup" aria-label="Tabs">
+    <label><input type="radio" name="vertical_tabs" value="false"><span>On top</span></label>
+    <label><input type="radio" name="vertical_tabs" value="true"><span>On the side</span></label>
+  </div>
+</div>
+<div class="row">
+  <label for="search">Search with</label>
+  <select id="search" name="search">
+    <option value="duckduckgo">DuckDuckGo</option>
+    <option value="brave">Brave Search</option>
+    <option value="startpage">Startpage</option>
+    <option value="ecosia">Ecosia</option>
+    <option value="kagi">Kagi</option>
+    <option value="qwant">Qwant</option>
+    <option value="google">Google</option>
+    <option value="" hidden>Your own</option>
+  </select>
+</div>
+<div class="row">
+  <div>Password manager<p>Rove saves no passwords. Add the one you use.</p></div>
+  <div class="buttons">
+    <button data-open="https://chromewebstore.google.com/detail/nngceckbapebfimnlniiiahkandclblb">Bitwarden</button>
+    <button data-open="https://chromewebstore.google.com/detail/aeblfdkhhhdcdjpifhhbdiojplfjncoa">1Password</button>
+    <button data-open="https://chromewebstore.google.com/detail/ghmbeldphafepmbegfdlkpapadhbakde">Proton Pass</button>
+  </div>
+</div>
+<div class="row">
+  <div>Browsing data<p>Clears history, cookies and stored files. You have to log in again on every site.</p></div>
+  <button id="clear">Clear</button>
+</div>
+
+<h2>AI apps</h2>
+<div id="apps"></div>
+<div class="row">
+  <div>Connect an AI app<p>Works with any app that supports MCP. Claude Code gets a command to run once in a terminal. Other apps get the text for their MCP settings.</p></div>
+  <div class="buttons">
+    <button data-connect="claude">Claude Code</button>
+    <button data-connect="other">Other app</button>
+  </div>
+</div>
+<p class="note">A connected app can read and use every open tab, with your logins, but not private windows. Text on a web page can try to give it orders, so watch what it does on sites that matter. Values of password, card and code fields stay hidden.</p>
+
+<div class="buttons end">
+  <button data-open="rove://extensions">Extensions</button>
+  <button id="more">More settings</button>
+</div>
+<script type="module" src="settings.js"></script>
+</body>
+</html>

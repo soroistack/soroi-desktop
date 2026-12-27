@@ -28,6 +28,7 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Tailor](apps/tailor)           | Settings: themes, fonts, cursor, keyboard, touchpad, night light  |
 | [Bough](apps/bough)             | Git graph: branches, diffs, staging and the everyday git actions  |
 | [Moorings](apps/moorings)       | Dev servers: what runs on which port, from which worktree         |
+| [Rove](apps/rove)               | Browser: no ads, Chrome extensions, AI apps can use it (Arch)     |
 | [Swarm](apps/swarm)             | Torrents: magnet links, search, play videos while they download   |
 | [Gangway](apps/gangway)         | SSH hosts: find one, see if it answers, connect                   |
 | [Mailroom](apps/mailroom)       | Mail catcher: read the mail local apps send, Mailpit API          |
@@ -44,7 +45,7 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Secrets](apps/soroi-secrets)   | Passwords and API keys, end-to-end encrypted, fill on request     |
 | [soroi-setup](apps/soroi-setup) | First-run setup: apps, desktop shortcuts and autostart, a theme   |
 
-Every app runs on Linux and macOS. On macOS the system tools drive the macOS parts: Core Audio,
+Every app but Rove runs on Linux and macOS. On macOS the system tools drive the macOS parts: Core Audio,
 CoreGraphics, pmset, networksetup, system_profiler and `defaults`. Dayglass lives in the menu
 bar, Skyline is a bar window under it, Tidings keeps the history of Notification Center, and
 Latch locks every screen with a kiosk window and the account password. The apps come as packages

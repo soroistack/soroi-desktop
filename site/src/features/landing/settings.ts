@@ -722,6 +722,14 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     keys: [CRASH_REPORTS],
     note: "Screenshots go to your Pictures folder with names like `2026-12-02T14:05:09-screenshot.png`, and recordings to your Videos folder as `…-recording.mp4`. `xdg-user-dir` names both folders. `--theme <key>` picks a theme for one start.",
   },
+  rove: {
+    note: "The settings are the page `rove://settings` in the browser.",
+    files: [
+      { paths: ["~/.local/share/rove/chromium/"], holds: "History, cookies, extensions and the numbers on the new tab." },
+      { paths: ["~/.config/rove/ai-apps.json"], holds: "The AI apps you connected and their keys. Only you can read it." },
+      { paths: ["~/.cache/rove/"], holds: "The block lists." },
+    ],
+  },
   latch: {
     file: "~/.config/latch/settings",
     writes: false,
