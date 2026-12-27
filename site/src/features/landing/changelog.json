@@ -2081,6 +2081,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.36.0",
+      "date": "2026-12-27",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Point at a message in a Dispatch chat to see when it was sent"
+        }
+      ]
+    },
+    {
       "version": "0.35.0",
       "date": "2026-12-27",
       "changes": [
