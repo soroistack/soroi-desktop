@@ -263,8 +263,8 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
             ui.add_space(if tight { 2.0 } else { 12.0 });
             match e.kind {
                 Kind::You => {
-                    sent(ui, t, e.at);
                     let r = you(ui, t, app, &e.text);
+                    sent(ui, t, r, e.at);
                     mine.push((r, e.text.clone()));
                     if recent.contains(&i) && unread.contains(&e.text) {
                         ui.add_space(4.0);
@@ -276,8 +276,8 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
                     if text.is_empty() {
                         continue;
                     }
-                    sent(ui, t, e.at);
-                    super::markdown::show(ui, t, &text, BODY, t.text);
+                    let r = ui.scope(|ui| super::markdown::show(ui, t, &text, BODY, t.text)).response.rect;
+                    sent(ui, t, r, e.at);
                     let shots = crate::model::previews(&e.text);
                     if !shots.is_empty() {
                         ui.add_space(10.0);
@@ -483,10 +483,14 @@ fn pinned(ui: &mut Ui, t: &Theme, app: &mut App, text: &str, view: Rect, offset:
     }
 }
 
-/// When a message was sent, above it: `Dec 27, 14:56`.
-fn sent(ui: &mut Ui, t: &Theme, at: i64) {
-    if at > 0 {
-        note(ui, t, &format::date_time(at, format::now()));
+/// When a message was sent, like `Dec 27, 14:56`, in the gap above it while the pointer is on it.
+fn sent(ui: &Ui, t: &Theme, message: Rect, at: i64) {
+    let row = Rect::from_x_y_ranges(ui.max_rect().x_range(), message.y_range());
+    if at > 0 && ui.rect_contains_pointer(row) {
+        let when = format::date_time(at, format::now());
+        // Left of the scroll bar.
+        let right = row.right_top() - vec2(12.0, 2.0);
+        parts::text(ui.painter(), right, Align2::RIGHT_BOTTOM, &when, W::Medium, 12.0, t.muted);
     }
 }
 
