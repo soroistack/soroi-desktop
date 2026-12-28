@@ -3,7 +3,7 @@ import { Section } from "./Section";
 const ROWS = [
   { label: "Read a file", nib: "3 ms", neovim: "230 ms" },
   { label: "Read it in colour", nib: "70 ms", neovim: "230 ms" },
-  { label: "Open a million lines", nib: "0.09 s", neovim: "0.32 s" },
+  { label: "Open a million lines", nib: "90 ms", neovim: "320 ms" },
   { label: "Slowest keys", nib: "6 ms", neovim: "23 ms" },
   { label: "Memory", nib: "9 MB", neovim: "32 MB" },
 ];
@@ -34,8 +34,8 @@ export function NibSpeed() {
           {ROWS.map((row) => (
             <tr key={row.label}>
               <th className="py-4 pr-4 font-medium">{row.label}</th>
-              <td className="py-4 pr-4 font-display text-2xl font-medium tabular-nums sm:text-3xl">{row.nib}</td>
-              <td className="py-4 font-display text-2xl text-fg-muted tabular-nums sm:text-3xl">{row.neovim}</td>
+              <td className="py-4 pr-4 font-display text-xl font-medium whitespace-nowrap tabular-nums sm:text-3xl">{row.nib}</td>
+              <td className="py-4 font-display text-xl whitespace-nowrap text-fg-muted tabular-nums sm:text-3xl">{row.neovim}</td>
             </tr>
           ))}
         </tbody>

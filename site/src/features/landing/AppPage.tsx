@@ -47,12 +47,11 @@ export function AppPage({ app }: { app: DesktopApp }) {
         </div>
         {app.shot && <Shot {...app.shot} />}
       </section>
+      {app.id === "nib" && <NibSpeed />}
       <Section title="What you get">
         <FactList facts={app.facts} />
       </Section>
-      {app.id === "rove" && <RoveTest />}
-      {app.id === "nib" && <NibSpeed />}
-      {more.length > 0 && (
+      {app.id === "rove" && <RoveTest />}      {more.length > 0 && (
         <section aria-label="Screenshots" className={`grid grid-cols-1 items-center gap-8 ${more.length > 1 ? "md:grid-cols-2" : ""}`}>
           {more.map((shot) => (
             <div key={shot.src} className={isTall(shot) ? "mx-auto w-full max-w-xs" : ""}>
