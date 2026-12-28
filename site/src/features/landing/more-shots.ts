@@ -16,6 +16,8 @@ import lookoutTree from "~/assets/screenshots/more/lookout-tree.webp";
 import matineeStart from "~/assets/screenshots/more/matinee-start.webp";
 import matineeTracks from "~/assets/screenshots/more/matinee-tracks.webp";
 import pinholeDetails from "~/assets/screenshots/more/pinhole-details.webp";
+import roundtripEndpoint from "~/assets/screenshots/more/roundtrip-endpoint.webp";
+import roundtripFlowDawn from "~/assets/screenshots/more/roundtrip-flow-dawn.webp";
 import rovePage from "~/assets/screenshots/more/rove-page.webp";
 import roveSettings from "~/assets/screenshots/more/rove-settings.webp";
 import upkeepConfirm from "~/assets/screenshots/more/upkeep-confirm.webp";
@@ -57,6 +59,10 @@ export const MORE_SHOTS: Record<string, Screenshot[]> = {
   ],
   pinhole: [
     { src: pinholeDetails, alt: "Pinhole: an image with its details in a side panel", width: 1600, height: 1030 },
+  ],
+  roundtrip: [
+    { src: roundtripEndpoint, alt: "Roundtrip: an endpoint with its five cases, all answered as expected, its body and the answer", width: 1600, height: 1000 },
+    { src: roundtripFlowDawn, alt: "Roundtrip in the light theme: a flow where the bank declines a card and the next card works", width: 1600, height: 1000 },
   ],
   rove: [
     { src: rovePage, alt: "Rove: a news page with its cookie banner rejected, its ads hidden and the number of blocked files on the toolbar", width: 1280, height: 800 },

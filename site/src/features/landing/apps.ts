@@ -339,11 +339,12 @@ export const APPS: DesktopApp[] = [
     job: "API client",
     group: "system",
     summary:
-      "Every endpoint of your project in one window, ready to try. Your AI agent reads the code, writes the inputs and the flows, and updates them when the code changes.",
+      "Try every endpoint of your project in one window, like in Postman, but you never fill in a collection. Your AI agent reads the code, writes the inputs and the flows, and updates them when the code changes.",
     facts: [
       ["Try it", "Each endpoint comes with cases: the input that works and the ones the code refuses. One key sends them all."],
       ["Flows", "Watch a purchase go through the API call by call, with what happens in the database and the queue on the way."],
       ["Up to date", "When a route file changes, Roundtrip says so until your agent looked at it. A hook makes that automatic."],
+      ["Start", "Copy the prompt from the first screen into Claude Code, or another agent, in your project folder. An OpenAPI file works too."],
     ],
     icon: roundtripIcon,
     shot: {
