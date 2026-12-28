@@ -2299,6 +2299,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.38.3",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Measure Dispatch context against the auto-compact window"
+        }
+      ]
+    },
+    {
       "version": "0.38.2",
       "date": "2026-12-28",
       "changes": [
