@@ -12,6 +12,8 @@ pub const ROW: f32 = 21.0;
 const LONG_AGO: f64 = -1e7;
 /// The branch of a chat with no news for this many seconds ends. It forks again when the chat goes on.
 const QUIET: i64 = 3600;
+/// The same for a chat that waits for you.
+const WAITING: i64 = 300;
 /// Seconds the top of a quiet lane takes to fade out.
 pub const FADE: f64 = 1.2;
 /// The most rows one card adds at once. One Code Mode script can make many calls.
@@ -163,7 +165,11 @@ fn tool_call(line: &str) -> (EvKind, String) {
 }
 
 fn quiet(t: &Task) -> bool {
-    format::now() - t.updated.max(t.entered) > QUIET && t.running_agents() == 0
+    let (since, limit) = match t.column {
+        Column::NeedsYou => (t.entered, WAITING),
+        _ => (t.updated.max(t.entered), QUIET),
+    };
+    format::now() - since > limit && t.running_agents() == 0
 }
 
 /// What the labels call a task: its ticket, or the start of its title.
@@ -565,8 +571,7 @@ mod tests {
         let mut g = Graph { rows: 40, ..Default::default() };
         let (mut a, b) = (task(1, Column::NeedsYou, Need::Question), task(2, Column::NeedsYou, Need::Question));
         g.tick(1.0, &[&a, &b]);
-        a.updated -= QUIET + 1;
-        a.entered -= QUIET + 1;
+        a.entered -= WAITING + 1;
         g.tick(1.1, &[&a, &b]);
         assert!(g.lane(1).is_none());
         g.tick(1.2 + FADE, &[&a, &b]);
