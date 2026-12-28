@@ -17,6 +17,7 @@ import mailroomIcon from "~/assets/icons/mailroom.svg";
 import mcpIcon from "~/assets/icons/mcp.svg";
 import manifestIcon from "~/assets/icons/manifest.svg";
 import mooringsIcon from "~/assets/icons/moorings.svg";
+import nibIcon from "~/assets/icons/nib.svg";
 import notesIcon from "~/assets/icons/notes.svg";
 import pdfIcon from "~/assets/icons/pdf.svg";
 import photosIcon from "~/assets/icons/photos.svg";
@@ -52,6 +53,7 @@ import lookoutShot from "~/assets/screenshots/lookout.png";
 import mailroomShot from "~/assets/screenshots/mailroom.png";
 import manifestShot from "~/assets/screenshots/manifest.png";
 import mooringsShot from "~/assets/screenshots/moorings.png";
+import nibShot from "~/assets/screenshots/nib.png";
 import notesShot from "~/assets/screenshots/notes.png";
 import pdfShot from "~/assets/screenshots/pdf.png";
 import photosShot from "~/assets/screenshots/photos.png";
@@ -332,6 +334,28 @@ export const APPS: DesktopApp[] = [
       height: 1000,
     },
     systems: "Linux and macOS. It needs git.",
+  },
+  {
+    id: "nib",
+    name: "Nib",
+    job: "Code editor",
+    group: "system",
+    summary:
+      "A code editor for the terminal with Vim keys. Language servers, search, a file tree, git and formatting are built in, so there are no plugins to set up.",
+    facts: [
+      ["Vim keys", "Motions, operators, macros, registers, text objects and :s work as in Neovim. Space shows the other keys while you wait."],
+      ["Knows your code", "Completion, errors, definitions, references and rename from the language servers you already have."],
+      ["Git", "Change marks, blame, staging by hunk, side-by-side diffs and a commit graph."],
+      ["Fast", "The first screen shows in about 30 ms. A log with a million lines opens in 0.1 s."],
+    ],
+    icon: nibIcon,
+    shot: {
+      src: nibShot,
+      alt: "Nib: the files of a café app on the left, and a TypeScript class on the right with a completion menu that explains the selected method",
+      width: 1600,
+      height: 1000,
+    },
+    systems: "Linux and macOS. Text search needs ripgrep.",
   },
   {
     id: "roundtrip",
