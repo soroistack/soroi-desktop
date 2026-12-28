@@ -12,7 +12,7 @@ use soroi_desktop_theme::{Palette, window};
 use crate::access::{self, Access};
 use crate::pages::{self, Instead};
 use crate::settings::{self, Dirs};
-use crate::{apps, demo, extension, library, links, lists, names, plain, search, tabs, theme, trim};
+use crate::{apps, demo, extension, links, lists, names, plain, search, tabs, theme, trim};
 
 const NEW_TAB: &str = "chrome://newtab/";
 /// The window opens after this time also when the extension did not start.
@@ -65,9 +65,6 @@ pub fn run(start: Start) -> Result<(), String> {
         .map_err(|e| format!("cannot start: {e}"))?;
     // Chromium takes the icon and the name of its windows from here.
     unsafe { std::env::set_var("CHROME_DESKTOP", "rove.desktop") };
-    if let Err(e) = library::change(&start.dirs.lists) {
-        eprintln!("rove: the Chromium library stays as it is: {e}");
-    }
     let first_run = !start.dirs.data.exists();
     let files = library_dir();
     let languages = files.join("locales");
@@ -109,7 +106,7 @@ fn path(path: &Path) -> CefString {
 fn library_dir() -> PathBuf {
     let maps = std::fs::read_to_string("/proc/self/maps").unwrap_or_default();
     let library = maps.lines().find_map(|l| l.find('/').map(|at| &l[at..]).filter(|p| p.ends_with("/libcef.so")));
-    library.and_then(|p| Path::new(p).parent()).unwrap_or(Path::new("/usr/lib/cef")).to_path_buf()
+    library.and_then(|p| Path::new(p).parent()).unwrap_or(Path::new("/usr/lib/rove")).to_path_buf()
 }
 
 wrap_app! {

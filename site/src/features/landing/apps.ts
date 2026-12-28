@@ -793,7 +793,7 @@ export const APPS: DesktopApp[] = [
       width: 1280,
       height: 800,
     },
-    systems: "Arch Linux. It uses the cef package for Chromium.",
+    systems: "Arch Linux. It brings its own build of Chromium.",
   },
   {
     id: "tether",

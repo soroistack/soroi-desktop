@@ -73,17 +73,15 @@ What limits it:
 
 ## Install
 
-Arch Linux, from the AUR. It brings `cef`, the Chromium library, version 158 or newer:
+Arch Linux, from the AUR. It brings its own build of Chromium, so Rove looks and works the same everywhere:
 
 ```
 yay -S soroi-rove-bin
 ```
 
-From source, with `cef` installed: `scripts/install.sh rove`.
+From source: `scripts/install.sh rove`. It downloads the same Chromium library.
 
-On other systems, unpack a "minimal" build from <https://cef-builds.spotifycdn.com/index.html>, put the files of its
-`Release` and `Resources` folders into one folder, and name that folder in `CEF_PATH` when you build. These builds
-cannot play H.264 video, and the one of Arch can.
+To develop without an installed Rove, run `apps/rove/scripts/fetch-cef.sh <folder>` and name the folder in `CEF_PATH`.
 
 ## Develop
 
@@ -104,9 +102,13 @@ How Chromium becomes Rove:
 - `names.rs`: copies of Chromium's language files with the name Rove, in `~/.cache/rove`.
 - `pages.rs` and `plain.rs`: `chrome://settings` and the like open the page of Rove. The rare pages without one, such as
   `chrome://flags`, open in a window without an address.
-- `library.rs`: some things have no setting in CEF, such as the side for developer tools. Rove changes a few bytes of the
-  library in memory for them. It finds the places at the first start after an update of CEF and keeps them in
-  `~/.cache/rove/library`. In a newer CEF a place may be missing: Rove then prints a line, and that part works as in CEF.
+- `cef/cef.patch`: what has no setting in CEF, such as the size of tabs and the side for developer tools.
+  `.github/workflows/chromium.yml` builds the library with it on free GitHub runners, in several jobs of 6 hours at most.
+
+For a new Chromium: set `branch` and `commit` of CEF in `cef/prepare.sh` and run the workflow by hand (about 10 hours).
+Put its `rove-cef` file in a GitHub release named like `rove-cef-158.0.7-1`, and set the new name in
+`scripts/fetch-cef.sh` (with the checksum) and in both `packaging/*/PKGBUILD`. The `cef` crate in `Cargo.toml` needs
+the same main version.
 
 ## Why CEF
 
