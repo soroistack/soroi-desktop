@@ -1912,6 +1912,16 @@
   ],
   "rove": [
     {
+      "version": "0.2.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Follow the theme of the desktop, light or dark"
+        }
+      ]
+    },
+    {
       "version": "0.1.0",
       "date": "2026-12-27",
       "changes": [
@@ -2086,7 +2096,11 @@
       "changes": [
         {
           "kind": "new",
-          "text": "Point at a message in a Dispatch chat to see when it was sent"
+          "text": "Show the message time in Dispatch chats only on hover"
+        },
+        {
+          "kind": "new",
+          "text": "Show the date and time above each message in Dispatch chats"
         }
       ]
     },
