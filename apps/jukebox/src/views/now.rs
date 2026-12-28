@@ -35,23 +35,33 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         let w = left.min(side.max(380.0));
         let x = rect.min.x + (left - w) / 2.0;
         let c = Rect::from_min_size(pos2(x + (w - side) / 2.0, rect.min.y), vec2(side, side));
-        cover(ui, t, app, &track.art.large, c);
+        song_cover(ui, t, app, &track, c);
         let under = Rect::from_min_size(pos2(x, c.max.y + 20.0), vec2(w, UNDER - 20.0));
         controls(ui, t, app, &track, under);
         queue(ui, t, app, Rect::from_min_max(pos2(rect.max.x - QUEUE_W, rect.min.y), rect.max));
     } else if rect.width() > 700.0 {
         let c = Rect::from_min_size(rect.min, vec2(UNDER - 20.0, UNDER - 20.0));
-        cover(ui, t, app, &track.art.large, c);
+        song_cover(ui, t, app, &track, c);
         controls(ui, t, app, &track, Rect::from_min_max(pos2(c.max.x + GAP, c.min.y), pos2(rect.max.x, c.max.y)));
         queue(ui, t, app, Rect::from_min_max(pos2(rect.min.x, c.max.y + 24.0), rect.max));
     } else {
         let c = Rect::from_min_size(rect.min, vec2(104.0, 104.0));
-        cover(ui, t, app, &track.art.large, c);
+        song_cover(ui, t, app, &track, c);
         let title = Rect::from_min_max(pos2(c.max.x + 18.0, c.min.y + 14.0), pos2(rect.max.x, c.max.y));
         names(ui, t, app, &track, title);
         let under = Rect::from_min_max(pos2(rect.min.x, c.max.y + 14.0), pos2(rect.max.x, c.max.y + 146.0));
         player(ui, t, app, &track, under);
         queue(ui, t, app, Rect::from_min_max(pos2(rect.min.x, under.max.y + 14.0), rect.max));
+    }
+}
+
+/// The cover of the song that plays. Spotify asks for a link back to it from each player.
+fn song_cover(ui: &mut Ui, t: &Theme, app: &mut App, track: &Track, r: Rect) {
+    cover(ui, t, app, &track.art.large, r);
+    let link =
+        ui.interact(r, ui.scope_id().with("song-cover"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+    if link.on_hover_text("Open Spotify").clicked() {
+        app.open_song(track);
     }
 }
 

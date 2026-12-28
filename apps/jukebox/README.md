@@ -16,7 +16,9 @@ or on your other Spotify devices.
 - **Without a sign-in**, or without Premium, it controls the Spotify client on this computer
   (over MPRIS, Linux only): play, pause, skip, seek, volume, shuffle and repeat.
 
-Jukebox uses only the official Spotify Web API. It is not made or approved by Spotify.
+Jukebox uses only the official Spotify Web API. It is not made or approved by Spotify. The music, the names and the
+covers come from Spotify, and [its terms](https://www.spotify.com/legal/end-user-agreement/) apply to them. A click on
+the cover in Now playing opens the song in Spotify.
 
 ## Connect Spotify
 
@@ -62,6 +64,23 @@ What fits together comes from [ListenBrainz](https://listenbrainz.org), open dat
 It gets the names of your artists with up to 3 songs each, and the names of the songs you want similar ones for. It does
 not get your name or your scores. Without a sort or F, Jukebox sends it nothing.
 A song it does not know goes to the mix that most songs of the same playlist are in.
+
+## Privacy
+
+- Jukebox has no server of its own. It talks to Spotify with your key, and to ListenBrainz as written above.
+- The sign-in, the mixes and the scores stay on this computer. Disconnect in Settings deletes them.
+- After a crash it sends a report to Soroi. You can turn that off in Settings.
+
+## Install
+
+Arch Linux: `yay -S soroi-jukebox-bin`. Homebrew:
+
+```
+brew tap soroistack/soroi-desktop https://github.com/soroistack/soroi-desktop
+brew install soroistack/soroi-desktop/jukebox
+```
+
+Debian and Ubuntu: see [desktop.soroi.dev/jukebox](https://desktop.soroi.dev/jukebox).
 
 ## Keys
 

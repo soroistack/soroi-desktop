@@ -12,6 +12,8 @@ import dayglassWindow from "~/assets/screenshots/more/dayglass-window.webp";
 import earshotDawn from "~/assets/screenshots/more/earshot-dawn.webp";
 import earshotProfiles from "~/assets/screenshots/more/earshot-profiles.webp";
 import headroomZoom from "~/assets/screenshots/more/headroom-zoom.webp";
+import jukeboxMix from "~/assets/screenshots/more/jukebox-mix.webp";
+import jukeboxNow from "~/assets/screenshots/more/jukebox-now.webp";
 import lookoutTree from "~/assets/screenshots/more/lookout-tree.webp";
 import matineeStart from "~/assets/screenshots/more/matinee-start.webp";
 import matineeTracks from "~/assets/screenshots/more/matinee-tracks.webp";
@@ -48,6 +50,10 @@ export const MORE_SHOTS: Record<string, Screenshot[]> = {
   ],
   lookout: [
     { src: lookoutTree, alt: "Lookout: processes as a tree in the light theme, with one selected", width: 1360, height: 860 },
+  ],
+  jukebox: [
+    { src: jukeboxNow, alt: "Jukebox: Now playing with a big cover, the controls and the queue", width: 1600, height: 1058 },
+    { src: jukeboxMix, alt: "Jukebox: a mix with a score beside each song", width: 1600, height: 1058 },
   ],
   matinee: [
     { src: matineeStart, alt: "Matinee: the start screen with a drop zone and recent files with where each one stopped", width: 1600, height: 971 },

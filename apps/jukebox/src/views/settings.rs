@@ -1,10 +1,12 @@
-use eframe::egui::{Align, Align2, CornerRadius, CursorIcon, Layout, Rect, ScrollArea, Sense, Ui, pos2, vec2};
+use eframe::egui::{
+    Align, Align2, CornerRadius, CursorIcon, Layout, Rect, RichText, ScrollArea, Sense, Ui, pos2, vec2,
+};
 
 use super::{at, heading, title};
 use crate::app::{App, Page};
 use crate::sound::{self, State};
 use crate::theme::parts::{self, Btn};
-use crate::theme::{Choice, Palette, Theme, W, motion};
+use crate::theme::{Choice, Palette, Theme, W, font, motion};
 
 const W_MAX: f32 = 640.0;
 
@@ -20,6 +22,9 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         } else {
             disconnected(ui, t, app);
         }
+
+        let from = "Music, names and covers come from Spotify. Jukebox is not made or approved by Spotify.";
+        ui.label(RichText::new(from).font(font(W::Medium, 11.5)).color(t.muted));
 
         ui.add_space(10.0);
         heading(ui, t, "Look");

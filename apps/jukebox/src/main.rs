@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod api;
 mod app;
 mod art;
@@ -29,7 +32,7 @@ L save, F similar songs, / search, P playlists, D devices, - and + volume, M mut
 Settings: ~/.config/jukebox/settings. Sign-in and mixes: ~/.local/share/jukebox";
 
 /// Where crash and bug reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str = "https://jukebox@errors.soroi.dev/desktop-jukebox";
+const ERRORS_DSN: &str = "https://6d9a64bc40a6769b3d4b8e45e784673b@monitor.soroi.dev/desktop-jukebox";
 
 fn main() -> Result<(), String> {
     let crash_reports = settings::Settings::load().crash_reports;

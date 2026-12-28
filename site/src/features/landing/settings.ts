@@ -678,6 +678,25 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       { paths: ["~/Pictures/"], holds: "Frames saved with S, named by the time, the file and the position." },
     ],
   },
+  jukebox: {
+    file: "~/.config/jukebox/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      CRASH_REPORTS,
+      { key: "client_id", default: "", meaning: "Your client ID from the Spotify dashboard. The first start shows how to make it." },
+      { key: "sound", default: "false", meaning: "`true` plays on this computer: it runs Spotify's Soloist player while Jukebox is open." },
+      { key: "skip_guide", default: "false", meaning: "`true` after Not now in the first-start guide. Settings opens the guide again." },
+    ],
+    files: [
+      { paths: ["~/.local/share/jukebox/token"], holds: "The Spotify sign-in, readable only by you. Disconnect deletes it." },
+      {
+        paths: ["~/.local/share/jukebox/mixes.json", "~/.local/share/jukebox/near.json"],
+        holds: "Your mixes with their scores, and which artists fit together. Disconnect deletes both.",
+      },
+      { paths: ["~/.local/share/jukebox/soloist/", "~/.cache/jukebox/"], holds: "Spotify's Soloist player with its key and sign-in, and its cache of up to 1 GB." },
+    ],
+  },
   swarm: {
     file: "~/.config/swarm/settings",
     writes: true,

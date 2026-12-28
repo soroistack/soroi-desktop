@@ -358,6 +358,14 @@ impl App {
         }
     }
 
+    pub fn open_song(&mut self, t: &Track) {
+        if self.demo {
+            self.toast(true, "Demo", "this opens the song in Spotify");
+        } else if let Some(id) = t.uri.strip_prefix("spotify:track:") {
+            auth::open_url(&format!("https://open.spotify.com/track/{id}"));
+        }
+    }
+
     /// Closes the guide, also for the next starts. Settings opens it again.
     pub fn skip_guide(&mut self) {
         if self.connected {

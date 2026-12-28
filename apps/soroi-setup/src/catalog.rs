@@ -191,6 +191,15 @@ pub const APPS: &[App] = &[
         )),
     },
     App {
+        name: "jukebox",
+        label: "Jukebox",
+        about: "A small player for Spotify Premium",
+        packaged: true,
+        runs: Runs::Anywhere,
+        wire: &[],
+        note: None,
+    },
+    App {
         name: "swarm",
         label: "Swarm",
         about: "Torrents, with search and streaming into Matinee",

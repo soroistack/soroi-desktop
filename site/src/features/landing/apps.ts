@@ -9,6 +9,7 @@ import docsIcon from "~/assets/icons/docs.svg";
 import earshotIcon from "~/assets/icons/earshot.svg";
 import gangwayIcon from "~/assets/icons/gangway.svg";
 import headroomIcon from "~/assets/icons/headroom.svg";
+import jukeboxIcon from "~/assets/icons/jukebox.svg";
 import latchIcon from "~/assets/icons/latch.svg";
 import lineupIcon from "~/assets/icons/lineup.svg";
 import lookoutIcon from "~/assets/icons/lookout.svg";
@@ -42,6 +43,7 @@ import docsShot from "~/assets/screenshots/docs.png";
 import earshotShot from "~/assets/screenshots/earshot.png";
 import gangwayShot from "~/assets/screenshots/gangway.png";
 import headroomShot from "~/assets/screenshots/headroom.png";
+import jukeboxShot from "~/assets/screenshots/jukebox.png";
 import latchShot from "~/assets/screenshots/latch.png";
 import lineupShot from "~/assets/screenshots/lineup.png";
 import lookoutShot from "~/assets/screenshots/lookout.png";
@@ -89,7 +91,7 @@ export const GROUPS: { id: GroupId; title: string; platforms: string; note: stri
     id: "desktop",
     title: "Desktop",
     platforms: "Linux and macOS",
-    note: "The pieces around your windows: a status bar, a launcher, a terminal, notes, files, images, videos, torrents, screenshots, the lock screen and the wallpaper.",
+    note: "The pieces around your windows: a status bar, a launcher, a terminal, notes, files, images, videos, music, torrents, screenshots, the lock screen and the wallpaper.",
   },
 ];
 
@@ -775,6 +777,31 @@ export const APPS: DesktopApp[] = [
       height: 971,
     },
     systems: "Linux and macOS",
+  },
+  {
+    id: "jukebox",
+    name: "Jukebox",
+    job: "Music player",
+    group: "desktop",
+    summary:
+      "Play your Spotify music from a small, fast window instead of the big Spotify app. Your playlists, liked songs, search and the queue are one key away, and the sound comes from this computer or any Spotify device you have.",
+    facts: [
+      ["Play", "Pick a playlist, an album or a song and press Enter. Q puts a song in the queue, D moves the music to another device."],
+      ["Mixes", "Your liked songs and playlists, sorted into mixes that fit together. Every song has a score. Play it to the end and it rises, skip it and it falls, and a song with a low score leaves the mix until you want it back."],
+      ["New songs", "Press F on a song or in a mix to see songs that fit it and that you do not have yet."],
+      ["No Spotify app", "The sound comes from Soloist, Spotify's own player without a window. Jukebox gets it from Spotify, starts it and stops it."],
+      ["Your key", "You need Spotify Premium and your own free Spotify key. The first start shows how to make it, step by step."],
+      ["Private", "The sign-in, the mixes and the scores stay on your computer. To find what fits, it sends artist and song names to ListenBrainz, never who you are."],
+      ["Not Spotify", "Jukebox is not made or approved by Spotify. Music, names and covers come from Spotify, under its terms."],
+    ],
+    icon: jukeboxIcon,
+    shot: {
+      src: jukeboxShot,
+      alt: "Jukebox: the home page with what played lately, the mixes and the top songs, playlists on the left and the player bar at the bottom",
+      width: 1600,
+      height: 1058,
+    },
+    systems: "Linux and macOS. It needs Spotify Premium.",
   },
   {
     id: "swarm",
