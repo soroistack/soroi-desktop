@@ -148,6 +148,10 @@ fn galley(ui: &mut Ui, t: &Theme, c: &Client, id: Id, job: Job, at: Pos2, action
     let (parts, ends) = (job.parts, job.ends);
     let part = |char: usize| ends.partition_point(|end| *end <= char);
     let galley = ui.fonts_mut(|f| f.layout_job(job.job));
+    // The list only wants the height.
+    if !ui.is_visible() {
+        return galley.size().y;
+    }
     let rect = Rect::from_min_size(at, galley.size());
     let resp = ui.interact(rect, id, Sense::CLICK | Sense::DRAG);
     let hit = |p: Pos2| char_at(&galley, p - at.to_vec2()).and_then(|c| parts.get(part(c)));
@@ -325,14 +329,16 @@ pub fn show(ui: &mut Ui, t: &Theme, c: &Client, id: Id, body: &str, edited: bool
                 job.append(text, 0.0, f);
                 let g = ui.fonts_mut(|f| f.layout_job(job));
                 let rect = Rect::from_min_size(pos2(at.x, y), vec2(width, g.size().y + 18.0));
-                ui.painter()
-                    .rect_filled(rect, CornerRadius::same(8), t.surface.lerp_to_gamma(t.hl_low, 0.6));
-                let pos = rect.min + vec2(12.0, 9.0);
-                let resp = ui
-                    .interact(Rect::from_min_size(pos, g.size()), id, Sense::CLICK | Sense::DRAG)
-                    .on_hover_cursor(CursorIcon::Text);
                 y += rect.height();
-                LabelSelectionState::label_text_selection(ui, &resp, pos, g, t.text, Stroke::NONE);
+                if ui.is_visible() {
+                    ui.painter()
+                        .rect_filled(rect, CornerRadius::same(8), t.surface.lerp_to_gamma(t.hl_low, 0.6));
+                    let pos = rect.min + vec2(12.0, 9.0);
+                    let resp = ui
+                        .interact(Rect::from_min_size(pos, g.size()), id, Sense::CLICK | Sense::DRAG)
+                        .on_hover_cursor(CursorIcon::Text);
+                    LabelSelectionState::label_text_selection(ui, &resp, pos, g, t.text, Stroke::NONE);
+                }
             }
         }
         i += 1;

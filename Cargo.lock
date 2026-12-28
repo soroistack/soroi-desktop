@@ -7666,6 +7666,7 @@ dependencies = [
  "png",
  "serde_json",
  "sha2",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
  "ureq",
  "zbus",

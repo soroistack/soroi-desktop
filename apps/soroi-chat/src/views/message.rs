@@ -53,6 +53,23 @@ pub struct Item<'a> {
     pub in_thread: bool,
 }
 
+/// About how high `show` draws a message, without laying out its text.
+pub fn guess(m: &Message, compact: bool, in_thread: bool, width: f32) -> f32 {
+    let w = (width - LEFT - RIGHT).max(80.0);
+    let letters = (w / 7.0) as usize;
+    let text = |s: &str| s.lines().map(|l| (l.len() / letters + 1) as f32 * 22.0).sum::<f32>();
+    let files = m.files.iter().map(|f| 6.0 + if f.is_image() { picture_size(f, w).y } else { 48.0 });
+    let content = if m.deleted {
+        22.0
+    } else {
+        text(&m.body) + files.sum::<f32>() + if m.reactions.is_empty() { 0.0 } else { 32.0 }
+    };
+    let name = if compact || m.deleted { 0.0 } else { 20.0 };
+    let thread = if m.replies > 0 && !in_thread { 32.0 } else { 0.0 };
+    let gaps = if compact { 4.0 } else { 11.0 };
+    gaps + name + content + thread
+}
+
 /// Draws a message over the whole width and returns the row's height.
 pub fn show(ui: &mut Ui, t: &Theme, c: &Client, item: &Item, actions: &mut Vec<Action>) -> f32 {
     let Item { m, compact, in_thread } = *item;

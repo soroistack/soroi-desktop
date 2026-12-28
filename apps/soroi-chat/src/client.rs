@@ -1,6 +1,7 @@
 //! What the window shows: channels, messages, the open thread and the texts being written. It takes the
 //! worker's answers and live signals, and asks for what is missing.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -10,12 +11,14 @@ use crate::account::Account;
 use crate::api::{ApiError, Outgoing};
 use crate::backend::{Load, Loaded, Msg, Worker, Write, Written, read_file};
 use crate::compose::{Composer, Upload, UploadState};
+use crate::drafts::Drafts;
 use crate::emoji;
 use crate::live::Signal;
 use crate::model::{self, Attachment, CustomEmoji, Listed, Member, Message, Notice, Room, RoomInfo};
 use crate::notify::Note;
 use crate::pictures::Pictures;
 use crate::text;
+use crate::views::list::Rows;
 
 /// One page of messages on the server.
 const PAGE: usize = 50;
@@ -42,10 +45,21 @@ pub struct Open {
     /// Messages after this seq are below the "New" line.
     pub line: Option<i64>,
     marked: i64,
-    /// Loaded again since the person opened it.
-    fresh: bool,
-    /// Older messages came in on top, so the view must keep its place.
-    pub grew: bool,
+    /// The channel and its messages loaded again since the person opened it.
+    fresh_info: bool,
+    fresh_list: bool,
+}
+
+impl Open {
+    fn fresh(&self) -> bool {
+        self.fresh_info && self.fresh_list
+    }
+
+    /// Forgets the oldest `n` messages. They load again when the person scrolls up.
+    fn forget(&mut self, n: usize) {
+        self.list.drain(..n);
+        self.older = self.list.first().map(|m| m.seq);
+    }
 }
 
 pub struct Thread {
@@ -93,6 +107,10 @@ pub struct Client {
     pub room: Option<String>,
     pub open: HashMap<String, Open>,
     pub thread: Option<Thread>,
+    /// Changes with everything that the lists of messages show.
+    pub rev: u64,
+    pub rows: RefCell<Rows>,
+    pub thread_rows: RefCell<Rows>,
     pub pending: Vec<Pending>,
     /// Texts being written, by channel id or thread root id.
     pub composers: HashMap<String, Composer>,
@@ -114,6 +132,8 @@ pub struct Client {
     /// The newest notice the app knows. Later ones give a notification.
     notified: Option<i64>,
     ticket: u64,
+    /// None in the demo, which saves nothing.
+    pub drafts: Option<Drafts>,
     effects: Vec<Effect>,
 }
 
@@ -141,6 +161,9 @@ impl Client {
             room: None,
             open: HashMap::new(),
             thread: None,
+            rev: 0,
+            rows: RefCell::default(),
+            thread_rows: RefCell::default(),
             pending: Vec::new(),
             composers: HashMap::new(),
             cursor: None,
@@ -156,6 +179,7 @@ impl Client {
             unmarked: HashMap::new(),
             notified: None,
             ticket: 0,
+            drafts: None,
             effects: Vec::new(),
         };
         c.refresh();
@@ -260,6 +284,7 @@ impl Client {
     }
 
     fn change(&mut self, id: &str, f: impl Fn(&mut Message)) {
+        self.rev += 1;
         for o in self.open.values_mut() {
             o.list.iter_mut().filter(|m| m.id == id).for_each(&f);
         }
@@ -277,10 +302,20 @@ impl Client {
             return;
         }
         self.thread = None;
+        if let Some(o) = self
+            .room
+            .as_ref()
+            .and_then(|id| self.open.get_mut(id))
+            .filter(|o| o.list.len() > PAGE)
+        {
+            o.forget(o.list.len() - PAGE);
+        }
         self.room = Some(id.to_string());
+        self.rows.take();
         let o = self.open.entry(id.to_string()).or_default();
         o.line = None;
-        o.fresh = false;
+        o.fresh_info = false;
+        o.fresh_list = false;
         o.error = None;
         self.pictures.trim();
         self.load(Load::Room(id.to_string()));
@@ -322,6 +357,16 @@ impl Client {
         let Some(id) = self.room.clone() else { return };
         if let Some(before) = self.current().and_then(|o| o.older) {
             self.load(Load::Messages(id, Some(before)));
+        }
+    }
+
+    /// Forgets old messages while the person is at the newest ones, except the page above the view.
+    pub fn forget_above(&mut self, id: &str, first: usize) {
+        if first >= 2 * PAGE
+            && let Some(o) = self.open.get_mut(id)
+        {
+            o.forget(first - PAGE);
+            self.rev += 1;
         }
     }
 
@@ -416,14 +461,24 @@ impl Client {
             body: done.text.trim().to_string(),
             files: files.iter().map(|f| f.id.clone()).collect(),
         };
-        self.worker.write(Write::Send(out.clone()));
         self.to_bottom = out.parent.is_none();
+        self.post(out, model::now_ms(), files);
+    }
+
+    pub fn post(&mut self, out: Outgoing, at: i64, files: Vec<Attachment>) {
+        self.worker.write(Write::Send(out.clone()));
         self.pending.push(Pending {
             out,
-            at: model::now_ms(),
+            at,
             files,
             failed: None,
         });
+    }
+
+    /// A new number for a file that uploads.
+    pub fn ticket(&mut self) -> u64 {
+        self.ticket += 1;
+        self.ticket
     }
 
     pub fn retry(&mut self, id: &str) {
@@ -475,18 +530,18 @@ impl Client {
     }
 
     pub fn attach(&mut self, room: &str, key: &str, name: String, bytes: Vec<u8>) {
-        self.ticket += 1;
+        let ticket = self.ticket();
         let c = self.composers.entry(key.to_string()).or_default();
         if c.editing.is_some() {
             return self.toast("Finish editing first. An edit changes only the text.");
         }
         c.files.push(Upload {
-            ticket: self.ticket,
+            ticket,
             name: name.clone(),
             size: bytes.len() as u64,
             state: UploadState::Uploading,
         });
-        self.worker.upload(self.ticket, room.to_string(), name, bytes);
+        self.worker.upload(ticket, room.to_string(), name, bytes);
     }
 
     pub fn attach_paths(&mut self, room: &str, key: &str, paths: &[std::path::PathBuf]) {
@@ -503,7 +558,7 @@ impl Client {
         let left = std::mem::replace(&mut self.focused, focused) && !focused;
         if left
             && self.view == View::Room
-            && let Some(o) = self.room.as_ref().and_then(|id| self.open.get_mut(id)).filter(|o| o.fresh)
+            && let Some(o) = self.room.as_ref().and_then(|id| self.open.get_mut(id)).filter(|o| o.fresh())
         {
             o.line = Some(o.marked);
         }
@@ -521,7 +576,7 @@ impl Client {
         let replies = self.thread.iter().flat_map(|t| &t.replies).map(|m| m.seq).max().unwrap_or(0);
         let Some(o) = self.open.get_mut(&id) else { return };
         let joined = o.info.as_ref().is_some_and(|i| i.joined);
-        if !self.focused || !o.fresh || !joined {
+        if !self.focused || !o.fresh() || !joined {
             return;
         }
         let newest = o.list.iter().map(|m| m.seq.max(m.last_reply_seq)).max().unwrap_or(0).max(replies);
@@ -562,7 +617,11 @@ impl Client {
                 Msg::Written(w, Ok(done)) => self.written(w, done),
                 Msg::Written(w, Err(e)) => self.not_written(w, e),
                 Msg::Live(s) => self.signal(s),
-                Msg::Picture(path, result) => self.pictures.put(ctx, path, result),
+                Msg::Picture(path, result) => {
+                    // A picture that failed shows as a file, which has another height.
+                    self.rev += u64::from(result.is_err());
+                    self.pictures.put(ctx, path, result);
+                }
                 Msg::Uploaded(ticket, result) => self.uploaded(ticket, result),
                 Msg::Picked(room, key, Ok(paths)) => self.attach_paths(&room, &key, &paths),
                 Msg::Picked(_, _, Err(e)) | Msg::Toast(e) => self.toast(e),
@@ -599,6 +658,7 @@ impl Client {
     }
 
     fn loaded(&mut self, l: &Load, data: Loaded) {
+        self.rev += 1;
         match data {
             Loaded::Rooms(rooms) => {
                 self.rooms = rooms;
@@ -620,20 +680,19 @@ impl Client {
                 o.line = o.line.or(Some(info.last_read));
                 o.marked = o.marked.max(info.last_read);
                 o.info = Some(info);
+                o.fresh_info = true;
             }
             Loaded::Messages((page, cursor)) => {
                 let Load::Messages(room, before) = l else { return };
                 let o = self.open.entry(room.clone()).or_default();
                 let first = page.first().map(|m| m.seq);
-                let was = o.list.first().map(|m| m.seq);
                 model::merge(&mut o.list, page, *before, cursor.is_none());
                 if o.list.first().map(|m| m.seq) == first || first.is_none() {
                     o.older = cursor;
                 }
-                o.grew |= before.is_some() && was.is_some_and(|w| o.list.first().is_some_and(|m| m.seq < w));
                 o.loaded = true;
                 o.error = None;
-                o.fresh |= before.is_none() && o.info.is_some();
+                o.fresh_list |= before.is_none();
             }
             Loaded::Thread(first, replies) => {
                 if let Some(t) = self.thread.as_mut().filter(|t| t.root == first.id) {
@@ -782,6 +841,7 @@ impl Client {
                     Some(root) => self.thread.as_mut().filter(|t| t.root == *root).map(|t| &mut t.replies),
                 };
                 if let Some(list) = list.filter(|l| !l.iter().any(|x| x.id == m.id)) {
+                    self.rev += 1;
                     list.push(*m);
                     list.sort_by_key(|m| m.seq);
                 }
@@ -839,7 +899,7 @@ impl Client {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use std::sync::Arc;
     use std::sync::atomic::Ordering::SeqCst;
 
@@ -848,7 +908,7 @@ mod tests {
     use crate::demo::{Broken, Demo, Net};
 
     /// Runs the app's logic against the demo chats until `ok` holds.
-    fn until(c: &mut Client, what: &str, ok: impl Fn(&Client) -> bool) {
+    pub fn until(c: &mut Client, what: &str, ok: impl Fn(&Client) -> bool) {
         let ctx = egui::Context::default();
         let start = Instant::now();
         while !ok(c) {
@@ -866,7 +926,7 @@ mod tests {
             }))
         });
         let mut c = Client::new(worker, None, true, false);
-        until(&mut c, "loads", |c| !c.members.is_empty() && c.current().is_some_and(|o| o.fresh));
+        until(&mut c, "loads", |c| !c.members.is_empty() && c.current().is_some_and(|o| o.fresh()));
         c
     }
 
@@ -896,7 +956,7 @@ mod tests {
         until(&mut c, "the answer counts as unread", |c| room(c, "demo-liis").notices == 1);
     }
 
-    fn over(broken: &Arc<Broken>) -> (Client, Out) {
+    pub fn over(broken: &Arc<Broken>) -> (Client, Out) {
         let mut out = None;
         let worker = Worker::new(&egui::Context::default(), |o| {
             out = Some(o.clone());
@@ -909,11 +969,11 @@ mod tests {
         });
         let mut c = Client::new(worker, None, true, false);
         c.open_room("demo-general");
-        until(&mut c, "loads", |c| !c.members.is_empty() && c.current().is_some_and(|o| o.fresh));
+        until(&mut c, "loads", |c| !c.members.is_empty() && c.current().is_some_and(|o| o.fresh()));
         (c, out.unwrap())
     }
 
-    fn write(c: &mut Client, key: &str, text: &str) {
+    pub fn write(c: &mut Client, key: &str, text: &str) {
         c.composers.entry(key.into()).or_default().text = text.into();
         c.send(key);
     }
@@ -949,7 +1009,7 @@ mod tests {
         broken.marks.store(true, SeqCst);
         c.open_room("demo-liis");
         until(&mut c, "marks the chat read", |c| {
-            c.current().is_some_and(|o| o.marked > 0 && o.fresh)
+            c.current().is_some_and(|o| o.marked > 0 && o.fresh())
         });
         out.send(Msg::Live(Signal::Offline));
         until(&mut c, "goes offline", |c| !c.online);
@@ -997,6 +1057,47 @@ mod tests {
         out.send(Msg::Picked("demo-general".into(), "demo-general".into(), Ok(vec![path])));
         until(&mut c, "uploads", |_| !broken.uploads.lock().unwrap().is_empty());
         assert_eq!(*broken.uploads.lock().unwrap(), ["demo-general"]);
+    }
+
+    #[test]
+    fn old_messages_go_from_memory_and_come_back() {
+        let mut c = client();
+        let page = |from: i64| {
+            let m = |seq: i64| Message {
+                id: seq.to_string(),
+                seq,
+                ..Default::default()
+            };
+            (from..from + 160).map(m).collect::<Vec<_>>()
+        };
+        c.open_room("demo-general");
+        c.open.get_mut("demo-general").unwrap().list = page(1);
+        c.forget_above("demo-general", 99);
+        assert_eq!(c.current().unwrap().list.len(), 160);
+        c.forget_above("demo-general", 120);
+        let o = c.current().unwrap();
+        assert_eq!((o.list[0].seq, o.older), (71, Some(71)));
+        c.open_room("demo-design");
+        let o = &c.open["demo-general"];
+        assert_eq!((o.list.len(), o.older), (PAGE, Some(111)));
+    }
+
+    #[test]
+    fn a_channel_is_read_only_after_all_of_it_loaded() {
+        let mut c = client();
+        c.open_room("demo-liis");
+        let page = c.worker.chat.messages("demo-liis", None).unwrap();
+        let info = c.worker.chat.room("demo-liis").unwrap();
+        // The messages can come before the channel, which knows where the "New" line goes.
+        c.loaded(&Load::Messages("demo-liis".into(), None), Loaded::Messages(page));
+        c.tick();
+        c.set_focus(false);
+        assert_eq!(c.current().unwrap().line, None);
+        c.set_focus(true);
+        c.loaded(&Load::Room("demo-liis".into()), Loaded::Room(info.clone()));
+        c.tick();
+        let o = c.current().unwrap();
+        assert!(o.line == Some(info.last_read) && o.marked > info.last_read);
     }
 
     #[test]

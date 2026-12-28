@@ -90,8 +90,13 @@ fn overlay(ui: &Ui, t: &Theme, app: &mut App, actions: &mut Vec<Action>) {
     let mut o = std::mem::replace(&mut app.overlay, Overlay::None);
     match (&mut o, app.client.as_deref_mut()) {
         (Overlay::Settings, c) => {
-            if settings::show(ui, t, c, &mut app.settings, actions) {
-                app.disconnect(None);
+            let (signed_out, feedback) = settings::show(ui, t, c, &mut app.settings, actions);
+            if feedback {
+                actions.push(Action::Close);
+                app.bug.open();
+            }
+            if signed_out {
+                return app.sign_out(ui.ctx());
             }
         }
         (Overlay::Theme(anchor), _) => settings::theme_menu(ui, t, *anchor, &mut app.settings, actions),

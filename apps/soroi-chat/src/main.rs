@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod account;
 mod api;
 mod app;
@@ -5,6 +8,7 @@ mod backend;
 mod client;
 mod compose;
 mod demo;
+mod drafts;
 mod emoji;
 mod files;
 mod instance;
@@ -33,7 +37,12 @@ Chat shows the channels and direct messages of your Soroi workspace. It needs a 
 Keys: Ctrl+K jump to a channel or person, Alt+Up/Down previous or next channel, Alt+Shift+Up/Down
 unread ones, Up in an empty field picks a message, Ctrl+/ shows all shortcuts.";
 
+/// Where crash reports go. A DSN is public: it can only send reports.
+const ERRORS_DSN: &str = "https://373d22bd00930aeca0e3bcb341304aa1@monitor.soroi.dev/desktop-chat";
+
 fn main() -> Result<(), String> {
+    let crash_reports = settings::Settings::load().crash_reports;
+    soroi_desktop_report::init("soroi-chat", ERRORS_DSN, env!("CARGO_PKG_VERSION"), crash_reports);
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("-h" | "--help") => {

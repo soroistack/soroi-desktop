@@ -1,4 +1,4 @@
-//! ~/.config/soroi-chat/settings: `theme=`, `server=` and `notifications=`. The account lives in a file of its own.
+//! ~/.config/soroi-chat/settings: `theme=`, `server=`, `notifications=` and `crash_reports=`. The account lives in a file of its own.
 
 use std::path::PathBuf;
 
@@ -10,6 +10,8 @@ pub struct Settings {
     pub theme: Choice,
     /// Desktop notifications for mentions and direct messages.
     pub notifications: bool,
+    /// Sends a report to Soroi after a crash. Bug reports are always sent by hand.
+    pub crash_reports: bool,
     /// The Soroi Chat server that "Connect to Soroi" opens.
     pub server: String,
 }
@@ -19,6 +21,7 @@ impl Default for Settings {
         Settings {
             theme: Choice::System,
             notifications: true,
+            crash_reports: true,
             server: DEFAULT_SERVER.to_string(),
         }
     }
@@ -44,6 +47,7 @@ impl Settings {
                 "theme" => s.theme = Choice::from_key(v).unwrap_or(s.theme),
                 "server" if v.starts_with("http") => s.server = v.trim_end_matches('/').to_string(),
                 "notifications" => s.notifications = v != "false",
+                "crash_reports" => s.crash_reports = v != "false",
                 _ => {}
             }
         }
@@ -52,9 +56,10 @@ impl Settings {
 
     fn serialize(&self) -> String {
         format!(
-            "theme={}\nnotifications={}\nserver={}\n",
+            "theme={}\nnotifications={}\ncrash_reports={}\nserver={}\n",
             self.theme.key(),
             self.notifications,
+            self.crash_reports,
             self.server
         )
     }
@@ -69,6 +74,7 @@ impl Settings {
         };
         if let Err(e) = write() {
             eprintln!("soroi-chat: cannot save settings to {}: {e}", p.display());
+            soroi_desktop_report::capture(&e);
         }
     }
 }
@@ -83,6 +89,7 @@ mod tests {
         let s = Settings {
             theme: Choice::Fixed(Palette::Nord),
             notifications: false,
+            crash_reports: false,
             server: "http://chat.soroi.localhost:3205".into(),
         };
         assert_eq!(Settings::parse(&s.serialize()), s);

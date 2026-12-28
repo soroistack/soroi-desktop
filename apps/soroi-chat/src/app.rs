@@ -1,4 +1,5 @@
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Event, Frame, Key, Modifiers, Rect, Ui};
@@ -11,7 +12,7 @@ use crate::demo::Demo;
 use crate::settings::Settings;
 use crate::theme::{self, Choice, Palette, Theme};
 use crate::views::{self, Action, PickFor, composer, palette, picker, settings::NewRoom, viewer};
-use crate::{emoji, instance, signin, text};
+use crate::{drafts, emoji, instance, signin, text};
 
 #[derive(Default)]
 pub struct Options {
@@ -72,6 +73,9 @@ pub struct App {
     signin_rx: Receiver<signin::Event>,
     wakes: Receiver<()>,
     listening: bool,
+    /// Tells the server about a sign-out.
+    signing_out: Option<JoinHandle<()>>,
+    pub bug: soroi_desktop_report::BugDialog,
 }
 
 impl App {
@@ -119,6 +123,8 @@ impl App {
             signin_rx,
             wakes,
             listening: !opts.demo,
+            signing_out: None,
+            bug: Default::default(),
         }
     }
 
@@ -152,19 +158,41 @@ impl App {
     }
 
     /// Forgets the account, and the files of its chats on this computer.
-    pub fn disconnect(&mut self, message: Option<String>) {
-        if let Some(c) = self.client.as_ref().filter(|c| c.account.is_some()) {
-            Account::forget();
-            emoji::forget_recent();
-            c.worker.cache.close();
-        }
-        self.client = None;
+    fn forget(&mut self) -> Option<Box<Client>> {
         self.overlay = Overlay::None;
-        self.connect.error = message;
+        self.connect.error = None;
+        let c = self.client.take().filter(|c| c.account.is_some())?;
+        Account::forget();
+        emoji::forget_recent();
+        c.worker.cache.close();
+        Some(c)
+    }
+
+    pub fn sign_out(&mut self, ctx: &egui::Context) {
+        if let Some(mut c) = self.forget() {
+            c.forget_drafts();
+            self.signing_out = c.account.take().map(|a| signin::sign_out(a, ctx.clone(), self.signin_tx.clone()));
+        }
+    }
+
+    /// The server ended the sign-in. What the person wrote stays for the next one.
+    fn signed_out(&mut self) {
+        if let Some(mut c) = self.forget() {
+            c.save_drafts(true);
+        }
+        self.connect.error = Some("Your Soroi sign-in ended. Connect again to see your chats.".into());
     }
 
     fn take_sign_in(&mut self, ctx: &egui::Context) {
         while let Ok(ev) = self.signin_rx.try_recv() {
+            if let signin::Event::NotSignedOut = ev {
+                let text = "Soroi did not answer. To finish the sign-out, revoke Chat desktop on the Security page of your Soroi account.";
+                match self.client {
+                    Some(_) => self.toast(text),
+                    None => self.connect.error = Some(text.into()),
+                }
+                continue;
+            }
             self.connect.pending = None;
             match ev {
                 signin::Event::Done(a) => {
@@ -178,6 +206,7 @@ impl App {
                     instance::focus(ctx);
                 }
                 signin::Event::Failed(e) => self.connect.error = Some(e),
+                signin::Event::NotSignedOut => {}
             }
         }
     }
@@ -191,12 +220,15 @@ impl App {
                     self.overlay = Overlay::None;
                     instance::focus(ctx);
                 }
-                Effect::SignedOut => return self.disconnect(Some("Your Soroi sign-in ended. Connect again to see your chats.".into())),
+                Effect::SignedOut => return self.signed_out(),
             }
         }
     }
 
     fn keys(&mut self, ctx: &egui::Context) {
+        if self.bug.is_open() {
+            return;
+        }
         let hit = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_key(m, k));
         if !matches!(self.overlay, Overlay::None) {
             if hit(Modifiers::NONE, Key::Escape) {
@@ -293,6 +325,7 @@ impl App {
             ui.set_min_size(ui.available_size());
             views::shell::show(ui, &t, self);
         });
+        self.bug.show(&ctx, &t);
         self.escape(&ctx);
         if let Some(c) = &mut self.client {
             c.tick();
@@ -302,7 +335,11 @@ impl App {
 
 fn connected(ctx: &egui::Context, a: Account, notifications: bool) -> Box<Client> {
     let worker = Worker::server(Api::new(&a.server, &a.token), ctx);
-    Box::new(Client::new(worker, Some(a), false, notifications))
+    let mut c = Client::new(worker, Some(a), false, notifications);
+    if let Some(path) = drafts::path() {
+        c.restore(path);
+    }
+    Box::new(c)
 }
 
 /// The keys for the picked message.
@@ -360,7 +397,8 @@ impl eframe::App for App {
         }
         // The clock moves "Today" on, and a message that hangs shows "Sending…".
         let wait = if self.client.as_ref().is_some_and(|c| c.waits()) { 1 } else { 60 };
-        ctx.request_repaint_after(Duration::from_secs(wait));
+        let save = self.client.as_mut().and_then(|c| c.save_drafts(false));
+        ctx.request_repaint_after(save.unwrap_or(Duration::from_secs(wait)));
     }
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
@@ -368,6 +406,12 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if let Some(c) = &mut self.client {
+            c.save_drafts(true);
+        }
+        if let Some(t) = self.signing_out.take() {
+            let _ = t.join();
+        }
         if self.listening {
             instance::release();
         }

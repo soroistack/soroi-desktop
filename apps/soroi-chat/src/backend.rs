@@ -1,5 +1,5 @@
-//! The threads behind the window. Reads and writes have one thread each, so messages go out in order
-//! and a slow page never holds one back. Pictures load on threads of their own.
+//! The threads behind the window. Writes have one thread, so messages go out in order. Reads and
+//! pictures have more threads of their own, so a slow answer never holds another one back.
 
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -101,16 +101,21 @@ impl Out {
     }
 }
 
-fn queue<T: Send + 'static>(out: &Out, run: impl Fn(T) -> Msg + Send + 'static) -> Sender<T> {
+fn queue<T: Send + 'static>(out: &Out, threads: usize, run: impl Fn(T) -> Msg + Send + Sync + 'static) -> Sender<T> {
     let (tx, rx) = channel::<T>();
-    let out = out.clone();
-    std::thread::spawn(move || {
-        for job in rx {
-            if !out.send(run(job)) {
-                return;
+    let shared = Arc::new((Mutex::new(rx), run));
+    for _ in 0..threads {
+        let (shared, out) = (shared.clone(), out.clone());
+        std::thread::spawn(move || {
+            loop {
+                let job = shared.0.lock().unwrap_or_else(|e| e.into_inner()).recv();
+                let Ok(job) = job else { return };
+                if !out.send((shared.1)(job)) {
+                    return;
+                }
             }
-        }
-    });
+        });
+    }
     tx
 }
 
@@ -132,31 +137,21 @@ impl Worker {
         };
         let chat = make(out.clone());
         let c = chat.clone();
-        let loads = queue(&out, move |l: Load| {
+        let loads = queue(&out, 4, move |l: Load| {
             let r = load(&*c, &l);
             Msg::Loaded(l, r)
         });
         let c = chat.clone();
-        let writes = queue(&out, move |w: Write| {
+        let writes = queue(&out, 1, move |w: Write| {
             let r = write(&*c, &w);
             Msg::Written(w, r)
         });
         let cache = Cache::new(files::cache_dir());
-        let (pictures, jobs) = channel::<String>();
-        let jobs = Arc::new(Mutex::new(jobs));
-        for _ in 0..4 {
-            let (jobs, out, c, cache) = (jobs.clone(), out.clone(), chat.clone(), cache.clone());
-            std::thread::spawn(move || {
-                loop {
-                    let job = jobs.lock().unwrap_or_else(|e| e.into_inner()).recv();
-                    let Ok(path) = job else { return };
-                    let picture = bytes(&*c, &cache, &path).map_err(|e| e.to_string()).and_then(|b| decode(&b));
-                    if !out.send(Msg::Picture(path, picture)) {
-                        return;
-                    }
-                }
-            });
-        }
+        let (c, disk) = (chat.clone(), cache.clone());
+        let pictures = queue(&out, 4, move |path: String| {
+            let picture = bytes(&*c, &disk, &path).map_err(|e| e.to_string()).and_then(|b| decode(&b));
+            Msg::Picture(path, picture)
+        });
         Worker {
             chat,
             loads,

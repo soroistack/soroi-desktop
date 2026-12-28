@@ -20,6 +20,7 @@ image = { version = "0.25.10", default-features = false, features = ["png", "jpe
 png.workspace = true
 serde_json.workspace = true
 sha2 = "0.11.3"
+soroi-desktop-report = { workspace = true, features = ["ui"] }
 soroi-desktop-theme.workspace = true
 ureq = "3.5.2"
 

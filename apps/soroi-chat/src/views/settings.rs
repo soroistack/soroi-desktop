@@ -4,20 +4,27 @@ use eframe::egui::{self, Align2, CornerRadius, CursorIcon, Id, Key, Modifiers, O
 
 use crate::client::Client;
 use crate::settings::Settings;
-use crate::theme::{Choice, Palette, Theme, W, motion, parts};
+use crate::theme::{Choice, Palette, Theme, W, parts};
 use crate::views::{Action, dialog, field, kbd, line, mod_key, primary_button};
 
-/// Returns true when the person wants to disconnect.
-pub fn show(ui: &Ui, t: &Theme, c: Option<&mut Client>, s: &mut Settings, actions: &mut Vec<Action>) -> bool {
-    let mut disconnect = false;
+/// Returns true for a sign-out, and true for "Send feedback".
+pub fn show(ui: &Ui, t: &Theme, c: Option<&mut Client>, s: &mut Settings, actions: &mut Vec<Action>) -> (bool, bool) {
+    let mut sign_out = false;
+    let mut feedback = false;
     dialog(ui, t, "settings", 440.0, actions, |ui, actions| {
         line(ui, "Settings", W::SemiBold, 20.0, t.text);
         ui.add_space(10.0);
-        let mut on = s.notifications;
-        if switch(ui, t, &mut on, "Notifications", "For mentions and direct messages, while Chat runs") {
-            s.notifications = on;
-            s.save();
-        }
+        // The rows have a hover fill that reaches 10 px over their text.
+        egui::Frame::NONE.outer_margin(egui::Margin::symmetric(-10, 0)).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            let (width, note) = (ui.available_width(), "For mentions and direct messages, while Chat runs");
+            let changed = soroi_desktop_report::switch_row(ui, t, &mut s.notifications, "Notifications", note, width);
+            let rows = soroi_desktop_report::rows(ui, t, &mut s.crash_reports, width);
+            if changed || rows.toggled {
+                s.save();
+            }
+            feedback = rows.report;
+        });
         ui.add_space(12.0);
         line(ui, "Soroi account", W::SemiBold, 12.0, t.subtle);
         match c.as_ref().and_then(|c| c.account.as_ref()) {
@@ -26,8 +33,8 @@ pub fn show(ui: &Ui, t: &Theme, c: Option<&mut Client>, s: &mut Settings, action
                 line(ui, &format!("Connected to {workspace} as {}.", a.email), W::Medium, 13.0, t.text);
                 line(ui, &a.server, W::Mono, 12.0, t.muted);
                 ui.add_space(8.0);
-                disconnect = parts::button(ui, t, "Disconnect", parts::Btn::Secondary, Some(parts::Icon::SignOut))
-                    .on_hover_text("Forgets the account and the pictures saved on this computer")
+                sign_out = parts::button(ui, t, "Sign out", parts::Btn::Secondary, Some(parts::Icon::SignOut))
+                    .on_hover_text("Ends the sign-in, and removes your drafts and saved pictures from this computer")
                     .clicked();
             }
             None if c.is_some() => line(ui, "Demo chats, kept in memory.", W::Medium, 13.0, t.text),
@@ -48,41 +55,7 @@ pub fn show(ui: &Ui, t: &Theme, c: Option<&mut Client>, s: &mut Settings, action
             c.notifications = s.notifications;
         }
     });
-    disconnect
-}
-
-/// A label with a note and a switch at the right. True when it changed.
-fn switch(ui: &mut Ui, t: &Theme, on: &mut bool, label: &str, note: &str) -> bool {
-    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::click());
-    let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
-    parts::text(
-        ui.painter(),
-        pos2(r.min.x, r.min.y + 11.0),
-        Align2::LEFT_CENTER,
-        label,
-        W::Medium,
-        13.5,
-        t.text,
-    );
-    parts::text(
-        ui.painter(),
-        pos2(r.min.x, r.min.y + 30.0),
-        Align2::LEFT_CENTER,
-        note,
-        W::Regular,
-        12.0,
-        t.muted,
-    );
-    if resp.clicked() {
-        *on = !*on;
-    }
-    let k = motion::toggle(ui.ctx(), resp.id.with("on"), *on);
-    let track = Rect::from_center_size(pos2(r.max.x - 18.0, r.center().y), vec2(34.0, 20.0));
-    ui.painter()
-        .rect_filled(track, CornerRadius::same(10), t.hl_high.lerp_to_gamma(t.iris, k));
-    ui.painter()
-        .circle_filled(pos2(track.min.x + 10.0 + 14.0 * k, track.center().y), 7.0, t.on_accent(t.iris));
-    resp.clicked()
+    (sign_out, feedback)
 }
 
 pub fn theme_menu(ui: &Ui, t: &Theme, anchor: Rect, s: &mut Settings, actions: &mut Vec<Action>) {

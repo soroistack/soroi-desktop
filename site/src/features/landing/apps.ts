@@ -701,7 +701,7 @@ export const APPS: DesktopApp[] = [
     summary:
       "The channels and direct messages of your Soroi workspace, in a window of their own instead of a browser tab. It needs a Soroi account, because the chats live on the server.",
     facts: [
-      ["Live", "New messages, edits, reactions and unread counts show at once. What you send without a connection goes out when it is back."],
+      ["Live", "New messages, edits, reactions and unread counts show at once. What you send without a connection goes out when it is back, and drafts survive a restart."],
       ["Notifications", "A desktop notification for mentions and direct messages. A click opens the message's channel."],
       ["Keyboard", "Ctrl+K jumps to a channel or a person. Up picks a message, then one key reacts, replies, edits or copies."],
       ["Files", "Drop, paste or pick files up to 50 MB. Pictures open large in the window, other files in their own app."],

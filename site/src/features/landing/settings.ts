@@ -535,6 +535,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     writes: true,
     keys: [
       { key: "theme", default: "system" },
+      CRASH_REPORTS,
       { key: "notifications", default: "true", meaning: "`true` shows a desktop notification for mentions and direct messages while Chat runs." },
       {
         key: "server",
@@ -548,8 +549,12 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
         holds: "The Soroi server and API token, after you connect. Only you can read it.",
       },
       {
+        paths: ["~/.config/soroi-chat/drafts"],
+        holds: "Your drafts and unsent messages, until you send them. Only you can read it. Signing out removes it.",
+      },
+      {
         paths: ["~/.cache/soroi-chat/"],
-        holds: "Pictures, emojis and opened files from the server. Disconnect removes them.",
+        holds: "Pictures, emojis and opened files from the server. Signing out removes them.",
       },
     ],
   },

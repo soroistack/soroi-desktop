@@ -2,6 +2,7 @@ pub mod body;
 pub mod channel;
 pub mod composer;
 pub mod connect;
+pub mod list;
 pub mod message;
 pub mod pages;
 pub mod palette;

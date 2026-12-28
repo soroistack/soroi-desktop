@@ -8,6 +8,7 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use base64::Engine;
@@ -22,6 +23,8 @@ use crate::model::random_u64;
 pub enum Event {
     Done(Account),
     Failed(String),
+    /// The sign-out did not reach the server.
+    NotSignedOut,
 }
 
 pub struct Pending {
@@ -89,14 +92,36 @@ fn challenge(verifier: &str) -> String {
     BASE64_URL_SAFE_NO_PAD.encode(Sha256::digest(verifier))
 }
 
-/// Swaps the one-time code for the account.
-fn exchange(server: &str, code: &str, verifier: &str) -> Result<Account, String> {
-    let agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(30)))
+fn agent(timeout: u64) -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(timeout)))
         .http_status_as_error(false)
         .build()
-        .new_agent();
-    let mut resp = agent
+        .new_agent()
+}
+
+/// Deletes the token on the server. True when it is gone.
+fn revoke(a: &Account) -> bool {
+    let sent = agent(5)
+        .post(format!("{}/api/mobile/sign-out", a.server))
+        .header("Authorization", format!("Bearer {}", a.token))
+        .send_empty();
+    sent.is_ok_and(|r| matches!(r.status().as_u16(), 200 | 401))
+}
+
+/// Ends the sign-in on the server too. The token is no longer on this computer, so it tries only now.
+pub fn sign_out(a: Account, ctx: egui::Context, tx: Sender<Event>) -> JoinHandle<()> {
+    std::thread::spawn(move || {
+        if !revoke(&a) && !revoke(&a) {
+            let _ = tx.send(Event::NotSignedOut);
+            ctx.request_repaint();
+        }
+    })
+}
+
+/// Swaps the one-time code for the account.
+fn exchange(server: &str, code: &str, verifier: &str) -> Result<Account, String> {
+    let mut resp = agent(30)
         .post(format!("{server}/api/mobile/token"))
         .header("Content-Type", "application/json")
         .send(json!({ "code": code, "verifier": verifier }).to_string())
@@ -209,6 +234,8 @@ pub fn percent_decode(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::mpsc::Receiver;
+
     use super::*;
 
     #[test]
@@ -217,26 +244,32 @@ mod tests {
         assert_eq!(percent_decode("50%"), "50%");
     }
 
-    /// Calls the app like the browser does, with a server that answers the exchange with `answer`.
-    /// Gives the event and the request the server got.
-    fn callback(path: &str, answer: &str) -> (Option<Event>, String) {
+    /// A server that gives one answer. Gives its address and the request it gets.
+    fn serve(status: &str, answer: &str, end: &'static str) -> (String, Receiver<String>) {
         let server = TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}", server.local_addr().unwrap());
         let answer = format!(
-            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
+            "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
             answer.len()
         );
         let (tx, got) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let (mut s, _) = server.accept().unwrap();
             let (mut request, mut buf) = (String::new(), [0u8; 4096]);
-            while !request.ends_with('}') {
+            while !request.ends_with(end) {
                 let n = s.read(&mut buf).unwrap();
                 request.push_str(&String::from_utf8_lossy(&buf[..n]));
             }
             s.write_all(answer.as_bytes()).unwrap();
             tx.send(request).unwrap();
         });
+        (base, got)
+    }
+
+    /// Calls the app like the browser does, with a server that answers the exchange with `answer`.
+    /// Gives the event and the request the server got.
+    fn callback(path: &str, answer: &str) -> (Option<Event>, String) {
+        let (base, got) = serve("200 OK", answer, "}");
         let app = TcpListener::bind("127.0.0.1:0").unwrap();
         let mut browser = TcpStream::connect(app.local_addr().unwrap()).unwrap();
         write!(browser, "GET {path} HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
@@ -271,6 +304,26 @@ mod tests {
             r#"{"error":"This sign-in expired."}"#,
         );
         assert!(matches!(event, Some(Event::Failed(e)) if e == "This sign-in expired."));
+    }
+
+    #[test]
+    fn signing_out_deletes_the_token_on_the_server() {
+        let run = |status: &str| {
+            let (server, got) = serve(status, "{}", "\r\n\r\n");
+            let account = Account {
+                server,
+                token: "ch_1".into(),
+                ..Default::default()
+            };
+            let (tx, events) = std::sync::mpsc::channel();
+            sign_out(account, egui::Context::default(), tx).join().unwrap();
+            (got.recv().unwrap().to_lowercase(), events.try_recv().is_ok())
+        };
+        let (request, failed) = run("200 OK");
+        assert!(request.starts_with("post /api/mobile/sign-out ") && request.contains("authorization: bearer ch_1"));
+        assert!(!failed);
+        assert!(!run("401 Unauthorized").1, "the token was gone already");
+        assert!(run("500 Internal Server Error").1, "the person hears about it");
     }
 
     #[test]

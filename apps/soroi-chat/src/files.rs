@@ -104,7 +104,7 @@ pub fn launch(what: &OsStr) -> Result<(), String> {
 }
 
 /// Writes a file that only this user can read, in a folder that only this user can open.
-fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
         #[cfg(unix)]
@@ -113,7 +113,11 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
             std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
         }
     }
-    std::fs::write(path, bytes)
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
+    std::io::Write::write_all(&mut opts.open(path)?, bytes)
 }
 
 /// A name with no folders in it and no leading dots.

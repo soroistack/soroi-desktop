@@ -3,6 +3,8 @@
 
 use std::path::PathBuf;
 
+use crate::files::write_private;
+
 pub const DEFAULT_SERVER: &str = "https://chat.soroi.dev";
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -57,23 +59,10 @@ impl Account {
 
     pub fn save(&self) -> Result<(), String> {
         let p = path().ok_or("No config folder.")?;
-        if let Some(dir) = p.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        }
-        let mut opts = std::fs::OpenOptions::new();
-        opts.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            opts.mode(0o600);
-        }
-        use std::io::Write;
-        opts.open(&p)
-            .and_then(|mut f| f.write_all(self.serialize().as_bytes()))
-            .map_err(|e| e.to_string())
+        write_private(&p, self.serialize().as_bytes()).map_err(|e| e.to_string())
     }
 
-    /// Forgets the token on this computer. The server keeps it until it expires or is revoked.
+    /// Forgets the token on this computer. `signin::sign_out` deletes it on the server.
     pub fn forget() {
         if let Some(p) = path() {
             let _ = std::fs::remove_file(p);

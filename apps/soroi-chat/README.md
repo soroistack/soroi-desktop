@@ -17,6 +17,9 @@ chats live on the server, so Chat needs a Soroi account and a connection.
   open in their own app when the content is what the name says. All other files go to Downloads and do not open.
 - **Live**: messages, edits, reactions and unread counts change at once. A message you send without a connection
   goes out when it is back.
+- **Drafts**: closing the app keeps your drafts and unsent messages in `~/.config/soroi-chat/drafts`. The next start
+  brings them back and sends what was not sent.
+- **Fast**: only the messages on screen are laid out and drawn. Older ones load page by page when you scroll up.
 - **Notifications**: for mentions and direct messages, while Chat runs. A click opens the channel. Turn them off in
   Settings.
 
@@ -38,8 +41,9 @@ chats live on the server, so Chat needs a Soroi account and a connection.
 **Connect to Soroi** listens on a random port of `127.0.0.1` and opens `<server>/desktop` in the browser. There you
 confirm, and Soroi Chat makes an API token (`ch_…`) for your current workspace, valid for 365 days. The browser
 hands the app a one-time code, and the app swaps it for the token (PKCE). The token stays in
-`~/.config/soroi-chat/account`, readable only by you. **Disconnect** forgets the token and removes the saved pictures
-and files in `~/.cache/soroi-chat/`. The token itself works until you delete it in your Soroi account.
+`~/.config/soroi-chat/account`, readable only by you. **Sign out** in Settings deletes the token on the server, and removes it, your drafts and the
+saved pictures and files in `~/.cache/soroi-chat/` from this computer. Without a connection Chat asks you to revoke
+the token on the Security page of your Soroi account.
 
 The default server is `https://chat.soroi.dev`. Change it on the first screen, with `--server`, or with
 `SOROI_CHAT_URL`. Local development: `http://chat.soroi.localhost:3205`.
