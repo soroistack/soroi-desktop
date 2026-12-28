@@ -1929,7 +1929,7 @@
       "changes": [
         {
           "kind": "new",
-          "text": "Skip sponsors and replace clickbait titles on YouTube in Rove"
+          "text": "Skip sponsors and replace clickbait titles on youtube in Rove"
         }
       ]
     },
@@ -2194,6 +2194,16 @@
     }
   ],
   "soroi-dispatch": [
+    {
+      "version": "0.38.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Filter the Dispatch board from a search field at the top"
+        }
+      ]
+    },
     {
       "version": "0.37.0",
       "date": "2026-12-28",
