@@ -17,7 +17,7 @@ left, the folder in the middle, a preview and the details of what you select on 
   through the grid. Burrow remembers the view you used last.
 - **Safe changes.** Delete moves to the freedesktop trash, the same one your other file managers use,
   and `Ctrl+Z` puts it back. Copies never overwrite: a taken name gets ` (copy)`.
-- **Clean Downloads.** Turn on "Clean up Downloads folder only" in Settings (the gear), and each time
+- **Clean Downloads.** Turn on "Clean up Downloads folder" in Settings (the gear), and each time
   Burrow opens it moves what did not change for 30 days from your Downloads folder to the trash. It never
   cleans any other folder. A folder in Downloads stays while anything in it is newer, and hidden items stay
   too. `Ctrl+Z` puts everything back.

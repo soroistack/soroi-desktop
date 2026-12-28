@@ -35,6 +35,8 @@ pub const FIND_ID: &str = "burrow-find";
 pub const PATH_ID: &str = "burrow-path";
 pub const RENAME_ID: &str = "burrow-rename";
 
+const MENU_W: f32 = 356.0;
+
 #[derive(Default)]
 pub struct Options {
     pub screenshot: Option<PathBuf>,
@@ -1714,7 +1716,7 @@ impl App {
                 parts::float_frame(t).inner_margin(Margin::same(6)).show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
                     let p = ui.painter().clone();
-                    let (head, _) = ui.allocate_exact_size(vec2(300.0, 30.0), Sense::hover());
+                    let (head, _) = ui.allocate_exact_size(vec2(MENU_W, 30.0), Sense::hover());
                     parts::text(&p, head.left_center() + vec2(10.0, 0.0), Align2::LEFT_CENTER, "Theme", W::SemiBold, 13.0, t.text);
                     let note = if detected {
                         format!("{}, from GTK", system.label())
@@ -1724,7 +1726,7 @@ impl App {
                     if theme_row(ui, t, &system.theme(), "System", &note, current == Choice::System).clicked() {
                         pick = Some(Choice::System);
                     }
-                    let (sep, _) = ui.allocate_exact_size(vec2(300.0, 9.0), Sense::hover());
+                    let (sep, _) = ui.allocate_exact_size(vec2(MENU_W, 9.0), Sense::hover());
                     p.hline(sep.x_range().shrink(8.0), sep.center().y, Stroke::new(1.0, t.hl_med));
                     for palette in Palette::ALL {
                         let note = if palette.theme().dark { "Dark" } else { "Light" };
@@ -1734,17 +1736,17 @@ impl App {
                     }
                     // Soroi Files mounts through GVfs, which is Linux only.
                     if cfg!(target_os = "linux") {
-                        let (sep, _) = ui.allocate_exact_size(vec2(300.0, 9.0), Sense::hover());
+                        let (sep, _) = ui.allocate_exact_size(vec2(MENU_W, 9.0), Sense::hover());
                         p.hline(sep.x_range().shrink(8.0), sep.center().y, Stroke::new(1.0, t.hl_med));
-                        soroi_act = views::soroi::settings_row(ui, t, &self.net, 300.0);
+                        soroi_act = views::soroi::settings_row(ui, t, &self.net, MENU_W);
                     }
-                    let (sep, _) = ui.allocate_exact_size(vec2(300.0, 9.0), Sense::hover());
+                    let (sep, _) = ui.allocate_exact_size(vec2(MENU_W, 9.0), Sense::hover());
                     p.hline(sep.x_range().shrink(8.0), sep.center().y, Stroke::new(1.0, t.hl_med));
                     if has_downloads {
-                        let note = format!("Items unchanged for {} days go to the trash", trash::OLD_DAYS);
-                        clean_toggled = soroi_desktop_report::switch_row(ui, t, &mut clean, "Clean up Downloads folder only", &note, 300.0);
+                        let note = format!("Unchanged items in Downloads go to trash after {} days", trash::OLD_DAYS);
+                        clean_toggled = soroi_desktop_report::switch_row(ui, t, &mut clean, "Clean up Downloads folder", &note, MENU_W);
                     }
-                    reports = soroi_desktop_report::rows(ui, t, &mut crash, 300.0);
+                    reports = soroi_desktop_report::rows(ui, t, &mut crash, MENU_W);
                 });
             });
         if let Some(c) = pick {
@@ -2039,7 +2041,7 @@ fn fallback(ctx: &egui::Context) -> Palette {
 }
 
 fn theme_row(ui: &mut Ui, t: &Theme, swatch: &Theme, label: &str, note: &str, on: bool) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(300.0, 40.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(MENU_W, 40.0), Sense::click());
     let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
     let p = ui.painter();
     if on {
