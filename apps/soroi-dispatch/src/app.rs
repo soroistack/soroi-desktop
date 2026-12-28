@@ -113,14 +113,15 @@ pub struct SkillMenu {
     pub selected: usize,
 }
 
-/// The search view while it is open.
+/// The search field above the board while it is open.
 pub struct SearchForm {
     pub query: String,
-    /// The hits for `found_for`.
-    pub hits: Vec<crate::search::Hit>,
-    found_for: Option<String>,
-    pub row: usize,
-    pub focus: bool,
+    /// The hits for `found_for`, by task.
+    hits: HashMap<u64, crate::search::Hit>,
+    /// The query and the number of tasks at the last search.
+    found_for: (String, usize),
+    /// The card selected before the search, to go back to.
+    was: Option<u64>,
 }
 
 pub struct Rename {
@@ -698,13 +699,28 @@ impl App {
 
     /// The cards of one column, top first. The order changes only when a card comes or goes, never
     /// while Claude works: Working and Needs you put the oldest on top, Done the newest.
+    /// The search's hits by task, while its field has words.
+    pub fn hits(&self) -> Option<&HashMap<u64, crate::search::Hit>> {
+        self.search.as_ref().filter(|f| !f.query.trim().is_empty()).map(|f| &f.hits)
+    }
+
+    /// The tasks the board shows: all open ones, or the search's hits, archived ones too.
+    fn shown(&self) -> Vec<&Task> {
+        match self.hits() {
+            Some(hits) => self.board.tasks.iter().filter(|t| hits.contains_key(&t.id)).collect(),
+            None => self.visible(),
+        }
+    }
+
+    /// The cards of one column on the board. Archived hits go under the Done cards.
     pub fn column(&self, c: Column) -> Vec<&Task> {
-        let mut v: Vec<&Task> = self.visible().into_iter().filter(|t| t.column == c).collect();
+        let of = |t: &Task| if t.archived { Column::Done } else { t.column };
+        let mut v: Vec<&Task> = self.shown().into_iter().filter(|t| of(t) == c).collect();
         match c {
             Column::Working => v.sort_by_key(|t| (t.entered, t.id)),
             // The newest card on top, so a task that just needs you is the first you see.
             Column::NeedsYou | Column::Done => {
-                v.sort_by_key(|t| (std::cmp::Reverse(t.entered), std::cmp::Reverse(t.id)))
+                v.sort_by_key(|t| (t.archived, std::cmp::Reverse(t.entered), std::cmp::Reverse(t.id)))
             }
         }
         v
@@ -723,7 +739,12 @@ impl App {
 
     /// The columns that show cards. The live graph takes the place of the Done cards.
     fn card_columns(&self) -> &'static [Column] {
-        if self.settings.done_graph { &[Column::Working, Column::NeedsYou] } else { &Column::ALL }
+        if self.graph_on() { &[Column::Working, Column::NeedsYou] } else { &Column::ALL }
+    }
+
+    /// A search shows the Done cards in place of the live graph.
+    pub fn graph_on(&self) -> bool {
+        self.settings.done_graph && self.hits().is_none()
     }
 
     /// Keeps the graph going on every screen, once the board has shown it.
@@ -813,7 +834,7 @@ impl App {
                 self.last_in.insert(was, n);
             }
             // The live graph has no done cards, so the selection stays with the cards you can see.
-            if now == Column::Done && self.settings.done_graph {
+            if now == Column::Done && self.graph_on() {
                 let first = || self.card_columns().iter().rev().find_map(|c| self.column(*c).first().map(|t| t.id));
                 if let Some(n) = next.or_else(first) {
                     self.selected = Some(n);
@@ -880,6 +901,8 @@ impl App {
         task.account = f.account.clone();
         self.board.tasks.push(task);
         self.new = None;
+        // The new card may not match the search.
+        self.search = None;
         self.selected = Some(id);
         self.scroll_to_selected = true;
         self.dirty = true;
@@ -1594,7 +1617,7 @@ impl App {
         col.get(row + 1)
             .or(row.checked_sub(1).and_then(|r| col.get(r)))
             .map(|t| t.id)
-            .or_else(|| self.visible().into_iter().find(|t| t.id != id).map(|t| t.id))
+            .or_else(|| self.shown().into_iter().find(|t| t.id != id).map(|t| t.id))
     }
 
     /// Stops the Claude Code background job that holds the task's session, then sends your last
@@ -1765,8 +1788,9 @@ impl App {
         self.ctx.request_repaint_after(Duration::from_secs(61));
         let now = format::now();
         let next = self
-            .column(Column::Done)
+            .visible()
             .into_iter()
+            .filter(|t| t.column == Column::Done)
             // A card whose issue is still open stays, or nothing would remind you of it.
             .filter(|t| t.ticket_failed().is_none())
             .filter(|t| now - t.entered >= i64::from(days) * 86_400 && !self.in_turn(t.id))
@@ -2512,10 +2536,6 @@ impl App {
             self.focus_reply |= in_task && self.agents_form.is_none();
             return;
         }
-        if self.search.is_some() {
-            self.search_keys(ctx, in_task);
-            return;
-        }
         if self.screen == Screen::Stats && self.rename.is_none() && self.new.is_none() {
             self.stats_keys(ctx);
             return;
@@ -2579,7 +2599,7 @@ impl App {
                 return;
             }
             if take(ctx, K::F, Modifiers::COMMAND) {
-                self.open_search();
+                self.open_search(ctx);
                 return;
             }
             // The reply box usually has the cursor, so the card keys need Ctrl here.
@@ -2604,15 +2624,23 @@ impl App {
             drop_text(ctx);
             return;
         }
-        // The board has no text field. A widget with focus would make every board key look like typing.
+        if self.search.is_some() && ctx.memory(|m| m.has_focus(views::search::field_id())) {
+            self.search_keys(ctx);
+            return;
+        }
+        // The board has no other text field. A widget with focus would make every board key look like typing.
         if typing {
             ctx.memory_mut(|m| m.stop_text_input());
+        }
+        // egui takes the focus off the search field on Esc, so this also closes it while you type.
+        if self.search.is_some() && take(ctx, K::Escape, Modifiers::NONE) {
+            self.close_search();
         }
         if take(ctx, K::C, Modifiers::NONE) {
             self.open_new();
         }
         if take(ctx, K::Slash, Modifiers::NONE) || take(ctx, K::F, Modifiers::COMMAND) {
-            self.open_search();
+            self.open_search(ctx);
             return;
         }
         if take(ctx, K::U, Modifiers::SHIFT) {
@@ -2631,7 +2659,7 @@ impl App {
         if take(ctx, K::M, Modifiers::NONE) || take(ctx, K::M, Modifiers::COMMAND) {
             self.open_mcp(None);
         }
-        if take(ctx, K::V, Modifiers::NONE) {
+        if self.hits().is_none() && take(ctx, K::V, Modifiers::NONE) {
             self.toggle_graph();
         }
         if let Some(p) = page_key(ctx) {
@@ -2643,6 +2671,7 @@ impl App {
                     self.selected = Some(n);
                     self.scroll_to_selected = true;
                 }
+                None if self.hits().is_some() => self.say("No match needs you"),
                 None => self.say("Nothing needs you"),
             }
         }
@@ -2653,7 +2682,10 @@ impl App {
             {
                 self.open(id);
             }
-            self.card_keys(ctx, id, true, None);
+            // An archived card only opens. That puts it back on the board first.
+            if self.task(id).is_some_and(|t| !t.archived) {
+                self.card_keys(ctx, id, true, None);
+            }
             if self.task(id).is_some_and(|t| t.ask.is_some()) {
                 let next = self.next_needing_you();
                 self.answer_keys(ctx, id);
@@ -2920,62 +2952,95 @@ impl App {
         }
     }
 
-    pub fn open_search(&mut self) {
-        self.search = Some(SearchForm { query: String::new(), hits: Vec::new(), found_for: None, row: 0, focus: true });
+    /// Opens the search field above the board. An open one gets the cursor back, with its words selected.
+    fn open_search(&mut self, ctx: &egui::Context) {
+        self.screen = Screen::Board;
+        let was = self.selected;
+        let f = self.search.get_or_insert_with(|| SearchForm {
+            query: String::new(),
+            hits: HashMap::new(),
+            found_for: (String::new(), 0),
+            was,
+        });
+        let field = views::search::field_id();
+        let end = egui::text::CCursor::new(f.query.chars().count());
+        let mut state = egui::TextEdit::load_state(ctx, field).unwrap_or_default();
+        state.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(0), end)));
+        state.store(ctx, field);
+        // The field needs the focus before it draws, or egui drops the selection. So the "/" must not reach it.
+        ctx.memory_mut(|m| m.request_focus(field));
+        drop_text(ctx);
     }
 
-    /// Finds the hits again when the query changed since the last search.
+    fn close_search(&mut self) {
+        let Some(f) = self.search.take() else { return };
+        self.back_on_board(f.was);
+    }
+
+    /// Selects `was` when the board does not show the selected card.
+    fn back_on_board(&mut self, was: Option<u64>) {
+        if self.selected.and_then(|id| self.place(id)).is_none() {
+            self.selected = was;
+        }
+        self.scroll_to_selected = true;
+    }
+
+    /// Finds the hits again when the query or the number of tasks changed. New words select the best hit.
     pub fn refresh_search(&mut self) {
         let Some(f) = &mut self.search else { return };
-        if f.found_for.as_deref() == Some(f.query.as_str()) {
+        let now = (f.query.trim().to_string(), self.board.tasks.len());
+        if f.found_for == now {
             return;
         }
-        f.hits = crate::search::find(&self.board.tasks, &f.query);
-        f.found_for = Some(f.query.clone());
-        f.row = 0;
-    }
-
-    fn search_keys(&mut self, ctx: &egui::Context, in_task: bool) {
-        let Some(f) = &mut self.search else { return };
-        let n = f.hits.len();
-        if take(ctx, K::Escape, Modifiers::NONE) {
-            self.search = None;
-            self.focus_reply |= in_task;
-        } else if take(ctx, K::Enter, Modifiers::NONE) {
-            if let Some(id) = f.hits.get(f.row).map(|h| h.id) {
-                self.open_hit(id);
-            }
-        } else if n > 0 {
-            for (k, m, d) in [
-                (K::ArrowDown, Modifiers::NONE, 1),
-                (K::ArrowUp, Modifiers::NONE, n - 1),
-                (K::Tab, Modifiers::NONE, 1),
-                (K::Tab, Modifiers::SHIFT, n - 1),
-            ] {
-                if take(ctx, k, m) {
-                    f.row = (f.row + d) % n;
-                }
-            }
+        let typed = f.found_for.0 != now.0;
+        let none = now.0.is_empty();
+        let hits = if none { Vec::new() } else { crate::search::find(&self.board.tasks, &now.0) };
+        let (best, was) = (hits.first().map(|h| h.id), f.was);
+        f.hits = hits.into_iter().map(|h| (h.id, h)).collect();
+        f.found_for = now;
+        if typed && none {
+            self.back_on_board(was);
+        } else if typed {
+            self.selected = best;
+            self.scroll_to_selected = true;
         }
-        // egui turns Tab into a focus move at frame start. Keep the cursor in the field.
-        ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
     }
 
-    /// Opens a task from search. An archived one comes back to the board, on top of its column.
-    pub fn open_hit(&mut self, id: u64) {
-        self.search = None;
-        let Some(t) = self.task_mut(id) else { return };
-        if t.archived {
+    /// Keys while the search field has the cursor. The rest of them go into the field.
+    fn search_keys(&mut self, ctx: &egui::Context) {
+        let step = if take(ctx, K::ArrowDown, Modifiers::NONE) {
+            Some(1)
+        } else if take(ctx, K::ArrowUp, Modifiers::NONE) {
+            Some(-1)
+        } else if take(ctx, K::Tab, Modifiers::NONE) || take(ctx, K::Tab, Modifiers::SHIFT) {
+            // egui turns Tab into a focus move at frame start.
+            ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+            Some(0)
+        } else {
+            None
+        };
+        let enter = take(ctx, K::Enter, Modifiers::NONE);
+        if step.is_none() && !enter {
+            return;
+        }
+        ctx.memory_mut(|m| m.surrender_focus(views::search::field_id()));
+        if let Some(d) = step.filter(|d| *d != 0) {
+            self.move_selection(0, d);
+        }
+        if let Some(id) = self.selected.filter(|_| enter) {
+            self.open(id);
+        }
+    }
+
+    /// Opens a task. An archived one comes back to the board, on top of its column.
+    pub fn open(&mut self, id: u64) {
+        if let Some(t) = self.task_mut(id).filter(|t| t.archived) {
             t.archived = false;
             // The column entry time also restarts the Done cleanup clock, so the card is not swept at once.
             t.entered = format::now();
             self.dirty = true;
             self.say("Back on the board from the archive");
         }
-        self.open(id);
-    }
-
-    pub fn open(&mut self, id: u64) {
         self.selected = Some(id);
         (self.log_follow, self.log_scroll) = (true, None);
         // A height no transcript has, so the new task's view starts at its end.
@@ -3400,9 +3465,6 @@ impl eframe::App for App {
         }
         if self.rename.is_some() {
             views::rename::show(&ctx, &t, self);
-        }
-        if self.search.is_some() {
-            views::search::show(&ctx, &t, self);
         }
         if self.settings_form.is_some() {
             views::settings::show(&ctx, &t, self);

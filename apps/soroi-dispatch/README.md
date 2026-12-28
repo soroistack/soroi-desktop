@@ -27,9 +27,10 @@ and says in one line what it needs from you. Keyboard only.
   its description, like in Claude Code. `Tab` puts it in the box, `Enter` sends it (or puts it in the
   box when it takes arguments), `Esc` closes the list. Dispatch asks Claude Code for the list of the
   task's login and folder, without a model call.
-- **Search**: `/` on the board (`Ctrl+F` anywhere) finds tasks by words in the title, ticket,
-  folder, first message or chat, archived ones too. Tasks with all words in one place come first.
-  `Enter` opens one; an archived task comes back to the board.
+- **Search**: `/` on the board (`Ctrl+F` anywhere) opens a field at the top. The board then shows
+  only the cards with these words in the title, ticket, folder, first message or chat. Archived ones
+  show under Done. The best match is selected: `Enter` opens it, an archived task comes back to the
+  board. The arrows go from the field to the cards, `Esc` closes the search.
 - **Your subscription**: Dispatch runs the `claude` program, so it uses your own Claude Code
   login, settings, CLAUDE.md files, MCP servers and hooks. It needs no API key. The top bar
   shows how much of your 5-hour and 7-day limits you have used.
