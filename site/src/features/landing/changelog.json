@@ -1095,6 +1095,50 @@
       ]
     }
   ],
+  "jukebox": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Package Jukebox and add it to the site"
+        },
+        {
+          "kind": "fix",
+          "text": "Find a mix for songs with guests and make new song search clear"
+        },
+        {
+          "kind": "new",
+          "text": "Count playlist songs in the mixes"
+        },
+        {
+          "kind": "new",
+          "text": "Add mixes with scores, similar songs and direct sound controls"
+        },
+        {
+          "kind": "new",
+          "text": "Play on this computer without the spotify app"
+        },
+        {
+          "kind": "fix",
+          "text": "Show whole theme names in narrow Jukebox windows"
+        },
+        {
+          "kind": "new",
+          "text": "Guide the first Jukebox start to a client id"
+        },
+        {
+          "kind": "new",
+          "text": "Add a home page to Jukebox"
+        },
+        {
+          "kind": "new",
+          "text": "Rename bandstand to Jukebox and color the now playing page"
+        }
+      ]
+    }
+  ],
   "latch": [
     {
       "version": "0.3.1",
