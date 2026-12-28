@@ -284,16 +284,22 @@ fn card_list(ui: &mut Ui, t: &Theme, app: &App, cards: &[&Task]) -> (Option<u64>
     (clicked, opened)
 }
 
+fn context_label(task: &Task) -> String {
+    match task.context_share() {
+        Some(share) => format!("{}%", (share * 100.0).round() as u32),
+        None => format::tokens(task.context),
+    }
+}
+
 /// A small ring that fills with Claude's context, and its percent. Only the token count while
 /// the window is not known. Returns where it starts.
 fn context(p: &eframe::egui::Painter, t: &Theme, task: &Task, right_center: eframe::egui::Pos2) -> f32 {
+    let label = context_label(task);
     let Some(share) = task.context_share() else {
-        let s = format::tokens(task.context);
-        return parts::text(p, right_center, Align2::RIGHT_CENTER, &s, W::MonoMedium, 11.0, t.muted).min.x;
+        return parts::text(p, right_center, Align2::RIGHT_CENTER, &label, W::MonoMedium, 11.0, t.muted).min.x;
     };
-    let pct = format!("{}%", (share * 100.0).round() as u32);
     let c = if share >= 0.5 { super::context_color(t, share) } else { t.muted };
-    let pr = parts::text(p, right_center, Align2::RIGHT_CENTER, &pct, W::MonoMedium, 11.0, c);
+    let pr = parts::text(p, right_center, Align2::RIGHT_CENTER, &label, W::MonoMedium, 11.0, c);
     let center = pos2(pr.min.x - 9.0, right_center.y);
     p.circle_stroke(center, 4.5, (1.5, t.hl_med));
     let turn = share.clamp(0.0, 1.0) * std::f32::consts::TAU;
@@ -412,73 +418,56 @@ fn card(
     let age = format::ago(task.updated, now);
     let ar = parts::text(&p, pos2(right, y + 7.0), Align2::RIGHT_CENTER, &age, W::Medium, 11.0, t.muted);
     right = ar.min.x - 8.0;
-    if task.context > 0 {
+    let mut tags: Vec<(String, eframe::egui::Color32)> = Vec::new();
+    if task.archived {
+        tags.push(("archived".into(), t.subtle));
+    } else if task.column == Column::NeedsYou
+        && matches!(task.need, Need::Ready | Need::Unmerged | Need::Unreleased | Need::Review)
+    {
+        tags.push((task.need.label().to_lowercase(), color));
+    }
+    if task.cleanup {
+        tags.push(("cleanup".into(), t.subtle));
+    }
+    let agents = task.running_agents();
+    if agents > 0 {
+        tags.push((if agents == 1 { "1 agent".into() } else { format!("{agents} agents") }, t.iris));
+    }
+    if task.need == Need::Failed || issue.is_some() {
+        tags.push(("failed".into(), t.love));
+    }
+    // A narrow card has no room for every label. The state and the ticket stay, the login goes first.
+    let width = |s: &str, w: W| parts::text_size(&p, s, w, 11.0).x + 8.0;
+    let mut free = right - x - tags.iter().map(|(s, _)| width(s, W::SemiBold)).sum::<f32>();
+    if !task.ticket.is_empty() {
+        free -= width(&task.ticket, W::MonoMedium);
+    }
+    let mut fits = |w: f32| {
+        let ok = w <= free;
+        if ok {
+            free -= w;
+        }
+        ok
+    };
+    let preview = !task.previews.is_empty() && fits(width("preview", W::SemiBold));
+    let show_context = task.context > 0 && fits(width(&context_label(task), W::MonoMedium) + 14.0);
+    let login = login.filter(|name| fits(width(name, W::MonoMedium)));
+    if show_context {
         right = context(&p, t, task, pos2(right, y + 7.0)) - 8.0;
     }
-    if !task.previews.is_empty() {
-        let pr = parts::text(
-            &p,
-            pos2(right, y + 7.0),
-            Align2::RIGHT_CENTER,
-            "preview",
-            W::SemiBold,
-            11.0,
-            t.readable(t.iris, fill),
-        );
+    if preview {
+        let c = t.readable(t.iris, fill);
+        let pr = parts::text(&p, pos2(right, y + 7.0), Align2::RIGHT_CENTER, "preview", W::SemiBold, 11.0, c);
         right = pr.min.x - 8.0;
     }
     if let Some(name) = login {
         let lr = parts::text(&p, pos2(right, y + 7.0), Align2::RIGHT_CENTER, name, W::MonoMedium, 11.0, t.subtle);
         right = lr.min.x - 8.0;
     }
-    if task.archived {
-        let c = t.readable(t.subtle, fill);
-        let ar = parts::text(&p, pos2(right, y + 7.0), Align2::RIGHT_CENTER, "archived", W::SemiBold, 11.0, c);
-        right = ar.min.x - 8.0;
-    } else if task.column == Column::NeedsYou
-        && matches!(task.need, Need::Ready | Need::Unmerged | Need::Unreleased | Need::Review)
-    {
-        let fr = parts::text(
-            &p,
-            pos2(right, y + 7.0),
-            Align2::RIGHT_CENTER,
-            &task.need.label().to_lowercase(),
-            W::SemiBold,
-            11.0,
-            t.readable(color, fill),
-        );
-        right = fr.min.x - 8.0;
-    }
-    if task.cleanup {
-        let cr = parts::text(
-            &p,
-            pos2(right, y + 7.0),
-            Align2::RIGHT_CENTER,
-            "cleanup",
-            W::SemiBold,
-            11.0,
-            t.readable(t.subtle, fill),
-        );
-        right = cr.min.x - 8.0;
-    }
-    let agents = task.running_agents();
-    if agents > 0 {
-        let label = if agents == 1 { "1 agent".to_string() } else { format!("{agents} agents") };
-        let c = t.readable(t.iris, fill);
-        let ar = parts::text(&p, pos2(right, y + 7.0), Align2::RIGHT_CENTER, &label, W::SemiBold, 11.0, c);
-        right = ar.min.x - 8.0;
-    }
-    if task.need == Need::Failed || issue.is_some() {
-        let fr = parts::text(
-            &p,
-            pos2(right, y + 7.0),
-            Align2::RIGHT_CENTER,
-            "failed",
-            W::SemiBold,
-            11.0,
-            t.readable(t.love, fill),
-        );
-        right = fr.min.x - 8.0;
+    for (label, c) in &tags {
+        let c = t.readable(*c, fill);
+        let tr = parts::text(&p, pos2(right, y + 7.0), Align2::RIGHT_CENTER, label, W::SemiBold, 11.0, c);
+        right = tr.min.x - 8.0;
     }
     // The ticket id Claude found for the task, like KAA-50. Only a hint: it may live in any tracker.
     let mut left = x;
