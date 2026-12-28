@@ -41,9 +41,11 @@ Any app that supports MCP can use Rove. In `rove://settings`, "Connect an AI app
 text for the MCP settings of another app. When the app starts, the settings show it as connected, and "Disconnect" cuts it
 off at once. Each app has its own key. To start the server yourself, run `rove mcp --key KEY`.
 
-Tools: `tabs`, `open_tab`, `close_tab`, `navigate`, `snapshot`, `click`, `type`, `link`, `console`, `network`.
+Tools: `tabs`, `open_tab`, `close_tab`, `navigate`, `snapshot`, `click`, `type`, `scroll`, `hover`, `press`, `screenshot`,
+`link`, `console`, `network`.
 `open_tab` gives the page as short text, with an id for each link, button and field, and `click` and `type` give what
-changed. Menus are one line, and long pages are cut: `snapshot` gives the rest. AI apps work in the background and
+changed. Menus are one line, and long pages are cut: `snapshot` gives the rest. `scroll` is for lists that load more at the end,
+and `screenshot` for charts, maps and photos. AI apps work in the background and
 the tab you look at stays on the screen, but a link that a site opens in a new tab comes to the front.
 
 `link` makes a link that you can open later, like `http://localhost:3000/orders#rove=9ceb44f0e959c4a2`. The app chooses what
@@ -62,6 +64,9 @@ What limits it:
 - It cannot see private windows, and it cannot go past the warning about a wrong certificate.
 - Values of password, card and one-time-code fields are left out, also when the page shows them somewhere else
   or turns the field into plain text. A password that a site prints on its *next* page is not recognized.
+- A picture shows these fields as dots and leaves out frames from other sites. When the page shows such a value somewhere
+  else, there is no picture.
+- It cannot copy or paste, because your clipboard can hold a password.
 - A link sets cookies and storage of its own site only.
 - It cannot run its own scripts. While it works in a tab, downloads and file uploads are refused, and page dialogs get
   the answer "Cancel". It can open pages on this computer, such as your dev servers.

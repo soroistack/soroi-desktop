@@ -64,7 +64,12 @@ fn answer(msg: &Value, call: impl Fn(&str, &Value) -> Result<String, String>) ->
             let result = call(params["name"].as_str().unwrap_or_default(), &params["arguments"]);
             let is_error = result.is_err();
             let text = result.unwrap_or_else(|e| e);
-            json!({ "content": [{ "type": "text", "text": text }], "isError": is_error })
+            let content = if params["name"] == "screenshot" && !is_error {
+                json!({ "type": "image", "data": text, "mimeType": "image/jpeg" })
+            } else {
+                json!({ "type": "text", "text": text })
+            };
+            json!({ "content": [content], "isError": is_error })
         }
         m => {
             let error = json!({ "code": -32601, "message": format!("unknown method {m}") });

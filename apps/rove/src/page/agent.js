@@ -22,12 +22,15 @@
 
   // Removes the values of secret fields from any text, also when the page prints them somewhere else.
   const secrets = new Set();
-  function collectSecrets(root) {
-    for (const el of root.querySelectorAll("input,textarea")) if (el.value.length > 3 && isSecret(el)) secrets.add(el.value);
+  function* elements(root) {
     for (const el of root.querySelectorAll("*")) {
+      yield el;
       const inner = el.shadowRoot ?? (el.tagName === "IFRAME" && el.contentDocument);
-      if (inner) collectSecrets(inner);
+      if (inner) yield* elements(inner);
     }
+  }
+  function collectSecrets() {
+    for (const el of elements(document)) if (el.value?.length > 3 && isSecret(el)) secrets.add(el.value);
   }
   // Keeps a password that a script moves or removes later.
   document.addEventListener("change", (e) => {
@@ -35,7 +38,7 @@
     if (el.value?.length > 3 && isSecret(el)) secrets.add(el.value);
   }, true);
   function scrub(text) {
-    collectSecrets(document);
+    collectSecrets();
     for (const s of [...secrets].sort((a, b) => b.length - a.length)) text = text.replaceAll(s, "[hidden]").replaceAll(encodeURIComponent(s), "[hidden]");
     return text;
   }
@@ -338,7 +341,11 @@
 
   // What the page had before a click, so the answer has only what is new.
   let before;
-  const remember = () => (before = { address: address(), lines: new Set(lines().map((line) => line.text)) });
+  let scrolled;
+  function remember() {
+    scrolled = undefined;
+    before = { address: address(), lines: new Set(lines().map((line) => line.text)) };
+  }
 
   function changes() {
     const now = lines().map((line) => line.text);
@@ -381,19 +388,22 @@
     return { host, arrow, label, x: innerWidth / 2, y: innerHeight / 2, timer: 0 };
   }
 
+  function centerOf(el) {
+    let box = el.getBoundingClientRect();
+    let [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    for (let frame = el.ownerDocument.defaultView.frameElement; frame; frame = frame.ownerDocument.defaultView.frameElement) {
+      box = frame.getBoundingClientRect();
+      x += box.x;
+      y += box.y;
+    }
+    return { x, y };
+  }
+
   async function show(text, el) {
     if (document.visibilityState !== "visible") return;
     cursor ??= makeCursor();
     const { host, label, x, y } = cursor;
-    if (el) {
-      let box = el.getBoundingClientRect();
-      [cursor.x, cursor.y] = [box.x + box.width / 2, box.y + box.height / 2];
-      for (let frame = el.ownerDocument.defaultView.frameElement; frame; frame = frame.ownerDocument.defaultView.frameElement) {
-        box = frame.getBoundingClientRect();
-        cursor.x += box.x;
-        cursor.y += box.y;
-      }
-    }
+    if (el) Object.assign(cursor, centerOf(el));
     label.textContent = text;
     if (!host.isConnected) document.documentElement.append(host);
     // Opened again, it is also over a dialog that the page opened since.
@@ -409,6 +419,36 @@
     await new Promise((done) => setTimeout(done, GLIDE));
     cursor.arrow.animate({ scale: [1, 0.75, 1] }, 200);
   }
+
+  const bring = (el) => el.scrollIntoView({ block: "center", behavior: "instant" });
+
+  function canScroll(el) {
+    if (el.scrollHeight <= el.clientHeight + 1) return false;
+    const { overflowY } = getComputedStyle(el);
+    if (el !== document.scrollingElement) return /auto|scroll/.test(overflowY);
+    return overflowY !== "hidden" && getComputedStyle(document.body).overflowY !== "hidden";
+  }
+
+  // The list around the element. Without one, the page, or in an app with a fixed frame the list in the middle.
+  function scroller(el) {
+    const page = document.scrollingElement;
+    if (!el && canScroll(page)) return page;
+    let at = el ?? document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+    while (at && !canScroll(at)) at = at.parentElement ?? at.getRootNode().host;
+    return at ?? [...elements(document)].filter(canScroll).sort((a, b) => b.clientHeight * b.clientWidth - a.clientHeight * a.clientWidth)[0] ?? page;
+  }
+
+  const newLines = () => lines().map((line) => line.text).filter((line) => !before.lines.has(line));
+  function afterScroll() {
+    const added = newLines();
+    const left = (scrolled.scrollHeight - scrolled.scrollTop - scrolled.clientHeight) / scrolled.clientHeight;
+    const place = left < 0.05 ? "This is the end." : `${left.toFixed(1)} screens are left below.`;
+    [before, scrolled] = [];
+    return `${place}\n${added.length ? `New on the page:\n${cut(added.join("\n"), MAX_SIZE)}` : "Nothing new on the page."}`;
+  }
+
+  // What a picture must not show: secret fields, and frames that the text leaves out too.
+  let covered = [];
 
   const describe = (el) => `${role(el)} "${cut(name(el), 40)}"`;
 
@@ -439,13 +479,67 @@
       return document.readyState === "loading" ? `${text}\n(The page is still loading.)` : text;
     },
 
-    unchanged: () => before?.address === address() && changes() === NOTHING,
+    unchanged: () => (scrolled ? !newLines().length : before?.address === address() && changes() === NOTHING),
 
     // After a click: the new page, or what is new on the old one.
     result() {
+      if (scrolled) return scrub(afterScroll());
       const text = before?.address === address() && changes();
       before = undefined;
       return text ? scrub(text) : rove.snapshot({});
+    },
+
+    async scroll(to, ref) {
+      const el = ref ? find(ref) : undefined;
+      remember();
+      scrolled = scroller(el);
+      if (el && !to) {
+        bring(el);
+        await show("Scrolling", el);
+        return `Scrolled to ${scrub(describe(el))}.`;
+      }
+      const { scrollTop, scrollHeight, clientHeight } = scrolled;
+      const top = { up: scrollTop - clientHeight * 0.9, top: 0, bottom: scrollHeight }[to] ?? scrollTop + clientHeight * 0.9;
+      scrolled.scrollTo({ top, behavior: "instant" });
+      await show("Scrolling");
+      return "Scrolled.";
+    },
+
+    // The browser then moves the mouse to this place.
+    async point(ref) {
+      const el = find(ref);
+      remember();
+      bring(el);
+      await show("Pointing", el);
+      return { ...centerOf(el), text: scrub(describe(el)) };
+    },
+
+    // The browser then presses the key.
+    async focus(ref) {
+      const el = ref ? find(ref) : undefined;
+      remember();
+      if (el) bring(el);
+      await show("Pressing a key", el);
+      el?.focus();
+    },
+
+    async cover() {
+      const text = lines().map((line) => line.text).join("\n");
+      cursor?.host.remove();
+      if (scrub(text) !== text) throw new Error("The page shows a password or a card number, so there is no picture of it.");
+      for (const el of elements(document)) {
+        const rule = isSecret(el) ? ["-webkit-text-security", "disc"] : el.tagName === "IFRAME" && !el.contentDocument && ["visibility", "hidden"];
+        if (!rule) continue;
+        covered.push([el, el.getAttribute("style")]);
+        el.style.setProperty(...rule, "important");
+      }
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      return innerWidth * devicePixelRatio;
+    },
+
+    uncover() {
+      for (const [el, style] of covered) style === null ? el.removeAttribute("style") : el.setAttribute("style", style);
+      covered = [];
     },
 
     async click(ref) {
@@ -453,7 +547,7 @@
       if (el.disabled) throw new Error(`${describe(el)} is disabled.`);
       if (el.type === "file") throw new Error("File uploads are not available to AI apps.");
       remember();
-      el.scrollIntoView({ block: "center", behavior: "instant" });
+      bring(el);
       await show("Clicking", el);
       const box = el.getBoundingClientRect();
       const [clientX, clientY] = [box.x + box.width / 2, box.y + box.height / 2];
@@ -474,7 +568,7 @@
       const el = find(ref);
       if (el.disabled || el.readOnly) throw new Error(`${describe(el)} cannot be edited.`);
       remember();
-      el.scrollIntoView({ block: "center", behavior: "instant" });
+      bring(el);
       await show("Typing", el);
       el.focus();
       if (el.tagName === "SELECT") {

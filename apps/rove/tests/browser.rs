@@ -17,7 +17,7 @@ const KEY: &str = "key-of-the-test";
 const BANNER_TIME: Duration = Duration::from_secs(5);
 
 /// Pages that call `/hit/...` when something happens to them.
-const PAGES: [(&str, &str); 15] = [
+const PAGES: [(&str, &str); 16] = [
     (
         "banner",
         "<div class=cookie-banner style='position:fixed;bottom:0'>We use cookies.
@@ -81,6 +81,13 @@ const PAGES: [(&str, &str); 15] = [
         "<h1>Ice on the strait</h1><button>Share</button><p id=text></p><p>The <a href=/news>timetable of the ferry</a> changed.</p>
         <script>text.textContent = Array.from({ length: 99 }, (_, i) => 'Day ' + i + ' was cold and windy.').join(' ')</script>",
     ),
+    (
+        "feed",
+        "<style>.sub{display:none}nav:hover .sub{display:block}p{height:300px}</style><nav><button>Ships</button><p class=sub>Kihnu Virve</p></nav>
+        <input placeholder=Harbour><div id=list></div><div id=end>.</div><script>let n=0;
+        const more=()=>{for(let i=0;i<9;i++)list.insertAdjacentHTML('beforeend','<p>Trip '+ ++n+'</p>')};more();
+        new IntersectionObserver(([e])=>e.isIntersecting&&setTimeout(more,300)).observe(end)</script>",
+    ),
     ("files", "<a href=/file target=_blank>Price list</a>"),
     (
         "news",
@@ -134,7 +141,8 @@ impl Browser {
         let request = json!({ "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": args } });
         writeln!(mcp.stdin.take().unwrap(), "{request}").unwrap();
         let reply: Value = serde_json::from_slice(&mcp.wait_with_output().unwrap().stdout).unwrap();
-        let text = reply["result"]["content"][0]["text"].as_str().unwrap().to_string();
+        let content = &reply["result"]["content"][0];
+        let text = content["text"].as_str().or(content["data"].as_str()).unwrap().to_string();
         if reply["result"]["isError"] == true { Err(text) } else { Ok(text) }
     }
 
@@ -246,6 +254,16 @@ fn pages_stay_whole_and_ai_apps_stay_in_their_limits() {
         link.contains("[e2 timetable of the ferry]") && !link.contains("Day 98"),
         "find gives the id of a link: {link}"
     );
+
+    browser.open("feed");
+    let typed = browser.call("press", json!({ "key": "k", "element": "e2" })).unwrap();
+    assert!(typed.contains("value=\"k\""), "a key does what it does for a person: {typed}");
+    let menu = browser.call("hover", json!({ "element": "e1" })).unwrap();
+    assert!(menu.contains("Kihnu Virve"), "a menu opens under the mouse: {menu}");
+    let more = browser.call("scroll", json!({ "to": "bottom" })).unwrap();
+    assert!(more.contains("Trip 18") && !more.contains("Trip 9\n"), "a list in the background loads more: {more}");
+    let picture = browser.call("screenshot", json!({})).unwrap();
+    assert!(picture.starts_with("/9j/"), "a tab in the background has a picture too: {picture}");
 
     browser.open("popup");
     browser.call("tabs", json!({})).unwrap();

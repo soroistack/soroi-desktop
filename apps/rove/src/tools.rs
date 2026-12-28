@@ -9,7 +9,7 @@ use cef::ImplBrowser;
 use serde_json::{Value, json};
 
 use crate::tabs::{self, Hands, Tab};
-use crate::{address, links};
+use crate::{address, keys, links};
 
 const LOAD_TIME: Duration = Duration::from_secs(30);
 const ANSWER_TIME: Duration = Duration::from_secs(30);
@@ -29,6 +29,8 @@ const BANNER_TIME: Duration = Duration::from_secs(4);
 const URL_SIZE: usize = 300;
 /// A page needs a moment before scripts can run in it.
 const START_TIME: Duration = Duration::from_secs(5);
+/// AI models make bigger pictures smaller anyway.
+const PICTURE_WIDTH: f64 = 1280.0;
 
 const NOT_FOR_AI: &str = "This tab shows a page of the browser or a local file. AI apps cannot use it.";
 
@@ -105,6 +107,48 @@ pub fn list() -> Value {
                 "tab": tab,
             }),
             &["element", "text"]
+        ),
+        tool(
+            "scroll",
+            "Scrolls and gives what is new on the page. Only for pages and lists that load more at the end: snapshot has \
+             the text below the screen too.",
+            false,
+            json!({
+                "to": { "type": "string", "enum": ["down", "up", "top", "bottom"], "description": "Down and up move one screen." },
+                "element": { "type": "string", "description": "Scrolls the list around this element. Without to, scrolls to the element." },
+                "tab": tab,
+            }),
+            &[]
+        ),
+        tool(
+            "hover",
+            "Moves the mouse over an element, for menus and hints that open that way. Gives what changed on the page.",
+            false,
+            json!({ "element": element, "tab": tab }),
+            &["element"]
+        ),
+        tool(
+            "press",
+            "Presses a key, like Escape to close a window or the arrows in a list. Gives what changed on the page.",
+            false,
+            json!({
+                "key": {
+                    "type": "string",
+                    "description": "A letter, Enter, Escape, Tab, Space, Backspace, Delete, ArrowDown, PageDown, Home, End, \
+                                    also with Control, Shift, Alt or Meta, like Control+k.",
+                },
+                "element": { "type": "string", "description": "Gets the focus first. Without it, the key goes where the focus is." },
+                "tab": tab,
+            }),
+            &["key"]
+        ),
+        tool(
+            "screenshot",
+            "A picture of what the screen of the tab shows, for charts, maps and photos. For text, snapshot is shorter. \
+             Secret fields and frames from other sites are hidden.",
+            true,
+            json!({ "tab": tab }),
+            &[]
         ),
         tool(
             "link",
@@ -190,13 +234,56 @@ pub fn call(name: &str, args: &Value) -> Answer {
         "snapshot" => read(pick(args)?.0, &format!("rove.snapshot({args} ?? {{}})")),
         "click" => {
             let element = json!(args["element"].as_str().unwrap_or_default());
-            act(&pick(args)?, &format!("rove.click({element})"))
+            let hands = pick(args)?;
+            act(&hands, || gesture(&hands, &format!("rove.click({element})")))
         }
         "type" => {
             let element = json!(args["element"].as_str().unwrap_or_default());
             let text = json!(args["text"].as_str().unwrap_or_default());
             let submit = args["submit"].as_bool().unwrap_or(false);
-            act(&pick(args)?, &format!("rove.type({element}, {text}, {submit})"))
+            let hands = pick(args)?;
+            act(&hands, || gesture(&hands, &format!("rove.type({element}, {text}, {submit})")))
+        }
+        "scroll" => {
+            let hands = pick(args)?;
+            let _awake = Awake::on(hands.0)?;
+            act(&hands, || gesture(&hands, &format!("rove.scroll({}, {})", args["to"], args["element"])))
+        }
+        "hover" => {
+            let hands = pick(args)?;
+            let _awake = Awake::on(hands.0)?;
+            act(&hands, || {
+                let at = script(hands.0, &format!("rove.point({})", args["element"]))?;
+                let mouse = json!({ "type": "mouseMoved", "x": at["x"], "y": at["y"] });
+                cdp(hands.0, "Input.dispatchMouseEvent", mouse)?;
+                Ok(format!("The mouse is over {}.", at["text"].as_str().unwrap_or_default()))
+            })
+        }
+        "press" => {
+            let name = args["key"].as_str().unwrap_or_default();
+            let key = keys::event(name)?;
+            let hands = pick(args)?;
+            let _awake = Awake::on(hands.0)?;
+            act(&hands, || {
+                script(hands.0, &format!("rove.focus({})", args["element"]))?;
+                for kind in ["keyDown", "keyUp"] {
+                    let mut key = key.clone();
+                    key["type"] = kind.into();
+                    cdp(hands.0, "Input.dispatchKeyEvent", key)?;
+                }
+                Ok(format!("Pressed {name}."))
+            })
+        }
+        "screenshot" => {
+            let hands = pick(args)?;
+            page(hands.0)?;
+            let _awake = Awake::on(hands.0)?;
+            let picture = script(hands.0, "rove.cover()").and_then(|width| {
+                let scale = (PICTURE_WIDTH / width.as_f64().unwrap_or(PICTURE_WIDTH)).min(1.0);
+                capture(hands.0, scale)
+            });
+            script(hands.0, "rove.uncover()")?;
+            picture
         }
         "link" => {
             let link = links::make(&web_address(args["url"].as_str().unwrap_or_default())?, args)?;
@@ -407,12 +494,42 @@ fn scrub(id: i32, text: &str) -> Answer {
     Ok(clean.as_str().unwrap_or_default().into())
 }
 
-fn act(hands: &Hands, code: &str) -> Answer {
+/// A tab in the background draws nothing and hears no scrolling, so its lists load no more. This wakes it up.
+struct Awake(i32);
+
+impl Awake {
+    fn on(id: i32) -> Result<Awake, String> {
+        cdp(id, "Emulation.setFocusEmulationEnabled", json!({ "enabled": true }))?;
+        Ok(Awake(id))
+    }
+}
+
+impl Drop for Awake {
+    fn drop(&mut self) {
+        let _ = tabs::send(self.0, "Emulation.setFocusEmulationEnabled", json!({ "enabled": false }));
+    }
+}
+
+/// A JPEG of the screen of the tab, in base64.
+fn capture(id: i32, scale: f64) -> Answer {
+    let view = cdp(id, "Page.getLayoutMetrics", json!({}))?["cssVisualViewport"].clone();
+    let clip = json!({
+        "x": view["pageX"], "y": view["pageY"], "width": view["clientWidth"], "height": view["clientHeight"], "scale": scale,
+    });
+    let picture = cdp(id, "Page.captureScreenshot", json!({ "format": "jpeg", "quality": 75, "clip": clip }))?;
+    Ok(picture["data"].as_str().unwrap_or_default().into())
+}
+
+/// Runs a script that does what needs a click of a person.
+fn gesture(hands: &Hands, code: &str) -> Answer {
+    Ok(evaluate(hands.0, code, true, ANSWER_TIME)?.as_str().unwrap_or_default().into())
+}
+
+fn act(hands: &Hands, work: impl FnOnce() -> Answer) -> Answer {
     // The person can have opened tabs from here before.
     while tabs::opened_by(hands.0)?.is_some() {}
-    let done = evaluate(hands.0, code, true, ANSWER_TIME)?;
+    let done = work()?;
     settle(hands.0);
-    let done = done.as_str().unwrap_or_default();
     let mut new = tabs::opened_by(hands.0)?;
     let is_unchanged = || evaluate(hands.0, "rove.unchanged()", false, Duration::from_secs(1)) == Ok(json!(true));
     if new.is_none() && is_unchanged() {
