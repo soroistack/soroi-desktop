@@ -755,7 +755,7 @@ export const APPS: DesktopApp[] = [
       ["YouTube", "Skips sponsors and replaces clickbait titles and thumbnails, with data that viewers send to SponsorBlock and DeArrow. You choose what to skip."],
       ["Theme", "Rove takes the colors of your GTK theme, or light and dark from your desktop. Websites get the same choice."],
       ["Extensions", "Install them from the Chrome Web Store. Rove saves no passwords, so add the password manager you use."],
-      ["AI apps", "Connect Claude Code or any app that supports MCP in the settings. It works with your logins, so connect only apps you trust. Disconnect stops it at once."],
+      ["AI apps", "Connect Claude Code or any app that supports MCP in the settings. A small cursor marks the tabs it uses, and shows where it reads, clicks and types. It works with your logins, so connect only apps you trust. Disconnect stops it at once."],
       ["Left out", "Google sign-in, sync, usage reports and Safe Browsing. So Rove does not warn about known fake sites."],
     ],
     icon: roveIcon,
