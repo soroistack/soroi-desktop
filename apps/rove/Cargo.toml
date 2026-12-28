@@ -1,6 +1,6 @@
 [package]
 name = "rove"
-version = "0.6.2"
+version = "0.6.3"
 edition.workspace = true
 description = "A Chromium browser that blocks ads and cookie banners, and that AI apps can use over MCP"
 license.workspace = true
