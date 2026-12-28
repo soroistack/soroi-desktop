@@ -64,7 +64,7 @@ export const MORE_SHOTS: Record<string, Screenshot[]> = {
   ],
   upkeep: [
     { src: upkeepPackage, alt: "Upkeep: the details of one package with its notes", width: 1360, height: 860 },
-    { src: upkeepConfirm, alt: "Upkeep: what to read first, and what to do after the upgrade", width: 1360, height: 860 },
+    { src: upkeepConfirm, alt: "Upkeep: the upgrade dialog with the manual step to do first", width: 1360, height: 860 },
   ],
   viewfinder: [
     { src: viewfinderSelect, alt: "Viewfinder: an area selected on a frozen screen, with its size and actions", width: 1600, height: 938 },

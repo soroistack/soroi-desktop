@@ -406,9 +406,10 @@ fn last_upgrade_in(log: &str) -> Option<i64> {
     found
 }
 
-/// The packages that asked for a restart, when one is pending from an earlier upgrade.
-pub fn pending_reboot() -> Option<Vec<String>> {
-    if !Path::new("/run/reboot-required").exists() {
+/// The packages that asked for a restart, when an upgrade after `since` left one pending.
+pub fn pending_reboot(since: i64) -> Option<Vec<String>> {
+    let asked = std::fs::metadata("/run/reboot-required").ok()?.modified().ok()?;
+    if date::unix(asked) < since {
         return None;
     }
     let pkgs = std::fs::read_to_string("/run/reboot-required.pkgs").unwrap_or_default();

@@ -218,6 +218,30 @@ pub struct Disk {
     pub total: u64,
 }
 
+/// What an upgrade left for the person to do. A restart or a new login clears most of it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct After {
+    /// The packages that need a restart. `Some` when one is pending. apt does not always name them.
+    pub reboot: Option<Vec<String>>,
+    /// The packages that need a new login.
+    pub relog: Vec<String>,
+    /// AUR packages built against a library that is gone now.
+    pub rebuild: Vec<String>,
+    /// The .pacnew files that wait for a merge.
+    pub pacnew: Vec<String>,
+}
+
+/// What the upgrades since `since` left to do. It never looks further back than the last boot.
+pub fn after(since: i64) -> After {
+    if pm::brew() {
+        After::default()
+    } else if pm::apt() {
+        After { reboot: apt::pending_reboot(since), ..After::default() }
+    } else {
+        system::after(since)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Report {
     pub pkgs: Vec<Pkg>,
@@ -235,8 +259,8 @@ pub struct Report {
     pub kept: Vec<String>,
     /// Ubuntu updates that wait for this machine's turn in the rollout.
     pub phased: Vec<String>,
-    /// Packages that asked for a restart in an earlier upgrade. `Some` when a restart is pending.
-    pub pending_reboot: Option<Vec<String>>,
+    /// What earlier upgrades left to do.
+    pub after: After,
     pub foreign_missing: Vec<String>,
     /// `(library, package)` from installed packages that this upgrade does not touch.
     pub other_libs: Vec<(String, String)>,
@@ -261,7 +285,7 @@ impl Report {
             removed: Vec::new(),
             kept: Vec::new(),
             phased: Vec::new(),
-            pending_reboot: None,
+            after: After::default(),
             foreign_missing: Vec::new(),
             other_libs: Vec::new(),
             plan_error: None,
@@ -419,6 +443,7 @@ fn run(send: &impl Fn(Msg)) -> Result<Report, String> {
         Err(e) => r.problems.push(format!("Arch news failed: {e}")),
     }
     r.pacnew = system::pacnew_files();
+    r.after = after(0);
     r.disk = system::disk("/var/cache/pacman/pkg").or_else(|| system::disk("/"));
     r.pkgs = pkgs;
     r.checked = date::now();
@@ -443,7 +468,7 @@ fn run_apt(send: &impl Fn(Msg)) -> Result<Report, String> {
     apt::details(&lists, &mut plan.pkgs);
     r.last_upgrade = apt::last_upgrade();
     r.pacnew = system::leftover_files(&["dpkg-dist", "dpkg-old", "ucf-dist", "ucf-old"]);
-    r.pending_reboot = apt::pending_reboot();
+    r.after = after(0);
     r.disk = system::disk("/var/cache/apt/archives").or_else(|| system::disk("/"));
     r.pkgs = plan.pkgs;
     r.checked = date::now();
