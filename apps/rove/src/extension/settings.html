@@ -44,6 +44,87 @@
   <button id="clear">Clear</button>
 </div>
 
+<h2>YouTube</h2>
+<div class="row">
+  <label for="skip">Skip parts of videos<p>Jumps over sponsors and other parts that viewers marked.</p></label>
+  <input id="skip" type="checkbox" name="skip_parts">
+</div>
+<details>
+  <summary>Choose the parts</summary>
+  <div class="row">
+    <label for="sponsor">Sponsors</label>
+    <select id="sponsor" name="sponsor"><option value="skip">Skip</option><option value="ask">Show a button</option><option value="show">Show on the time bar</option><option value="off">Do nothing</option></select>
+  </div>
+  <div class="row">
+    <label for="selfpromo">Self-promotion</label>
+    <select id="selfpromo" name="selfpromo"><option value="skip">Skip</option><option value="ask">Show a button</option><option value="show">Show on the time bar</option><option value="off">Do nothing</option></select>
+  </div>
+  <div class="row">
+    <label for="interaction">Reminders to like and subscribe</label>
+    <select id="interaction" name="interaction"><option value="skip">Skip</option><option value="ask">Show a button</option><option value="show">Show on the time bar</option><option value="off">Do nothing</option></select>
+  </div>
+  <div class="row">
+    <label for="outro">End cards and credits</label>
+    <select id="outro" name="outro"><option value="skip">Skip</option><option value="ask">Show a button</option><option value="show">Show on the time bar</option><option value="off">Do nothing</option></select>
+  </div>
+  <div class="row">
+    <label for="intro">Intros</label>
+    <select id="intro" name="intro"><option value="skip">Skip</option><option value="ask">Show a button</option><option value="show">Show on the time bar</option><option value="off">Do nothing</option></select>
+  </div>
+  <div class="row">
+    <label for="preview">Previews and recaps</label>
+    <select id="preview" name="preview"><option value="skip">Skip</option><option value="ask">Show a button</option><option value="show">Show on the time bar</option><option value="off">Do nothing</option></select>
+  </div>
+  <div class="row">
+    <label for="hook">Hooks and greetings</label>
+    <select id="hook" name="hook"><option value="skip">Skip</option><option value="ask">Show a button</option><option value="show">Show on the time bar</option><option value="off">Do nothing</option></select>
+  </div>
+  <div class="row">
+    <label for="filler">Jokes and side topics</label>
+    <select id="filler" name="filler"><option value="skip">Skip</option><option value="ask">Show a button</option><option value="show">Show on the time bar</option><option value="off">Do nothing</option></select>
+  </div>
+  <div class="row">
+    <label for="music_offtopic">Parts without music in music videos</label>
+    <select id="music_offtopic" name="music_offtopic"><option value="skip">Skip</option><option value="ask">Show a button</option><option value="show">Show on the time bar</option><option value="off">Do nothing</option></select>
+  </div>
+  <div class="row">
+    <label for="poi_highlight">Highlight of the video</label>
+    <select id="poi_highlight" name="poi_highlight"><option value="ask">Show a button</option><option value="show">Show on the time bar</option><option value="off">Do nothing</option></select>
+  </div>
+  <div class="row">
+    <label for="chapter">Chapters</label>
+    <select id="chapter" name="chapter"><option value="show">Show on the time bar</option><option value="off">Do nothing</option></select>
+  </div>
+  <div class="row">
+    <label for="exclusive_access">Label for free products and early access</label>
+    <select id="exclusive_access" name="exclusive_access"><option value="show">Show</option><option value="off">Do nothing</option></select>
+  </div>
+</details>
+<div class="row">
+  <label for="titles">Better titles<p>Shows titles that viewers wrote in place of clickbait.</p></label>
+  <input id="titles" type="checkbox" name="new_titles">
+</div>
+<div class="row sub">
+  <label for="letters">Letters in titles</label>
+  <select id="letters" name="title_letters">
+    <option value="title">Capitals on Each Word</option>
+    <option value="calm">No words in ALL CAPS</option>
+    <option value="same">As written</option>
+  </select>
+</div>
+<div class="row">
+  <label for="thumbnails">Better thumbnails<p>Shows a frame of the video in place of its cover.</p></label>
+  <input id="thumbnails" type="checkbox" name="new_thumbnails">
+</div>
+<div class="row sub">
+  <label for="others">When no viewer picked a frame</label>
+  <select id="others" name="other_thumbnails">
+    <option value="frame">Any frame of the video</option>
+    <option value="original">The original cover</option>
+  </select>
+</div>
+<p class="note">Reload YouTube after a change. Uses data from <button class="link" data-open="https://sponsor.ajay.app/">SponsorBlock</button> and <button class="link" data-open="https://dearrow.ajay.app/">DeArrow</button> under <button class="link" data-open="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</button> license. They get a short code that fits many videos. For a frame that a viewer picked, DeArrow gets the exact video.</p>
+
 <h2>AI apps</h2>
 <div id="apps"></div>
 <div class="row">

@@ -41,6 +41,12 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .item a:hover span { color: var(--iris); }
 .item small { flex: none; color: var(--subtle); font-size: 14px; }
 .note { margin: 16px 0 0; color: var(--subtle); font-size: 14px; text-wrap: pretty; }
+.link { height: auto; padding: 0; background: none; color: var(--iris); font-size: inherit; }
+.link:hover { background: none; text-decoration: underline; }
+summary { width: fit-content; margin-top: 8px; color: var(--subtle); font-size: 14px; cursor: pointer; transition: color 150ms; }
+summary:hover { color: var(--text); }
+details .row, .sub { padding-left: 16px; }
+.row:has([name="skip_parts"]:not(:checked)) + details, .row:has([name="new_titles"]:not(:checked), [name="new_thumbnails"]:not(:checked)) + .sub { display: none; }
 .quiet { height: 32px; background: transparent; color: var(--subtle); }
 .quiet:hover { color: var(--text); }
 .empty { color: var(--subtle); }

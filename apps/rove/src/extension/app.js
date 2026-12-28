@@ -6,4 +6,24 @@ export async function ask(path) {
   return answer.json();
 }
 
-export const choices = () => chrome.storage.local.get({ block_ads: true });
+export const choices = () =>
+  chrome.storage.local.get({
+    block_ads: true,
+    skip_parts: true,
+    sponsor: "skip",
+    selfpromo: "skip",
+    interaction: "skip",
+    outro: "skip",
+    intro: "off",
+    preview: "off",
+    hook: "off",
+    filler: "off",
+    music_offtopic: "off",
+    poi_highlight: "ask",
+    exclusive_access: "show",
+    chapter: "show",
+    new_titles: true,
+    title_letters: "title",
+    new_thumbnails: true,
+    other_thumbnails: "frame",
+  });

@@ -3,7 +3,7 @@ import { ask, choices } from "./app.js";
 const lists = fetch("sites.json").then((file) => file.json());
 
 async function applyChoices() {
-  const { block_ads } = await choices();
+  const { block_ads, skip_parts, new_titles, new_thumbnails } = await choices();
   await chrome.declarativeNetRequest.updateEnabledRulesets(
     block_ads ? { enableRulesetIds: ["ads"] } : { disableRulesetIds: ["ads"] },
   );
@@ -14,6 +14,13 @@ async function applyChoices() {
     wanted.push({ ...everywhere, id: "hide", js: ["hide.js"], excludeMatches: skip.map((host) => `*://*.${host}/*`) });
     wanted.push({ ...everywhere, id: "banners", js: ["banners.js"] });
   }
+  const youtube = {
+    matches: ["https://www.youtube.com/*", "https://www.youtube-nocookie.com/*"],
+    allFrames: true,
+    runAt: "document_start",
+  };
+  if (skip_parts) wanted.push({ ...youtube, id: "sponsors", js: ["sponsors.js"] });
+  if (new_titles || new_thumbnails) wanted.push({ ...youtube, id: "titles", js: ["titles.js"] });
   const now = (await chrome.scripting.getRegisteredContentScripts()).map((script) => script.id);
   const extra = now.filter((id) => !wanted.some((script) => script.id === id));
   if (extra.length) await chrome.scripting.unregisterContentScripts({ ids: extra });
@@ -25,7 +32,8 @@ async function applyChoices() {
 let work = Promise.resolve();
 const apply = () => (work = work.then(applyChoices).catch(console.error));
 
-chrome.storage.onChanged.addListener(({ block_ads }) => block_ads && apply());
+const SWITCHES = ["block_ads", "skip_parts", "new_titles", "new_thumbnails"];
+chrome.storage.onChanged.addListener((changes) => SWITCHES.some((name) => name in changes) && apply());
 
 // Counts what was blocked, for the graph on a new tab. It keeps a number for each day and no addresses.
 const DAYS = 30;
@@ -77,9 +85,14 @@ chrome.webNavigation.onCommitted.addListener(({ tabId, frameId, url }) => {
 });
 
 // From hide.js: classes and ids that are new on a page. From banners.js: the question for the buttons of the site.
+// From sponsors.js and titles.js: the question for the choices of the person.
 chrome.runtime.onMessage.addListener((keys, { tab, documentId, origin }, answer) => {
   if (keys === "buttons") {
     lists.then(({ press }) => answer(hostNames(origin).flatMap((name) => press[name] ?? [])));
+    return true;
+  }
+  if (keys === "choices") {
+    choices().then(answer);
     return true;
   }
   if (tab) hide({ tabId: tab.id, documentIds: [documentId] }, origin, ({ keyed }) => keys.flatMap((key) => keyed[key] ?? []));

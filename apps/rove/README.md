@@ -7,6 +7,12 @@ A Chromium browser that keeps ads, trackers and cookie banners out. AI apps can 
   or "essential only" when there is no reject button. It never presses "accept all", also when a list says so. A banner
   without a choice is hidden. An offer or a newsletter that opens over the page without a click is closed. It works in
   private windows too.
+- **YouTube**: Rove skips sponsors and other parts of videos, and replaces clickbait titles and thumbnails. You choose what
+  happens with each part in the settings. The data comes from viewers, through [SponsorBlock](https://sponsor.ajay.app/) and
+  [DeArrow](https://dearrow.ajay.app/), under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). They
+  get four characters of a hash, which fit many videos. For a frame that a viewer picked, DeArrow gets the ID of the video.
+  Rove sends no votes, no views and no user ID. It works in private windows too, and does not remove the ads of YouTube
+  inside videos.
 - **New tab**: a dot chart of what was blocked on each of the last 30 days, and the sites you open most. Only the counts
   are saved, on this computer. After a restart, a button opens the tabs of the last time in the same window, with their
   groups and their history.

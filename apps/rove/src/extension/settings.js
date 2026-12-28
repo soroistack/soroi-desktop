@@ -16,7 +16,7 @@ async function show() {
 
 document.addEventListener("change", async ({ target }) => {
   const value = target.type === "checkbox" ? target.checked : target.value;
-  if (target.name === "block_ads") await chrome.storage.local.set({ block_ads: value });
+  if (target.name in (await choices())) await chrome.storage.local.set({ [target.name]: value });
   else await ask(`set/${target.name}/${value}`);
   await show();
 });
