@@ -306,6 +306,20 @@
   ],
   "burrow": [
     {
+      "version": "0.17.3",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Name the Downloads folder in both lines of the Burrow cleanup switch"
+        },
+        {
+          "kind": "fix",
+          "text": "Say in Burrow settings that the cleanup takes only the Downloads folder"
+        }
+      ]
+    },
+    {
       "version": "0.17.2",
       "date": "2026-12-25",
       "changes": []
