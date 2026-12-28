@@ -2096,11 +2096,7 @@
       "changes": [
         {
           "kind": "new",
-          "text": "Show the message time in Dispatch chats only on hover"
-        },
-        {
-          "kind": "new",
-          "text": "Show the date and time above each message in Dispatch chats"
+          "text": "Point at a message in a Dispatch chat to see when it was sent"
         }
       ]
     },
