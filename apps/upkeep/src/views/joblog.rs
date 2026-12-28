@@ -13,6 +13,7 @@ use eframe::egui::{
 };
 
 use super::packages::spinner;
+use super::steps;
 use crate::app::{App, JobLog};
 use crate::progress::{Progress, Stage, State};
 use crate::format;
@@ -30,6 +31,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
     }
     let mut close = false;
     let mut copy = false;
+    let mut act = None;
     if log.hidden && log.ok.is_none() {
         corner(ctx, t, log);
         return;
@@ -69,6 +71,11 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
                     }
                 }
             });
+            let left = steps::after(&log.after);
+            if since_done.is_some() && !left.is_empty() {
+                ui.add_space(18.0);
+                act = steps::show(ui, t, &left);
+            }
             ui.add_space(16.0);
             ui.horizontal(|ui| {
                 if !failed && parts::button(ui, t, if log.details { "Hide output" } else { "Show output" }, Btn::Ghost, None, None).clicked() {
@@ -109,6 +116,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
     if close {
         app.log = None;
     }
+    app.step(ctx, act);
 }
 
 /// How long the percent rolls to a new value.

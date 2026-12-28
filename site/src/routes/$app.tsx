@@ -1,7 +1,7 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 
 import { AppPage } from "~/features/landing/AppPage";
-import { APPS } from "~/features/landing/apps";
+import { APPS, runsOnMac } from "~/features/landing/apps";
 import { Footer } from "~/features/landing/Footer";
 import { SITE } from "~/features/landing/links";
 import { Nav } from "~/features/landing/Nav";
@@ -16,7 +16,7 @@ export const Route = createFileRoute("/$app")({
   head: ({ params }) => {
     const app = findApp(params.app);
     if (!app) return {};
-    const title = `${app.name}: ${app.job.toLowerCase()} for Linux and macOS`;
+    const title = `${app.name}: ${app.job.replace(/\b[A-Z](?=[a-z ])/g, (letter) => letter.toLowerCase())} for ${runsOnMac(app) ? "Linux and macOS" : "Linux"}`;
     const url = `${SITE}/${app.id}`;
     return {
       meta: [

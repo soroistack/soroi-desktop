@@ -396,7 +396,7 @@ pub fn day_of(at: i64) -> i64 {
     (at + tm.tm_gmtoff).div_euclid(86_400)
 }
 
-fn unix(ts: &str) -> Option<i64> {
+pub fn unix(ts: &str) -> Option<i64> {
     let b = ts.as_bytes();
     if b.len() < 19 {
         return None;

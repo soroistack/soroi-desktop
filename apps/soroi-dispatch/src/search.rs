@@ -20,16 +20,17 @@ pub struct Hit {
     pub place: Place,
     /// One line from where the words are, cut around the first one. Empty for a title hit.
     pub snippet: String,
-    pub archived: bool,
+    archived: bool,
     /// How many of the words the best field holds. The whole phrase counts one more.
     pub strength: usize,
 }
 
-const MAX_HITS: usize = 200;
+/// Open tasks always show. Of the archived ones, only the best.
+const MAX_ARCHIVED: usize = 100;
 /// Characters a snippet keeps before the first match.
 const BEFORE: usize = 30;
 const SNIPPET: usize = 160;
-/// About how many title characters a search row shows.
+/// About how many title characters a card shows.
 const TITLE_SHOWN: usize = 60;
 
 /// The query's words, lower case. Every one must be somewhere in a task for it to match.
@@ -38,26 +39,23 @@ pub fn words(query: &str) -> Vec<String> {
 }
 
 /// Tasks that hold every word, best first: by place, then open tasks before archived ones,
-/// then the last changed first. No words: the open tasks, last changed first.
+/// then the last changed first.
 pub fn find(tasks: &[Task], query: &str) -> Vec<Hit> {
     let words = words(query);
-    let mut hits: Vec<(Hit, i64)> = if words.is_empty() {
-        tasks
-            .iter()
-            .filter(|t| !t.archived)
-            .map(|t| {
-                (Hit { id: t.id, place: Place::Title, snippet: String::new(), archived: false, strength: 0 }, t.updated)
-            })
-            .collect()
-    } else {
-        let phrase = words.join(" ");
-        tasks.iter().filter_map(|t| hit(t, &words, &phrase).map(|h| (h, t.updated))).collect()
-    };
+    let phrase = words.join(" ");
+    let mut hits: Vec<(Hit, i64)> =
+        tasks.iter().filter_map(|t| hit(t, &words, &phrase).map(|h| (h, t.updated))).collect();
     hits.sort_by_key(|(h, updated)| {
         (std::cmp::Reverse(h.strength), h.place, h.archived, std::cmp::Reverse(*updated), std::cmp::Reverse(h.id))
     });
-    hits.truncate(MAX_HITS);
-    hits.into_iter().map(|(h, _)| h).collect()
+    let mut archived = 0;
+    hits.into_iter()
+        .map(|(h, _)| h)
+        .filter(|h| {
+            archived += usize::from(h.archived);
+            !h.archived || archived <= MAX_ARCHIVED
+        })
+        .collect()
 }
 
 fn fields(t: &Task) -> Vec<(Place, String)> {
@@ -83,7 +81,7 @@ fn hit(t: &Task, words: &[String], phrase: &str) -> Option<Hit> {
         |f: &String| words.iter().filter(|w| f.contains(w.as_str())).count() + usize::from(f.contains(phrase));
     let (at, best) = lower.iter().enumerate().map(|(i, f)| (i, strength(f))).rev().max_by_key(|(_, k)| *k)?;
     let (place, text) = &fields[at];
-    // A title match past what the row shows gets a snippet too, so you see why it matched.
+    // A title match past what the card shows gets a snippet too, so you see why it matched.
     let hidden =
         |title: &str| marks(title, words).first().is_some_and(|r| title[..r.start].chars().count() > TITLE_SHOWN);
     let snippet = if *place == Place::Title && !hidden(text) { String::new() } else { snippet(text, words) };
@@ -164,7 +162,7 @@ mod tests {
 
     fn task(id: u64, title: &str, chat: &[&str]) -> Task {
         let mut t = Task::new(id, title, "/home/me/Code/soroi".into(), "first message");
-        t.log = chat.iter().map(|s| Entry { kind: Kind::Claude, text: s.to_string() }).collect();
+        t.log = chat.iter().map(|s| Entry { kind: Kind::Claude, text: s.to_string(), at: 0 }).collect();
         t.updated = id as i64;
         t
     }
@@ -193,14 +191,6 @@ mod tests {
         let together = task(1, "Other", &["soroi deploy went fine"]);
         let hits = find(&[scattered, together], "soroi deploy");
         assert_eq!(hits.iter().map(|h| h.id).collect::<Vec<_>>(), vec![1, 5]);
-    }
-
-    #[test]
-    fn empty_query_lists_open_tasks_newest_first() {
-        let mut gone = task(3, "Gone", &[]);
-        gone.archived = true;
-        let tasks = vec![task(1, "A", &[]), task(2, "B", &[]), gone];
-        assert_eq!(find(&tasks, "  ").iter().map(|h| h.id).collect::<Vec<_>>(), vec![2, 1]);
     }
 
     #[test]

@@ -107,6 +107,22 @@ const TOOLS: &[Tool] = &[
         required: &[],
     },
     Tool {
+        bin: "soroi-dispatch",
+        since: (0, 34, 0),
+        name: "dispatch_archive_tasks",
+        description: "Archives tasks on the Dispatch board: their cards leave the board, and search still finds them. Nothing is deleted. Refuses a task that still works or waits for a permission. Archive only tasks the person asked to close or that you made yourself.",
+        props: || json!({ "tasks": { "type": "array", "items": { "type": "integer" }, "description": "Task numbers from dispatch_list_tasks." } }),
+        required: &["tasks"],
+    },
+    Tool {
+        bin: "soroi-dispatch",
+        since: (0, 34, 0),
+        name: "dispatch_mark_tasks_done",
+        description: "Marks tasks on the Dispatch board done. Dispatch may then set the task's issue to Done and clean up its worktrees and branches later, so call it only when the person said the work is done. To only take cards off the board use dispatch_archive_tasks.",
+        props: || json!({ "tasks": { "type": "array", "items": { "type": "integer" }, "description": "Task numbers from dispatch_list_tasks." } }),
+        required: &["tasks"],
+    },
+    Tool {
         bin: "ffmpeg",
         since: NONE,
         name: "matinee_video_info",
@@ -483,6 +499,54 @@ const TOOLS: &[Tool] = &[
         props: || json!({ "network": { "type": "string", "description": "The SSID from uplink_wifi_networks." } }),
         required: &["network"],
     },
+    Tool {
+        bin: "roundtrip",
+        since: NONE,
+        name: "roundtrip_guide",
+        description: "Returns how to describe a project's HTTP API for Roundtrip, which shows endpoints, inputs to try and flows. Read it before the first roundtrip_save.",
+        props: || json!({}),
+        required: &[],
+    },
+    Tool {
+        bin: "roundtrip",
+        since: NONE,
+        name: "roundtrip_show",
+        description: "Returns what Roundtrip knows about a project's API: servers, endpoints and flows. With part, all of one endpoint or flow. Also names route files that changed after the description was written.",
+        props: || json!({ "folder": { "type": "string", "description": "The project folder, or a worktree of it." }, "part": { "type": "string", "description": "An endpoint like `POST /orders`, or the id of a flow." } }),
+        required: &["folder"],
+    },
+    Tool {
+        bin: "roundtrip",
+        since: NONE,
+        name: "roundtrip_save",
+        description: "Adds or changes endpoints, flows and the rest of a project's API description, in the format of roundtrip_guide. Send only what changed. The person sees it at once. Returns the route files that still need a look.",
+        props: || json!({ "folder": { "type": "string", "description": "The project folder, or a worktree of it." }, "api": { "type": "object", "description": "The JSON of roundtrip_guide." } }),
+        required: &["folder", "api"],
+    },
+    Tool {
+        bin: "roundtrip",
+        since: NONE,
+        name: "roundtrip_send_cases",
+        description: "Sends the cases of an endpoint to the project's current server and compares the answers with what each case expects. Refuses writes to a live server.",
+        props: || json!({ "folder": { "type": "string", "description": "The project folder, or a worktree of it." }, "endpoint": { "type": "string", "description": "Like `POST /orders`." }, "case": { "type": "string", "description": "Only this case." } }),
+        required: &["folder", "endpoint"],
+    },
+    Tool {
+        bin: "roundtrip",
+        since: NONE,
+        name: "roundtrip_run_flow",
+        description: "Runs a flow of the project's API step by step and stops at the first step that fails. Refuses writes to a live server.",
+        props: || json!({ "folder": { "type": "string", "description": "The project folder, or a worktree of it." }, "flow": { "type": "string", "description": "The id of the flow." } }),
+        required: &["folder", "flow"],
+    },
+    Tool {
+        bin: "roundtrip",
+        since: NONE,
+        name: "roundtrip_calls",
+        description: "Returns the last calls the person or an agent sent, newest first: what was sent and what came back. Secret values are masked.",
+        props: || json!({ "folder": { "type": "string", "description": "The project folder, or a worktree of it." }, "count": { "type": "integer", "description": "Defaults to 5." } }),
+        required: &["folder"],
+    },
 ];
 
 /// The tools of the installed apps, in the `tools/list` form.
@@ -576,6 +640,18 @@ pub fn call(name: &str, args: &Value) -> Result<Vec<Value>, String> {
             apps::run("soroi-dispatch", &a, Some(&dir))?
         }
         "dispatch_list_tasks" => apps::run("soroi-dispatch", &["--list"], None)?,
+        "dispatch_archive_tasks" | "dispatch_mark_tasks_done" => {
+            let ids: Vec<String> = args["tasks"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_u64)
+                .map(|i| i.to_string())
+                .collect();
+            let flag = if name == "dispatch_archive_tasks" { "--archive" } else { "--done" };
+            let a: Vec<&str> = std::iter::once(flag).chain(ids.iter().map(String::as_str)).collect();
+            apps::run("soroi-dispatch", &a, None)?
+        }
         "matinee_video_info" => video::info(&apps::path(&s("path")))?,
         "matinee_frames" => {
             let count = args["count"].as_u64().unwrap_or(16).clamp(1, 48) as usize;
@@ -664,7 +740,7 @@ pub fn call(name: &str, args: &Value) -> Result<Vec<Value>, String> {
         }
         "notes_search" => none_found(apps::run("soroi-notes", &["--search", &s("text")], None)?),
         "notes_read" => apps::run("soroi-notes", &["--show", &s("id")], None)?,
-        "notes_add" => apps::run_with_input("soroi-notes", &["--add", &s("title")], &s("markdown"))?,
+        "notes_add" => apps::run_with_input("soroi-notes", &["--add", &s("title")], &s("markdown"), None)?,
         "dayglass_events" => {
             let mut a = vec!["--events".to_string()];
             if !s("from").is_empty() || args["days"].is_u64() {
@@ -795,6 +871,25 @@ pub fn call(name: &str, args: &Value) -> Result<Vec<Value>, String> {
         "photos_backup_status" => apps::run("soroi-photos", &["--status"], None)?,
         "mailroom_read" => apps::run("mailroom", &["--show", &s("id")], None)?,
         "uplink_connect" => opened("uplink", &["--connect", &s("network")])?,
+        "roundtrip_guide" => apps::run("roundtrip", &["--guide"], None)?,
+        "roundtrip_save" => {
+            let api = args["api"].to_string();
+            apps::run_with_input("roundtrip", &["--save"], &api, Some(&apps::path(&s("folder"))))?
+        }
+        "roundtrip_show" | "roundtrip_send_cases" | "roundtrip_run_flow" | "roundtrip_calls" => {
+            let dir = apps::path(&s("folder"));
+            let run = |a: &[&str]| apps::run("roundtrip", a, Some(&dir));
+            match name {
+                "roundtrip_show" if s("part").is_empty() => {
+                    format!("{}\n\n{}", run(&["--show"])?, run(&["--check"])?)
+                }
+                "roundtrip_show" => run(&["--show", &s("part")])?,
+                "roundtrip_send_cases" if s("case").is_empty() => run(&["--cases", &s("endpoint")])?,
+                "roundtrip_send_cases" => run(&["--cases", &s("endpoint"), &s("case")])?,
+                "roundtrip_run_flow" => run(&["--run", &s("flow")])?,
+                _ => run(&["--calls", &args["count"].as_u64().unwrap_or(5).to_string()])?,
+            }
+        }
         _ => unreachable!("every tool in TOOLS has a branch"),
     };
     Ok(vec![text(&out)])

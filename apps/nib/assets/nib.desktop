@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Nib
+GenericName=Text Editor
+Comment=Review and edit code with Vim keys
+Exec=nib %F
+Icon=nib
+Terminal=false
+Categories=Utility;TextEditor;Development;
+Keywords=editor;vim;neovim;code;text;review;diff;git;
+MimeType=text/plain;
+StartupWMClass=nib

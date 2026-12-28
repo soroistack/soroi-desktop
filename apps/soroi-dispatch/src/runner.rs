@@ -149,6 +149,7 @@ pub fn main(dir: &Path) -> i32 {
         let (open, idle, done, background, merge) =
             (open.clone(), idle.clone(), done.clone(), background.clone(), merge.clone());
         let mut out = OpenOptions::new().append(true).open(dir.join("out.jsonl")).ok();
+        let stdin = stdin.clone();
         std::thread::spawn(move || {
             let mut started = HashSet::new();
             for line in stdout.into_iter().flat_map(|s| BufReader::new(s).lines()) {
@@ -176,6 +177,12 @@ pub fn main(dir: &Path) -> i32 {
                     *idle.lock().unwrap() = None;
                 }
                 if result {
+                    // The answer has the size at which Claude Code compacts, from its settings and defaults.
+                    if let Some(w) = stdin.lock().unwrap().as_mut() {
+                        let ask = json!({ "type": "control_request", "request_id": "context",
+                            "request": { "subtype": "get_context_usage", "detail": "summary" } });
+                        let _ = writeln!(w, "{ask}");
+                    }
                     let before = take(&open, 1);
                     match before.saturating_sub(1) {
                         0 => *idle.lock().unwrap() = Some(Instant::now()),

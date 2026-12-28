@@ -6,8 +6,9 @@ MCP works: Claude, Codex, Cursor, Gemini CLI and others. Ask in a chat:
 - "find my tax pdf in Downloads" (Burrow)
 - "check what's using my space and what we could clear" (Headroom, then Burrow's trash)
 - "update my apps" (Upkeep checks, then opens its Updates page for you to start)
-- "add a Dispatch task: fix the login page in ~/Code/site" (Dispatch)
+- "add a Dispatch task: fix the login page in ~/Code/site", "archive the finished chats" (Dispatch)
 - "find the scene in this movie where ..." (subtitles and frames of a video, then Matinee plays it)
+- "describe this project's API", "run the checkout flow and find out why it fails" (Roundtrip)
 - "which dev servers run?", "what did the signup mail say?", "start a timer for Website"
 
 Each tool runs the app's own command line, like `burrow --find` or `headroom --print`. Apps that

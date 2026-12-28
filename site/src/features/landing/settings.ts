@@ -156,6 +156,45 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       { key: "recent", default: "", meaning: "One line per repository you opened, newest first. Bough keeps the last 12." },
     ],
   },
+  roundtrip: {
+    file: "~/.config/roundtrip/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      CRASH_REPORTS,
+      { key: "project", default: "", meaning: "The project that was open last." },
+    ],
+    files: [
+      {
+        paths: ["~/.local/share/roundtrip/"],
+        holds: "A folder per project: its description, your values and own cases, and the last calls.",
+      },
+    ],
+  },
+  nib: {
+    file: "~/.config/nib/settings",
+    keys: [
+      { key: "theme", default: "system" },
+      { key: "font_size", default: "14", meaning: "The size of the text." },
+      { key: "relative_numbers", default: "on", meaning: "`off` counts the lines from the top of the file." },
+      { key: "scroll_off", default: "15", meaning: "Lines that stay visible above and below the cursor." },
+      { key: "wrap", default: "on", meaning: "`off` cuts long lines at the edge of the window." },
+      { key: "autosave", default: "on", meaning: "`on` saves when you leave insert mode, the file or the window." },
+      { key: "format_on_save", default: "on", meaning: "Formats with the project's own formatter, else with the language server." },
+      { key: "blame", default: "on", meaning: "`on` shows who changed the line, after its end." },
+      { key: "inlay_hints", default: "off", meaning: "`on` shows types and parameter names between the code." },
+      { key: "sessions", default: "on", meaning: "`on` opens the files of last time in the same folder." },
+      { key: "tree_width", default: "34", meaning: "Columns of the file tree." },
+      { key: "dotfiles", default: "~/dotfiles", meaning: "The folder that `Space s d` searches." },
+      { key: "map <keys>", default: "", meaning: "Your own key: `map` in normal mode, `vmap` with a selection, `imap` while you type." },
+      { key: "server.<name>", default: "", meaning: "Another command for a language server. `off` turns it off." },
+      { key: "formatter.<language>", default: "", meaning: "Another formatter, like `ruff format -`. `off` turns it off." },
+    ],
+    example: "theme = nord\nscroll_off = 5\nmap <leader>w = :w<CR>\nserver.eslint = off",
+    writes: true,
+    note: "In Nib, type `:` and pick Settings to open the file. A save there works at once.",
+    files: [{ paths: ["~/.local/state/nib/"], holds: "Sessions, undo history, review marks and comments, and unsaved text after a crash." }],
+  },
   moorings: {
     file: "~/.config/moorings/settings",
     writes: true,
@@ -530,6 +569,34 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       },
     ],
   },
+  chat: {
+    file: "~/.config/soroi-chat/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      CRASH_REPORTS,
+      { key: "notifications", default: "true", meaning: "`true` shows a desktop notification for mentions and direct messages while Chat runs." },
+      {
+        key: "server",
+        default: "https://chat.soroi.dev",
+        meaning: "The Soroi Chat server that Connect uses. Set it in the window before you connect.",
+      },
+    ],
+    files: [
+      {
+        paths: ["~/.config/soroi-chat/account"],
+        holds: "The Soroi server and API token, after you connect. Only you can read it.",
+      },
+      {
+        paths: ["~/.config/soroi-chat/drafts"],
+        holds: "Your drafts and unsent messages, until you send them. Only you can read it. Signing out removes it.",
+      },
+      {
+        paths: ["~/.cache/soroi-chat/"],
+        holds: "Pictures, emojis and opened files from the server. Signing out removes them.",
+      },
+    ],
+  },
   photos: {
     file: "~/.config/soroi-photos/settings",
     writes: true,
@@ -740,6 +807,14 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     writes: false,
     keys: [CRASH_REPORTS],
     note: "Screenshots go to your Pictures folder with names like `2026-12-02T14:05:09-screenshot.png`, and recordings to your Videos folder as `…-recording.mp4`. `xdg-user-dir` names both folders. `--theme <key>` picks a theme for one start.",
+  },
+  rove: {
+    note: "The settings are the page `rove://settings` in the browser.",
+    files: [
+      { paths: ["~/.local/share/rove/chromium/"], holds: "History, cookies, extensions and the numbers on the new tab." },
+      { paths: ["~/.config/rove/ai-apps.json"], holds: "The AI apps you connected and their keys. Only you can read it." },
+      { paths: ["~/.cache/rove/"], holds: "The block lists." },
+    ],
   },
   latch: {
     file: "~/.config/latch/settings",

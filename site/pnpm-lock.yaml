@@ -18,8 +18,8 @@ importers:
         specifier: 5.3.1
         version: 5.3.1
       '@soroi/sdk':
-        specifier: ^0.1.0
-        version: 0.1.0
+        specifier: ^0.2.0
+        version: 0.2.0
       '@tanstack/react-router':
         specifier: 1.170.42
         version: 1.170.42(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -479,8 +479,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@soroi/sdk@0.1.0':
-    resolution: {integrity: sha512-Pj0s9t/Qxd8SogdGzhxPPUZAtIjdb3jWzn92RXy68EnyvK2totOnyeEn3xiIQPyWATHqH/JETM4/Cf4ddnMObg==}
+  '@soroi/sdk@0.2.0':
+    resolution: {integrity: sha512-e6OIOoaB6Z/3fseHqopOByj8syNmlJwZ/oBy/nGCsJQIXBWA5lmHAcf/nFJR+PZyMtzBSb1oYfcemhnd+8kmcw==}
     engines: {node: '>=18'}
 
   '@tailwindcss/node@4.3.3':
@@ -1573,7 +1573,7 @@ snapshots:
   '@rollup/rollup-win32-x64-msvc@4.68.8':
     optional: true
 
-  '@soroi/sdk@0.1.0': {}
+  '@soroi/sdk@0.2.0': {}
 
   '@tailwindcss/node@4.3.3':
     dependencies:

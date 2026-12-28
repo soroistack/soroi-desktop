@@ -26,7 +26,8 @@ the soroi repo). When their look changes, change this site too. The screenshots 
   `FactList`, never cards.
 - App pages (`/dayglass`, route `$app`): name, summary, Install and the screenshot, "What you get", the extra
   screenshots from `more-shots.ts`, the install commands, the settings, the changes, and links to the other apps.
-  A portrait screenshot (Dayglass) sits beside the text.
+  A portrait screenshot (Dayglass) sits beside the text. Rove also has `RoveTest`, the measured times and tokens of AI
+  apps. Change its numbers only after a new test, and its text with them.
 - Settings (`#settings` on each app page, data in `settings.ts`): the settings file with every key, its
   default and meaning, an example when the README has one, and every other file the app reads or writes.
   Copy comes from the app's README and `settings.rs`. `pnpm check:settings` fails when a page and

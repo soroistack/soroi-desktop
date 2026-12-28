@@ -1,6 +1,6 @@
 [package]
 name = "bough"
-version = "0.3.1"
+version = "0.3.2"
 edition.workspace = true
 description = "Shows a git repository as a graph: branches, diffs, staging and the everyday git actions"
 license.workspace = true

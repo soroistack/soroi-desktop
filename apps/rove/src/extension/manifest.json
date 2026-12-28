@@ -1,0 +1,72 @@
+{
+  "manifest_version": 3,
+  "name": "Rove",
+  "version": "ROVE_VERSION",
+  "description": "Blocks ads and cookie banners, and draws the pages of Rove.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2W6eVDMhqR6VsTyMCBfYFe2D4webEqjB+VzzFiZOssSoPO2vqw0bbWLKx79U+rSvXdOLOqBGYXBX8qjdHGe+OzXpyeeUU/PowB1EJm2DCFWfspaqXgej9CUnbnYl5axup2zfNvjvDgTiAUy0crtWU2J8LYij09yi7F5rOVPDphrSXBoAZIxN/Pj+UyUoh1L3PXO6f1edGQt4rHLIXFWFqq0NSUljfsJesLb/iEYXMJxOuCnoRbIKnRHh/AtHegpRvgKT3A6vnJDM34WasKo1ArUli+wiw9A0NZxOxmYHU1xlkaNVuZa7XWC9AbCpoBV33Wg/84d4XFrXCHtxAYbVbwIDAQAB",
+  "icons": {
+    "32": "icon-32.png",
+    "48": "icon-48.png",
+    "128": "icon-128.png"
+  },
+  "permissions": [
+    "browsingData",
+    "debugger",
+    "declarativeNetRequest",
+    "downloads",
+    "downloads.open",
+    "favicon",
+    "history",
+    "management",
+    "scripting",
+    "sessions",
+    "storage",
+    "tabs",
+    "topSites",
+    "webNavigation",
+    "webRequest"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background-ROVE_VERSION.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["ai.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "action": {
+    "default_title": "Blocked on this page"
+  },
+  "chrome_url_overrides": {
+    "newtab": "newtab.html"
+  },
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "ads",
+        "enabled": true,
+        "path": "rules.json"
+      }
+    ]
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "settings.html",
+        "extensions.html",
+        "history.html",
+        "downloads.html",
+        "icon-32.png"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ]
+}

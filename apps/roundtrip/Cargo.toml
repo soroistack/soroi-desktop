@@ -1,0 +1,21 @@
+[package]
+name = "roundtrip"
+version = "0.1.0"
+edition.workspace = true
+description = "Shows a project's HTTP API: endpoints, inputs to try and flows. Your AI agent writes it and keeps it up to date"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["api", "http", "rest", "postman", "egui"]
+categories = ["gui", "development-tools"]
+
+[dependencies]
+soroi-desktop-report = { workspace = true, features = ["ui"] }
+soroi-desktop-theme.workspace = true
+dirs.workspace = true
+eframe.workspace = true
+libc.workspace = true
+png.workspace = true
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { workspace = true, features = ["preserve_order"] }
+ureq = { version = "3.5.2", default-features = false, features = ["rustls", "gzip"] }

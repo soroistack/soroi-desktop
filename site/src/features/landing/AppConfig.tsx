@@ -1,4 +1,4 @@
-import type { DesktopApp } from "./apps";
+import { type DesktopApp, runsOnMac } from "./apps";
 import { CodeText } from "./CodeText";
 import { THEMES } from "./links";
 import { Section } from "./Section";
@@ -72,7 +72,10 @@ export function AppConfig({ app }: { app: DesktopApp }) {
           <p className="text-sm text-fg-subtle">
             <CodeText
               text={
-                "On macOS, `~/.config`, `~/.local/share` and `~/.local/state` are `~/Library/Application Support`, and `~/.cache` is `~/Library/Caches`. On Linux they follow `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` when you set them."
+                (runsOnMac(app)
+                  ? "On macOS, `~/.config`, `~/.local/share` and `~/.local/state` are `~/Library/Application Support`, and `~/.cache` is `~/Library/Caches`. "
+                  : "") +
+                "On Linux they follow `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` when you set them."
               }
             />
           </p>

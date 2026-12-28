@@ -2,6 +2,7 @@ import backdropIcon from "~/assets/icons/backdrop.svg";
 import beaconIcon from "~/assets/icons/beacon.svg";
 import boughIcon from "~/assets/icons/bough.svg";
 import burrowIcon from "~/assets/icons/burrow.svg";
+import chatIcon from "~/assets/icons/chat.svg";
 import tetherIcon from "~/assets/icons/tether.svg";
 import dayglassIcon from "~/assets/icons/dayglass.svg";
 import dispatchIcon from "~/assets/icons/dispatch.svg";
@@ -17,6 +18,7 @@ import mailroomIcon from "~/assets/icons/mailroom.svg";
 import mcpIcon from "~/assets/icons/mcp.svg";
 import manifestIcon from "~/assets/icons/manifest.svg";
 import mooringsIcon from "~/assets/icons/moorings.svg";
+import nibIcon from "~/assets/icons/nib.svg";
 import notesIcon from "~/assets/icons/notes.svg";
 import pdfIcon from "~/assets/icons/pdf.svg";
 import photosIcon from "~/assets/icons/photos.svg";
@@ -24,6 +26,8 @@ import secretsIcon from "~/assets/icons/secrets.svg";
 import sheetsIcon from "~/assets/icons/sheets.svg";
 import matineeIcon from "~/assets/icons/matinee.svg";
 import pinholeIcon from "~/assets/icons/pinhole.svg";
+import roundtripIcon from "~/assets/icons/roundtrip.svg";
+import roveIcon from "~/assets/icons/rove.svg";
 import skylineIcon from "~/assets/icons/skyline.svg";
 import standbyIcon from "~/assets/icons/standby.svg";
 import swarmIcon from "~/assets/icons/swarm.svg";
@@ -36,6 +40,7 @@ import viewfinderIcon from "~/assets/icons/viewfinder.svg";
 import beaconShot from "~/assets/screenshots/beacon.png";
 import boughShot from "~/assets/screenshots/bough.png";
 import burrowShot from "~/assets/screenshots/burrow.png";
+import chatShot from "~/assets/screenshots/chat.png";
 import tetherShot from "~/assets/screenshots/tether.png";
 import dayglassShot from "~/assets/screenshots/dayglass.png";
 import dispatchShot from "~/assets/screenshots/dispatch.png";
@@ -50,6 +55,7 @@ import lookoutShot from "~/assets/screenshots/lookout.png";
 import mailroomShot from "~/assets/screenshots/mailroom.png";
 import manifestShot from "~/assets/screenshots/manifest.png";
 import mooringsShot from "~/assets/screenshots/moorings.png";
+import nibShot from "~/assets/screenshots/nib.png";
 import notesShot from "~/assets/screenshots/notes.png";
 import pdfShot from "~/assets/screenshots/pdf.png";
 import photosShot from "~/assets/screenshots/photos.png";
@@ -57,6 +63,8 @@ import secretsShot from "~/assets/screenshots/secrets.png";
 import sheetsShot from "~/assets/screenshots/sheets.png";
 import matineeShot from "~/assets/screenshots/matinee.png";
 import pinholeShot from "~/assets/screenshots/pinhole.png";
+import roundtripShot from "~/assets/screenshots/roundtrip.png";
+import roveShot from "~/assets/screenshots/rove.png";
 import skylineShot from "~/assets/screenshots/skyline.png";
 import standbyShot from "~/assets/screenshots/standby.png";
 import swarmShot from "~/assets/screenshots/swarm.png";
@@ -91,7 +99,7 @@ export const GROUPS: { id: GroupId; title: string; platforms: string; note: stri
     id: "desktop",
     title: "Desktop",
     platforms: "Linux and macOS",
-    note: "The pieces around your windows: a status bar, a launcher, a terminal, notes, files, images, videos, music, torrents, screenshots, the lock screen and the wallpaper.",
+    note: "The pieces around your windows: a status bar, a launcher, a browser, a terminal, notes, files, images, videos, music, torrents, screenshots, the lock screen and the wallpaper.",
   },
 ];
 
@@ -330,6 +338,52 @@ export const APPS: DesktopApp[] = [
     systems: "Linux and macOS. It needs git.",
   },
   {
+    id: "nib",
+    name: "Nib",
+    job: "Code editor",
+    group: "system",
+    summary:
+      "Review the code your AI agent writes. See every change side by side, comment on the lines and paste the comments back to the agent. A small, fast editor with the Vim keys you know and nothing to set up.",
+    facts: [
+      ["Review", "Space g v shows all changes. Mark a file as reviewed and go to the next one. The diff follows along while the agent works."],
+      ["Comments", "Write them on a line or a selection. One key copies them all as a message for the agent, with the file, the line and the code."],
+      ["Nothing to memorize", "Press Space and Nib shows what comes next. The : box finds every command by its name. To quit, close the window."],
+      ["Vim keys", "Motions, operators, macros, registers, text objects and :s work as in Neovim."],
+      ["Worktrees", "Go to another project or worktree in the same window. The one that changed last comes first."],
+      ["Built in", "Language servers, search, a file tree, blame, staging, merge conflicts, a terminal and a Markdown preview. No plugins."],
+    ],
+    icon: nibIcon,
+    shot: {
+      src: nibShot,
+      alt: "Nib: the changed files of a café app on the left, the old and the new text of one file side by side, and a comment for the agent under a new line",
+      width: 1600,
+      height: 1000,
+    },
+    systems: "Linux and macOS. Text search needs ripgrep.",
+  },
+  {
+    id: "roundtrip",
+    name: "Roundtrip",
+    job: "API client",
+    group: "system",
+    summary:
+      "Try every endpoint of your project in one window, like in Postman, but you never fill in a collection. Your AI agent reads the code, writes the inputs and the flows, and updates them when the code changes.",
+    facts: [
+      ["Try it", "Each endpoint comes with cases: the input that works and the ones the code refuses. One key sends them all."],
+      ["Flows", "Watch a purchase go through the API call by call, with what happens in the database and the queue on the way."],
+      ["Up to date", "When a route file changes, Roundtrip says so until your agent looked at it. A hook makes that automatic."],
+      ["Start", "Copy the prompt from the first screen into Claude Code, or another agent, in your project folder. An OpenAPI file works too."],
+    ],
+    icon: roundtripIcon,
+    shot: {
+      src: roundtripShot,
+      alt: "Roundtrip: flows and endpoints of a café API on the left, the flow of buying a coffee as arrows between you, the API, the database and Stripe in the middle, and the answer of the last step on the right",
+      width: 1600,
+      height: 1000,
+    },
+    systems: "Linux and macOS",
+  },
+  {
     id: "gangway",
     name: "Gangway",
     job: "SSH hosts",
@@ -458,17 +512,17 @@ export const APPS: DesktopApp[] = [
     job: "Update manager",
     group: "system",
     summary:
-      "Before you upgrade, it shows what the upgrade changes and which parts need you: a news post to read, a config file the package manager will ask about, an AUR package to rebuild, a restart after.",
+      "It shows what an upgrade changes, and stops you only when a manual step comes first. After the upgrade, it says if you need to reboot or log out.",
     facts: [
       ["Safe", "The check syncs a private copy of the package lists, so it never touches the system's own."],
-      ["Arch", "Arch news, dropped libraries that AUR packages need, replaced packages, conflicts and .pacnew files."],
+      ["Arch", "Manual steps from Arch news, conflicts, AUR packages to rebuild and .pacnew files to merge."],
       ["Debian", "On Debian and Ubuntu: removed and held packages, changed config files, security and phased updates."],
-      ["After", "A restart for a new kernel or libc, and a log out for new drivers."],
+      ["After", "One line says what is left: a reboot for a new kernel or libc, a log out for new drivers."],
     ],
     icon: upkeepIcon,
     shot: {
       src: upkeepShot,
-      alt: "Upkeep: the packages in the upgrade with old and new versions, and a side panel with the items that need attention",
+      alt: "Upkeep: the packages in the upgrade with old and new versions, and the one manual step to do first",
       width: 1360,
       height: 860,
     },
@@ -692,6 +746,56 @@ export const APPS: DesktopApp[] = [
     web: "photos",
   },
   {
+    id: "chat",
+    name: "Chat",
+    job: "Team chat",
+    group: "both",
+    summary:
+      "The channels and direct messages of your Soroi workspace, in a window of their own instead of a browser tab. It needs a Soroi account, because the chats live on the server.",
+    facts: [
+      ["Live", "New messages, edits, reactions and unread counts show at once. What you send without a connection goes out when it is back, and drafts survive a restart."],
+      ["Notifications", "A desktop notification for mentions and direct messages. A click opens the message's channel."],
+      ["Keyboard", "Ctrl+K jumps to a channel or a person. Up picks a message, then one key reacts, replies, edits or copies."],
+      ["Files", "Drop, paste or pick files up to 50 MB. Pictures open large in the window, other files in their own app."],
+    ],
+    icon: chatIcon,
+    shot: {
+      src: chatShot,
+      alt: "Chat: a design channel with a screenshot, reactions, a numbered list, a file and a quote, next to the channels and direct messages",
+      width: 1600,
+      height: 1058,
+    },
+    systems: "Linux and macOS",
+    dir: "soroi-chat",
+    install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-chat`,
+    web: "chat",
+    },
+    {
+    id: "rove",
+    name: "Rove",
+    job: "Browser",
+    group: "desktop",
+    summary:
+      "A Chromium browser that keeps ads, trackers and cookie banners out. Chrome extensions work in it, and AI apps can use the same tabs as you.",
+    facts: [
+      ["Ads", "Ads and trackers are never downloaded. A new tab shows how many Rove blocked, day by day."],
+      ["Banners", "Rove answers cookie banners with reject, or with essential only. It never presses accept. Offers that open by themselves are closed."],
+      ["YouTube", "Skips sponsors and replaces clickbait titles and thumbnails, with data that viewers send to SponsorBlock and DeArrow. You choose what to skip."],
+      ["Theme", "Rove takes the colors of your GTK theme, or light and dark from your desktop. Websites get the same choice."],
+      ["Extensions", "Install them from the Chrome Web Store. Rove saves no passwords, so add the password manager you use."],
+      ["AI apps", "Connect Claude Code or any app that supports MCP in the settings. A purple ring marks the tabs it uses, and a cursor shows where it reads, clicks and types. It works with your logins, so connect only apps you trust. Disconnect stops it at once."],
+      ["Left out", "Google sign-in, sync, usage reports and Safe Browsing. So Rove does not warn about known fake sites."],
+    ],
+    icon: roveIcon,
+    shot: {
+      src: roveShot,
+      alt: "Rove: a new tab with the number of blocked ads and trackers, and a column of dots for each of the last 30 days",
+      width: 1280,
+      height: 800,
+    },
+    systems: "Arch Linux. It uses the cef package for Chromium.",
+  },
+  {
     id: "tether",
     name: "Tether",
     job: "Terminal",
@@ -893,6 +997,8 @@ export const appHasDeb = (app: DesktopApp) => appVersion(app) !== undefined && d
 
 /** True when a release wrote the app's Homebrew formula, so `brew install` finds it. */
 export const appHasBrew = (app: DesktopApp) => brews.includes(appDir(app));
+
+export const runsOnMac = (app: DesktopApp) => app.systems.includes("macOS");
 
 export const SETUP_VERSION = versions["soroi-setup"];
 export const MCP_VERSION = versions["soroi-mcp"];

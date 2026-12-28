@@ -7,7 +7,7 @@ import { APP_SETTINGS } from "../src/features/landing/settings.ts";
 
 const apps = join(import.meta.dirname, "..", "..", "apps");
 // A match arm that sets a setting: `"sort" => s.sort = ...`, `"output" | "outputs" => {`.
-const ARM = /^\s*("[a-z_]+"(?:\s*\|\s*"[a-z_]+")*)\s*(?:if [^=]*)?=>\s*(?:s\.|\{)/;
+const ARM = /^\s*("[a-z_]+"(?:\s*\|\s*"[a-z_]+")*)\s*(?:if [^=]*)?=>\s*(?:s\.|self\.|\{)/;
 // Apps with one key compare it directly: `if k.trim() == "theme" {`.
 const ONE_KEY = /k\.trim\(\) == ("[a-z_]+")/;
 // Tether's config.rs sets fields on `c` and a few locals: `"kitty_mod" => kitty_mod = ...`.

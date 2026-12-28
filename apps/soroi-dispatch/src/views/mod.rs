@@ -46,7 +46,7 @@ fn topbar(ui: &mut Ui, t: &Theme, app: &mut App) {
     let name =
         parts::text(&p, pos2(mark.max.x + 12.0, r.center().y), Align2::LEFT_CENTER, "Dispatch", W::Bold, 20.0, t.text);
     let open = app.visible().len();
-    let needs = app.column(Column::NeedsYou).len();
+    let needs = app.visible().iter().filter(|t| t.column == Column::NeedsYou).count();
     let mut sub = count(open, "task");
     if needs > 0 {
         sub.push_str(&format!(" \u{00b7} {needs} need{} you", if needs == 1 { "s" } else { "" }));
@@ -248,15 +248,26 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
     } else {
         go_on.then_some("Continue")
     };
+    let archived = app.selected.and_then(|id| app.task(id)).is_some_and(|t| t.archived);
     let items: Vec<(&str, &str)> = match app.screen {
+        Screen::Board if ui.memory(|m| m.has_focus(search::field_id())) => {
+            vec![("Enter", "Open"), ("\u{2191}\u{2193}", "Choose"), ("Tab", "To the cards"), ("Esc", "Close search")]
+        }
+        Screen::Board if archived => {
+            vec![("Enter", "Open and put back on the board"), ("/", "Search"), ("Esc", "Close search")]
+        }
         Screen::Board => {
             let mut v = vec![("c", "Create"), ("Enter", "Open"), ("Tab", "Next that needs you"), ("/", "Search")];
+            if app.search.is_some() {
+                v.push(("Esc", "Close search"));
+            }
             if ask {
                 v.extend([("y", "Allow"), ("a", "Always"), ("d", "Deny")]);
             }
             if preview {
                 v.push(("p", "Preview"));
             }
+            v.push(("t", "Terminal"));
             if agents {
                 v.push(("g", "Sub-agents"));
             }
@@ -290,7 +301,9 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
                 v.push(("Shift U", "Update Claude Code"));
             }
             v.push(("Shift S", "Stats"));
-            v.push(("v", if app.settings.done_graph { "Done as list" } else { "Done as graph" }));
+            if app.hits().is_none() {
+                v.push(("v", if app.settings.done_graph { "Done as list" } else { "Done as graph" }));
+            }
             v.push((",", "Settings"));
             v
         }
@@ -309,6 +322,7 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             if preview {
                 v.push(("Ctrl P", "Preview"));
             }
+            v.push(("Ctrl T", "Terminal"));
             if agents {
                 v.push(("Ctrl G", "Sub-agents"));
             }
@@ -375,7 +389,8 @@ pub fn color_of(t: &Theme, column: Column, need: crate::model::Need) -> Color32 
     match (column, need) {
         (Column::Working, _) => t.iris,
         (Column::NeedsYou, Need::Failed) => t.love,
-        (Column::NeedsYou, Need::Review) => t.foam,
+        (Column::NeedsYou, Need::Ready) => t.foam,
+        (Column::NeedsYou, Need::Unmerged | Need::Unreleased | Need::Review) => t.rose,
         (Column::NeedsYou, _) => t.gold,
         (Column::Done, _) => t.foam,
     }

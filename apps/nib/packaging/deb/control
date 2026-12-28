@@ -1,0 +1,4 @@
+Section: editors
+Depends: ${gui:Depends}, ripgrep
+Recommends: git, wl-clipboard | xclip
+Description: minimal code editor with Vim keys, made to review the code of AI agents

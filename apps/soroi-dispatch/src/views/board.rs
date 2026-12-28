@@ -1,9 +1,10 @@
 use eframe::egui::{Align2, CornerRadius, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2, vec2};
 
-use super::{graph, state_color};
+use super::{graph, search, state_color};
 use crate::app::App;
 use crate::format;
 use crate::model::{Column, Need, Task};
+use crate::search::Hit;
 use crate::theme::parts;
 use crate::theme::{Theme, W};
 
@@ -18,13 +19,17 @@ const STACKED: &str = "stacked";
 const GRAPH_H: f32 = 460.0;
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
+    if app.search.is_some() {
+        search::bar(ui, t, app);
+        ui.add_space(GAP);
+    }
     let rect = ui.available_rect_before_wrap();
     ui.allocate_rect(rect, Sense::hover());
     let ids: Vec<u64> = app.visible().iter().map(|t| t.id).collect();
     for id in ids {
         app.read_worktrees(id);
     }
-    if app.visible().is_empty() {
+    if app.visible().is_empty() && app.hits().is_none() {
         empty(ui, t, rect);
         return;
     }
@@ -35,8 +40,10 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let rows = n / per_row;
     let w = (rect.width() - GAP * (per_row - 1) as f32) / per_row as f32;
     // The live graph takes the room the cards can spare.
-    let graph = app.settings.done_graph;
-    let w = if graph && per_row > 1 { (w * 0.84).max(MIN_COL) } else { w };
+    let graph = app.graph_on();
+    // A search shows cards in the graph's place, with the same column widths.
+    let wide_done = app.settings.done_graph;
+    let w = if wide_done && per_row > 1 { (w * 0.84).max(MIN_COL) } else { w };
     let h = (rect.height() - GAP * (rows - 1) as f32) / rows as f32;
     let mut clicked = None;
     let mut opened = None;
@@ -52,8 +59,10 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     for (i, c) in Column::ALL.into_iter().enumerate().filter(|_| per_row > 1) {
         let (cx, cy) = ((i % per_row) as f32, (i / per_row) as f32);
         let mut col = Rect::from_min_size(pos2(rect.min.x + cx * (w + GAP), rect.min.y + cy * (h + GAP)), vec2(w, h));
-        if c == Column::Done && graph {
+        if c == Column::Done && wide_done {
             col.max.x = rect.max.x;
+        }
+        if c == Column::Done && graph {
             let head = Rect::from_min_size(col.min, vec2(col.width(), HEAD_H));
             graph_heading(ui, t, app, head);
             let body = Rect::from_min_max(pos2(col.min.x, head.max.y + 6.0), col.max);
@@ -93,8 +102,9 @@ fn graph_heading(ui: &Ui, t: &Theme, app: &App, head: Rect) {
     parts::text(&p, at, Align2::LEFT_CENTER, &graph::stats(app), W::Medium, 12.0, t.muted);
 }
 
+/// Switches Done between list and graph. A search always lists.
 fn switch(ui: &mut Ui, t: &Theme, app: &mut App, head: Rect) {
-    if graph::switch(ui, t, head, app.settings.done_graph) {
+    if app.hits().is_none() && graph::switch(ui, t, head, app.settings.done_graph) {
         app.toggle_graph();
     }
 }
@@ -130,7 +140,7 @@ fn column(
     p.rect_filled(body, CornerRadius::same(12), column_fill(t));
     if cards.is_empty() && cleaned.is_empty() {
         let at = pos2(body.center().x, body.min.y + 34.0);
-        parts::text(&p, at, Align2::CENTER_CENTER, empty_note(c), W::Medium, 12.0, t.muted);
+        parts::text(&p, at, Align2::CENTER_CENTER, empty_note(app, c), W::Medium, 12.0, t.muted);
         return (None, None, None);
     }
     let mut out = (None, None);
@@ -168,7 +178,7 @@ fn stacked(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect, to: Option<f32>) -
             let w = ui.available_width();
             for c in Column::ALL {
                 let (head, _) = ui.allocate_exact_size(vec2(w, HEAD_H), Sense::hover());
-                if c == Column::Done && app.settings.done_graph {
+                if c == Column::Done && app.graph_on() {
                     graph_heading(ui, t, app, head);
                     switch(ui, t, app, head);
                     ui.add_space(6.0);
@@ -192,7 +202,7 @@ fn stacked(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect, to: Option<f32>) -
                         ui.painter(),
                         r.center(),
                         Align2::CENTER_CENTER,
-                        empty_note(c),
+                        empty_note(app, c),
                         W::Medium,
                         12.0,
                         t.muted,
@@ -223,8 +233,9 @@ fn column_fill(t: &Theme) -> eframe::egui::Color32 {
     t.surface.gamma_multiply(if t.dark { 0.55 } else { 0.7 })
 }
 
-fn empty_note(c: Column) -> &'static str {
+fn empty_note(app: &App, c: Column) -> &'static str {
     match c {
+        _ if app.hits().is_some() => "No match",
         Column::Working => "Nothing runs",
         Column::NeedsYou => "Nothing needs you",
         Column::Done => "Finished tasks land here",
@@ -253,12 +264,14 @@ fn card_list(ui: &mut Ui, t: &Theme, app: &App, cards: &[&Task]) -> (Option<u64>
     let now = format::now();
     let at = At { now };
     let several = app.accounts.len() > 1;
+    let words = app.search.as_ref().map(|f| crate::search::words(&f.query)).unwrap_or_default();
     let (mut clicked, mut opened) = (None, None);
     for task in cards {
         let selected = app.selected == Some(task.id);
         let login = several.then(|| app.account_of(task).shown());
         let issue = app.ticket_failed(task);
-        let r = card(ui, t, task, selected, app.working(task.id), &at, login, issue);
+        let found = app.hits().and_then(|h| h.get(&task.id)).map(|h| (h, words.as_slice()));
+        let r = card(ui, t, task, selected, app.working(task.id), &at, login, issue, found);
         if selected && app.scroll_to_selected {
             r.scroll_to_me(None);
         }
@@ -271,16 +284,22 @@ fn card_list(ui: &mut Ui, t: &Theme, app: &App, cards: &[&Task]) -> (Option<u64>
     (clicked, opened)
 }
 
+fn context_label(task: &Task) -> String {
+    match task.context_share() {
+        Some(share) => format!("{}%", (share * 100.0).round() as u32),
+        None => format::tokens(task.context),
+    }
+}
+
 /// A small ring that fills with Claude's context, and its percent. Only the token count while
 /// the window is not known. Returns where it starts.
 fn context(p: &eframe::egui::Painter, t: &Theme, task: &Task, right_center: eframe::egui::Pos2) -> f32 {
+    let label = context_label(task);
     let Some(share) = task.context_share() else {
-        let s = format::tokens(task.context);
-        return parts::text(p, right_center, Align2::RIGHT_CENTER, &s, W::MonoMedium, 11.0, t.muted).min.x;
+        return parts::text(p, right_center, Align2::RIGHT_CENTER, &label, W::MonoMedium, 11.0, t.muted).min.x;
     };
-    let pct = format!("{}%", (share * 100.0).round() as u32);
     let c = if share >= 0.5 { super::context_color(t, share) } else { t.muted };
-    let pr = parts::text(p, right_center, Align2::RIGHT_CENTER, &pct, W::MonoMedium, 11.0, c);
+    let pr = parts::text(p, right_center, Align2::RIGHT_CENTER, &label, W::MonoMedium, 11.0, c);
     let center = pos2(pr.min.x - 9.0, right_center.y);
     p.circle_stroke(center, 4.5, (1.5, t.hl_med));
     let turn = share.clamp(0.0, 1.0) * std::f32::consts::TAU;
@@ -297,7 +316,7 @@ fn context(p: &eframe::egui::Painter, t: &Theme, task: &Task, right_center: efra
 
 /// The cards cleanup deleted in the last day. Only the Done column lists them.
 fn cleaned(app: &App, c: Column) -> Vec<(String, i64)> {
-    if c != Column::Done {
+    if c != Column::Done || app.hits().is_some() {
         return Vec::new();
     }
     app.board.recently_cleaned(format::now()).map(|x| (x.title.clone(), x.at)).collect()
@@ -343,6 +362,7 @@ struct At {
 }
 
 /// `login`: the task's login name, shown when there is more than one. `issue`: why its issue is still open.
+/// `found`: the search hit and its words. The card marks them and shows where they are in place of the status.
 #[allow(clippy::too_many_arguments)]
 fn card(
     ui: &mut Ui,
@@ -353,13 +373,21 @@ fn card(
     at: &At,
     login: Option<&str>,
     issue: Option<&str>,
+    found: Option<(&Hit, &[String])>,
 ) -> eframe::egui::Response {
     let now = at.now;
     let w = ui.available_width();
     let p = ui.painter().clone();
     let text_w = w - PAD * 2.0;
-    let title = parts::wrapped(&p, &task.title, W::SemiBold, 14.0, t.text, text_w, 2);
-    let color = if issue.is_some() { t.love } else { state_color(t, task) };
+    let title = match found {
+        Some((_, words)) => search::marked(&p, t, &task.title, words, W::SemiBold, 14.0, t.text, text_w, 2),
+        None => parts::wrapped(&p, &task.title, W::SemiBold, 14.0, t.text, text_w, 2),
+    };
+    let color = match issue {
+        _ if task.archived => t.muted,
+        Some(_) => t.love,
+        None => state_color(t, task),
+    };
     let (status, sc) = match task.column {
         _ if let Some(why) = issue => (why.to_string(), t.readable(color, t.surface)),
         _ if !task.started() => ("Not started. s sends it".to_string(), t.muted),
@@ -368,8 +396,15 @@ fn card(
     };
     let dot = task.started();
     let sw = if dot { text_w - 14.0 } else { text_w };
-    let status = parts::wrapped(&p, &status, W::Medium, 12.0, sc, sw, 2);
-    let ask = selected && task.ask.is_some();
+    let status = match found.filter(|(h, _)| !h.snippet.is_empty()) {
+        Some((h, words)) => {
+            let line = format!("{}{}", search::label(h.place), h.snippet);
+            search::marked(&p, t, &line, words, W::Medium, 12.0, t.subtle, sw, 2)
+        }
+        None => parts::wrapped(&p, &status, W::Medium, 12.0, sc, sw, 2),
+    };
+    // In the search field y, a and d are text.
+    let ask = selected && task.ask.is_some() && !ui.memory(|m| m.has_focus(search::field_id()));
     let h = PAD + 14.0 + 8.0 + title.size().y + 6.0 + status.size().y + if ask { 30.0 } else { 0.0 } + PAD;
     let (r, resp) = ui.allocate_exact_size(vec2(w, h), Sense::CLICK);
     // The highlight fades between cards instead of jumping.
@@ -383,67 +418,56 @@ fn card(
     let age = format::ago(task.updated, now);
     let ar = parts::text(&p, pos2(right, y + 7.0), Align2::RIGHT_CENTER, &age, W::Medium, 11.0, t.muted);
     right = ar.min.x - 8.0;
-    if task.context > 0 {
+    let mut tags: Vec<(String, eframe::egui::Color32)> = Vec::new();
+    if task.archived {
+        tags.push(("archived".into(), t.subtle));
+    } else if task.column == Column::NeedsYou
+        && matches!(task.need, Need::Ready | Need::Unmerged | Need::Unreleased | Need::Review)
+    {
+        tags.push((task.need.label().to_lowercase(), color));
+    }
+    if task.cleanup {
+        tags.push(("cleanup".into(), t.subtle));
+    }
+    let agents = task.running_agents();
+    if agents > 0 {
+        tags.push((if agents == 1 { "1 agent".into() } else { format!("{agents} agents") }, t.iris));
+    }
+    if task.need == Need::Failed || issue.is_some() {
+        tags.push(("failed".into(), t.love));
+    }
+    // A narrow card has no room for every label. The state and the ticket stay, the login goes first.
+    let width = |s: &str, w: W| parts::text_size(&p, s, w, 11.0).x + 8.0;
+    let mut free = right - x - tags.iter().map(|(s, _)| width(s, W::SemiBold)).sum::<f32>();
+    if !task.ticket.is_empty() {
+        free -= width(&task.ticket, W::MonoMedium);
+    }
+    let mut fits = |w: f32| {
+        let ok = w <= free;
+        if ok {
+            free -= w;
+        }
+        ok
+    };
+    let preview = !task.previews.is_empty() && fits(width("preview", W::SemiBold));
+    let show_context = task.context > 0 && fits(width(&context_label(task), W::MonoMedium) + 14.0);
+    let login = login.filter(|name| fits(width(name, W::MonoMedium)));
+    if show_context {
         right = context(&p, t, task, pos2(right, y + 7.0)) - 8.0;
     }
-    if !task.previews.is_empty() {
-        let pr = parts::text(
-            &p,
-            pos2(right, y + 7.0),
-            Align2::RIGHT_CENTER,
-            "preview",
-            W::SemiBold,
-            11.0,
-            t.readable(t.iris, fill),
-        );
+    if preview {
+        let c = t.readable(t.iris, fill);
+        let pr = parts::text(&p, pos2(right, y + 7.0), Align2::RIGHT_CENTER, "preview", W::SemiBold, 11.0, c);
         right = pr.min.x - 8.0;
     }
     if let Some(name) = login {
         let lr = parts::text(&p, pos2(right, y + 7.0), Align2::RIGHT_CENTER, name, W::MonoMedium, 11.0, t.subtle);
         right = lr.min.x - 8.0;
     }
-    if task.column == Column::NeedsYou && task.need == Need::Review {
-        let fr = parts::text(
-            &p,
-            pos2(right, y + 7.0),
-            Align2::RIGHT_CENTER,
-            "check",
-            W::SemiBold,
-            11.0,
-            t.readable(t.foam, fill),
-        );
-        right = fr.min.x - 8.0;
-    }
-    if task.cleanup {
-        let cr = parts::text(
-            &p,
-            pos2(right, y + 7.0),
-            Align2::RIGHT_CENTER,
-            "cleanup",
-            W::SemiBold,
-            11.0,
-            t.readable(t.subtle, fill),
-        );
-        right = cr.min.x - 8.0;
-    }
-    let agents = task.running_agents();
-    if agents > 0 {
-        let label = if agents == 1 { "1 agent".to_string() } else { format!("{agents} agents") };
-        let c = t.readable(t.iris, fill);
-        let ar = parts::text(&p, pos2(right, y + 7.0), Align2::RIGHT_CENTER, &label, W::SemiBold, 11.0, c);
-        right = ar.min.x - 8.0;
-    }
-    if task.need == Need::Failed || issue.is_some() {
-        let fr = parts::text(
-            &p,
-            pos2(right, y + 7.0),
-            Align2::RIGHT_CENTER,
-            "failed",
-            W::SemiBold,
-            11.0,
-            t.readable(t.love, fill),
-        );
-        right = fr.min.x - 8.0;
+    for (label, c) in &tags {
+        let c = t.readable(*c, fill);
+        let tr = parts::text(&p, pos2(right, y + 7.0), Align2::RIGHT_CENTER, label, W::SemiBold, 11.0, c);
+        right = tr.min.x - 8.0;
     }
     // The ticket id Claude found for the task, like KAA-50. Only a hint: it may live in any tracker.
     let mut left = x;
