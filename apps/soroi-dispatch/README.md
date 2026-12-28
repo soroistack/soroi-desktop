@@ -83,6 +83,7 @@ the letter also work on the board.
 | `e`          | `Ctrl+E`     | Rename the card                                                 |
 | `u`          | `Ctrl+U`     | Move the card to your other Claude login                        |
 | `p`          | `Ctrl+P`     | Open the card's newest preview                                  |
+| `t`          | `Ctrl+T`     | Open a terminal in the chat's newest worktree, or in its start folder when it has none |
 | `x`          | `Ctrl+X`     | Stop a running task; between turns, end its Claude Code process |
 | `Delete`     | `Ctrl+Delete`| Archive the card (task: reply box empty)                        |
 | `Shift+X`    |              | Clean up after the task, then delete the card                   |

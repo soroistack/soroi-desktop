@@ -257,6 +257,7 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             if preview {
                 v.push(("p", "Preview"));
             }
+            v.push(("t", "Terminal"));
             if agents {
                 v.push(("g", "Sub-agents"));
             }
@@ -309,6 +310,7 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             if preview {
                 v.push(("Ctrl P", "Preview"));
             }
+            v.push(("Ctrl T", "Terminal"));
             if agents {
                 v.push(("Ctrl G", "Sub-agents"));
             }

@@ -618,6 +618,18 @@ impl App {
         self.say(&format!("Opening {}", format::line(p, 60)));
     }
 
+    /// Opens a terminal in the chat's newest worktree, or in the folder the chat started in when it has none.
+    pub fn open_terminal(&mut self, id: u64) {
+        let Some(t) = self.task(id) else { return };
+        let worktree = t.worktrees.iter().rev().map(std::path::PathBuf::from).find(|w| w.is_dir());
+        let dir = worktree.unwrap_or_else(|| t.cwd.clone());
+        let line = format!("cd {} && exec \"${{SHELL:-sh}}\"", crate::resets::quote(&dir.to_string_lossy()));
+        match crate::resets::terminal(&line) {
+            Ok(term) => self.say(&format!("Opening {} in {term}", format::tilde(&dir))),
+            Err(e) => self.say(&e),
+        }
+    }
+
     pub fn usage(&self, account: &str) -> Option<Usage> {
         self.board.limits.get(account).copied()
     }
@@ -2692,6 +2704,8 @@ impl App {
             self.switch_account(id);
         } else if hit(K::P) {
             self.open_preview(id);
+        } else if hit(K::T) {
+            self.open_terminal(id);
         } else if hit(K::K) {
             self.take_over(id);
         } else if hit(K::S) {
