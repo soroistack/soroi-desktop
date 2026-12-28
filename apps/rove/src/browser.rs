@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use cef::*;
 use serde_json::{Value, json};
-use soroi_desktop_theme::Palette;
+use soroi_desktop_theme::{Palette, window};
 
 use crate::access::{self, Access};
 use crate::pages::{self, Instead};
@@ -164,6 +164,10 @@ wrap_browser_process_handler! {
             }
             trim::apply();
             theme::apply(app().palette);
+            // On tiling desktops this takes away the window buttons, because these desktops draw no title bar.
+            if !window::own_bar(&window::load()) {
+                set_preference("browser.custom_chrome_frame", &json!(false));
+            }
             block_in_private_windows();
             let dirs = &app().start.dirs;
             apps::load(&dirs.apps);
