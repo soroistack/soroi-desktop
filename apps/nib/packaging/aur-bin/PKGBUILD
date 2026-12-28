@@ -4,15 +4,14 @@ pkgname=soroi-nib-bin
 _app=nib
 pkgver=0.1.0
 pkgrel=1
-pkgdesc="A fast modal editor for the terminal: Vim keys, language servers, git and a file tree with no plugins to set up (prebuilt binary)"
+pkgdesc="A minimal code editor with Vim keys, made to review the code your AI agent writes (prebuilt binary)"
 arch=('x86_64')
 url="https://github.com/soroistack/soroi-desktop"
 license=('MIT')
-depends=('gcc-libs' 'glibc' 'ripgrep')
+depends=('gcc-libs' 'glibc' 'libglvnd' 'libxkbcommon' 'wayland' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'ripgrep')
 optdepends=('git: change marks, blame, diffs and the git graph'
             'wl-clipboard: share the clipboard on Wayland'
-            'xclip: share the clipboard on X11'
-            'ttf-geist-mono-nerd: file icons, any Nerd Font works')
+            'xclip: share the clipboard on X11')
 provides=('soroi-nib')
 conflicts=('soroi-nib')
 options=('!debug')

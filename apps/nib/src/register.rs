@@ -24,7 +24,8 @@ pub struct Registers {
     map: HashMap<char, Reg>,
     /// The helper that holds our copy. While it runs, the clipboard is still ours.
     owner: Option<Child>,
-    pub clipboard: bool,
+    /// Set when copies go to the clipboard of the desktop.
+    pub window: Option<eframe::egui::Context>,
 }
 
 fn copy_command() -> Option<(&'static str, &'static [&'static str])> {
@@ -47,23 +48,9 @@ fn paste_command() -> Option<(&'static str, &'static [&'static str])> {
     std::env::var_os("DISPLAY").map(|_| ("xclip", &["-o", "-selection", "clipboard"][..]))
 }
 
-fn base64(b: &[u8]) -> String {
-    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut s = String::new();
-    for c in b.chunks(3) {
-        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
-        for i in 0..4 {
-            s.push(if i <= c.len() { T[(n >> (18 - 6 * i)) as usize & 63] as char } else { '=' });
-        }
-    }
-    s
-}
-
 impl Registers {
     fn copy(&mut self, r: &Reg) {
-        if !self.clipboard {
-            return;
-        }
+        let Some(window) = &self.window else { return };
         let text = if r.shape == Shape::Lines { format!("{}\n", r.text) } else { r.text.clone() };
         if let Some(mut old) = self.owner.take() {
             let _ = old.kill();
@@ -79,19 +66,13 @@ impl Registers {
                 }
                 self.owner = Some(c);
             }
-            // No helper, like over SSH: the terminal can take the text itself.
-            None => {
-                let mut out = std::io::stdout();
-                let _ = write!(out, "\x1b]52;c;{}\x07", base64(text.as_bytes()));
-                let _ = out.flush();
-            }
+            // Without the helper the text goes away with the window.
+            None => window.copy_text(text),
         }
     }
 
     fn read_clipboard(&mut self) -> Option<Reg> {
-        if !self.clipboard {
-            return None;
-        }
+        self.window.as_ref()?;
         let ours = cfg!(not(target_os = "macos"))
             && self.owner.as_mut().is_some_and(|c| c.try_wait().is_ok_and(|s| s.is_none()));
         if ours {
@@ -215,6 +196,5 @@ mod tests {
         r.yank(Some('q'), reg("1"));
         r.yank(Some('Q'), reg("2"));
         assert_eq!(r.get(Some('q')).unwrap().text, "1\n2");
-        assert_eq!(base64(b"nib!"), "bmliIQ==");
     }
 }

@@ -11,7 +11,8 @@ use serde_json::{Value, json};
 
 use crate::buffer::{BufId, Diag, Role};
 use crate::color::Style;
-use crate::editor::{Editor, Float, ListItem, Mode, Msg};
+use crate::editor::{Editor, Float, ListItem, Mode, Msg, Tx};
+use crate::picker::Item;
 use crate::text::{Pos, Text, from_utf16, pos, to_utf16};
 
 type Then = Box<dyn FnOnce(&mut Editor, Value)>;
@@ -329,7 +330,7 @@ fn capabilities() -> Value {
 }
 
 /// Reads messages until the server ends.
-fn listen(out: impl Read, id: usize, tx: Sender<Msg>) {
+fn listen(out: impl Read, id: usize, tx: Tx) {
     let mut r = BufReader::new(out);
     let mut line = String::new();
     loop {
@@ -1099,7 +1100,7 @@ impl Editor {
                 all.sort_by_key(|a| a.1["isPreferred"] != true);
                 let rows = all.iter().map(|(c, a)| {
                     let name = ed.lsp.clients.get(c).map_or("", |c| c.name);
-                    (a["title"].as_str().unwrap_or("").to_string(), name.to_string())
+                    Item { text: a["title"].as_str().unwrap_or("").into(), note: name.into(), ..Item::default() }
                 });
                 let rows = rows.collect();
                 ed.choose("Code actions", rows, move |ed, i| {

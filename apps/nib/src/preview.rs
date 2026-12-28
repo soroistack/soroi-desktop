@@ -446,10 +446,12 @@ mod tests {
 
     #[test]
     fn markdown_turns_into_html_with_lines() {
-        let s =
-            to_html("# A b\n\ntext <x>\n\n```rust\nlet a = \"<\";\n```\n\n![p](../a.png)\n", &crate::color::THEMES[0]);
+        let s = to_html(
+            "# A b\n\ntext <x>\n\n```rust\nlet a = \"<\";\n```\n\n![p](../a.png)\n",
+            &crate::color::Theme::of(soroi_desktop_theme::Palette::RosePine),
+        );
         assert!(s.contains("<i data-line=\"0\"></i>\n<h1 id=\"a-b\">A b</h1>"), "{s}");
-        assert!(s.contains("<i data-line=\"4\"></i><pre><code><span style=\"color:#31748f\">let</span>"), "{s}");
+        assert!(s.contains("<i data-line=\"4\"></i><pre><code><span style=\"color:#5694a9\">let</span>"), "{s}");
         assert!(s.contains("&lt;\"") && s.contains("src=\"~up/a.png\""), "{s}");
     }
 

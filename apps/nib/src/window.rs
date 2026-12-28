@@ -93,6 +93,33 @@ impl Node {
         }
     }
 
+    /// Moves the line after the part that holds `at`. `ends` gives where a window starts and ends.
+    fn shift(&mut self, at: WinId, across: bool, by: f32, ends: &dyn Fn(WinId) -> (usize, usize)) -> bool {
+        let Node::Split { across: a, parts } = self else { return false };
+        if parts.iter_mut().any(|p| p.0.shift(at, across, by, ends)) {
+            return true;
+        }
+        let leaves = |n: &Node| {
+            let mut v = Vec::new();
+            n.leaves(&mut v);
+            v
+        };
+        let Some(i) = parts.iter().position(|p| leaves(&p.0).contains(&at)) else { return false };
+        if *a != across || i + 1 == parts.len() {
+            return false;
+        }
+        let size = |n: &Node| {
+            let v: Vec<(usize, usize)> = leaves(n).into_iter().map(ends).collect();
+            let (from, to) = (v.iter().map(|e| e.0).min(), v.iter().map(|e| e.1).max());
+            (to.unwrap_or(0) - from.unwrap_or(0)) as f32
+        };
+        let (x, y) = (size(&parts[i].0), size(&parts[i + 1].0));
+        let whole = parts[i].1 + parts[i + 1].1;
+        let new = ((x + by) / (x + y).max(1.0)).clamp(0.05, 0.95);
+        (parts[i].1, parts[i + 1].1) = (whole * new, whole * (1.0 - new));
+        true
+    }
+
     /// Grows the part that holds `at` in the nearest split of that direction.
     fn grow(&mut self, at: WinId, across: bool, by: f32) -> bool {
         let Node::Split { across: a, parts } = self else { return false };
@@ -143,7 +170,9 @@ pub fn gutter(b: &Buffer) -> usize {
             let blame = if b.blame.is_some() { BLAME } else { 0 };
             blame + 2 + b.text.len().to_string().len().max(3) + 1
         }
-        _ => 0,
+        // A little air at the edge.
+        Role::Graph | Role::List | Role::Terminal => 1,
+        Role::Tree | Role::DiffFiles => 0,
     }
 }
 
@@ -171,14 +200,8 @@ impl Editor {
         id
     }
 
-    /// The rows for the windows: without the tab line, the status line and the command line.
-    pub fn work_area(&self) -> Rect {
-        let top = (self.tabs.len() > 1) as usize;
-        Rect::new(0, top, self.size.0, self.size.1.saturating_sub(top + 2).max(1))
-    }
-
     pub fn layout(&mut self) {
-        let area = self.work_area();
+        let area = Rect::new(0, 0, self.size.0, self.size.1.max(1));
         let root = self.tabs[self.tab].root.clone();
         self.place(&root, area);
     }
@@ -299,10 +322,8 @@ impl Editor {
     }
 
     fn forget_panel(&mut self, buf: Option<BufId>) {
-        let Some(b) = buf else { return };
-        let shown = self.wins.values().any(|w| w.buf == b);
-        if !shown && !self.runs(b) && self.bufs.get(&b).is_some_and(|b| !b.is_file()) {
-            self.bufs.remove(&b);
+        if let Some(b) = buf.filter(|b| self.bufs.get(b).is_some_and(|b| !b.is_file())) {
+            self.drop_empty(b);
         }
     }
 
@@ -374,11 +395,9 @@ impl Editor {
             }
             'p' => self.focus(self.tabs[self.tab].prev),
             's' | 'v' => drop(self.split(k == 'v')),
-            'c' if self.tabs.len() == 1 && self.tabs[0].windows().len() == 1 => {
-                self.error("This is the last window. Use :q".into());
-            }
             'c' | 'q' => self.command("quit"),
-            'o' => {
+            // A panel does not stay alone.
+            'o' if self.win().fixed.is_none() => {
                 for w in self.tabs[self.tab].windows() {
                     if w != me {
                         self.close_window(w);
@@ -435,6 +454,22 @@ impl Editor {
             self.tabs[self.tab].root.grow(me, across, by as f32 / whole.max(1) as f32);
         }
         self.layout();
+    }
+
+    /// Moves the line right of a window or below it.
+    pub fn move_border(&mut self, id: WinId, across: bool, by: i32) {
+        if let Some(f) = self.wins.get_mut(&id).and_then(|w| w.fixed.as_mut()).filter(|_| across) {
+            *f = f.saturating_add_signed(by as isize).max(10);
+        } else {
+            let wins = &self.wins;
+            let ends = |w: WinId| {
+                let r = wins[&w].rect;
+                if across { (r.x, r.right()) } else { (r.y, r.bottom()) }
+            };
+            self.tabs[self.tab].root.shift(id, across, by as f32, &ends);
+        }
+        self.layout();
+        self.dirty = true;
     }
 
     /// Leaves the panels: goes to the last window that holds text.

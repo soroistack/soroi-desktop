@@ -5,12 +5,12 @@ use std::sync::Arc;
 
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::buffer::{Buffer, Role};
-use crate::color::{BOLD, STRIKE, Style, Theme, UNDERCURL, UNDERLINE};
+use crate::buffer::Buffer;
+use crate::color::{BOLD, STRIKE, Style, Theme, UNDERCURL};
 use crate::diffview::Row;
 use crate::editor::{Editor, Mode};
 use crate::git;
-use crate::grid::{Grid, Rect, fit, text_width, width};
+use crate::grid::{Grid, Rect, Shape, fit, text_width, width};
 use crate::syntax;
 use crate::text::{Pos, char_at, from_vis, next_col, pos, to_vis};
 use crate::window::{BLAME, WinId, Window, gutter};
@@ -191,6 +191,9 @@ pub fn severity(th: &Theme, s: u8) -> (char, crate::color::Rgb) {
     }
 }
 
+/// The sign of a line with a diagnostic.
+pub const DOT: char = '●';
+
 /// The git sign of a line.
 fn git_sign(b: &Buffer, n: usize, th: &Theme) -> Option<(char, crate::color::Rgb)> {
     let h = b
@@ -198,15 +201,71 @@ fn git_sign(b: &Buffer, n: usize, th: &Theme) -> Option<(char, crate::color::Rgb
         .iter()
         .find(|h| if h.new.is_empty() { h.new.start.saturating_sub(1) == n } else { h.new.contains(&n) })?;
     Some(if h.new.is_empty() {
-        (if h.new.start == 0 { '‾' } else { '_' }, th.love)
+        (if h.new.start == 0 { '▔' } else { '▁' }, th.love)
     } else if n - h.new.start < h.old.len() {
-        ('~', th.rose)
+        ('▎', th.rose)
     } else {
-        ('+', th.foam)
+        ('▎', th.foam)
     })
 }
 
+/// A window as cells.
+pub struct Pane {
+    pub grid: Grid,
+    /// The rows above the top of the window. They show while the text scrolls.
+    pub lead: usize,
+    pub cursor: Option<(usize, usize)>,
+    /// The first row of the cursor line and how many it has.
+    pub line: Option<(usize, usize)>,
+}
+
+type Cells = Option<(usize, usize)>;
+
 impl Editor {
+    /// Draws a window with some rows more than fit in it.
+    pub fn pane(&mut self, id: WinId, above: usize, below: usize) -> Pane {
+        let w = &self.wins[&id];
+        let (rect, top, side) = (w.rect, w.top, w.side.is_some() && self.diff().is_some());
+        let (above, below) = if self.terminal_live(id) { (0, 0) } else { (above, below) };
+        let mut lead = 0;
+        let mut from = top;
+        if side {
+            let d = self.tabs[self.tab].diff.as_mut().expect("the side of a diff has a diff");
+            lead = above.min(d.top);
+            d.top -= lead;
+        } else {
+            while lead < above && from > 0 {
+                from -= 1;
+                lead += self.rows_of(w, from);
+            }
+        }
+        let h = rect.h + lead + below;
+        let set = |ed: &mut Editor, rect: Rect, top: usize| {
+            if let Some(w) = ed.wins.get_mut(&id) {
+                (w.rect, w.top) = (rect, top);
+            }
+        };
+        set(self, Rect::new(0, 0, rect.w, h), from);
+        let mut grid = Grid::new(rect.w, h);
+        let (cursor, line) = self.draw_window(&mut grid, id);
+        set(self, rect, top);
+        if let Some(d) = self.tabs[self.tab].diff.as_mut().filter(|_| side) {
+            d.top += lead;
+        }
+        let cursor = cursor.filter(|(x, y)| *x < grid.w && *y < grid.h);
+        Pane { grid, lead, cursor, line }
+    }
+
+    pub fn cursor_shape(&self) -> Shape {
+        match self.mode {
+            Mode::Insert => Shape::Bar,
+            Mode::Replace => Shape::Underline,
+            Mode::Terminal => self.terms.get(&self.buf_id()).map_or(Shape::Block, |t| t.cursor_shape()),
+            _ if !self.pending.is_empty() => Shape::Underline,
+            _ => Shape::Block,
+        }
+    }
+
     /// The first and the last place of the selection, for a window of the focused buffer.
     fn selection(&self, b: &Buffer, lines: &Range<usize>) -> Vec<Mark> {
         let Mode::Visual(kind) = self.mode else { return vec![] };
@@ -315,8 +374,7 @@ impl Editor {
     /// Signs and the line number.
     fn draw_gutter(&self, g: &mut Grid, x: usize, y: usize, w: &Window, b: &Buffer, n: usize) {
         let th = &self.theme;
-        let wide = gutter(b);
-        if wide == 0 {
+        if gutter(b) < 2 {
             return;
         }
         let mut x = x;
@@ -334,7 +392,7 @@ impl Editor {
         }
         let worst = b.diagnostics().filter(|d| d.start.line == n).map(|d| d.severity).min();
         let sign = match worst {
-            Some(s) => Some(severity(th, s)),
+            Some(s) => Some((DOT, severity(th, s).1)),
             None if w.side.is_none() => git_sign(b, n, th),
             None => None,
         };
@@ -367,12 +425,12 @@ impl Editor {
         caps.filter_map(|(r, name)| Some((r.clone(), self.theme.capture(name)?))).collect()
     }
 
-    pub fn draw_window(&mut self, g: &mut Grid, id: WinId) -> Option<(usize, usize)> {
+    fn draw_window(&mut self, g: &mut Grid, id: WinId) -> (Cells, Cells) {
         if self.wins[&id].side.is_some() && self.diff().is_some() {
             return self.draw_side(g, id);
         }
         if self.terminal_live(id) {
-            return self.draw_terminal(g, id);
+            return (self.draw_terminal(g, id), None);
         }
         let w = &self.wins[&id];
         let lines = w.top..(w.top + w.rect.h).min(self.bufs[&w.buf].text.len());
@@ -387,8 +445,9 @@ impl Editor {
         let preview = self.cmdline.as_ref().and_then(|c| c.preview.as_ref()).filter(|p| p.buf == b.id);
         let visual = me && matches!(self.mode, Mode::Visual(_));
         let conflicts = b.conflicts();
+        let said = b.path.as_deref().filter(|_| b.is_file()).map(|p| self.comments_on(b.id, p)).unwrap_or_default();
         let mut y = 0;
-        let mut cursor = None;
+        let (mut cursor, mut line) = (None, None);
         for n in lines.clone() {
             if let Some(h) = w.inline.as_ref().filter(|h| h.new.start == n) {
                 y += self.old_lines(g, text, y, b, h);
@@ -418,9 +477,6 @@ impl Editor {
                 if part.is_none() {
                     l.spans.push((0..s.len(), Style::fg(th.subtle).with(BOLD)));
                 }
-            }
-            if n == w.cur.line && !visual {
-                l.base = l.base.on(th.overlay);
             }
             if w.inline.as_ref().is_some_and(|h| h.new.contains(&n)) {
                 l.base = l.base.on(th.blend(th.foam, 20));
@@ -454,25 +510,22 @@ impl Editor {
                 l.cursor = Some(w.cur.col);
                 l.tail = self.tail(b, n);
             }
+            if let Some((_, c)) = said.iter().find(|c| c.0 == n) {
+                l.tail = Some((format!("  \u{f075} {}", c.text), Style::fg(th.iris)));
+            }
             self.draw_gutter(g, w.rect.x, text.y + y, w, b, n);
             let area = Rect::new(text.x, text.y + y, text.w, text.h - y);
             let (rows, hit) = put_line(g, area, &l, &th);
-            if b.role == Role::Tree
-                && let Some((c, col)) = self.tree_mark(n)
-            {
-                let (x, bg) = (w.rect.right().saturating_sub(2), l.base.bg);
-                g.set(x - 1, area.y, ' ', Style { bg, ..Style::default() });
-                g.set(x, area.y, c, Style { bg, ..Style::fg(col) });
+            if let Some(bg) = l.base.bg {
+                g.tint(Rect::new(w.rect.x, area.y, gutter(b), rows), bg);
+            }
+            if n == w.cur.line && !visual {
+                line = Some((area.y, rows));
             }
             cursor = cursor.or(hit);
             y += rows;
         }
-        if b.is_file() && lines.end == b.text.len() {
-            for y in y..text.h {
-                g.put(w.rect.x, text.y + y, "~", Style::fg(th.muted), w.rect.right());
-            }
-        }
-        cursor.filter(|_| me)
+        (cursor.filter(|_| me), line)
     }
 
     /// The text after the cursor line: who changed it.
@@ -495,10 +548,9 @@ impl Editor {
     }
 
     /// One side of a diff.
-    fn draw_side(&mut self, g: &mut Grid, id: WinId) -> Option<(usize, usize)> {
+    fn draw_side(&mut self, g: &mut Grid, id: WinId) -> (Cells, Cells) {
         let w = &self.wins[&id];
-        let (side, buf, h) = (w.side?, w.buf, w.rect.h);
-        let d = self.diff()?;
+        let (Some(side), buf, h, Some(d)) = (w.side, w.buf, w.rect.h, self.diff()) else { return (None, None) };
         let shown = d.top..(d.top + h).min(d.rows.len());
         let nums = |i: usize| d.rows[i].line(side).filter(|_| !matches!(d.rows[i], Row::Fold { .. }));
         let (a, z) = (shown.clone().find_map(nums).unwrap_or(0), shown.clone().rev().find_map(nums).unwrap_or(0));
@@ -507,7 +559,7 @@ impl Editor {
         let th = self.theme;
         let w = &self.wins[&id];
         let b = &self.bufs[&buf];
-        let d = self.diff()?;
+        let Some(d) = self.diff() else { return (None, None) };
         let other = &self.bufs[&self.wins[&d.wins[1 - side]].buf];
         let marks = self.marks(w, b, lines);
         let me = id == self.win_id();
@@ -517,36 +569,41 @@ impl Editor {
         // A deleted file has no new side, so its notes go to the old one.
         let empty = |b: &Buffer| b.text.len() == 1 && b.text.line(0).is_empty();
         let notes = if empty(&self.bufs[&self.wins[&d.wins[1]].buf]) { 0 } else { 1 };
-        let mut cursor = None;
+        let (mut cursor, mut line) = (None, None);
         for (y, i) in (r.y..).zip(shown) {
             let area = Rect::new(text.x, y, text.w, 1);
             match &d.rows[i] {
-                Row::Note { hunk, line } => {
+                Row::Note { hunk, line: row } => {
                     if side == notes {
                         let bg = th.blend(th.gold, 10);
                         g.fill(Rect::new(r.x, y, r.w, 1), Style::default().on(bg));
-                        let x = g.put(r.x + 1, y, "▌ ", Style::fg(th.gold).on(bg), r.right());
                         let rows = d.notes.get(hunk).map(|n| crate::diffview::note_rows(n, r.w)).unwrap_or_default();
-                        if let Some(s) = rows.get(*line) {
-                            g.put(x, y, s, Style::fg(th.gold).on(bg), r.right());
+                        if let Some(s) = rows.get(*row) {
+                            g.put(text.x, y, s, Style::fg(th.gold).on(bg), r.right());
                         }
+                    }
+                }
+                Row::Comment(n) => {
+                    if side == notes {
+                        let bg = th.blend(th.iris, 20);
+                        g.fill(Rect::new(r.x, y, r.w, 1), Style::default().on(bg));
+                        g.put(text.x, y, &d.comments[*n], Style::fg(th.text).on(bg), r.right());
                     }
                 }
                 Row::Fold { old, new } => {
                     let n = if side == 0 { old } else { new };
                     let on = n.contains(&w.cur.line) && !visual;
-                    let st = if on { Style::fg(th.text).on(th.overlay) } else { Style::fg(th.muted) };
-                    g.fill(Rect::new(text.x, y, text.w, 1), st);
-                    g.put(text.x, y, &format!("··· {} lines without changes", n.len()), st, text.right());
-                    if on && me {
-                        cursor = Some((text.x, y));
+                    let st = Style::fg(if on { th.text } else { th.muted }).on(th.blend(th.overlay, 55));
+                    g.fill(Rect::new(r.x, y, r.w, 1), st);
+                    g.put(text.x, y, &format!("{} lines without changes", n.len()), st, text.right());
+                    if on {
+                        line = Some((y, 1));
+                        cursor = me.then_some((text.x, y));
                     }
                 }
                 row @ Row::Line { old, new, changed } => {
                     let Some(n) = row.line(side) else {
-                        for x in text.x..text.right() {
-                            g.set(x, y, '╱', Style::fg(th.hl_med));
-                        }
+                        g.fill(Rect::new(r.x, y, r.w, 1), Style::default().on(th.blend(th.overlay, 40)));
                         continue;
                     };
                     let s = b.text.line(n);
@@ -560,35 +617,35 @@ impl Editor {
                         ..Line::default()
                     };
                     let pair = if side == 0 { new } else { old };
-                    match pair {
-                        _ if !changed => {}
-                        Some(p) => {
-                            l.base = l.base.on(th.blend(th.rose, 20));
+                    if *changed {
+                        let tint = if side == 0 { th.love } else { th.foam };
+                        l.base = l.base.on(th.blend(tint, 13));
+                        if let Some(p) = pair {
                             let (part, _) = git::inner(s, other.text.line(*p));
-                            l.spans.push((part, Style::default().on(th.blend(th.rose, 40))));
+                            l.spans.push((part, Style::default().on(th.blend(tint, 32))));
                         }
-                        None => l.base = l.base.on(th.blend(if side == 0 { th.love } else { th.foam }, 20)),
                     }
                     if n == w.cur.line {
                         if !visual {
-                            l.base.attrs |= UNDERLINE;
-                            l.base.sp = Some(th.hl_high);
+                            line = Some((y, 1));
                         }
                         l.cursor = me.then_some(w.cur.col);
                     }
                     l.eol = on_line(&marks, n, s.len(), &mut l.spans);
                     self.draw_gutter(g, r.x, y, w, b, n);
+                    if let Some(bg) = l.base.bg {
+                        g.tint(Rect::new(r.x, y, gutter(b), 1), bg);
+                    }
                     cursor = cursor.or(put_line(g, area, &l, &th).1);
                 }
             }
         }
-        cursor.filter(|_| me)
+        (cursor.filter(|_| me), line)
     }
 
-    /// Text on the page. With transparency the terminal gives the background.
+    /// Text without a background of its own.
     pub fn page(&self) -> Style {
-        let st = Style::fg(self.theme.text);
-        if self.settings.transparent { st } else { st.on(self.theme.base) }
+        Style::fg(self.theme.text)
     }
 }
 

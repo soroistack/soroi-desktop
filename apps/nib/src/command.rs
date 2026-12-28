@@ -2,12 +2,15 @@
 
 use std::path::{Path, PathBuf};
 
+use soroi_desktop_theme::Palette;
+
 use crate::buffer::{BufId, Buffer, Role};
 use crate::editor::{Editor, Mode};
 use crate::git;
 use crate::key::{Code, Input, Key};
-use crate::keymap::{Cmd, What};
+use crate::keymap::{Cmd, What as Does};
 use crate::motion::line_start;
+use crate::palette::{COMMANDS, Row, What};
 use crate::register::Shape;
 use crate::search::{self, Pattern};
 use crate::text::{Pos, next_col, pos, prev_col, word_at};
@@ -30,10 +33,12 @@ pub struct CmdLine {
     old: (Option<Pattern>, bool),
     hist: usize,
     typed: String,
-    /// What Tab offers and which one is in the text.
-    pub items: Vec<String>,
-    pub item: Option<usize>,
-    pub stem: usize,
+    /// The lines a command works on, from a selection or a count.
+    pub lines: String,
+    /// The rows of the palette, the chosen one and the first that shows.
+    pub rows: Vec<Row>,
+    pub row: usize,
+    pub top: usize,
     wait: bool,
     pub preview: Option<Preview>,
 }
@@ -47,9 +52,13 @@ pub struct Preview {
     pub all: bool,
 }
 
+/// Keys and what they answer.
+pub type Answers = &'static [(char, &'static str)];
+
 /// Waits for one key.
 pub struct Confirm {
     pub text: String,
+    pub answers: Answers,
     /// The text the question is about.
     pub mark: Option<(Pos, Pos)>,
     then: ThenKey,
@@ -138,10 +147,10 @@ const FILES: [&str; 9] = ["edit", "write", "split", "vsplit", "tabedit", "tabnew
 
 impl Editor {
     pub fn start_command(&mut self, kind: char, text: &str) {
-        let label = if kind == 'r' { "New name: ".into() } else { kind.to_string() };
+        let label = if kind == 'r' { "New name" } else { "" };
         self.cmdline = Some(CmdLine {
             kind,
-            label,
+            label: label.into(),
             text: text.into(),
             at: text.len(),
             op: None,
@@ -150,28 +159,40 @@ impl Editor {
             old: (self.search.clone(), self.highlight),
             hist: 0,
             typed: String::new(),
-            items: Vec::new(),
-            item: None,
-            stem: 0,
+            lines: String::new(),
+            rows: Vec::new(),
+            row: 0,
+            top: 0,
             wait: false,
             preview: None,
         });
         self.mode = Mode::Command;
         self.message = None;
+        self.float = None;
+        self.command_changed();
+    }
+
+    /// Opens the palette for some lines.
+    pub fn start_lines(&mut self, lines: String, label: &str) {
+        self.start_command(':', "");
+        if let Some(l) = &mut self.cmdline {
+            (l.lines, l.label) = (lines, label.into());
+        }
     }
 
     /// Asks for a text and runs `then` with it.
     pub fn prompt(&mut self, label: &str, text: &str, then: impl FnOnce(&mut Editor, String) + 'static) {
         self.start_command('p', text);
         if let Some(l) = &mut self.cmdline {
-            l.label = format!("{label}: ");
+            l.label = label.into();
             l.then = Some(Box::new(then));
         }
     }
 
     /// Asks a question that one key answers.
-    pub fn ask(&mut self, text: String, then: impl FnOnce(&mut Editor, char) + 'static) {
-        self.confirm = Some(Confirm { text, mark: None, then: Box::new(then) });
+    pub fn ask(&mut self, text: String, answers: Answers, then: impl FnOnce(&mut Editor, char) + 'static) {
+        self.confirm = Some(Confirm { text, answers, mark: None, then: Box::new(then) });
+        self.dirty = true;
     }
 
     pub fn confirm_key(&mut self, k: Key) {
@@ -230,12 +251,11 @@ impl Editor {
             Key::ESC => return self.command_cancel(),
             k if k.is_ctrl('c') => return self.command_cancel(),
             Key { code: Code::Enter, .. } => return self.command_accept(),
-            Key { code: Code::Tab, .. } if kind == ':' => return self.command_tab(true),
-            Key { code: Code::BackTab, .. } if kind == ':' => return self.command_tab(false),
-            k if k.is_ctrl('n') && !l.items.is_empty() => return self.command_tab(true),
-            k if k.is_ctrl('p') && !l.items.is_empty() => return self.command_tab(false),
-            k if k.is_ctrl('n') || k.code == Code::Down => return self.command_history(false),
-            k if k.is_ctrl('p') || k.code == Code::Up => return self.command_history(true),
+            Key { code: Code::Tab, .. } if kind == ':' => return self.command_tab(),
+            k if k.is_ctrl('n') || k.is_ctrl('j') || k.code == Code::Down => return self.command_step(true),
+            k if k.is_ctrl('p') || k.is_ctrl('k') || matches!(k.code, Code::Up | Code::BackTab) => {
+                return self.command_step(false);
+            }
             k if k.is_ctrl('r') => {
                 l.wait = true;
                 return;
@@ -282,9 +302,9 @@ impl Editor {
     /// Shows what the typed text does so far.
     fn command_changed(&mut self) {
         let Some(l) = &mut self.cmdline else { return };
-        l.items.clear();
-        l.item = None;
+        (l.row, l.top) = (0, 0);
         let (kind, text, from) = (l.kind, l.text.clone(), l.from);
+        let whole = format!("{}{text}", l.lines);
         if matches!(kind, '/' | '?') {
             let old = l.old.clone();
             self.set_cur(from.1);
@@ -301,9 +321,11 @@ impl Editor {
                 None => (self.search, self.highlight) = old,
             }
         } else if kind == ':' {
-            let p = self.preview_of(&text);
+            let p = self.preview_of(&whole);
+            let fills = self.offers().unwrap_or_default();
+            let rows = self.palette_rows(&text, fills);
             if let Some(l) = &mut self.cmdline {
-                l.preview = p;
+                (l.preview, l.rows) = (p, rows);
             }
         }
     }
@@ -339,10 +361,22 @@ impl Editor {
         let Some(l) = self.cmdline.take() else { return };
         self.mode = l.from.0;
         match l.kind {
-            ':' => {
-                self.remember(':', &l.text);
-                self.command(&l.text);
-            }
+            ':' => match l.rows.get(l.row).map(|r| &r.what) {
+                Some(What::Command(i)) if !l.lines.ends_with('!') => {
+                    self.remember(':', COMMANDS[*i].0);
+                    self.run_command(*i, &l.lines);
+                }
+                Some(What::Fill(s)) if s.ends_with('/') => {
+                    let s = s.clone();
+                    self.start_command(':', &s);
+                }
+                row => {
+                    let text = if let Some(What::Fill(s)) = row { s } else { &l.text };
+                    let line = format!("{}{text}", l.lines);
+                    self.remember(':', &line);
+                    self.command(&line);
+                }
+            },
             'r' => self.lsp_rename(&l.text),
             '/' | '?' => {
                 let fwd = l.kind == '/';
@@ -366,7 +400,7 @@ impl Editor {
                 }
                 match l.op {
                     Some((c, force)) => {
-                        let What::Op(op, target, _) = c.what else { return };
+                        let Does::Op(op, target, _) = c.what else { return };
                         match self.op_span(op, target, force, c.count) {
                             Some(s) => self.apply(op, s, c.reg, 1, c.extra),
                             None => self.drop_capture(),
@@ -376,8 +410,9 @@ impl Editor {
                 }
             }
             _ => {
+                // An empty comment for the agent deletes it.
                 if let Some(f) = l.then
-                    && !l.text.is_empty()
+                    && (!l.text.is_empty() || l.kind == 'c')
                 {
                     f(self, l.text);
                 } else {
@@ -409,52 +444,42 @@ impl Editor {
         }
     }
 
-    fn command_tab(&mut self, fwd: bool) {
-        if self.cmdline.as_ref().is_some_and(|l| l.items.is_empty()) {
-            let Some((stem, items)) = self.offers() else { return };
-            if let Some(l) = &mut self.cmdline {
-                (l.stem, l.items, l.item) = (stem, items, None);
-            }
-        }
+    /// Up and Down walk through the rows. Without rows, or before the first one, they give older lines.
+    fn command_step(&mut self, down: bool) {
         let Some(l) = &mut self.cmdline else { return };
-        let n = l.items.len();
-        if n == 0 {
-            return;
+        let n = l.rows.len();
+        if n == 0 || l.hist > 0 || (!down && l.row == 0 && l.text.is_empty()) {
+            return self.command_history(!down);
         }
-        let i = match l.item {
-            None => {
-                if fwd {
-                    0
-                } else {
-                    n - 1
-                }
+        l.row = (l.row + if down { 1 } else { n - 1 }) % n;
+    }
+
+    /// Puts the chosen ending into the text, or goes to the next row.
+    fn command_tab(&mut self) {
+        let Some(l) = &mut self.cmdline else { return };
+        let fill = |r: &Row| if let What::Fill(s) = &r.what { Some(s.clone()) } else { None };
+        match l.rows.get(l.row).and_then(fill).or_else(|| l.rows.iter().find_map(fill)) {
+            Some(s) => {
+                (l.at, l.text) = (s.len(), s);
+                self.command_changed();
             }
-            Some(i) => (i + if fwd { 1 } else { n - 1 }) % n,
-        };
-        l.item = Some(i);
-        l.text.replace_range(l.stem..l.at, &l.items[i]);
-        l.at = l.stem + l.items[i].len();
-        if n == 1 {
-            l.items.clear();
+            None => self.command_step(true),
         }
     }
 
-    /// The texts that fit at the cursor and where they go.
-    fn offers(&self) -> Option<(usize, Vec<String>)> {
+    /// The whole texts that finish the word at the cursor.
+    fn offers(&self) -> Option<Vec<String>> {
         let l = self.cmdline.as_ref()?;
         let s = &l.text[..l.at];
         let from = s.len() - s.trim_start_matches(|c: char| !c.is_alphabetic()).len();
         let (name, _, args) = split_name(&s[from..]);
-        let Some(space) = s[from..].find(' ') else {
-            let mut v: Vec<String> = CMDS.iter().map(|c| c.1.to_string()).filter(|n| n.starts_with(name)).collect();
-            v.sort_by_key(|n| (CMDS.iter().all(|c| !(c.0 == name && c.1 == n)), n.len()));
-            return Some((from, v));
-        };
+        s[from..].find(' ')?;
         let word = args.rsplit(' ').next().unwrap_or("");
-        let at = l.at - word.len();
-        let fit = |v: Vec<String>| Some((at, v.into_iter().filter(|x| x.starts_with(word)).collect()));
-        match resolve(&s[from..from + space])? {
-            "theme" => fit(crate::color::THEMES.iter().map(|t| t.key.to_string()).collect()),
+        let head = &s[..l.at - word.len()];
+        let whole = |v: Vec<String>| Some(v.into_iter().filter(|x| x != word).map(|x| format!("{head}{x}")).collect());
+        let fit = |v: Vec<String>| whole(v.into_iter().filter(|x| x.starts_with(word)).collect());
+        match resolve(name)? {
+            "theme" => fit(Palette::ALL.iter().map(|p| p.key().to_string()).collect()),
             "set" => fit([
                 "wrap",
                 "nowrap",
@@ -478,9 +503,9 @@ impl Editor {
                     .filter(|b| b.is_file())
                     .filter_map(|b| b.path.as_deref())
                     .map(|p| self.short_path(p));
-                Some((at, names.filter(|n| n.contains(word)).collect()))
+                whole(names.filter(|n| n.contains(word)).collect())
             }
-            n if FILES.contains(&n) => Some((at, self.path_offers(word, n == "cd"))),
+            n if FILES.contains(&n) => whole(self.path_offers(word, n == "cd")),
             _ => None,
         }
     }
@@ -508,6 +533,13 @@ impl Editor {
     // ---- running
 
     pub fn command(&mut self, text: &str) {
+        match crate::palette::find(text) {
+            Some(i) => self.run_command(i, ""),
+            None => self.vim_command(text),
+        }
+    }
+
+    pub fn vim_command(&mut self, text: &str) {
         let cur = self.cur();
         self.buf_mut().undo.begin(cur);
         if let Err(e) = self.run_line(text) {
@@ -635,15 +667,15 @@ impl Editor {
                 if !args.is_empty() {
                     let path = self.full_path(Path::new(args));
                     if path.exists() && !bang && self.buf().path.as_deref() != Some(&path) {
-                        return Err(format!("{} exists already. Use :w! to write over it", self.short_path(&path)));
+                        return Err(format!("{} exists already. Give another name", self.short_path(&path)));
                     }
                     self.save_as(id, path, range.map(|_| (a, b)));
                 } else {
-                    self.save(id, bang);
+                    self.save_here(bang);
                 }
             }
             "wall" => drop(self.save_all()),
-            "quit" => self.quit_window(bang)?,
+            "quit" => self.quit_window(),
             "close" => {
                 let w = self.win_id();
                 self.close_window(w);
@@ -652,31 +684,16 @@ impl Editor {
                 if (full == "wq" || self.buf().modified()) && !self.save_now(id, bang) {
                     return Ok(());
                 }
-                self.quit_window(bang)?;
+                self.quit_window();
             }
             "wqall" | "xall" => {
-                self.terminals_rest(bang)?;
-                if self.save_all() {
-                    self.quit = true;
-                }
+                self.save_all();
+                self.quit = true;
             }
-            "qall" => {
-                let open = self.bufs.values().find(|b| b.modified()).map(|b| (b.id, b.name()));
-                match open.filter(|_| !bang) {
-                    Some((b, n)) => {
-                        self.focus_file_window();
-                        self.show(b);
-                        return Err(format!("{n} has unsaved changes. Use :wqa to save all, or :qa!"));
-                    }
-                    None => {
-                        self.terminals_rest(bang)?;
-                        self.quit = true;
-                    }
-                }
-            }
+            "qall" => self.quit = true,
             "edit" if args.is_empty() => {
                 if self.buf().modified() && !bang {
-                    return Err("The file has unsaved changes. :e! drops them".into());
+                    return Err("The file has unsaved changes. Reload the file from disk drops them".into());
                 }
                 self.reload(id);
             }
@@ -697,7 +714,7 @@ impl Editor {
             "file" => self.act(crate::keymap::Act::FileInfo, None, None),
             "bdelete" => {
                 let b = if args.is_empty() { id } else { self.buffer_named(args)? };
-                self.close_buffer(b, bang);
+                self.close_file(b, bang);
             }
             "bnext" | "bprevious" => {
                 self.focus_file_window();
@@ -950,7 +967,8 @@ impl Editor {
             }
             "checktime" => self.check_disk(),
             "theme" => {
-                self.theme = crate::color::Theme::find(args).ok_or(format!("There is no theme {args}"))?;
+                let p = Palette::ALL.into_iter().find(|p| p.key() == args);
+                self.theme = crate::color::Theme::of(p.ok_or(format!("There is no theme {args}"))?);
             }
             "Settings" => {
                 let f = crate::settings::config_file();
@@ -1188,7 +1206,8 @@ impl Editor {
         self.center();
         let shown = new.replace('\n', "⏎");
         self.confirm = Some(Confirm {
-            text: format!("Replace with \"{shown}\"?  y yes   n no   a all   l last   q quit"),
+            text: format!("Replace with \"{shown}\"?"),
+            answers: &[('y', "Yes"), ('n', "No"), ('a', "All"), ('l', "Last"), ('q', "Stop")],
             mark: Some((a, b)),
             then: Box::new(move |ed, c| {
                 let mut s = s;
@@ -1397,36 +1416,61 @@ impl Editor {
         ids.into_iter().filter(|id| !self.save_now(*id, false)).count() == 0
     }
 
-    /// An error while a program runs in a terminal, because quitting stops it.
-    fn terminals_rest(&self, force: bool) -> Result<(), String> {
-        match self.busy_terminal().filter(|_| !force) {
-            Some(name) => Err(format!("{name} runs in a terminal. :qa! stops it")),
-            None => Ok(()),
+    /// Saves the file in this window and asks what is missing for it.
+    fn save_here(&mut self, force: bool) {
+        let id = self.buf_id();
+        let b = self.buf();
+        if b.is_file() && b.path.is_none() {
+            return self.ask_name();
         }
+        if !force && b.is_file() && (b.conflict || b.disk_changed()) {
+            let text = format!("{} changed on disk after you opened it", b.name());
+            return self.ask(text, &[('m', "Keep mine"), ('t', "Take the one on disk")], move |ed, c| match c {
+                'm' => drop(ed.save(id, true)),
+                't' => ed.reload(id),
+                _ => {}
+            });
+        }
+        self.save(id, force);
     }
 
-    fn quit_window(&mut self, force: bool) -> Result<(), String> {
+    pub fn ask_name(&mut self) {
+        let id = self.buf_id();
+        let start = self.buf().path.as_deref().map(|p| self.short_path(p)).unwrap_or_default();
+        self.prompt("Save as", &start, move |ed, s| {
+            let path = ed.full_path(Path::new(&s));
+            if path.exists() {
+                return ed.error(format!("{s} exists already. Give another name"));
+            }
+            ed.save_as(id, path, None);
+        });
+    }
+
+    /// Closes a file. Asks first when its text would be lost.
+    pub fn close_file(&mut self, id: BufId, force: bool) {
+        self.autosave(id);
+        let Some(b) = self.bufs.get(&id).filter(|b| b.modified() && !force) else {
+            self.close_buffer(id, force);
+            return;
+        };
+        let (text, named) = (format!("{} is not saved", b.name()), b.path.is_some());
+        self.ask(text, &[('s', "Save"), ('d', "Do not save")], move |ed, c| match c {
+            's' if named => {
+                if ed.save_now(id, false) {
+                    ed.close_buffer(id, true);
+                }
+            }
+            's' => ed.ask_name(),
+            'd' => drop(ed.close_buffer(id, true)),
+            _ => {}
+        });
+    }
+
+    /// Closes the window. The last one ends Nib, and text that is not saved comes back at the next start.
+    fn quit_window(&mut self) {
         let (w, id) = (self.win_id(), self.buf_id());
-        let shown = self.wins.values().filter(|x| x.buf == id).count();
-        if !force && shown == 1 && self.buf().modified() {
-            return Err("The file has unsaved changes. Use :wq to save, or :q! to drop them".into());
-        }
-        let wins = self.tabs[self.tab].windows();
-        let last = self.tabs.len() == 1 && !wins.iter().any(|x| *x != w && self.wins[x].fixed.is_none());
-        if last
-            && self.wins[&w].fixed.is_none()
-            && !force
-            && let Some(b) = self.bufs.values().find(|b| b.id != id && b.modified()).map(|b| b.id)
-        {
-            let name = self.bufs[&b].name();
-            self.show(b);
-            return Err(format!("{name} has unsaved changes"));
-        }
-        if last && self.wins[&w].fixed.is_none() {
-            self.terminals_rest(force)?;
-        }
+        self.autosave(id);
         self.close_window(w);
-        Ok(())
     }
 }
 
@@ -1467,7 +1511,7 @@ fn shell(cmd: &str, input: Option<&str>, cwd: &Path) -> Result<String, String> {
 }
 
 /// The full name of a command from a short form.
-fn resolve(name: &str) -> Option<&'static str> {
+pub fn resolve(name: &str) -> Option<&'static str> {
     if let Some(c) = [">", "<", "&", "!"].into_iter().find(|c| *c == name) {
         return Some(c);
     }
@@ -1495,7 +1539,7 @@ fn resolve(name: &str) -> Option<&'static str> {
 }
 
 /// Splits `w! file` into the name, the bang and the rest.
-fn split_name(s: &str) -> (&str, bool, &str) {
+pub fn split_name(s: &str) -> (&str, bool, &str) {
     let s = s.trim_start();
     let n = match s.chars().next() {
         Some('>' | '<' | '&' | '!') => 1,
@@ -1583,11 +1627,13 @@ fn raw_key(c: char) -> Key {
 
 /// All keys and commands as text.
 fn help() -> String {
-    let mut s = String::from("Keys. n is normal mode, v is with a selection, o is after an operator like d.\n\n");
+    let mut s = String::from(
+        "You need none of these by heart. Space shows the tools and their keys, : finds a command by its name.\nFiles save themselves. To quit, close the window.\n\nKeys. n is normal mode, v is with a selection, o is after an operator like d.\n\n",
+    );
     for e in crate::keymap::KEYS.iter() {
         s += &format!("  {:<4} {:<16} {}\n", e.modes, e.text.replace("<gt>", ">"), e.desc);
     }
-    s += "\nCommands\n\n";
+    s += "\nVim commands that work after :\n\n";
     for (short, name, desc) in CMDS {
         let names = if short == name { format!(":{name}") } else { format!(":{short}, :{name}") };
         s += &format!("  {names:<22} {desc}\n");

@@ -3,12 +3,14 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
-use crate::buffer::{BufId, Buffer, Role, Span};
-use crate::color::{BOLD, Style};
+use crate::buffer::{BufId, Buffer, Role};
+use crate::color::Style;
 use crate::editor::{Editor, Float};
 use crate::git::{self, Hunk};
 use crate::key::{Code, Key};
+use crate::panel;
 use crate::text::{Pos, first_nonblank, pos};
 use crate::why::Note;
 use crate::window::{Node, Tab, WinId};
@@ -65,6 +67,8 @@ pub enum Row {
         hunk: usize,
         line: usize,
     },
+    /// A line of a comment of the person.
+    Comment(usize),
 }
 
 impl Row {
@@ -78,7 +82,7 @@ impl Row {
                 }
             }
             Row::Fold { old, new } => Some(if side == 0 { old.start } else { new.start }),
-            Row::Note { .. } => None,
+            Row::Note { .. } | Row::Comment(_) => None,
         }
     }
 }
@@ -92,6 +96,9 @@ enum Entry {
     Dir,
 }
 
+/// The buffers, their versions, the notes and the width that the rows were made from.
+type Seen = (BufId, u64, BufId, u64, (u64, u64, usize), usize);
+
 pub struct DiffView {
     root: PathBuf,
     what: What,
@@ -101,12 +108,19 @@ pub struct DiffView {
     at: Option<(Option<usize>, usize)>,
     tree: bool,
     panel_buf: BufId,
+    pub shown: Vec<panel::Row>,
+    /// The commit of the new side, when a range of commits is compared.
+    tip: Option<String>,
+    /// When the files were last read. None while a thread reads them.
+    read: Option<Instant>,
+    /// The comments of the file as lines of text.
+    pub comments: Vec<String>,
     pub wins: [WinId; 2],
     pub rows: Vec<Row>,
     pub top: usize,
     pub hunks: Vec<Hunk>,
     pub notes: HashMap<usize, Vec<Note>>,
-    seen: Option<(BufId, u64, BufId, u64, u64, usize)>,
+    seen: Option<Seen>,
     /// Folds that are open, by the first old line.
     open: HashSet<usize>,
     pub all: bool,
@@ -290,11 +304,27 @@ pub fn rows(
 
 impl DiffView {
     fn file(&self) -> Option<&DiffFile> {
-        let (c, i) = self.at?;
+        self.file_at(self.at?)
+    }
+
+    fn file_at(&self, (c, i): (Option<usize>, usize)) -> Option<&DiffFile> {
         match c {
             Some(c) => self.commits.get(c)?.files.get(i),
             None => self.files.get(i),
         }
+    }
+
+    /// The commit the new side is from. None for the files on disk.
+    fn commit(&self, c: Option<usize>) -> Option<String> {
+        c.map(|c| self.commits[c].hash.clone()).or_else(|| self.tip.clone())
+    }
+
+    /// Every file, in the order of the panel.
+    fn places(&self) -> Vec<(Option<usize>, usize)> {
+        if self.commits.is_empty() {
+            return (0..self.files.len()).map(|i| (None, i)).collect();
+        }
+        self.commits.iter().enumerate().flat_map(|(c, x)| (0..x.files.len()).map(move |i| (Some(c), i))).collect()
     }
 
     /// The row that shows a line. A line in a fold gives the fold.
@@ -416,11 +446,15 @@ impl Editor {
         line: usize,
     ) {
         self.load_why();
+        self.load_review(&root);
         let history = matches!(what, What::History(..));
+        let tip = match &what {
+            What::Commits(_, b) => git::text(&root, &["rev-parse", b]).ok().map(|s| s.trim().into()),
+            _ => None,
+        };
         let empty = |ed: &mut Editor| ed.add_buffer(|id| Buffer::new(id, Role::Scratch, "", ""));
         let (a, b) = (empty(self), empty(self));
-        let panel_buf = self
-            .add_buffer(|id| Buffer::new(id, Role::DiffFiles, if history { "Commits" } else { "Changed files" }, ""));
+        let panel_buf = self.files_buffer(history);
         let wins = [self.add_window(a), self.add_window(b)];
         let panel = self.add_window(panel_buf);
         for (i, w) in wins.into_iter().enumerate() {
@@ -429,9 +463,10 @@ impl Editor {
                 w.wrap = false;
             }
         }
+        let wide = self.files_width();
         if let Some(w) = self.wins.get_mut(&panel) {
             w.wrap = false;
-            w.fixed = (!history).then_some(35);
+            w.fixed = (!history).then_some(wide);
         }
         let pair = Node::Split { across: true, parts: vec![(Node::Leaf(wins[0]), 1.0), (Node::Leaf(wins[1]), 1.0)] };
         let root_node = if history {
@@ -457,6 +492,10 @@ impl Editor {
             at,
             tree: false,
             panel_buf,
+            shown: vec![],
+            tip,
+            read: Some(Instant::now()),
+            comments: vec![],
             wins,
             rows: vec![],
             top: 0,
@@ -485,95 +524,95 @@ impl Editor {
     }
 
     /// Writes the panel with the files or the commits.
-    fn fill_files(&mut self) {
+    pub fn fill_files(&mut self) {
         let th = self.theme;
-        let icons = self.settings.icons;
-        let Some(d) = self.tabs[self.tab].diff.as_mut() else { return };
-        let mut text: Vec<String> = Vec::new();
-        let mut spans: Vec<Vec<Span>> = Vec::new();
+        let Some(d) = self.diff() else { return };
+        let mut shown: Vec<panel::Row> = Vec::new();
         let mut entries: Vec<Entry> = Vec::new();
-        let mark = |c: char| match c {
-            '?' | 'A' => th.foam,
-            'D' => th.love,
-            'U' => th.love,
-            'R' | 'C' => th.iris,
-            _ => th.rose,
-        };
-        let mut parts: Vec<(String, Style)> = Vec::new();
-        let mut add = |parts: &mut Vec<(String, Style)>, e: Entry| {
-            let mut s = String::new();
-            let mut v = Vec::new();
-            for (t, st) in parts.drain(..) {
-                v.push((s.len()..s.len() + t.len(), st));
-                s += &t;
-            }
-            text.push(s);
-            spans.push(v);
+        let mut add = |r: panel::Row, e: Entry| {
+            shown.push(r);
             entries.push(e);
         };
-        let now = d.at;
-        let file_row = |parts: &mut Vec<(String, Style)>, f: &DiffFile, lead: &str, whole: bool, here: bool| {
+        let title = |name: String| panel::Row { name, colour: th.text, strong: true, ..Default::default() };
+        let read = |c: Option<usize>, f: &DiffFile| self.is_reviewed(&d.root, &f.path, d.commit(c).as_deref());
+        let file_row = |f: &DiffFile, at: (Option<usize>, usize), depth: usize, dir: bool| {
             let name = f.path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-            let dir = f.path.parent().map(|p| p.display().to_string()).unwrap_or_default();
-            parts.push((format!("{lead}{} ", f.status), Style::fg(mark(f.status))));
-            if icons {
-                let (g, c) = crate::icons::file_icon(&name).unwrap_or(("\u{f15b}", th.muted));
-                parts.push((format!("{g} "), Style::fg(c)));
+            let read = read(at.0, f);
+            let (letter, colour) = match f.status {
+                '?' | 'A' => ("A", th.foam),
+                'D' => ("D", th.love),
+                'U' => ("U", th.love),
+                'R' | 'C' => ("R", th.iris),
+                _ => ("", th.text),
+            };
+            let said = self.review.comments.iter().filter(|c| Path::new(&c.path) == f.path).count();
+            let mut right = Vec::new();
+            if said > 0 {
+                right.push((format!("\u{f075} {said}"), th.iris));
             }
-            parts.push((name, if here { Style::fg(th.text).with(BOLD) } else { Style::fg(th.text) }));
-            if f.counts != (0, 0) {
-                parts.push((format!(" {}", f.counts.0), Style::fg(th.foam)));
-                parts.push((format!(" {}", f.counts.1), Style::fg(th.love)));
+            if f.counts.0 > 0 {
+                right.push((format!("+{}", f.counts.0), th.foam));
             }
-            if whole && !dir.is_empty() {
-                parts.push((format!("  {dir}"), Style::fg(th.muted)));
+            if f.counts.1 > 0 {
+                right.push((format!("-{}", f.counts.1), th.love));
+            }
+            if !letter.is_empty() {
+                right.push((letter.into(), colour));
+            }
+            if read {
+                right = vec![("\u{f00c}".into(), th.foam)];
+            }
+            let icon = crate::icons::file_icon(&name).unwrap_or(("\u{f15b}", th.muted));
+            panel::Row {
+                depth,
+                icon: Some(if read { (icon.0, th.muted) } else { icon }),
+                name,
+                colour: if read { th.muted } else { colour },
+                strong: d.at == Some(at),
+                note: f.path.parent().filter(|_| dir).map(|p| p.display().to_string()).unwrap_or_default(),
+                right,
+                ..Default::default()
             }
         };
-        parts.push((d.name(), Style::fg(th.iris).with(BOLD)));
-        add(&mut parts, Entry::Text);
         if matches!(d.what, What::History(..)) {
+            add(title(d.name()), Entry::Text);
             for (i, c) in d.commits.iter().enumerate() {
-                let here = now.is_some_and(|n| n.0 == Some(i));
-                let (shut, open) = if icons { ("", "") } else { ("▸", "▾") };
-                let fold = if c.files.len() < 2 {
-                    " "
-                } else if c.open {
-                    open
-                } else {
-                    shut
+                let refs = if c.refs.is_empty() { vec![] } else { vec![(c.refs.clone(), th.foam)] };
+                let row = panel::Row {
+                    open: (c.files.len() > 1).then_some(c.open),
+                    hash: c.hash[..8].into(),
+                    name: c.subject.clone(),
+                    colour: th.text,
+                    strong: d.at.is_some_and(|n| n.0 == Some(i)),
+                    right: refs
+                        .into_iter()
+                        .chain([(format!("{}, {}", c.author, git::ago(c.time)), th.muted)])
+                        .collect(),
+                    ..Default::default()
                 };
-                parts.push((format!("{fold} {} ", &c.hash[..8]), Style::fg(th.gold)));
-                if !c.refs.is_empty() {
-                    parts.push((format!("({}) ", c.refs), Style::fg(th.foam)));
-                }
-                parts.push((c.subject.clone(), if here { Style::fg(th.text).with(BOLD) } else { Style::fg(th.text) }));
-                let n = c.files.len();
-                let files = if n == 1 { String::new() } else { format!(", {n} files") };
-                parts.push((format!("  {}, {}{files}", c.author, git::ago(c.time)), Style::fg(th.muted)));
-                add(&mut parts, Entry::Commit(i));
-                if c.open {
-                    for (j, f) in c.files.iter().enumerate() {
-                        file_row(&mut parts, f, "    ", true, now == Some((Some(i), j)));
-                        add(&mut parts, Entry::File(Some(i), j));
-                    }
+                add(row, Entry::Commit(i));
+                for (j, f) in c.files.iter().enumerate().filter(|_| c.open) {
+                    add(file_row(f, (Some(i), j), 1, true), Entry::File(Some(i), j));
                 }
             }
         } else {
-            for (title, staged) in [("Changes", false), ("Staged changes", true)] {
-                let n = d.files.iter().filter(|f| f.staged == staged).count();
-                if n == 0 && (staged || !matches!(d.what, What::Work(None))) {
-                    continue;
+            let done = d.files.iter().filter(|f| read(None, f)).count();
+            let count = match done {
+                0 if d.files.len() == 1 => "1 file".into(),
+                0 => format!("{} files", d.files.len()),
+                n => format!("{n} of {} reviewed", d.files.len()),
+            };
+            add(panel::Row { right: vec![(count, th.subtle)], ..title(d.name()) }, Entry::Text);
+            let both = d.files.iter().any(|f| f.staged);
+            for staged in [false, true] {
+                if both && d.files.iter().any(|f| f.staged == staged) {
+                    let name = if staged { "Staged" } else { "Not staged" };
+                    add(panel::Row { colour: th.subtle, ..title(name.into()) }, Entry::Text);
                 }
-                add(&mut parts, Entry::Text);
-                parts.push((format!("{title} "), Style::fg(th.foam).with(BOLD)));
-                parts.push((format!("{n}"), Style::fg(th.muted)));
-                add(&mut parts, Entry::Text);
                 let mut dirs: Vec<String> = Vec::new();
                 for (i, f) in d.files.iter().enumerate().filter(|(_, f)| f.staged == staged) {
-                    let here = now == Some((None, i));
                     if !d.tree {
-                        file_row(&mut parts, f, " ", true, here);
-                        add(&mut parts, Entry::File(None, i));
+                        add(file_row(f, (None, i), 0, true), Entry::File(None, i));
                         continue;
                     }
                     let up: Vec<String> = f
@@ -585,23 +624,67 @@ impl Editor {
                         .collect();
                     let same = up.iter().zip(&dirs).take_while(|(a, b)| a == b).count();
                     for (k, u) in up.iter().enumerate().skip(same) {
-                        parts.push((format!(" {}{u}/", "  ".repeat(k)), Style::fg(th.foam)));
-                        add(&mut parts, Entry::Dir);
+                        let row = panel::Row { depth: k, name: u.clone(), colour: th.subtle, ..Default::default() };
+                        add(row, Entry::Dir);
                     }
-                    file_row(&mut parts, f, &format!(" {}", "  ".repeat(up.len())), false, here);
-                    add(&mut parts, Entry::File(None, i));
+                    add(file_row(f, (None, i), up.len(), false), Entry::File(None, i));
                     dirs = up;
                 }
             }
         }
-        d.entries = entries;
         let id = d.panel_buf;
-        if let Some(b) = self.bufs.get_mut(&id) {
-            b.text = crate::text::Text { lines: text };
-            b.spans = spans;
-            b.version += 1;
+        self.fill_panel(id, &shown);
+        if let Some(d) = self.diff_mut() {
+            (d.shown, d.entries) = (shown, entries);
         }
         self.file_cursor();
+    }
+
+    /// The file under review: the repository, the path in it and the commit it is from.
+    pub fn reviewed_file(&self) -> Option<(PathBuf, PathBuf, Option<String>)> {
+        if let Some(d) = self.diff() {
+            let mut at = d.at?;
+            if self.buf().role == Role::DiffFiles
+                && let Some(Entry::File(c, i)) = d.entries.get(self.cur().line)
+            {
+                at = (*c, *i);
+            }
+            return Some((d.root.clone(), d.file_at(at)?.path.clone(), d.commit(at.0)));
+        }
+        let root = &self.repo.as_ref()?.root;
+        let path = self.buf().path.as_deref().filter(|_| self.buf().is_file())?;
+        Some((root.clone(), path.strip_prefix(root).ok()?.to_path_buf(), None))
+    }
+
+    /// Shows the next file that is not reviewed. False when there is none.
+    pub fn next_to_review(&mut self) -> bool {
+        let Some(d) = self.diff() else { return false };
+        let all = d.places();
+        let from = all.iter().position(|a| Some(*a) == d.at).unwrap_or(0);
+        let todo = |a: &&(Option<usize>, usize)| {
+            d.file_at(**a).is_some_and(|f| !self.is_reviewed(&d.root, &f.path, d.commit(a.0).as_deref()))
+        };
+        let Some(next) = all[from..].iter().chain(&all[..from]).find(todo).copied() else { return false };
+        if let Some(d) = self.diff_mut() {
+            d.at = Some(next);
+        }
+        self.show_diff_file();
+        true
+    }
+
+    /// The text that a comment on these lines is about: the repository, the path, the buffer and the lines.
+    pub fn comment_lines(&self, lines: Option<(usize, usize)>) -> Option<(PathBuf, PathBuf, BufId, usize, usize)> {
+        let (a, b) = lines.unwrap_or((self.cur().line, self.cur().line));
+        if self.diff().is_some() && self.win().side.is_none() {
+            return None;
+        }
+        let (root, path, _) = self.reviewed_file()?;
+        let (Some(d), Some(0)) = (self.diff(), self.win().side) else {
+            return Some((root, path, self.buf_id(), a, b));
+        };
+        // A comment on an old line goes to the new line next to it.
+        let near = |l| d.line_at(1, d.row_of(0, l));
+        Some((root, path, self.wins[&d.wins[1]].buf, near(a), near(b).max(near(a))))
     }
 
     /// Puts the cursor of the panel on the file that shows.
@@ -656,6 +739,8 @@ impl Editor {
         };
         for (w, b) in wins.into_iter().zip([left, right]) {
             let Some(x) = self.wins.get_mut(&w) else { continue };
+            // A new or a deleted file has one side only, so that side gets the room.
+            x.fixed = if (fresh && w == wins[0]) || (gone && w == wins[1]) { Some(3) } else { None };
             let was = std::mem::replace(&mut x.buf, b);
             (x.cur, x.top, x.left, x.want) = (pos(0, 0), 0, 0, 0);
             x.jumps.clear();
@@ -670,6 +755,7 @@ impl Editor {
             d.top = 0;
             d.open.clear();
         }
+        self.layout();
         self.settle_diff();
         self.fill_files();
         // To the first change.
@@ -678,11 +764,9 @@ impl Editor {
             let side = if d.rows[r].line(1).is_some() { 1 } else { 0 };
             Some((d.line_at(side, r), side))
         }) {
-            let id = self.buf_id();
             if self.win().side.is_some() && !gone {
                 self.focus(wins[side.max(1)]);
             }
-            let _ = id;
             self.go_line(wins[side], line);
             let row = self.diff().map_or(0, |d| d.row_of(side, line));
             let other = self.diff().map_or(0, |d| d.line_at(1 - side, row));
@@ -722,7 +806,7 @@ impl Editor {
         let (a, b) = (&self.bufs[&a.buf], &self.bufs[&b.buf]);
         let why = self.why.version * 2 + self.why.hidden as u64;
         let width = self.wins[&d.wins[1]].rect.w;
-        let now = (a.id, a.version, b.id, b.version, why * 1000 + d.folds as u64, width);
+        let now = (a.id, a.version, b.id, b.version, (why, self.review.version, d.folds), width);
         if d.seen == Some(now) {
             return;
         }
@@ -734,9 +818,21 @@ impl Editor {
         let path = d.file().map(|f| f.path.display().to_string()).unwrap_or_default();
         let notes = self.why_notes(&path, &old, &new, &hunks);
         let heights = notes.iter().map(|(i, v)| (*i, note_rows(v, width).len())).collect();
-        let r = rows(&old, &new, &hunks, |l| d.all || d.open.contains(&l), &heights);
+        let mut r = rows(&old, &new, &hunks, |l| d.all || d.open.contains(&l), &heights);
+        let mut comments = Vec::new();
+        for (line, c) in self.comments_on(b.id, &d.root.join(&path)) {
+            let text = crate::why::wrap(&c.text, width.saturating_sub(12));
+            let after = r.iter().position(|x| match x {
+                Row::Fold { new, .. } => new.contains(&line),
+                x => x.line(1) == Some(line),
+            });
+            let at = after.map_or(r.len(), |i| i + 1);
+            let first = comments.len();
+            comments.extend(text);
+            r.splice(at..at, (first..comments.len()).map(Row::Comment));
+        }
         if let Some(d) = self.diff_mut() {
-            (d.rows, d.hunks, d.notes, d.seen) = (r, hunks, notes, Some(now));
+            (d.rows, d.hunks, d.notes, d.comments, d.seen) = (r, hunks, notes, comments, Some(now));
             d.top = d.top.min(d.rows.len().saturating_sub(1));
         }
     }
@@ -1058,12 +1154,32 @@ impl Editor {
 
     /// Reads the files of the diff again and keeps the current one.
     pub fn refresh_diff(&mut self) {
-        let Some(d) = self.diff() else { return };
+        self.read_diff(false);
+    }
+
+    /// Follows the files while an agent changes them.
+    pub fn watch_diff(&mut self) {
+        if self.diff().and_then(|d| d.read).is_some_and(|t| t.elapsed().as_secs() >= 2) {
+            self.read_diff(true);
+        }
+    }
+
+    /// `quiet`: nothing happens when the files are the same as before.
+    fn read_diff(&mut self, quiet: bool) {
+        let Some(d) = self.diff_mut() else { return };
         let (root, what) = (d.root.clone(), d.what.clone());
         let What::Work(base) = what.clone() else { return };
+        d.read = None;
         self.spawn(move || {
             let files = work_files(&root, &base);
             Box::new(move |ed| {
+                if let Some(d) = ed.tabs.iter_mut().filter_map(|t| t.diff.as_mut()).find(|d| d.what == what) {
+                    d.read = Some(Instant::now());
+                }
+                if quiet && ed.diff().is_some_and(|d| d.files == files) {
+                    return;
+                }
+                let place = ed.cur();
                 let old = ed.diff().filter(|d| d.what == what).and_then(|d| d.file().cloned());
                 let Some(d) = ed.diff_mut().filter(|d| d.what == what) else { return };
                 let same =
@@ -1078,6 +1194,10 @@ impl Editor {
                 if same.is_some() {
                     ed.fill_files();
                     ed.reload_old_side();
+                    if quiet {
+                        ed.win_mut().cur = place;
+                        ed.fix_cursors();
+                    }
                 } else {
                     ed.show_diff_file();
                 }
@@ -1112,11 +1232,7 @@ impl Editor {
 
     fn step_file(&mut self, fwd: bool) {
         let Some(d) = self.diff_mut() else { return };
-        let all: Vec<(Option<usize>, usize)> = if d.commits.is_empty() {
-            (0..d.files.len()).map(|i| (None, i)).collect()
-        } else {
-            d.commits.iter().enumerate().flat_map(|(c, x)| (0..x.files.len()).map(move |i| (Some(c), i))).collect()
-        };
+        let all = d.places();
         if all.is_empty() {
             return;
         }
@@ -1149,27 +1265,35 @@ impl Editor {
     /// Hides the panel, or brings it back.
     pub fn toggle_files(&mut self) {
         let Some(d) = self.diff() else { return };
-        let (buf, history) = (d.panel_buf, matches!(d.what, What::History(..)));
+        let history = matches!(d.what, What::History(..));
         if let Some(w) = self.panel_window(Role::DiffFiles) {
             if self.win_id() == w {
                 let to = self.tabs[self.tab].diff.as_ref().map(|d| d.wins[1]);
                 to.into_iter().for_each(|t| self.focus(t));
             }
-            // The buffer stays for the next time.
-            let keep = self.bufs.remove(&buf);
-            self.close_window(w);
-            if let Some(b) = keep {
-                self.bufs.insert(buf, b);
-            }
-            return;
+            return self.close_window(w);
         }
+        let buf = self.files_buffer(history);
         let w = self.add_window(buf);
+        let wide = self.files_width();
         if let Some(w) = self.wins.get_mut(&w) {
             w.wrap = false;
-            w.fixed = (!history).then_some(35);
+            w.fixed = (!history).then_some(wide);
         }
         self.dock(w, !history);
-        self.file_cursor();
+        if let Some(d) = self.diff_mut() {
+            d.panel_buf = buf;
+        }
+        self.fill_files();
+    }
+
+    fn files_buffer(&mut self, history: bool) -> BufId {
+        self.add_buffer(|id| Buffer::new(id, Role::DiffFiles, if history { "Commits" } else { "Changed files" }, ""))
+    }
+
+    /// The list of files leaves most of a small window to the text.
+    fn files_width(&self) -> usize {
+        (self.size.0 / 5).clamp(24, 40)
     }
 
     /// Opens the file of the diff in the tab before.
@@ -1285,7 +1409,7 @@ impl Editor {
                     return true;
                 }
                 let full = root.join(&f.path);
-                self.ask(format!("Drop all changes in {name}?  y / n"), move |ed, c| {
+                self.ask(format!("Drop all changes in {name}?"), &[('y', "Drop"), ('n', "Keep")], move |ed, c| {
                     if c != 'y' {
                         return;
                     }

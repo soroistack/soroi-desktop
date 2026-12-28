@@ -1,4 +1,4 @@
-//! Nib, a modal editor for the terminal.
+//! Nib, a small code editor with Vim keys, made to review the code an AI agent writes.
 
 mod buffer;
 mod color;
@@ -10,6 +10,7 @@ mod format;
 mod git;
 mod graph;
 mod grid;
+mod gui;
 mod icons;
 mod insert;
 mod key;
@@ -21,10 +22,13 @@ mod normal;
 mod object;
 mod ops;
 mod paint;
+mod palette;
 mod panel;
 mod picker;
 mod preview;
+mod projects;
 mod register;
+mod review;
 mod search;
 mod session;
 mod settings;
@@ -38,19 +42,15 @@ mod vim;
 mod why;
 mod window;
 
-use std::io::{Read, Write};
+use std::io::{IsTerminal, Read};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::process::{Command, Stdio};
+use std::sync::atomic::Ordering;
 
-use crossterm::event::{self, Event, KeyboardEnhancementFlags as Flags};
-use crossterm::{execute, terminal};
+use eframe::egui;
 
-use editor::{Editor, Msg};
-use grid::Screen;
-use key::{Input, Key};
+use editor::Editor;
 use text::pos;
 
 const HELP: &str = "\
@@ -59,14 +59,18 @@ Usage: nib [options] [file ...]
   nib                 Open the files of last time in this folder
   nib file:12         Open a file at a line. nib +12 file does the same
   nib folder          Work in a folder
+  nib --review        Review the changes that are not committed
+  nib --review main   Review the changes since a commit, a branch or in a range like main..HEAD
   nib -               Read the text from a pipe
 
 Options:
+  -w, --wait          Come back to the shell when the window closes. Files of git and
+                      temporary files always do this, so nib works as $EDITOR
   -R, --readonly      Do not change the files
   -h, --help          Show this help
   -V, --version       Show the version
 
-Keys: Space shows the keys of most tools, :help lists all of them.
+Keys: Space shows the keys of most tools, : finds every command by its name.
 Settings: ~/.config/nib/settings";
 
 #[derive(Default)]
@@ -74,13 +78,18 @@ struct Args {
     files: Vec<(PathBuf, Option<usize>)>,
     readonly: bool,
     pipe: bool,
+    /// The commits to review. Empty stands for the changes that are not committed.
+    review: Option<String>,
+    /// The shell waits until the window closes.
+    wait: bool,
 }
 
 fn args() -> Result<Args, String> {
     let mut a = Args::default();
     let mut line = None;
     let mut plain = false;
-    for s in std::env::args_os().skip(1) {
+    let mut all = std::env::args_os().skip(1).peekable();
+    while let Some(s) = all.next() {
         let t = s.to_string_lossy().into_owned();
         match t.as_str() {
             _ if plain || !(t.starts_with('-') || t.starts_with('+')) => {
@@ -91,6 +100,11 @@ fn args() -> Result<Args, String> {
             "--" => plain = true,
             "-" => a.pipe = true,
             "-R" | "--readonly" => a.readonly = true,
+            "-w" | "--wait" => a.wait = true,
+            "--review" => {
+                let range = all.next_if(|n| !n.to_string_lossy().starts_with('-'));
+                a.review = Some(range.map(|r| r.to_string_lossy().into_owned()).unwrap_or_default());
+            }
             "-h" | "--help" => {
                 println!("{HELP}");
                 std::process::exit(0);
@@ -110,134 +124,87 @@ fn args() -> Result<Args, String> {
     Ok(a)
 }
 
-/// Set by SIGTERM and SIGHUP.
-static STOP: AtomicBool = AtomicBool::new(false);
-
 extern "C" fn stop(_: libc::c_int) {
-    STOP.store(true, Ordering::Relaxed);
+    gui::STOP.store(true, Ordering::Relaxed);
 }
 
-fn enter() -> std::io::Result<()> {
-    terminal::enable_raw_mode()?;
-    execute!(
-        std::io::stdout(),
-        terminal::EnterAlternateScreen,
-        event::EnableBracketedPaste,
-        event::EnableFocusChange,
-        event::EnableMouseCapture,
-        event::PushKeyboardEnhancementFlags(Flags::DISAMBIGUATE_ESCAPE_CODES),
-    )
-}
-
-fn leave() {
-    let _ = execute!(
-        std::io::stdout(),
-        event::PopKeyboardEnhancementFlags,
-        event::DisableMouseCapture,
-        event::DisableFocusChange,
-        event::DisableBracketedPaste,
-        terminal::LeaveAlternateScreen,
-    );
-    let _ = std::io::stdout().write_all(b"\x1b[0 q\x1b[?25h");
-    let _ = std::io::stdout().flush();
-    let _ = terminal::disable_raw_mode();
-}
-
-/// Lets another program read the terminal. While the lock is held, Nib reads no keys.
-type Gate = Arc<Mutex<()>>;
-
-fn read_terminal(tx: Sender<Msg>, gate: Gate, wants: Arc<AtomicBool>) {
-    std::thread::spawn(move || {
-        loop {
-            if wants.load(Ordering::Acquire) {
-                std::thread::sleep(Duration::from_millis(5));
-                continue;
-            }
-            let Ok(_open) = gate.lock() else { return };
-            let next = match event::poll(Duration::from_millis(100)) {
-                Ok(false) => continue,
-                Ok(true) => event::read(),
-                Err(e) => Err(e),
-            };
-            let (msg, end) = match next {
-                Ok(e) => (Msg::Term(e), false),
-                Err(_) => (Msg::Gone, true),
-            };
-            if tx.send(msg).is_err() || end {
-                return;
-            }
-        }
-    });
+/// Starts Nib again on its own, so the shell is free. Gives back when Nib should run here.
+fn detach(a: &Args) {
+    let waits = |p: &PathBuf| {
+        let p = std::path::absolute(p).unwrap_or_else(|_| p.clone());
+        p.starts_with(std::env::temp_dir()) || p.components().any(|c| c.as_os_str() == ".git")
+    };
+    if a.wait || a.pipe || !std::io::stdin().is_terminal() || a.files.iter().any(|f| waits(&f.0)) {
+        return;
+    }
+    let Ok(me) = std::env::current_exe() else { return };
+    let mut c = Command::new(me);
+    c.args(std::env::args_os().skip(1)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    // Its own session keeps it open when the terminal closes.
+    unsafe {
+        c.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
+    }
+    if c.spawn().is_ok() {
+        std::process::exit(0);
+    }
 }
 
 fn main() {
-    let args = match args() {
+    let mut args = match args() {
         Ok(a) => a,
         Err(e) => {
             eprintln!("{e}");
             std::process::exit(2);
         }
     };
+    detach(&args);
     let mut pipe = Vec::new();
     if args.pipe && std::io::stdin().read_to_end(&mut pipe).is_err() {
         eprintln!("nib: cannot read the text from the pipe");
         std::process::exit(2);
     }
-    if let Err(e) = enter() {
-        leave();
-        eprintln!("nib: this is not a terminal: {e}");
-        std::process::exit(2);
-    }
-    let crash = Arc::new(Mutex::new(String::new()));
-    let note = crash.clone();
-    std::panic::set_hook(Box::new(move |info| {
-        if let Ok(mut n) = note.lock() {
-            *n = format!("{info}\n{}", std::backtrace::Backtrace::force_capture());
-        }
-    }));
     unsafe {
         libc::signal(libc::SIGTERM, stop as *const () as libc::sighandler_t);
         libc::signal(libc::SIGHUP, stop as *const () as libc::sighandler_t);
     }
-    let (tx, rx) = channel();
-    let size = terminal::size().map_or((80, 24), |(w, h)| (w as usize, h as usize));
-    let (settings, bad) = settings::Settings::load();
-    let cwd = std::env::current_dir().unwrap_or_else(|_| "/".into());
-    let mut ed = Editor::new(size, settings, cwd, tx.clone());
-    if let Some(b) = bad.into_iter().next() {
-        ed.error(b);
+    args.wait &= !args.files.is_empty();
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("Nib")
+        .with_app_id("nib")
+        .with_inner_size([1360.0, 860.0])
+        .with_min_inner_size([360.0, 240.0]);
+    // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
+    if let Some(icon) = icon() {
+        viewport = viewport.with_icon(icon);
     }
-    let run = std::panic::AssertUnwindSafe(|| {
-        start(&mut ed, args, pipe);
-        run(&mut ed, &rx, tx)
-    });
-    let done = std::panic::catch_unwind(run);
-    leave();
-    match done {
-        Ok(keep) => {
-            if keep {
-                ed.save_session();
-            }
-            ed.save_history();
-            if !keep && let Some(dir) = ed.rescue() {
-                eprintln!("nib: unsaved text is in {}", dir.display());
-            }
-            ed.lsp_stop();
-            std::process::exit(ed.exit_code);
-        }
-        Err(_) => {
-            let text = crash.lock().map(|c| c.clone()).unwrap_or_default();
-            eprintln!("nib crashed. This is a bug.\n{text}");
-            if let Some(dir) = ed.rescue() {
-                eprintln!("Unsaved text is in {}", dir.display());
-            }
-            std::process::exit(101);
-        }
+    let viewport = soroi_desktop_theme::window::viewport(viewport);
+    let native = eframe::NativeOptions { viewport, ..Default::default() };
+    let app = move |cc: &eframe::CreationContext<'_>| {
+        let app = gui::App::new(cc, |ed| start(ed, args, pipe));
+        Ok(Box::new(app) as Box<dyn eframe::App>)
+    };
+    if let Err(e) = eframe::run_native("nib", native, Box::new(app)) {
+        eprintln!("nib: the window did not open: {e}");
+        std::process::exit(1);
     }
 }
 
+fn icon() -> Option<egui::IconData> {
+    let decoder = png::Decoder::new(std::io::Cursor::new(include_bytes!("../assets/icons/nib-256.png")));
+    let mut reader = decoder.read_info().ok()?;
+    let mut rgba = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut rgba).ok()?;
+    (info.color_type == png::ColorType::Rgba && info.bit_depth == png::BitDepth::Eight).then(|| {
+        rgba.truncate(info.buffer_size());
+        egui::IconData { rgba, width: info.width, height: info.height }
+    })
+}
+
 fn start(ed: &mut Editor, args: Args, pipe: Vec<u8>) {
-    ed.regs.clipboard = true;
+    ed.regs.window = Some(ed.tx.window.clone());
     ed.load_history();
     let mut files = args.files;
     // One folder is the place to work in.
@@ -248,16 +215,18 @@ fn start(ed: &mut Editor, args: Args, pipe: Vec<u8>) {
         let _ = std::env::set_current_dir(&ed.cwd);
         files.clear();
     }
-    ed.keep = files.is_empty() && !args.pipe && !args.readonly;
+    ed.keep = files.is_empty() && !args.pipe && !args.readonly && !args.wait;
     if ed.keep {
         ed.load_session();
+        ed.take_rescued();
     }
     if args.pipe {
         let id = ed.buf_id();
         let lines: Vec<String> =
             String::from_utf8_lossy(&pipe).trim_end_matches('\n').split('\n').map(String::from).collect();
         ed.set_text(id, &lines);
-        ed.commit();
+        ed.buf_mut().mark_saved();
+        ed.set_cur(pos(0, 0));
     }
     for (i, (path, line)) in files.iter().enumerate().rev() {
         if !ed.open(path) {
@@ -274,111 +243,10 @@ fn start(ed: &mut Editor, args: Args, pipe: Vec<u8>) {
             }
         }
     }
+    if let Some(range) = args.review {
+        ed.open_diff(&range);
+    }
     ed.refresh_repo();
+    ed.follow_theme();
     ed.scroll_to_cursor();
-}
-
-/// Runs until the user quits. False when the terminal went away or the system ends the program.
-fn run(ed: &mut Editor, rx: &Receiver<Msg>, tx: Sender<Msg>) -> bool {
-    let mut screen = Screen::default();
-    let gate = Gate::default();
-    let wants = Arc::new(AtomicBool::new(false));
-    read_terminal(tx, gate.clone(), wants.clone());
-    let mut out = std::io::BufWriter::with_capacity(1 << 16, std::io::stdout());
-    while !ed.quit {
-        if ed.dirty {
-            ed.dirty = false;
-            ed.settle();
-            let (grid, cursor) = ed.draw();
-            if screen.draw(grid, cursor, &mut out).is_err() {
-                return false;
-            }
-        }
-        match rx.recv_timeout(ed.wait()) {
-            Ok(m) => {
-                if !take(ed, m, &mut screen) {
-                    return false;
-                }
-                // Keys that came during a draw go in together.
-                let from = Instant::now();
-                while !ed.quit && from.elapsed() < Duration::from_millis(12) {
-                    let Ok(m) = rx.try_recv() else { break };
-                    if !take(ed, m, &mut screen) {
-                        return false;
-                    }
-                }
-            }
-            Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => return false,
-        }
-        if STOP.load(Ordering::Relaxed) {
-            return false;
-        }
-        ed.tick();
-        let job = ed.run.take();
-        if job.is_some() || std::mem::take(&mut ed.suspend) {
-            wants.store(true, Ordering::Release);
-            let hold = gate.lock();
-            leave();
-            match job {
-                Some((cmd, dir)) => {
-                    let done = std::process::Command::new(&cmd[0]).args(&cmd[1..]).current_dir(dir).status();
-                    if let Err(e) = done {
-                        ed.error(format!("{}: {e}", cmd[0]));
-                    }
-                }
-                None => unsafe {
-                    libc::raise(libc::SIGTSTP);
-                },
-            }
-            if enter().is_err() {
-                return false;
-            }
-            drop(hold);
-            wants.store(false, Ordering::Release);
-            if let Ok((w, h)) = terminal::size() {
-                ed.size = (w as usize, h as usize);
-                ed.layout();
-            }
-            screen.reset();
-            ed.came_back();
-        }
-    }
-    ed.keep
-}
-
-/// Hands a message to the editor. False when the terminal is gone.
-fn take(ed: &mut Editor, m: Msg, screen: &mut Screen) -> bool {
-    match m {
-        Msg::Term(Event::Key(e)) => {
-            if e.kind != event::KeyEventKind::Release
-                && let Some(k) = Key::from_event(e)
-            {
-                ed.key(k);
-            }
-        }
-        Msg::Term(Event::Paste(s)) => ed.input(Input::Text(s.replace("\r\n", "\n").replace('\r', "\n"))),
-        Msg::Term(Event::Mouse(m)) => ed.mouse(m),
-        Msg::Term(Event::Resize(w, h)) => {
-            ed.size = (w as usize, h as usize);
-            ed.layout();
-            ed.scroll_to_cursor();
-            screen.reset();
-            ed.dirty = true;
-        }
-        Msg::Term(Event::FocusGained) => ed.came_back(),
-        Msg::Term(Event::FocusLost) => {
-            ed.focused = false;
-            let open: Vec<usize> = ed.bufs.keys().copied().collect();
-            open.into_iter().for_each(|b| ed.autosave(b));
-        }
-        Msg::Job(f) => {
-            f(ed);
-            ed.dirty = true;
-        }
-        Msg::Lsp(id, v) => ed.lsp_message(id, v),
-        Msg::LspGone(id) => ed.lsp_gone(id),
-        Msg::Gone => return false,
-    }
-    true
 }

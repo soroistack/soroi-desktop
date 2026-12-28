@@ -277,6 +277,11 @@ impl Undo {
         Some(s)
     }
 
+    /// True when changes wait for `commit`, like text that is still typed.
+    pub fn pending(&self) -> bool {
+        self.open.as_ref().is_some_and(|g| !g.edits.is_empty())
+    }
+
     /// Closes the group. Gives true when it holds a change.
     pub fn commit(&mut self) -> bool {
         match self.open.take() {

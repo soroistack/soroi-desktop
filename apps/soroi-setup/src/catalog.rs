@@ -235,7 +235,7 @@ pub const APPS: &[App] = &[
     App {
         name: "nib",
         label: "Nib",
-        about: "code editor in the terminal, with Vim keys",
+        about: "minimal code editor with Vim keys, to review what AI agents write",
         packaged: true,
         runs: Runs::Anywhere,
         wire: &[],

@@ -2,10 +2,11 @@
 Type=Application
 Name=Nib
 GenericName=Text Editor
-Comment=Edit code with Vim keys, language servers and git
+Comment=Review and edit code with Vim keys
 Exec=nib %F
 Icon=nib
-Terminal=true
+Terminal=false
 Categories=Utility;TextEditor;Development;
-Keywords=editor;vim;neovim;code;text;
+Keywords=editor;vim;neovim;code;text;review;diff;git;
 MimeType=text/plain;
+StartupWMClass=nib

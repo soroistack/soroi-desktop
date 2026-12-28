@@ -1,20 +1,22 @@
 [package]
 name = "nib"
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
-description = "A fast modal editor for the terminal: Vim keys, language servers, git and a file tree with no plugins to set up"
+description = "A small code editor with Vim keys, made to review the code an AI agent writes. Git, search and language servers are built in"
 license.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["editor", "vim", "terminal", "lsp", "tree-sitter"]
-categories = ["text-editors", "command-line-utilities"]
+keywords = ["editor", "vim", "review", "lsp", "egui"]
+categories = ["text-editors", "gui"]
 
 [dependencies]
+soroi-desktop-theme.workspace = true
 dirs.workspace = true
+eframe.workspace = true
 libc.workspace = true
+png.workspace = true
 serde_json.workspace = true
 alacritty_terminal = "0.26.0"
-crossterm = "0.29.0"
 imara-diff = "0.2.0"
 nucleo-matcher = "0.3.1"
 regex = "1.13.2"

@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use crate::buffer::{Buffer, Role};
 use crate::editor::{Editor, Mode};
 use crate::key::{Input, Key};
 use crate::keymap::{Act, Cmd, Move, Op, Target, What};
@@ -816,18 +817,14 @@ impl Editor {
                 self.win_mut().inline = None;
                 self.lsp.marks.clear();
             }
-            Act::Command => {
-                let start = match (visual, count) {
-                    (true, _) => {
-                        self.leave_visual();
-                        "'<,'>".to_string()
-                    }
-                    (_, Some(1)) => ".".into(),
-                    (_, Some(c)) => format!(".,.+{}", c - 1),
-                    _ => String::new(),
-                };
-                self.start_command(':', &start);
-            }
+            Act::Command => match (visual, count) {
+                (true, _) => {
+                    self.leave_visual();
+                    self.start_lines("'<,'>".into(), "Selected lines");
+                }
+                (_, Some(c)) => self.start_lines(format!(".,.+{}", c - 1), &format!("{c} lines")),
+                _ => self.start_command(':', ""),
+            },
             Act::Search(fwd) => self.start_command(if fwd { '/' } else { '?' }, ""),
             Act::Record(c) if c.is_ascii_alphanumeric() => self.recording = Some((c, Vec::new())),
             Act::Record(_) => {}
@@ -993,8 +990,19 @@ impl Editor {
             Act::WhyList => self.why_list(),
             Act::WhyPage => self.why_page(),
             Act::WhyToggle => self.why.hidden = !self.why.hidden,
-            Act::Suspend => self.suspend = true,
-            Act::Database => self.run = Some((vec!["sqlit".into()], self.cwd.clone())),
+            Act::Database => {
+                let b = self.add_buffer(|id| Buffer::new(id, Role::File, "", ""));
+                self.new_tab(b);
+                self.open_terminal(Some("sqlit".into()), false);
+            }
+            Act::Projects => self.pick_project(),
+            Act::Reviewed => self.toggle_reviewed(),
+            Act::Remark => {
+                let lines = self.visual_span().filter(|_| visual).map(|v| (v.a.line, v.b.line));
+                self.leave_visual();
+                self.edit_comment(lines);
+            }
+            Act::CopyRemarks => self.copy_comments(),
             Act::Fold(c) => self.fold_diff(c),
             Act::Ex(c) => self.command(c),
         }

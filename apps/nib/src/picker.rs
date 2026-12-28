@@ -37,7 +37,6 @@ enum Kind {
     Grep(Vec<String>),
     Symbols(BufId),
     Keymaps,
-    Commands,
     Pickers,
     Choose(Option<Chosen>),
 }
@@ -281,23 +280,20 @@ impl Editor {
                 None => self.say("No search yet"),
             },
             "keymaps" => {
-                let item = |e: &crate::keymap::Entry| Item {
-                    text: format!("{:<16} {}", e.text.replace("<gt>", ">"), e.desc),
-                    note: e.modes.into(),
-                    ..Item::default()
+                let item = |e: &crate::keymap::Entry| {
+                    let when = match e.modes {
+                        m if m.contains('n') => "",
+                        m if m.contains('i') => " (while typing)",
+                        m if m.contains('v') => " (on a selection)",
+                        _ => " (after an operator)",
+                    };
+                    let note = crate::key::pretty(&crate::key::parse_keys(e.text));
+                    Item { text: format!("{}{when}", e.desc), note, ..Item::default() }
                 };
                 let items = crate::keymap::KEYS.iter().map(item).collect();
                 self.open_picker("Keys", Kind::Keymaps, items);
             }
-            "commands" => {
-                let item = |c: &(&str, &str, &str)| Item {
-                    text: format!(":{:<20} {}", c.1, c.2),
-                    note: c.0.into(),
-                    ..Item::default()
-                };
-                let items = crate::command::CMDS.iter().map(item).collect();
-                self.open_picker("Commands", Kind::Commands, items);
-            }
+            "commands" => self.start_command(':', ""),
             "pickers" => {
                 let items = PICKERS.iter().map(|p| Item { text: p.to_string(), ..Item::default() }).collect();
                 self.open_picker("Searches", Kind::Pickers, items);
@@ -313,7 +309,7 @@ impl Editor {
 
     fn file_item(&self, p: &Path) -> Item {
         let text = self.short_path(p);
-        Item { lead: text.len(), text, path: Some(p.to_path_buf()), ..Item::default() }
+        Item { text, path: Some(p.to_path_buf()), ..Item::default() }
     }
 
     pub fn pick_places(&mut self, title: &str, items: Vec<ListItem>) {
@@ -350,13 +346,7 @@ impl Editor {
     }
 
     /// Lets the person choose a row and runs `then` with its number.
-    pub fn choose(
-        &mut self,
-        title: &str,
-        rows: Vec<(String, String)>,
-        then: impl FnOnce(&mut Editor, usize) + 'static,
-    ) {
-        let items = rows.into_iter().map(|(text, note)| Item { text, note, ..Item::default() }).collect();
+    pub fn choose(&mut self, title: &str, items: Vec<Item>, then: impl FnOnce(&mut Editor, usize) + 'static) {
         self.open_picker(title, Kind::Choose(Some(Box::new(then))), items);
     }
 
@@ -368,7 +358,7 @@ impl Editor {
         let line = move |l: &str| {
             let path = dir.join(l);
             let text = if own { crate::settings::tilde(&path) } else { l.to_string() };
-            Some(Item { lead: text.len(), text, path: Some(path), ..Item::default() })
+            Some(Item { text, path: Some(path), ..Item::default() })
         };
         let mut c = Command::new("rg");
         c.args(args).current_dir(&cwd);
@@ -538,16 +528,17 @@ impl Editor {
         }
         let half = 10;
         match k {
-            Key::ESC if p.normal => self.close_picker(),
-            Key::ESC => p.normal = true,
+            // Escape leaves at once. Ctrl+O gives the keys of normal mode for the rows.
+            Key::ESC => self.close_picker(),
+            k if k.is_ctrl('o') => p.normal = !p.normal,
             k if k.is_ctrl('c') => self.close_picker(),
             Key { code: Code::Enter, .. } => self.picker_open(' '),
             k if k.is_ctrl('x') => self.picker_open('x'),
             k if k.is_ctrl('v') => self.picker_open('v'),
             k if k.is_ctrl('t') => self.picker_open('t'),
             k if k.is_ctrl('q') => self.picker_list(),
-            k if k.is_ctrl('n') || k.code == Code::Down => self.picker_step(1),
-            k if k.is_ctrl('p') || k.code == Code::Up => self.picker_step(-1),
+            k if k.is_ctrl('n') || k.is_ctrl('j') || k.code == Code::Down => self.picker_step(1),
+            k if k.is_ctrl('p') || k.is_ctrl('k') || k.code == Code::Up => self.picker_step(-1),
             k if k.code == Code::Tab || k.code == Code::BackTab => {
                 if let Some(i) = p.hits.get(p.sel).copied()
                     && !p.marked.remove(&i)
@@ -647,10 +638,6 @@ impl Editor {
                 let keys: Vec<Input> = crate::keymap::KEYS[i as usize].keys.iter().map(|k| Input::Key(*k)).collect();
                 return self.feed(&keys);
             }
-            Kind::Commands => {
-                self.close_picker();
-                return self.start_command(':', &format!("{} ", crate::command::CMDS[i as usize].1));
-            }
             Kind::Pickers => {
                 self.close_picker();
                 return self.pick(PICKERS[i as usize]);
@@ -699,7 +686,7 @@ impl Editor {
             .into_iter()
             .map(|i| &p.items[i as usize])
             .filter_map(|i| {
-                let text = i.text.get(i.lead..).unwrap_or("").trim().to_string();
+                let text = i.at.and(i.text.get(i.lead..)).unwrap_or("").trim().to_string();
                 Some(ListItem { path: i.path.clone()?, at: i.at.unwrap_or_default(), text, severity: i.severity })
             })
             .collect();

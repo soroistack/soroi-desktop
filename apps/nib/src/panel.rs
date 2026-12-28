@@ -1,13 +1,56 @@
 //! Windows that hold lists and plain text, and the keys of all panels.
 
-use crate::buffer::{Buffer, Role};
-use crate::color::Style;
+use crate::buffer::{BufId, Buffer, Role};
+use crate::color::{Rgb, Style};
 use crate::editor::{Editor, ListItem};
 use crate::key::{Code, Key};
-use crate::text::pos;
+use crate::text::{Text, pos};
 use crate::window::WinId;
 
+/// A row of the file tree or of the changed files, for the window to draw.
+#[derive(Default)]
+pub struct Row {
+    pub depth: usize,
+    /// A folder or a commit that opens.
+    pub open: Option<bool>,
+    pub icon: Option<(&'static str, Rgb)>,
+    /// The short name of a commit.
+    pub hash: String,
+    pub name: String,
+    pub colour: Rgb,
+    pub strong: bool,
+    /// Quiet text after the name.
+    pub note: String,
+    /// Small parts at the right edge.
+    pub right: Vec<(String, Rgb)>,
+}
+
+impl Row {
+    /// The row as text, for searches and copies.
+    fn text(&self) -> String {
+        let hash = if self.hash.is_empty() { String::new() } else { format!("{} ", self.hash) };
+        format!("{}{hash}{}", "  ".repeat(self.depth), self.name.replace('\n', "?"))
+    }
+}
+
 impl Editor {
+    /// Writes the text of a panel that the window draws from rows.
+    pub fn fill_panel(&mut self, id: BufId, rows: &[Row]) {
+        if let Some(b) = self.bufs.get_mut(&id) {
+            b.text = Text { lines: rows.iter().map(Row::text).collect() };
+            b.version += 1;
+        }
+        self.dirty = true;
+    }
+
+    pub fn panel_rows(&self, role: Role) -> &[Row] {
+        match role {
+            Role::Tree => &self.tree.shown,
+            Role::DiffFiles => self.diff().map_or(&[], |d| &d.shown),
+            _ => &[],
+        }
+    }
+
     /// The window of this tab that shows a kind of panel.
     pub fn panel_window(&self, role: Role) -> Option<WinId> {
         self.tabs[self.tab].windows().into_iter().find(|w| {
@@ -26,7 +69,7 @@ impl Editor {
                     x.buf = id;
                     (x.cur, x.top, x.want) = (pos(0, 0), 0, 0);
                 }
-                self.bufs.remove(&old);
+                self.drop_empty(old);
                 w
             }
             None => {

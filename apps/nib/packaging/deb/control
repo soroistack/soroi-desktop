@@ -1,4 +1,4 @@
 Section: editors
-Depends: ripgrep
+Depends: ${gui:Depends}, ripgrep
 Recommends: git, wl-clipboard | xclip
-Description: fast modal editor with Vim keys, language servers, git and a file tree
+Description: minimal code editor with Vim keys, made to review the code of AI agents

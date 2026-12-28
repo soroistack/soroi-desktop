@@ -1,4 +1,7 @@
-//! Colours, styles and the palettes. The palettes are the ones of the `soroi-desktop-theme` crate, which needs egui.
+//! Colours and styles of text.
+
+use eframe::egui::Color32;
+use soroi_desktop_theme::Palette;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Rgb(pub u8, pub u8, pub u8);
@@ -36,13 +39,21 @@ impl Style {
     }
 }
 
-const fn hex(v: u32) -> Rgb {
-    Rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
+impl From<Color32> for Rgb {
+    fn from(c: Color32) -> Rgb {
+        Rgb(c.r(), c.g(), c.b())
+    }
+}
+
+impl From<Rgb> for Color32 {
+    fn from(c: Rgb) -> Color32 {
+        Color32::from_rgb(c.0, c.1, c.2)
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
 pub struct Theme {
-    pub key: &'static str,
+    pub ui: soroi_desktop_theme::Theme,
     pub base: Rgb,
     pub surface: Rgb,
     pub overlay: Rgb,
@@ -59,42 +70,27 @@ pub struct Theme {
     pub hl_high: Rgb,
 }
 
-const fn theme(key: &'static str, c: [u32; 14]) -> Theme {
-    Theme {
-        key,
-        base: hex(c[0]),
-        surface: hex(c[1]),
-        overlay: hex(c[2]),
-        muted: hex(c[3]),
-        subtle: hex(c[4]),
-        text: hex(c[5]),
-        love: hex(c[6]),
-        gold: hex(c[7]),
-        rose: hex(c[8]),
-        pine: hex(c[9]),
-        foam: hex(c[10]),
-        iris: hex(c[11]),
-        hl_med: hex(c[12]),
-        hl_high: hex(c[13]),
-    }
-}
-
-#[rustfmt::skip]
-pub const THEMES: [Theme; 9] = [
-    theme("rose-pine", [0x191724, 0x1f1d2e, 0x26233a, 0x6e6a86, 0x908caa, 0xe0def4, 0xeb6f92, 0xf6c177, 0xebbcba, 0x31748f, 0x9ccfd8, 0xc4a7e7, 0x403d52, 0x524f67]),
-    theme("rose-pine-moon", [0x232136, 0x2a273f, 0x393552, 0x6e6a86, 0x908caa, 0xe0def4, 0xeb6f92, 0xf6c177, 0xea9a97, 0x3e8fb0, 0x9ccfd8, 0xc4a7e7, 0x44415a, 0x56526e]),
-    theme("rose-pine-dawn", [0xfaf4ed, 0xfffaf3, 0xf2e9e1, 0x9893a5, 0x797593, 0x575279, 0xb4637a, 0xea9d34, 0xd7827e, 0x286983, 0x56949f, 0x907aa9, 0xdfdad9, 0xcecacd]),
-    theme("catppuccin-mocha", [0x181825, 0x1e1e2e, 0x313244, 0x6c7086, 0x9399b2, 0xcdd6f4, 0xf38ba8, 0xf9e2af, 0xf2cdcd, 0x89b4fa, 0x94e2d5, 0xcba6f7, 0x45475a, 0x585b70]),
-    theme("catppuccin-latte", [0xe6e9ef, 0xeff1f5, 0xdce0e8, 0x8c8fa1, 0x6c6f85, 0x4c4f69, 0xd20f39, 0xdf8e1d, 0xdd7878, 0x1e66f5, 0x179299, 0x8839ef, 0xccd0da, 0xbcc0cc]),
-    theme("tokyo-night", [0x16161e, 0x1a1b26, 0x24283b, 0x565f89, 0x737aa2, 0xc0caf5, 0xf7768e, 0xe0af68, 0xff9e64, 0x7aa2f7, 0x7dcfff, 0xbb9af7, 0x3b4261, 0x545c7e]),
-    theme("gruvbox-dark", [0x1d2021, 0x282828, 0x32302f, 0x7c6f64, 0xa89984, 0xebdbb2, 0xfb4934, 0xfabd2f, 0xfe8019, 0x83a598, 0x8ec07c, 0xd3869b, 0x504945, 0x665c54]),
-    theme("nord", [0x242933, 0x2e3440, 0x3b4252, 0x7b88a1, 0xa3abb9, 0xe5e9f0, 0xbf616a, 0xebcb8b, 0xd08770, 0x81a1c1, 0x8fbcbb, 0x88c0d0, 0x434c5e, 0x4c566a]),
-    theme("dracula", [0x21222c, 0x282a36, 0x343746, 0x6272a4, 0xa0a6c4, 0xf8f8f2, 0xff5555, 0xf1fa8c, 0xff79c6, 0x50fa7b, 0x8be9fd, 0xbd93f9, 0x44475a, 0x565a70]),
-];
-
 impl Theme {
-    pub fn find(key: &str) -> Option<Theme> {
-        THEMES.into_iter().find(|t| t.key == key)
+    pub fn of(p: Palette) -> Theme {
+        let t = p.theme();
+        Theme {
+            ui: t,
+            base: t.base.into(),
+            surface: t.surface.into(),
+            overlay: t.overlay.into(),
+            muted: t.muted.into(),
+            subtle: t.subtle.into(),
+            text: t.text.into(),
+            love: t.love.into(),
+            gold: t.gold.into(),
+            rose: t.rose.into(),
+            // Pine alone is too dark for words on the page.
+            pine: if t.dark { t.pine.lerp_to_gamma(t.foam, 0.35).into() } else { t.pine.into() },
+            foam: t.foam.into(),
+            iris: t.iris.into(),
+            hl_med: t.hl_med.into(),
+            hl_high: t.hl_high.into(),
+        }
     }
 
     /// `c` at `pct` percent over the page colour.

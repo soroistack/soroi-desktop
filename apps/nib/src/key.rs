@@ -1,6 +1,6 @@
 //! Keys and their `<C-x>` names.
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use eframe::egui::{self, Modifiers};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Code {
@@ -88,43 +88,37 @@ impl Key {
         self == Key::ctrl(c)
     }
 
-    pub fn from_event(e: KeyEvent) -> Option<Key> {
-        let mut ctrl = e.modifiers.contains(KeyModifiers::CONTROL);
-        let shift = e.modifiers.contains(KeyModifiers::SHIFT);
-        let code = match e.code {
-            KeyCode::Char(c) if ctrl => Code::Char(c.to_ascii_lowercase()),
-            KeyCode::Char(c) if shift && c.is_ascii_lowercase() => Code::Char(c.to_ascii_uppercase()),
-            KeyCode::Char(c) => Code::Char(c),
-            KeyCode::Esc => Code::Esc,
-            KeyCode::Enter => Code::Enter,
-            KeyCode::Tab if shift => Code::BackTab,
-            KeyCode::Tab => Code::Tab,
-            KeyCode::BackTab => Code::BackTab,
-            KeyCode::Backspace => Code::Backspace,
-            KeyCode::Delete => Code::Delete,
-            KeyCode::Insert => Code::Insert,
-            KeyCode::Up => Code::Up,
-            KeyCode::Down => Code::Down,
-            KeyCode::Left => Code::Left,
-            KeyCode::Right => Code::Right,
-            KeyCode::Home => Code::Home,
-            KeyCode::End => Code::End,
-            KeyCode::PageUp => Code::PageUp,
-            KeyCode::PageDown => Code::PageDown,
-            KeyCode::F(n) => Code::F(n),
-            _ => return None,
+    /// The key of a press that types no text. Letters and signs count only with Ctrl or Alt.
+    pub fn from_egui(key: egui::Key, m: Modifiers) -> Option<Key> {
+        use egui::Key as K;
+        let code = match key {
+            K::Escape => Code::Esc,
+            K::Enter => Code::Enter,
+            K::Tab if m.shift => Code::BackTab,
+            K::Tab => Code::Tab,
+            K::Backspace => Code::Backspace,
+            K::Delete => Code::Delete,
+            K::Insert => Code::Insert,
+            K::ArrowUp => Code::Up,
+            K::ArrowDown => Code::Down,
+            K::ArrowLeft => Code::Left,
+            K::ArrowRight => Code::Right,
+            K::Home => Code::Home,
+            K::End => Code::End,
+            K::PageUp => Code::PageUp,
+            K::PageDown => Code::PageDown,
+            // On a Mac Option types other characters.
+            _ if m.ctrl || (m.alt && !cfg!(target_os = "macos")) => Code::Char(typed(key, m.shift && !m.ctrl)?),
+            k => Code::F(k.name().strip_prefix('F')?.parse().ok()?),
         };
-        // Ctrl+[ is Escape, as in every terminal.
-        if ctrl && code == Code::Char('[') {
-            return Some(Key::ESC);
+        // Ctrl+[ is Escape and Ctrl+M is Enter, as in Vim.
+        match code {
+            Code::Char('[') if m.ctrl => return Some(Key::ESC),
+            Code::Char('m') if m.ctrl => return Some(Key::ENTER),
+            _ => {}
         }
-        if ctrl && matches!(code, Code::Char('m')) {
-            return Some(Key::ENTER);
-        }
-        if matches!(code, Code::Tab | Code::BackTab | Code::Esc) {
-            ctrl = false;
-        }
-        Some(Key { code, ctrl, alt: e.modifiers.contains(KeyModifiers::ALT) })
+        let plain = matches!(code, Code::Tab | Code::BackTab | Code::Esc);
+        Some(Key { code, ctrl: m.ctrl && !plain, alt: m.alt })
     }
 
     pub fn show(self) -> String {
@@ -138,6 +132,33 @@ impl Key {
         };
         format!("<{}{}{name}>", if self.ctrl { "C-" } else { "" }, if self.alt { "M-" } else { "" })
     }
+}
+
+/// The character of a key on a US layout.
+fn typed(k: egui::Key, shift: bool) -> Option<char> {
+    use egui::Key as K;
+    let name = k.name();
+    let c = match k {
+        K::Space => ' ',
+        K::Minus => '-',
+        K::Equals => '=',
+        K::Plus => '+',
+        K::OpenBracket => '[',
+        K::CloseBracket => ']',
+        K::Backslash => '\\',
+        K::Semicolon => ';',
+        K::Colon => ':',
+        K::Quote => '\'',
+        K::Comma => ',',
+        K::Period => '.',
+        K::Slash => '/',
+        K::Questionmark => '?',
+        K::Backtick => '`',
+        K::Pipe => '|',
+        _ if name.len() == 1 => name.chars().next()?,
+        _ => return None,
+    };
+    Some(if shift { c } else { c.to_ascii_lowercase() })
 }
 
 /// Reads `<leader>sf`, `<C-w>v` or plain keys.
@@ -194,6 +215,21 @@ fn named(s: &str) -> Option<Key> {
 
 pub fn show_keys(keys: &[Key]) -> String {
     keys.iter().map(|k| k.show()).collect::<String>().replacen("<Space>", "<leader>", 1)
+}
+
+/// Keys for people: `Space g v` or `Ctrl+W v`.
+pub fn pretty(keys: &[Key]) -> String {
+    let one = |k: &Key| {
+        let name = match k.code {
+            Code::Char(' ') => "Space".into(),
+            Code::Char(c) if k.ctrl => c.to_ascii_uppercase().to_string(),
+            Code::Char(c) => c.to_string(),
+            Code::F(n) => format!("F{n}"),
+            c => NAMES.iter().find(|n| n.1 == c).map_or("?", |n| n.0).to_string(),
+        };
+        format!("{}{}{name}", if k.ctrl { "Ctrl+" } else { "" }, if k.alt { "Alt+" } else { "" })
+    };
+    keys.iter().map(one).collect::<Vec<_>>().join(" ")
 }
 
 #[cfg(test)]

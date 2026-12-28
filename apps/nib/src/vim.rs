@@ -2,12 +2,13 @@
 
 use std::path::PathBuf;
 
-use crate::editor::{Editor, Mode};
+use crate::editor::{Editor, Mode, Tx};
 use crate::key::parse_keys;
 use crate::settings::Settings;
 
 fn editor() -> Editor {
-    let (tx, _rx) = std::sync::mpsc::channel();
+    let (to, _rx) = std::sync::mpsc::channel();
+    let tx = Tx { to, window: Default::default() };
     let settings = Settings { autosave: false, blame: false, ..Settings::default() };
     Editor::new((100, 40), settings, PathBuf::from("/"), tx)
 }
@@ -127,6 +128,20 @@ fn a_new_tag_name_goes_to_the_other_tag_too() {
 }
 
 #[test]
+fn text_that_is_still_typed_is_saved_when_the_window_goes() {
+    let f = std::env::temp_dir().join(format!("nib-typed-{}.txt", std::process::id()));
+    std::fs::write(&f, "one\n").unwrap();
+    let mut ed = editor();
+    ed.settings.autosave = true;
+    ed.open(&f);
+    parse_keys("onew").into_iter().for_each(|k| ed.key(k));
+    ed.autosave(ed.buf_id());
+    let got = std::fs::read_to_string(&f).unwrap();
+    std::fs::remove_file(&f).unwrap();
+    assert_eq!(got, "one\nnew\n");
+}
+
+#[test]
 fn a_merge_conflict_ends_with_the_chosen_side() {
     let run = |keys: &str| {
         let mut ed = editor();
@@ -165,7 +180,9 @@ fn draws_in_a_window_of_any_size() {
                 ed.size = (w, h);
                 ed.layout();
                 ed.scroll_to_cursor();
-                ed.draw();
+                for w in ed.tabs[ed.tab].windows() {
+                    ed.pane(w, 2, 2);
+                }
             }
         }
     }

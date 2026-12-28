@@ -2,8 +2,11 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::{SendError, Sender};
 use std::time::{Duration, Instant};
+
+use eframe::egui;
+use soroi_desktop_theme::Palette;
 
 use crate::buffer::{BufId, Buffer, Role};
 use crate::color::Theme;
@@ -29,12 +32,24 @@ pub type Job = Box<dyn FnOnce(&mut Editor) + Send>;
 type Flash = (BufId, Vec<(Pos, Pos)>, Instant);
 
 pub enum Msg {
-    Term(crossterm::event::Event),
     Job(Job),
     Lsp(usize, serde_json::Value),
     LspGone(usize),
-    /// The terminal is gone.
-    Gone,
+}
+
+/// Sends messages to the editor and wakes the window for them.
+#[derive(Clone)]
+pub struct Tx {
+    pub to: Sender<Msg>,
+    pub window: egui::Context,
+}
+
+impl Tx {
+    pub fn send(&self, m: Msg) -> Result<(), SendError<Msg>> {
+        self.to.send(m)?;
+        self.window.request_repaint();
+        Ok(())
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -75,8 +90,9 @@ pub struct Float {
 }
 
 pub struct Editor {
+    /// The columns and rows for the windows.
     pub size: (usize, usize),
-    pub tx: Sender<Msg>,
+    pub tx: Tx,
     pub settings: Settings,
     pub theme: Theme,
     pub cwd: PathBuf,
@@ -130,6 +146,9 @@ pub struct Editor {
     pub lsp: Lsp,
     pub tree: Tree,
     pub why: crate::why::Why,
+    pub review: crate::review::Review,
+    /// How many files git sees as changed.
+    pub changed: usize,
     /// Blame text after the cursor line: the place it belongs to and the text.
     pub blame: Option<((BufId, usize, u64), String)>,
     pub blame_asked: Option<(BufId, usize, u64)>,
@@ -145,16 +164,14 @@ pub struct Editor {
     pub counted: Option<((BufId, u64, String), Vec<Pos>)>,
     pub dirty: bool,
     pub quit: bool,
-    pub exit_code: i32,
-    /// A program that takes over the terminal next.
-    pub run: Option<(Vec<String>, PathBuf)>,
+    /// A program in a terminal may stop when Nib closes.
+    pub sure: bool,
     pub preview: Option<crate::preview::Preview>,
     pub terms: HashMap<BufId, crate::shell::Terminal>,
     /// The terminal whose buffer holds a copy of its text, for normal mode.
     pub term_copy: Option<BufId>,
     /// Where the mouse button went down in a terminal.
     pub term_press: Option<(usize, usize)>,
-    pub suspend: bool,
     pub last_check: Instant,
     pub drag: bool,
     /// The last click, to see a double one.
@@ -173,12 +190,12 @@ pub struct ListItem {
 }
 
 impl Editor {
-    pub fn new(size: (usize, usize), settings: Settings, cwd: PathBuf, tx: Sender<Msg>) -> Editor {
+    pub fn new(size: (usize, usize), settings: Settings, cwd: PathBuf, tx: Tx) -> Editor {
         let now = Instant::now();
         let mut ed = Editor {
             size,
             tx,
-            theme: settings.theme,
+            theme: Theme::of(settings.palette()),
             settings,
             cwd,
             repo: None,
@@ -226,6 +243,8 @@ impl Editor {
             lsp: Lsp::default(),
             tree: Tree::default(),
             why: Default::default(),
+            review: Default::default(),
+            changed: 0,
             blame: None,
             blame_asked: None,
             idle_since: now,
@@ -238,13 +257,11 @@ impl Editor {
             counted: None,
             dirty: true,
             quit: false,
-            exit_code: 0,
-            run: None,
+            sure: false,
             preview: None,
             terms: HashMap::new(),
             term_copy: None,
             term_press: None,
-            suspend: false,
             last_check: now,
             drag: false,
             clicked: None,
@@ -356,7 +373,7 @@ impl Editor {
                 self.refresh_base(id);
                 let n = self.bufs[&id].conflicts().len();
                 if n > 0 {
-                    self.say(format!("Merge conflicts: {n}. ]x goes to the next, <Space>c ends one"));
+                    self.say(format!("Merge conflicts: {n}. ]x goes to the next, Space c solves one"));
                 }
                 Some(id)
             }
@@ -420,7 +437,7 @@ impl Editor {
     }
 
     /// Forgets an unnamed empty buffer that no window shows.
-    fn drop_empty(&mut self, id: BufId) {
+    pub fn drop_empty(&mut self, id: BufId) {
         let shown = self.wins.values().any(|w| w.buf == id);
         let empty = self.bufs.get(&id).is_some_and(|b| b.is_file() && b.path.is_none() && !b.modified());
         let panel = self.bufs.get(&id).is_some_and(|b| !b.is_file());
@@ -440,12 +457,12 @@ impl Editor {
     }
 
     pub fn close_buffer(&mut self, id: BufId, force: bool) -> bool {
-        if !force && self.terms.get(&id).is_some_and(|t| t.busy()) {
-            self.error("A program runs in this terminal. :bd! stops it".into());
+        if !force && self.terms.get(&id).is_some_and(|t| t.busy().is_some()) {
+            self.error("A program runs in this terminal".into());
             return false;
         }
         if !force && self.bufs.get(&id).is_some_and(|b| b.modified()) {
-            self.error("The file has unsaved changes. Use :w first, or add !".into());
+            self.error("The file has unsaved changes".into());
             return false;
         }
         let last = || self.bufs.values().filter(|b| b.is_file() && b.id != id).max_by_key(|b| b.used).map(|b| b.id);
@@ -457,7 +474,6 @@ impl Editor {
             None => self.add_buffer(|id| Buffer::new(id, Role::File, "", "")),
         };
         for w in shown {
-            let focus = self.tabs[self.tab].focus;
             let alt = self.wins[&w].alt.filter(|a| *a != id && self.bufs.contains_key(a));
             let at = self.bufs[&alt.unwrap_or(next)].marks.get(&'"').copied().unwrap_or_default();
             if let Some(w) = self.wins.get_mut(&w) {
@@ -465,7 +481,6 @@ impl Editor {
                 w.cur = at;
                 w.top = at.line;
             }
-            let _ = focus;
         }
         self.lsp_close(id);
         self.bufs.remove(&id);
@@ -602,10 +617,15 @@ impl Editor {
         let cwd = self.cwd.clone();
         self.spawn(move || {
             let r = git::repo(&cwd);
+            let changed = r.as_ref().map_or(0, |r| git::status(&r.root).len());
             Box::new(move |ed| {
+                ed.changed = changed;
                 if ed.repo != r {
                     ed.repo = r;
                     ed.dirty = true;
+                }
+                if let Some(root) = ed.repo.as_ref().map(|r| r.root.clone()) {
+                    ed.load_review(&root);
                 }
                 ed.tree_status();
             })
@@ -628,16 +648,16 @@ impl Editor {
             return true;
         }
         if b.path.is_none() {
-            self.error("No file name. Use :w name".into());
+            self.error("This text has no file yet".into());
             return false;
         }
         if b.readonly && !force {
-            self.error("The file is read-only. Use :w! to try".into());
+            self.error("The file is read-only".into());
             return false;
         }
         if !force && b.disk_changed() {
             b.conflict = true;
-            self.error("The file changed on disk. :e! reads it, :w! writes yours over it".into());
+            self.error("The file changed on disk. Ctrl+S asks which one to keep".into());
             return false;
         }
         let result = b.save();
@@ -659,9 +679,42 @@ impl Editor {
         }
     }
 
+    /// Takes the colours of the desktop again.
+    pub fn follow_theme(&mut self) {
+        let s = self.settings.clone();
+        self.spawn(move || {
+            let p = s.palette();
+            Box::new(move |ed| ed.use_palette(p))
+        });
+    }
+
+    fn use_palette(&mut self, p: Palette) {
+        let new = Theme::of(p);
+        if new.ui != self.theme.ui {
+            self.theme = new;
+            self.fill_tree();
+            self.fill_files();
+        }
+    }
+
+    /// Nothing is open yet, so the window shows what to do first.
+    pub fn is_fresh(&self) -> bool {
+        let quiet = !matches!(self.mode, Mode::Insert | Mode::Replace) && self.capture.is_none();
+        self.buf().is_blank() && quiet && self.tabs[self.tab].windows().len() == 1
+    }
+
+    pub fn title(&self) -> String {
+        let folder = self.cwd.file_name().map_or_else(|| "/".into(), |n| n.to_string_lossy());
+        match self.diff() {
+            Some(d) => format!("{} in {folder}", d.name()),
+            None if self.is_fresh() => folder.into_owned(),
+            None => format!("{} in {folder}", self.buf().name()),
+        }
+    }
+
     pub fn reload_settings(&mut self) {
         let (s, bad) = Settings::load();
-        self.theme = s.theme;
+        self.use_palette(s.palette());
         self.settings = s;
         for w in self.wins.values_mut() {
             w.wrap = self.settings.wrap;
@@ -677,7 +730,11 @@ impl Editor {
             b.modified() && !b.readonly && !b.conflict && b.path.as_deref().is_some_and(|p| p.is_file())
         });
         if on && ok {
-            self.save(id, false);
+            // A formatter would move the text while it is typed.
+            match self.insert {
+                Some(_) => self.write(id, false),
+                None => self.save(id, false),
+            };
         }
     }
 
@@ -694,7 +751,7 @@ impl Editor {
             if b.modified() {
                 b.conflict = true;
                 let name = b.name();
-                self.warn(format!("{name} changed on disk. :e! reads it, :w! writes yours over it"));
+                self.warn(format!("{name} changed on disk, and you changed it too. Ctrl+S asks which one to keep"));
             } else {
                 self.reload(id);
             }
@@ -1003,12 +1060,12 @@ impl Editor {
         }
         if now >= self.last_check + Duration::from_millis(1000) {
             self.last_check = now;
-            if self.focused {
-                self.check_disk();
-                self.check_tree();
-                if self.diff().is_some() {
-                    self.load_why();
-                }
+            self.check_disk();
+            self.check_tree();
+            self.drop_answered();
+            if self.diff().is_some() {
+                self.load_why();
+                self.watch_diff();
             }
         }
     }

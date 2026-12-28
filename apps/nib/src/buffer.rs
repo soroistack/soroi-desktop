@@ -214,7 +214,7 @@ impl Buffer {
     pub fn name(&self) -> String {
         match &self.path {
             Some(p) => p.file_name().unwrap_or_default().to_string_lossy().into_owned(),
-            None if self.title.is_empty() => "[No Name]".into(),
+            None if self.title.is_empty() => "Untitled".into(),
             None => self.title.clone(),
         }
     }
@@ -223,12 +223,26 @@ impl Buffer {
         if self.unmerged { crate::git::conflicts(&self.text.lines) } else { Vec::new() }
     }
 
+    /// The empty text that is there before a file is open.
+    pub fn is_blank(&self) -> bool {
+        self.is_file()
+            && self.path.is_none()
+            && !self.modified()
+            && self.text.len() == 1
+            && self.text.line(0).is_empty()
+    }
+
     pub fn is_file(&self) -> bool {
         self.role == Role::File
     }
 
     pub fn modified(&self) -> bool {
-        self.role == Role::File && self.saved != Some(self.undo.at)
+        self.role == Role::File && (self.saved != Some(self.undo.at) || self.undo.pending())
+    }
+
+    pub fn mark_saved(&mut self) {
+        self.commit();
+        self.saved = Some(self.undo.at);
     }
 
     /// Changes the text. All changes go through here.
@@ -361,7 +375,7 @@ impl Buffer {
         write_file(&path, &self.bytes())?;
         self.disk = stamp(&path);
         self.conflict = false;
-        self.saved = Some(self.undo.at);
+        self.mark_saved();
         self.save_undo();
         Ok(())
     }

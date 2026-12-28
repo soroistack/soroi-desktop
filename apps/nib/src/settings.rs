@@ -3,7 +3,8 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use crate::color::{THEMES, Theme};
+use soroi_desktop_theme::{Choice, Palette, detect_system};
+
 use crate::key::{Key, parse_keys};
 
 pub fn config_file() -> PathBuf {
@@ -20,9 +21,9 @@ pub fn state_dir() -> PathBuf {
 
 #[derive(Clone, Debug)]
 pub struct Settings {
-    pub theme: Theme,
-    /// Leaves the page colour to the terminal, so its opacity shows.
-    pub transparent: bool,
+    pub theme: Choice,
+    /// The height of the letters in points.
+    pub font_size: f32,
     pub relative_numbers: bool,
     pub scroll_off: usize,
     pub wrap: bool,
@@ -31,7 +32,6 @@ pub struct Settings {
     pub blame: bool,
     pub inlay_hints: bool,
     pub sessions: bool,
-    pub icons: bool,
     pub tree_width: usize,
     pub dotfiles: String,
     /// Own keys: what is typed and what it stands for.
@@ -44,8 +44,8 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            theme: THEMES[0],
-            transparent: true,
+            theme: Choice::System,
+            font_size: 14.0,
             relative_numbers: true,
             scroll_off: 15,
             wrap: true,
@@ -54,8 +54,7 @@ impl Default for Settings {
             blame: true,
             inlay_hints: false,
             sessions: true,
-            icons: true,
-            tree_width: 40,
+            tree_width: 34,
             dotfiles: "~/dotfiles".into(),
             maps: Vec::new(),
             servers: HashMap::new(),
@@ -67,11 +66,11 @@ impl Default for Settings {
 pub const SAMPLE: &str = "\
 # Nib settings. Remove the first # of a line to use it. Nib reads the file again when you save it.
 
-# rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha, catppuccin-latte,
+# system, rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha, catppuccin-latte,
 # tokyo-night, gruvbox-dark, nord or dracula
-# theme = rose-pine
+# theme = system
 
-# transparent = on        # the terminal's own background shows through
+# font_size = 14
 # relative_numbers = on
 # scroll_off = 15         # lines kept above and below the cursor
 # wrap = on
@@ -80,12 +79,11 @@ pub const SAMPLE: &str = "\
 # blame = on              # who changed the line, after its end
 # inlay_hints = off
 # sessions = on           # opens the files of last time in this folder
-# icons = on              # needs a Nerd Font
-# tree_width = 40
+# tree_width = 34
 # dotfiles = ~/dotfiles   # the folder of <leader>sd
 
 # Own keys: map (normal), vmap (visual) or imap (insert)
-# map <leader>w = :w<CR>
+# map <leader>w = <C-w>w
 # imap jk = <Esc>
 
 # Another command for a language server or a formatter. off turns it off.
@@ -114,6 +112,14 @@ impl Settings {
         (s, bad)
     }
 
+    /// The colours. The desktop decides unless the settings name a theme.
+    pub fn palette(&self) -> Palette {
+        match self.theme {
+            Choice::Fixed(p) => p,
+            Choice::System => detect_system().unwrap_or(Palette::RosePine),
+        }
+    }
+
     fn line(&mut self, l: &str) -> Option<()> {
         let (k, v) = l.split_once(" = ").or_else(|| l.split_once('='))?;
         let (k, v) = (k.trim(), v.trim());
@@ -138,10 +144,8 @@ impl Settings {
             _ => None,
         };
         match k {
-            // `system` is what soroi-setup can write. The terminal decides there, so the default stays.
-            "theme" if v == "system" => {}
-            "theme" => self.theme = Theme::find(v)?,
-            "transparent" => self.transparent = flag()?,
+            "theme" => self.theme = Choice::from_key(v)?,
+            "font_size" => self.font_size = v.parse::<f32>().ok()?.clamp(8.0, 40.0),
             "relative_numbers" => self.relative_numbers = flag()?,
             "scroll_off" => self.scroll_off = v.parse().ok()?,
             "wrap" => self.wrap = flag()?,
@@ -150,13 +154,32 @@ impl Settings {
             "blame" => self.blame = flag()?,
             "inlay_hints" => self.inlay_hints = flag()?,
             "sessions" => self.sessions = flag()?,
-            "icons" => self.icons = flag()?,
             "tree_width" => self.tree_width = v.parse::<usize>().ok()?.clamp(10, 200),
             "dotfiles" => self.dotfiles = v.into(),
             _ => return None,
         }
         Some(())
     }
+}
+
+/// Puts a value into the file and keeps the rest of it.
+pub fn store(name: &str, value: &str) -> std::io::Result<()> {
+    let text = std::fs::read_to_string(config_file()).unwrap_or_else(|_| SAMPLE.into());
+    crate::buffer::write_file(&config_file(), with_value(&text, name, value).as_bytes())
+}
+
+fn with_value(text: &str, name: &str, value: &str) -> String {
+    let new = format!("{name} = {value}");
+    let mut lines: Vec<&str> = text.lines().collect();
+    let is = |l: &str| l.split_once('=').is_some_and(|(k, _)| k.trim() == name);
+    // The line in use, or the sample line of this setting.
+    let at =
+        lines.iter().position(|l| is(l)).or_else(|| lines.iter().position(|l| is(l.trim_start_matches(['#', ' ']))));
+    match at {
+        Some(i) => lines[i] = &new,
+        None => lines.push(&new),
+    }
+    lines.join("\n") + "\n"
 }
 
 pub fn home(p: &str) -> PathBuf {
@@ -184,10 +207,13 @@ mod tests {
         let (s, bad) = Settings::parse(
             "theme = nord\nscroll_off=3\n# x\nwrap = maybe\nmap <leader>w = :w<CR>\nserver.eslint = off\n",
         );
-        assert_eq!((s.theme.key, s.scroll_off, s.wrap), ("nord", 3, true));
+        assert_eq!((s.theme, s.scroll_off, s.wrap), (Choice::Fixed(Palette::Nord), 3, true));
         assert_eq!(s.maps[0].2.len(), 3);
         assert_eq!(s.servers["eslint"], "");
         assert_eq!(bad, ["settings line 4: wrap = maybe"]);
+        let s = with_value(SAMPLE, "theme", "nord");
+        assert!(s.contains("\ntheme = nord\n") && !s.contains("theme = system"));
+        assert_eq!(with_value(&s, "theme", "dracula").matches("theme = ").count(), 1);
         // Every line of the sample works once it is on.
         let on: Vec<&str> = SAMPLE.lines().filter_map(|l| l.strip_prefix("# ")).filter(|l| l.contains(" = ")).collect();
         assert_eq!(Settings::parse(&on.join("\n")).1, [""; 0]);

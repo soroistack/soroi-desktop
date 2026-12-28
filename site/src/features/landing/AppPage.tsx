@@ -6,7 +6,6 @@ import { AppJob } from "./AppJob";
 import { buttonClasses } from "./button-classes";
 import { FactList } from "./FactList";
 import { MORE_SHOTS } from "./more-shots";
-import { NibSpeed } from "./NibSpeed";
 import { RoveTest } from "./RoveTest";
 import { Section } from "./Section";
 import { Shot } from "./Shot";
@@ -47,7 +46,6 @@ export function AppPage({ app }: { app: DesktopApp }) {
         </div>
         {app.shot && <Shot {...app.shot} />}
       </section>
-      {app.id === "nib" && <NibSpeed />}
       <Section title="What you get">
         <FactList facts={app.facts} />
       </Section>

@@ -6,10 +6,11 @@ use std::process::{Command, Stdio};
 use std::time::SystemTime;
 
 use crate::buffer::{Buffer, Role};
-use crate::color::{BOLD, Style};
+use crate::color::Style;
 use crate::editor::Editor;
 use crate::git;
 use crate::key::{Code, Key};
+use crate::panel;
 use crate::text::pos;
 
 #[derive(Default)]
@@ -17,6 +18,7 @@ pub struct Tree {
     pub root: PathBuf,
     open: HashSet<PathBuf>,
     rows: Vec<Row>,
+    pub shown: Vec<panel::Row>,
     /// Git state per path. Folders carry the state of what is in them.
     pub status: HashMap<PathBuf, char>,
     ignored: HashSet<PathBuf>,
@@ -92,7 +94,7 @@ impl Editor {
         self.fill_tree();
     }
 
-    fn fill_tree(&mut self) {
+    pub fn fill_tree(&mut self) {
         let Some(id) = self.bufs.values().find(|b| b.role == Role::Tree).map(|b| b.id) else { return };
         let th = self.theme;
         let here: HashMap<usize, PathBuf> = self
@@ -101,13 +103,12 @@ impl Editor {
             .filter(|w| w.buf == id)
             .filter_map(|w| Some((w.id, self.tree.rows.get(w.cur.line)?.path.clone())))
             .collect();
-        let icons = self.settings.icons;
-        let mut text = crate::settings::tilde(&self.tree.root);
-        let mut spans = vec![vec![(0..text.len(), Style::fg(th.iris).with(BOLD))]];
+        let name = self.tree.root.file_name().map_or("/".into(), |n| n.to_string_lossy().into_owned());
+        let mut shown = vec![panel::Row { name, colour: th.text, strong: true, ..Default::default() }];
         let mut rows = vec![Row { path: self.tree.root.clone(), dir: true }];
-        // Folders that still have entries to show, with the guide lines in front of them.
-        let mut stack = vec![(list(&self.tree.root).into_iter().peekable(), String::new(), 0)];
-        while let Some((items, lead, depth)) = stack.last_mut() {
+        // Folders that still have entries to show.
+        let mut stack = vec![list(&self.tree.root).into_iter()];
+        while let Some(items) = stack.last_mut() {
             let Some(i) = items.next() else {
                 stack.pop();
                 continue;
@@ -116,57 +117,41 @@ impl Editor {
             if (self.tree.hide && dim) || i.name == ".git" {
                 continue;
             }
-            let last = items.peek().is_none();
-            let guide = match *depth {
-                0 => String::new(),
-                _ => format!("{lead}{}", if last { "└ " } else { "│ " }),
-            };
-            let deeper = match *depth {
-                0 => String::new(),
-                _ => format!("{lead}{}", if last { "  " } else { "│ " }),
-            };
-            let depth = *depth + 1;
             let open = i.dir && self.tree.open.contains(&i.path);
             let state = self.tree.status.get(&i.path).copied();
-            let colour = match state {
-                _ if dim => th.muted,
-                Some('?') => th.gold,
-                Some('A') => th.foam,
-                Some('D') => th.love,
-                Some('U') => th.love,
-                Some(_) => th.rose,
-                None if i.dir => th.foam,
-                None => th.text,
+            let changed = match state {
+                _ if dim => None,
+                Some('?' | 'A') => Some(th.foam),
+                Some('D' | 'U') => Some(th.love),
+                Some(_) => Some(th.rose),
+                None => None,
             };
-            let (icon, ic) = match (icons, i.dir) {
-                (false, true) => (if open { "▾ " } else { "▸ " }.to_string(), th.foam),
-                (false, false) => ("  ".to_string(), th.text),
-                (true, true) => (if open { "\u{e5fe} " } else { "\u{e5ff} " }.to_string(), th.foam),
-                (true, false) => {
-                    let (g, c) = crate::icons::file_icon(&i.name).unwrap_or(("\u{f15b}", th.muted));
-                    (format!("{g} "), c)
-                }
+            let icon = crate::icons::file_icon(&i.name).unwrap_or(("\u{f15b}", th.muted));
+            let letter = match state {
+                Some('?') => 'A',
+                Some(c) => c,
+                None => ' ',
             };
-            let line = format!(" {guide}{icon}{}", i.name);
-            let (a, b) = (1 + guide.len(), 1 + guide.len() + icon.len());
-            spans.push(vec![
-                (0..a, Style::fg(th.muted)),
-                (a..b, Style::fg(if dim { th.muted } else { ic })),
-                (b..line.len(), Style::fg(colour)),
-            ]);
-            text.push('\n');
-            text += &line.replace('\n', "?");
+            shown.push(panel::Row {
+                depth: stack.len() - 1,
+                open: i.dir.then_some(open),
+                icon: (!i.dir).then_some(if dim { (icon.0, th.muted) } else { icon }),
+                name: i.name,
+                colour: if dim { th.muted } else { changed.unwrap_or(th.text) },
+                right: changed
+                    .map(|c| (if i.dir { "\u{f444}".into() } else { letter.to_string() }, c))
+                    .into_iter()
+                    .collect(),
+                ..Default::default()
+            });
             rows.push(Row { path: i.path.clone(), dir: i.dir });
             if open {
-                stack.push((list(&i.path).into_iter().peekable(), deeper, depth));
+                stack.push(list(&i.path).into_iter());
             }
         }
         self.tree.rows = rows;
-        if let Some(b) = self.bufs.get_mut(&id) {
-            b.text = crate::text::Text::new(&text);
-            b.version += 1;
-            b.spans = spans;
-        }
+        self.fill_panel(id, &shown);
+        self.tree.shown = shown;
         // Every tree keeps its cursor on the same path.
         for (w, path) in here {
             let line = self.tree.rows.iter().position(|r| r.path == path);
@@ -285,14 +270,13 @@ impl Editor {
                 let w = self.win_id();
                 self.close_window(w);
             }
-            '\n' | ' ' | 'l' if dir => {
+            '\n' | 'l' if dir => {
                 if at > 0 && !self.tree.open.remove(&path) {
                     self.tree.open.insert(path);
                 }
                 self.fill_tree();
             }
             '\n' | 'l' => drop(self.open(&path)),
-            ' ' => {}
             's' | 'S' | 't' if !dir => {
                 self.focus_file_window();
                 if c == 't' {
@@ -355,30 +339,32 @@ impl Editor {
                     }
                 });
             }
-            'd' if at > 0 => self.ask(format!("Move {name} to the trash?  y / n"), move |ed, c| {
-                if c == 'y' {
-                    match trash(&path) {
-                        Ok(()) => {
-                            let gone: Vec<usize> = ed
-                                .bufs
-                                .values()
-                                .filter(|b| {
-                                    b.is_file()
-                                        && !b.modified()
-                                        && b.path.as_deref().is_some_and(|p| p.starts_with(&path))
-                                })
-                                .map(|b| b.id)
-                                .collect();
-                            for id in gone {
-                                ed.close_buffer(id, false);
+            'd' if at > 0 => {
+                self.ask(format!("Move {name} to the trash?"), &[('y', "Move"), ('n', "Keep")], move |ed, c| {
+                    if c == 'y' {
+                        match trash(&path) {
+                            Ok(()) => {
+                                let gone: Vec<usize> = ed
+                                    .bufs
+                                    .values()
+                                    .filter(|b| {
+                                        b.is_file()
+                                            && !b.modified()
+                                            && b.path.as_deref().is_some_and(|p| p.starts_with(&path))
+                                    })
+                                    .map(|b| b.id)
+                                    .collect();
+                                for id in gone {
+                                    ed.close_buffer(id, false);
+                                }
+                                ed.fill_tree();
+                                ed.refresh_repo();
                             }
-                            ed.fill_tree();
-                            ed.refresh_repo();
+                            Err(e) => ed.error(e),
                         }
-                        Err(e) => ed.error(e),
                     }
-                }
-            }),
+                })
+            }
             'r' if at > 0 => {
                 self.prompt("Rename to", &name, move |ed, s| ed.tree_move(&path, &path.with_file_name(s)));
             }
@@ -450,21 +436,6 @@ impl Editor {
         let has = |l: &usize| !self.tree.rows[*l].dir && self.tree.status.contains_key(&self.tree.rows[*l].path);
         let n = self.tree.rows.len();
         if fwd { (at + 1..n).find(has) } else { (0..at).rev().find(has) }
-    }
-
-    /// The git mark at the end of a row.
-    pub fn tree_mark(&self, line: usize) -> Option<(char, crate::color::Rgb)> {
-        let r = self.tree.rows.get(line).filter(|r| !r.dir)?;
-        let th = &self.theme;
-        Some(match self.tree.status.get(&r.path)? {
-            '?' => ('?', th.gold),
-            'A' => ('+', th.foam),
-            'S' => ('✓', th.pine),
-            'D' => ('-', th.love),
-            'U' => ('!', th.love),
-            'R' => ('→', th.iris),
-            _ => ('~', th.rose),
-        })
     }
 
     fn lead(&self, p: &Path) -> String {

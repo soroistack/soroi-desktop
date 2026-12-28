@@ -293,10 +293,8 @@ impl Editor {
                 }
             }
             Op::Filter => {
-                let start =
-                    if s.a.line == s.b.line { ".!".to_string() } else { format!(".,.+{}!", s.b.line - s.a.line) };
                 self.set_cur(pos(s.a.line, 0));
-                self.start_command(':', &start);
+                self.start_lines(format!(".,.+{}!", s.b.line - s.a.line), "Send the lines through a shell command");
             }
             Op::Comment => {
                 self.comment(s.a.line, s.b.line);

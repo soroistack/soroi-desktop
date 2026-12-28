@@ -1,11 +1,9 @@
-//! The screen as a grid of cells, and the writer that sends only the changed cells to the terminal.
-
-use std::io::Write;
+//! The text of a window as a grid of cells.
 
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
-use crate::color::{BOLD, ITALIC, Rgb, STRIKE, Style, UNDERCURL, UNDERLINE};
+use crate::color::{Rgb, Style};
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Cell {
@@ -16,7 +14,7 @@ pub struct Cell {
 }
 
 /// Marks the second half of a wide character.
-const TAIL: char = '\0';
+pub const TAIL: char = '\0';
 
 impl Default for Cell {
     fn default() -> Self {
@@ -38,9 +36,6 @@ impl Rect {
     }
     pub fn has(&self, x: usize, y: usize) -> bool {
         x >= self.x && x < self.x + self.w && y >= self.y && y < self.y + self.h
-    }
-    pub fn inner(&self) -> Rect {
-        Rect::new(self.x + 1, self.y + 1, self.w.saturating_sub(2), self.h.saturating_sub(2))
     }
     pub fn right(&self) -> usize {
         self.x + self.w
@@ -81,25 +76,6 @@ pub fn fit(s: &str, max: usize) -> String {
         out.push('…');
     }
     out
-}
-
-/// The end of `s` that fits in `max` columns, with `…` in front when it is cut.
-pub fn fit_end(s: &str, max: usize) -> String {
-    if text_width(s) <= max {
-        return s.to_string();
-    }
-    let mut parts: Vec<&str> = Vec::new();
-    let mut w = 0;
-    for g in s.graphemes(true).rev() {
-        if w + width(g) + 1 > max {
-            break;
-        }
-        w += width(g);
-        parts.push(g);
-    }
-    parts.push(if max > 0 { "…" } else { "" });
-    parts.reverse();
-    parts.concat()
 }
 
 pub struct Grid {
@@ -155,36 +131,22 @@ impl Grid {
         x
     }
 
+    /// Colours the background of cells that have none.
+    pub fn tint(&mut self, r: Rect, bg: Rgb) {
+        for y in r.y..r.bottom() {
+            for x in r.x..r.right() {
+                if let Some(c) = self.cell(x, y) {
+                    c.style.bg = c.style.bg.or(Some(bg));
+                }
+            }
+        }
+    }
+
     pub fn fill(&mut self, r: Rect, style: Style) {
         for y in r.y..r.bottom() {
             for x in r.x..r.right() {
                 self.set(x, y, ' ', style);
             }
-        }
-    }
-
-    /// A rounded frame around `r`, with a title in the top edge.
-    pub fn frame(&mut self, r: Rect, title: &str, border: Style, title_style: Style) {
-        if r.w < 2 || r.h < 2 {
-            return;
-        }
-        let (x2, y2) = (r.right() - 1, r.bottom() - 1);
-        for x in r.x + 1..x2 {
-            self.set(x, r.y, '─', border);
-            self.set(x, y2, '─', border);
-        }
-        for y in r.y + 1..y2 {
-            self.set(r.x, y, '│', border);
-            self.set(x2, y, '│', border);
-        }
-        self.set(r.x, r.y, '╭', border);
-        self.set(x2, r.y, '╮', border);
-        self.set(r.x, y2, '╰', border);
-        self.set(x2, y2, '╯', border);
-        if !title.is_empty() && r.w > 6 {
-            let t = format!(" {} ", fit(title, r.w - 6));
-            let x = r.x + (r.w - text_width(&t)) / 2;
-            self.put(x, r.y, &t, title_style, x2);
         }
     }
 }
@@ -194,102 +156,4 @@ pub enum Shape {
     Block,
     Bar,
     Underline,
-}
-
-/// Remembers what the terminal shows and writes the difference.
-#[derive(Default)]
-pub struct Screen {
-    last: Option<Grid>,
-    cursor: Option<(usize, usize, Shape)>,
-    out: Vec<u8>,
-}
-
-impl Screen {
-    /// Forgets the terminal's content, so the next draw writes everything.
-    pub fn reset(&mut self) {
-        self.last = None;
-        self.cursor = None;
-    }
-
-    /// Writes what changed since the last draw.
-    pub fn draw(
-        &mut self,
-        grid: Grid,
-        cursor: Option<(usize, usize, Shape)>,
-        to: &mut impl Write,
-    ) -> std::io::Result<()> {
-        self.out.clear();
-        let same = self.last.as_ref().is_some_and(|l| l.w == grid.w && l.h == grid.h);
-        if !same {
-            self.out.extend_from_slice(b"\x1b[0m\x1b[2J");
-            self.last = Some(Grid::new(grid.w, grid.h));
-        }
-        let last = self.last.as_ref().map(|l| l.cells.as_slice()).unwrap_or_default();
-        let mut at: Option<(usize, usize)> = None;
-        let mut style = Style::default();
-        for y in 0..grid.h {
-            for x in 0..grid.w {
-                let i = y * grid.w + x;
-                let c = &grid.cells[i];
-                if last[i] == *c || c.ch == TAIL {
-                    continue;
-                }
-                if at != Some((x, y)) {
-                    let _ = write!(self.out, "\x1b[{};{}H", y + 1, x + 1);
-                }
-                if c.style != style {
-                    sgr(&mut self.out, c.style);
-                    style = c.style;
-                }
-                let mut b = [0; 4];
-                self.out.extend_from_slice(c.ch.encode_utf8(&mut b).as_bytes());
-                if let Some(e) = &c.extra {
-                    self.out.extend_from_slice(e.as_bytes());
-                }
-                let wide = x + 1 < grid.w && grid.cells[i + 1].ch == TAIL;
-                // The terminal can disagree about the width of a cluster, so the next cell gets its own position.
-                at = (!wide && c.extra.is_none()).then_some((x + 1, y));
-            }
-        }
-        if self.out.is_empty() && cursor == self.cursor {
-            self.last = Some(grid);
-            return Ok(());
-        }
-        if style != Style::default() {
-            self.out.extend_from_slice(b"\x1b[0m");
-        }
-        to.write_all(b"\x1b[?2026h\x1b[?25l")?;
-        to.write_all(&self.out)?;
-        if let Some((x, y, shape)) = cursor {
-            let n = match shape {
-                Shape::Block => 2,
-                Shape::Underline => 4,
-                Shape::Bar => 6,
-            };
-            write!(to, "\x1b[{};{}H\x1b[{n} q\x1b[?25h", y + 1, x + 1)?;
-        }
-        to.write_all(b"\x1b[?2026l")?;
-        to.flush()?;
-        self.last = Some(grid);
-        self.cursor = cursor;
-        Ok(())
-    }
-}
-
-fn sgr(out: &mut Vec<u8>, s: Style) {
-    out.extend_from_slice(b"\x1b[0");
-    for (bit, code) in [(BOLD, "1"), (ITALIC, "3"), (UNDERLINE, "4"), (UNDERCURL, "4:3"), (STRIKE, "9")] {
-        if s.attrs & bit != 0 {
-            let _ = write!(out, ";{code}");
-        }
-    }
-    let mut color = |n: u8, c: Option<Rgb>| {
-        if let Some(Rgb(r, g, b)) = c {
-            let _ = if n == 58 { write!(out, ";58:2::{r}:{g}:{b}") } else { write!(out, ";{n};2;{r};{g};{b}") };
-        }
-    };
-    color(38, s.fg);
-    color(48, s.bg);
-    color(58, s.sp);
-    out.push(b'm');
 }

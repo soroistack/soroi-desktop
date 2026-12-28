@@ -18,23 +18,23 @@ use alacritty_terminal::term::color::Colors;
 use alacritty_terminal::term::{self, Config, TermMode};
 use alacritty_terminal::tty::{self, Options, Pty, Shell};
 use alacritty_terminal::vte::ansi::{Color, CursorShape, NamedColor, Processor, StdSyncHandler};
-use crossterm::event::{MouseButton, MouseEvent, MouseEventKind as Kind};
 
 use crate::buffer::{BufId, Buffer, Role, Span};
 use crate::color::{BOLD, ITALIC, Rgb, STRIKE, Style, Theme, UNDERCURL, UNDERLINE};
-use crate::editor::{Editor, Job, Mode, Msg};
-use crate::grid::{Grid, Shape};
+use crate::editor::{Editor, Job, Mode, Msg, Tx};
+use crate::grid::{Grid, Rect, Shape};
 use crate::key::{Code, Input, Key};
+use crate::mouse::{Button, Kind, MouseEvent};
 use crate::register::{Reg, Shape as RegShape};
 use crate::text::{Pos, Text, from_vis, pos};
-use crate::window::WinId;
+use crate::window::{WinId, gutter};
 
 type Term = term::Term<Listener>;
 
 #[derive(Clone)]
 pub struct Listener {
     id: BufId,
-    tx: Sender<Msg>,
+    tx: Tx,
     writer: Sender<Vec<u8>>,
 }
 
@@ -185,12 +185,12 @@ impl Terminal {
         self.fresh.store(true, Ordering::Relaxed);
     }
 
-    /// A program runs that closing would stop. A shell that waits for a command does not count.
-    pub fn busy(&self) -> bool {
-        let Some(p) = self.pty.as_ref().filter(|_| !self.done) else { return false };
+    /// The program that closing would stop. A shell that waits for a command does not count.
+    pub fn busy(&self) -> Option<i32> {
+        let p = self.pty.as_ref().filter(|_| !self.done)?;
         // SAFETY: only reads which process group is in front.
         let front = unsafe { libc::tcgetpgrp(p.file().as_raw_fd()) };
-        self.command.is_some() || (front > 0 && front != p.child().id() as i32)
+        (self.command.is_some() || (front > 0 && front != p.child().id() as i32)).then_some(front)
     }
 
     pub fn cursor_shape(&self) -> Shape {
@@ -414,7 +414,7 @@ impl Editor {
     /// `:terminal` uses this window, `<leader>tt` one at the bottom.
     pub fn open_terminal(&mut self, command: Option<String>, dock: bool) {
         let name = command.clone().unwrap_or_else(|| {
-            let shell = std::env::var("SHELL").unwrap_or_default();
+            let shell = std::env::var("SHELL").unwrap_or_else(|_| "sh".into());
             shell.rsplit('/').next().unwrap_or("").to_string()
         });
         let id = self.add_buffer(|id| Buffer::new(id, Role::Terminal, &name, ""));
@@ -464,13 +464,14 @@ impl Editor {
 
     fn terminal_size(&self, w: WinId) -> Size {
         let r = self.wins[&w].rect;
-        Size { cols: r.w.max(2), rows: r.h.max(1) }
+        Size { cols: r.w.saturating_sub(gutter(&self.bufs[&self.wins[&w].buf])).max(2), rows: r.h.max(1) }
     }
 
     /// The name of a terminal that quitting would stop in the middle of its work.
     pub fn busy_terminal(&self) -> Option<String> {
-        let (id, _) = self.terms.iter().find(|t| t.1.busy())?;
-        Some(self.bufs.get(id)?.name())
+        let (id, front) = self.terms.iter().find_map(|t| Some((t.0, t.1.busy()?)))?;
+        let name = std::fs::read_to_string(format!("/proc/{front}/comm")).ok().map(|s| s.trim().to_string());
+        name.or_else(|| Some(self.bufs.get(id)?.name()))
     }
 
     fn terminal_done(&mut self, id: BufId) {
@@ -590,7 +591,9 @@ impl Editor {
 
     pub fn draw_terminal(&self, g: &mut Grid, id: WinId) -> Option<(usize, usize)> {
         let w = &self.wins[&id];
-        let (r, page) = (w.rect, self.page());
+        let page = self.page();
+        let air = gutter(&self.bufs[&w.buf]);
+        let r = Rect::new(w.rect.x + air, w.rect.y, w.rect.w.saturating_sub(air), w.rect.h);
         let term = self.terms.get(&w.buf)?.term.lock();
         let c = term.renderable_content();
         let up = c.display_offset as i32;
@@ -685,16 +688,16 @@ impl Editor {
         if !self.terminal_live(w) {
             return false;
         }
-        let (x, y) = (e.column as usize, e.row as usize);
+        let (x, y) = (e.x, e.y);
         let (r, me) = (self.wins[&w].rect, w == self.win_id());
         let Some(t) = self.terms.get(&self.wins[&w].buf).filter(|t| !t.done) else { return false };
         let mode = *t.term.lock().mode();
         let wheel = matches!(e.kind, Kind::ScrollUp | Kind::ScrollDown);
         if mode.intersects(TermMode::MOUSE_MODE) && (me || wheel) {
             let button = |b| match b {
-                MouseButton::Left => 0,
-                MouseButton::Middle => 1,
-                MouseButton::Right => 2,
+                Button::Left => 0,
+                Button::Middle => 1,
+                Button::Right => 2,
             };
             let code = match e.kind {
                 Kind::Down(b) | Kind::Up(b) => button(b),
@@ -705,7 +708,7 @@ impl Editor {
                 _ => return true,
             };
             let up = matches!(e.kind, Kind::Up(_));
-            let (x, y) = (x - r.x + 1, y - r.y + 1);
+            let (x, y) = ((x - r.x).max(1), y - r.y + 1);
             if mode.contains(TermMode::SGR_MOUSE) {
                 t.write(format!("\x1b[<{code};{x};{y}{}", if up { 'm' } else { 'M' }));
             } else if x < 224 && y < 224 {
@@ -723,7 +726,7 @@ impl Editor {
                     t.term.lock().scroll_display(Scroll::Delta(if up { 3 } else { -3 }));
                 }
             }
-            Kind::Down(MouseButton::Left) => {
+            Kind::Down(Button::Left) => {
                 if !matches!(self.mode, Mode::Normal | Mode::Terminal) {
                     self.key(Key::ESC);
                 }
@@ -731,7 +734,7 @@ impl Editor {
                 self.mode = Mode::Terminal;
                 self.term_press = Some((x, y));
             }
-            Kind::Drag(MouseButton::Left) if me => {
+            Kind::Drag(Button::Left) if me => {
                 // Selecting happens in normal mode.
                 let Some((x, y)) = self.term_press.take() else { return true };
                 self.mode = Mode::Normal;
@@ -753,7 +756,8 @@ mod tests {
 
     #[test]
     fn a_program_runs_and_its_text_stays() {
-        let (tx, rx) = channel();
+        let (to, rx) = channel();
+        let tx = Tx { to, window: Default::default() };
         let settings = crate::settings::Settings::default();
         let mut ed = Editor::new((60, 20), settings, std::env::temp_dir(), tx);
         ed.open_terminal(Some("read x; printf 'a \\033[31mred\\033[0m %s' $x; exit 3".into()), false);

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use crate::buffer::{Buffer, private, write_file};
+use crate::buffer::{Buffer, Role, write_file};
 use crate::editor::Editor;
 use crate::settings::state_dir;
 use crate::text::pos;
@@ -16,18 +16,23 @@ fn skipped(dir: &Path) -> bool {
     dir == Path::new("/") || dir == home || dir == home.join("Code") || dir == home.join("Downloads")
 }
 
-fn file_of(dir: &Path) -> PathBuf {
-    state_dir().join("sessions").join(format!("{}.json", dir.to_string_lossy().replace('/', "%")))
+/// A file with something about a folder.
+pub fn state_file(kind: &str, dir: &Path) -> PathBuf {
+    state_dir().join(kind).join(format!("{}.json", dir.to_string_lossy().replace('/', "%")))
 }
 
-fn save_json(f: &Path, v: &Value) {
+fn file_of(dir: &Path) -> PathBuf {
+    state_file("sessions", dir)
+}
+
+pub fn save_json(f: &Path, v: &Value) {
     let _ = f.parent().map(std::fs::create_dir_all);
     let _ = write_file(f, v.to_string().as_bytes());
     use std::os::unix::fs::PermissionsExt;
     let _ = std::fs::set_permissions(f, std::fs::Permissions::from_mode(0o600));
 }
 
-fn read_json(f: &Path) -> Value {
+pub fn read_json(f: &Path) -> Value {
     std::fs::read_to_string(f).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null)
 }
 
@@ -200,14 +205,49 @@ impl Editor {
         save_json(&f, &json!({ ":": lines(':'), "/": lines('/'), "recent": recent }));
     }
 
-    /// Writes changed texts next to the state files and gives the folder.
-    pub fn rescue(&self) -> Option<PathBuf> {
-        let dir = state_dir().join("recovery").join(std::process::id().to_string());
-        let mut any = false;
-        for b in self.bufs.values().filter(|b| b.modified()) {
-            let _ = std::fs::create_dir_all(&dir);
-            any |= private(&dir.join(format!("{}-{}", b.id, b.name())), b.text.text().as_bytes()).is_ok();
+    /// Keeps the files, the history and the texts that are not saved. Runs before Nib ends.
+    pub fn leave(&mut self) {
+        let open: Vec<usize> = self.bufs.keys().copied().collect();
+        open.into_iter().for_each(|b| self.autosave(b));
+        if self.keep {
+            self.save_session();
         }
-        any.then_some(dir)
+        self.save_history();
+        self.rescue();
+    }
+
+    /// Writes the texts that are not saved to the state folder.
+    pub fn rescue(&self) {
+        let lost = |b: &&Buffer| b.is_file() && b.modified() && !(b.path.is_none() && b.text.text().trim().is_empty());
+        let texts: Vec<Value> =
+            self.bufs.values().filter(lost).map(|b| json!({ "path": b.path, "text": b.text.lines })).collect();
+        if !texts.is_empty() {
+            let f = state_dir().join("recovery").join(format!("{}.json", std::process::id()));
+            save_json(&f, &json!({ "folder": self.cwd, "texts": texts }));
+        }
+    }
+
+    /// Brings back the texts of this folder that were not saved last time.
+    pub fn take_rescued(&mut self) {
+        let mut n = 0;
+        for f in std::fs::read_dir(state_dir().join("recovery")).into_iter().flatten().flatten() {
+            let v = read_json(&f.path());
+            if v["folder"].as_str().map(Path::new) != Some(&self.cwd) {
+                continue;
+            }
+            for t in v["texts"].as_array().into_iter().flatten() {
+                let lines: Vec<String> =
+                    t["text"].as_array().into_iter().flatten().filter_map(|l| l.as_str().map(String::from)).collect();
+                let file = t["path"].as_str().and_then(|p| self.load(Path::new(p)));
+                let id = file.unwrap_or_else(|| self.add_buffer(|id| Buffer::new(id, Role::File, "", "")));
+                self.set_text(id, &lines);
+                self.show(id);
+                n += 1;
+            }
+            let _ = std::fs::remove_file(f.path());
+        }
+        if n > 0 {
+            self.say(format!("Brought back text that was not saved ({n})"));
+        }
     }
 }
