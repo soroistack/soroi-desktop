@@ -2089,6 +2089,38 @@
       ]
     }
   ],
+  "soroi-chat": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Keep Chat drafts, end the sign-in on the server and draw only visible messages"
+        },
+        {
+          "kind": "fix",
+          "text": "Sign in with a one-time code and notice sleep at once"
+        },
+        {
+          "kind": "fix",
+          "text": "Open only files that are what they say and leave none after sign-out"
+        },
+        {
+          "kind": "fix",
+          "text": "Send, load and mark read again after a lost connection"
+        },
+        {
+          "kind": "fix",
+          "text": "Send offline messages when back online and escape notifications"
+        },
+        {
+          "kind": "new",
+          "text": "Add Soroi Chat desktop app"
+        }
+      ]
+    }
+  ],
   "soroi-dispatch": [
     {
       "version": "0.36.0",
