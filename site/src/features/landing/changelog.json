@@ -1803,6 +1803,22 @@
       ]
     }
   ],
+  "nib": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add a terminal, markdown preview, merge conflicts and tag rename to Nib"
+        },
+        {
+          "kind": "new",
+          "text": "Add Nib, a code editor for the terminal with vim keys"
+        }
+      ]
+    }
+  ],
   "pinhole": [
     {
       "version": "0.7.1",
