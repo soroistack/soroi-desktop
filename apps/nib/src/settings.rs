@@ -1,0 +1,195 @@
+//! `~/.config/nib/settings`: one `name = value` per line.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use crate::color::{THEMES, Theme};
+use crate::key::{Key, parse_keys};
+
+pub fn config_file() -> PathBuf {
+    dirs::config_dir().unwrap_or_default().join("nib").join("settings")
+}
+
+/// Sessions, undo history and the list of recent files.
+pub fn state_dir() -> PathBuf {
+    if let Some(d) = std::env::var_os("NIB_STATE_DIR") {
+        return d.into();
+    }
+    dirs::state_dir().or_else(dirs::data_local_dir).unwrap_or_else(std::env::temp_dir).join("nib")
+}
+
+#[derive(Clone, Debug)]
+pub struct Settings {
+    pub theme: Theme,
+    /// Leaves the page colour to the terminal, so its opacity shows.
+    pub transparent: bool,
+    pub relative_numbers: bool,
+    pub scroll_off: usize,
+    pub wrap: bool,
+    pub autosave: bool,
+    pub format_on_save: bool,
+    pub blame: bool,
+    pub inlay_hints: bool,
+    pub sessions: bool,
+    pub icons: bool,
+    pub tree_width: usize,
+    pub dotfiles: String,
+    /// Own keys: what is typed and what it stands for.
+    pub maps: Vec<(char, Vec<Key>, Vec<Key>)>,
+    /// Language servers and formatters by name. An empty command turns one off.
+    pub servers: HashMap<String, String>,
+    pub formatters: HashMap<String, String>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            theme: THEMES[0],
+            transparent: true,
+            relative_numbers: true,
+            scroll_off: 15,
+            wrap: true,
+            autosave: true,
+            format_on_save: true,
+            blame: true,
+            inlay_hints: false,
+            sessions: true,
+            icons: true,
+            tree_width: 40,
+            dotfiles: "~/dotfiles".into(),
+            maps: Vec::new(),
+            servers: HashMap::new(),
+            formatters: HashMap::new(),
+        }
+    }
+}
+
+pub const SAMPLE: &str = "\
+# Nib settings. Remove the first # of a line to use it. Nib reads the file again when you save it.
+
+# rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha, catppuccin-latte,
+# tokyo-night, gruvbox-dark, nord or dracula
+# theme = rose-pine
+
+# transparent = on        # the terminal's own background shows through
+# relative_numbers = on
+# scroll_off = 15         # lines kept above and below the cursor
+# wrap = on
+# autosave = on           # saves when you leave insert mode, the file or the window
+# format_on_save = on
+# blame = on              # who changed the line, after its end
+# inlay_hints = off
+# sessions = on           # opens the files of last time in this folder
+# icons = on              # needs a Nerd Font
+# tree_width = 40
+# dotfiles = ~/dotfiles   # the folder of <leader>sd
+
+# Own keys: map (normal), vmap (visual) or imap (insert)
+# map <leader>w = :w<CR>
+# imap jk = <Esc>
+
+# Another command for a language server or a formatter. off turns it off.
+# server.eslint = off
+# formatter.python = ruff format -
+";
+
+impl Settings {
+    /// Reads the file. The second value holds the lines it could not use.
+    pub fn load() -> (Settings, Vec<String>) {
+        Settings::parse(&std::fs::read_to_string(config_file()).unwrap_or_default())
+    }
+
+    pub fn parse(text: &str) -> (Settings, Vec<String>) {
+        let mut s = Settings::default();
+        let mut bad = Vec::new();
+        for (i, l) in text.lines().enumerate() {
+            let l = l.trim();
+            if l.is_empty() || l.starts_with('#') {
+                continue;
+            }
+            if s.line(l).is_none() {
+                bad.push(format!("settings line {}: {l}", i + 1));
+            }
+        }
+        (s, bad)
+    }
+
+    fn line(&mut self, l: &str) -> Option<()> {
+        let (k, v) = l.split_once(" = ").or_else(|| l.split_once('='))?;
+        let (k, v) = (k.trim(), v.trim());
+        for (word, mode) in [("map ", 'n'), ("vmap ", 'v'), ("imap ", 'i')] {
+            if let Some(keys) = k.strip_prefix(word) {
+                self.maps.push((mode, parse_keys(keys.trim()), parse_keys(v)));
+                return Some(());
+            }
+        }
+        if let Some(name) = k.strip_prefix("server.") {
+            self.servers.insert(name.into(), if v == "off" { String::new() } else { v.into() });
+            return Some(());
+        }
+        if let Some(name) = k.strip_prefix("formatter.") {
+            self.formatters.insert(name.into(), if v == "off" { String::new() } else { v.into() });
+            return Some(());
+        }
+        let v = v.split(" #").next().unwrap_or(v).trim();
+        let flag = || match v {
+            "on" | "true" | "yes" => Some(true),
+            "off" | "false" | "no" => Some(false),
+            _ => None,
+        };
+        match k {
+            // `system` is what soroi-setup can write. The terminal decides there, so the default stays.
+            "theme" if v == "system" => {}
+            "theme" => self.theme = Theme::find(v)?,
+            "transparent" => self.transparent = flag()?,
+            "relative_numbers" => self.relative_numbers = flag()?,
+            "scroll_off" => self.scroll_off = v.parse().ok()?,
+            "wrap" => self.wrap = flag()?,
+            "autosave" => self.autosave = flag()?,
+            "format_on_save" => self.format_on_save = flag()?,
+            "blame" => self.blame = flag()?,
+            "inlay_hints" => self.inlay_hints = flag()?,
+            "sessions" => self.sessions = flag()?,
+            "icons" => self.icons = flag()?,
+            "tree_width" => self.tree_width = v.parse::<usize>().ok()?.clamp(10, 200),
+            "dotfiles" => self.dotfiles = v.into(),
+            _ => return None,
+        }
+        Some(())
+    }
+}
+
+pub fn home(p: &str) -> PathBuf {
+    match (p.strip_prefix('~'), dirs::home_dir()) {
+        (Some(rest), Some(h)) => h.join(rest.trim_start_matches('/')),
+        _ => PathBuf::from(p),
+    }
+}
+
+/// A path with `~` for the home folder.
+pub fn tilde(p: &std::path::Path) -> String {
+    match dirs::home_dir().and_then(|h| p.strip_prefix(&h).ok().map(|r| r.to_path_buf())) {
+        Some(r) if r.as_os_str().is_empty() => "~".into(),
+        Some(r) => format!("~/{}", r.display()),
+        None => p.display().to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_settings_and_names_bad_lines() {
+        let (s, bad) = Settings::parse(
+            "theme = nord\nscroll_off=3\n# x\nwrap = maybe\nmap <leader>w = :w<CR>\nserver.eslint = off\n",
+        );
+        assert_eq!((s.theme.key, s.scroll_off, s.wrap), ("nord", 3, true));
+        assert_eq!(s.maps[0].2.len(), 3);
+        assert_eq!(s.servers["eslint"], "");
+        assert_eq!(bad, ["settings line 4: wrap = maybe"]);
+        // Every line of the sample works once it is on.
+        let on: Vec<&str> = SAMPLE.lines().filter_map(|l| l.strip_prefix("# ")).filter(|l| l.contains(" = ")).collect();
+        assert_eq!(Settings::parse(&on.join("\n")).1, [""; 0]);
+    }
+}

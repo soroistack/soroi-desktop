@@ -61,6 +61,7 @@ one prefix: `soroi-setup`, `soroi-notes`.
 | Backdrop    | `soroi-backdrop`, `soroi-backdrop-bin`     | `backdrop`    |
 | Moorings    | `soroi-moorings`, `soroi-moorings-bin`     | `moorings`    |
 | Bough       | `soroi-bough`, `soroi-bough-bin`           | `bough`       |
+| Nib         | `soroi-nib`, `soroi-nib-bin`               | `nib`         |
 | Roundtrip   | `soroi-roundtrip`, `soroi-roundtrip-bin`   | `roundtrip`   |
 | Gangway     | `soroi-gangway`, `soroi-gangway-bin`       | `gangway`     |
 | Rove        | `soroi-rove`, `soroi-rove-bin`             | none          |

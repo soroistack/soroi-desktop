@@ -233,6 +233,15 @@ pub const APPS: &[App] = &[
         note: None,
     },
     App {
+        name: "nib",
+        label: "Nib",
+        about: "code editor in the terminal, with Vim keys",
+        packaged: true,
+        runs: Runs::Anywhere,
+        wire: &[],
+        note: None,
+    },
+    App {
         name: "roundtrip",
         label: "Roundtrip",
         about: "API client that your AI agent keeps up to date",
