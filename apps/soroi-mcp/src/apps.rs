@@ -46,15 +46,14 @@ pub fn output(bin: &str, args: &[&str], dir: Option<&Path>) -> Result<(i32, Stri
 }
 
 /// Runs the app with `input` on stdin and waits. Returns stdout.
-pub fn run_with_input(bin: &str, args: &[&str], input: &str) -> Result<String, String> {
+pub fn run_with_input(bin: &str, args: &[&str], input: &str, dir: Option<&Path>) -> Result<String, String> {
     let path = find(bin).ok_or_else(|| format!("{bin} is not installed"))?;
-    let mut child = Command::new(path)
-        .args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("{bin}: {e}"))?;
+    let mut cmd = Command::new(path);
+    cmd.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    if let Some(dir) = dir {
+        cmd.current_dir(dir);
+    }
+    let mut child = cmd.spawn().map_err(|e| format!("{bin}: {e}"))?;
     if let Some(mut stdin) = child.stdin.take() {
         std::io::Write::write_all(&mut stdin, input.as_bytes()).map_err(|e| format!("{bin}: {e}"))?;
     }

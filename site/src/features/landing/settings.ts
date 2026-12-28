@@ -156,6 +156,21 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       { key: "recent", default: "", meaning: "One line per repository you opened, newest first. Bough keeps the last 12." },
     ],
   },
+  roundtrip: {
+    file: "~/.config/roundtrip/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      CRASH_REPORTS,
+      { key: "project", default: "", meaning: "The project that was open last." },
+    ],
+    files: [
+      {
+        paths: ["~/.local/share/roundtrip/"],
+        holds: "A folder per project: its description, your values and own cases, and the last calls.",
+      },
+    ],
+  },
   moorings: {
     file: "~/.config/moorings/settings",
     writes: true,

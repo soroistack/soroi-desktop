@@ -24,6 +24,7 @@ import secretsIcon from "~/assets/icons/secrets.svg";
 import sheetsIcon from "~/assets/icons/sheets.svg";
 import matineeIcon from "~/assets/icons/matinee.svg";
 import pinholeIcon from "~/assets/icons/pinhole.svg";
+import roundtripIcon from "~/assets/icons/roundtrip.svg";
 import roveIcon from "~/assets/icons/rove.svg";
 import skylineIcon from "~/assets/icons/skyline.svg";
 import standbyIcon from "~/assets/icons/standby.svg";
@@ -58,6 +59,7 @@ import secretsShot from "~/assets/screenshots/secrets.png";
 import sheetsShot from "~/assets/screenshots/sheets.png";
 import matineeShot from "~/assets/screenshots/matinee.png";
 import pinholeShot from "~/assets/screenshots/pinhole.png";
+import roundtripShot from "~/assets/screenshots/roundtrip.png";
 import roveShot from "~/assets/screenshots/rove.png";
 import skylineShot from "~/assets/screenshots/skyline.png";
 import standbyShot from "~/assets/screenshots/standby.png";
@@ -330,6 +332,27 @@ export const APPS: DesktopApp[] = [
       height: 1000,
     },
     systems: "Linux and macOS. It needs git.",
+  },
+  {
+    id: "roundtrip",
+    name: "Roundtrip",
+    job: "API client",
+    group: "system",
+    summary:
+      "Every endpoint of your project in one window, ready to try. Your AI agent reads the code, writes the inputs and the flows, and updates them when the code changes.",
+    facts: [
+      ["Try it", "Each endpoint comes with cases: the input that works and the ones the code refuses. One key sends them all."],
+      ["Flows", "Watch a purchase go through the API call by call, with what happens in the database and the queue on the way."],
+      ["Up to date", "When a route file changes, Roundtrip says so until your agent looked at it. A hook makes that automatic."],
+    ],
+    icon: roundtripIcon,
+    shot: {
+      src: roundtripShot,
+      alt: "Roundtrip: flows and endpoints of a café API on the left, the flow of buying a coffee as arrows between you, the API, the database and Stripe in the middle, and the answer of the last step on the right",
+      width: 1600,
+      height: 1000,
+    },
+    systems: "Linux and macOS",
   },
   {
     id: "gangway",

@@ -233,6 +233,15 @@ pub const APPS: &[App] = &[
         note: None,
     },
     App {
+        name: "roundtrip",
+        label: "Roundtrip",
+        about: "API client that your AI agent keeps up to date",
+        packaged: true,
+        runs: Runs::Anywhere,
+        wire: &[],
+        note: None,
+    },
+    App {
         name: "moorings",
         label: "Moorings",
         about: "Dev servers that run on this computer",
