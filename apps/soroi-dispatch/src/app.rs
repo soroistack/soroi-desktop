@@ -2248,13 +2248,8 @@ impl App {
                 let Some(t) = self.task_mut(id).filter(|t| !t.cleanup && main(t)) else { return };
                 t.window = *tokens;
                 let same = (t.model.clone(), t.account.clone());
-                // Older cards on this model and login learn the window too.
-                for o in self
-                    .board
-                    .tasks
-                    .iter_mut()
-                    .filter(|o| o.window == 0 && (&o.model, &o.account) == (&same.0, &same.1))
-                {
+                // The other cards on this model and login have the same window.
+                for o in self.board.tasks.iter_mut().filter(|o| (&o.model, &o.account) == (&same.0, &same.1)) {
                     o.window = *tokens;
                 }
                 return;

@@ -239,7 +239,7 @@ pub struct Task {
     pub cost: f64,
     /// Tokens in Claude's context after its last reply. 0: not known yet.
     pub context: u64,
-    /// The model's context window in tokens. 0: not known yet.
+    /// The size at which Claude Code compacts the context, in tokens. 0: not known yet.
     pub window: u64,
     pub archived: bool,
     /// Claude cleans up after the task. A `result:` then deletes the card.

@@ -202,7 +202,7 @@ fn limits(p: &eframe::egui::Painter, t: &Theme, u: Usage, right_center: egui::Po
     }
 }
 
-/// How full Claude's context is, at the right end of the status line: `context 312k / 1M ▬▬▬ 31%`.
+/// How full Claude's context is, at the right end of the status line: `context 312k / 400k ▬▬▬ 78%`.
 /// Returns where it starts.
 fn context(p: &eframe::egui::Painter, t: &Theme, task: &Task, right_center: egui::Pos2) -> f32 {
     if task.context == 0 {
