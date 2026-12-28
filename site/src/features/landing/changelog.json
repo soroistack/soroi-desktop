@@ -1910,6 +1910,18 @@
       ]
     }
   ],
+  "roundtrip": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add Roundtrip, an API client that AI agents keep up to date"
+        }
+      ]
+    }
+  ],
   "rove": [
     {
       "version": "0.3.0",
@@ -1918,6 +1930,16 @@
         {
           "kind": "new",
           "text": "Let AI apps make links that open a page signed in"
+        }
+      ]
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show larger tab titles and roomier side tabs in Rove"
         }
       ]
     },
