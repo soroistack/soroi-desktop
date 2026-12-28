@@ -21,7 +21,7 @@ struct Place {
     new: [u8; 4],
 }
 
-const CHANGES: [Change; 6] = [
+const CHANGES: [Change; 7] = [
     Change {
         what: "DevTools at the side of the page",
         // CEF: "if (browser->cef_delegate()) can_dock = false". It becomes "can_dock = true".
@@ -106,6 +106,16 @@ const CHANGES: [Change; 6] = [
                 new: [0xe9, 0xaf, 0x00, 0x00],
             },
         ],
+    },
+    Change {
+        what: "downloads that go on when their tab closes",
+        // CEF stops all requests of a tab that closes. Chromium closes the empty tab of a download by itself.
+        // The function returns before it stops them.
+        places: &[Place {
+            code: "c6432800488b7b2048c74320000000004885ff740bf0ff4f087505e8????????4889df4883c4085b5de9",
+            at: 41,
+            new: [0xc3, 0x00, 0x00, 0x00],
+        }],
     },
 ];
 
