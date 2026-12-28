@@ -1102,39 +1102,23 @@
       "changes": [
         {
           "kind": "new",
-          "text": "Package Jukebox and add it to the site"
-        },
-        {
-          "kind": "fix",
-          "text": "Find a mix for songs with guests and make new song search clear"
+          "text": "Play your Spotify playlists, liked songs and searches with the keyboard or the mouse"
         },
         {
           "kind": "new",
-          "text": "Count playlist songs in the mixes"
+          "text": "Hear the music on this computer without the Spotify app, or on any Spotify device"
         },
         {
           "kind": "new",
-          "text": "Add mixes with scores, similar songs and direct sound controls"
+          "text": "Sort liked and playlist songs into mixes with a score for each song"
         },
         {
           "kind": "new",
-          "text": "Play on this computer without the spotify app"
-        },
-        {
-          "kind": "fix",
-          "text": "Show whole theme names in narrow Jukebox windows"
+          "text": "Find new songs that fit a mix"
         },
         {
           "kind": "new",
-          "text": "Guide the first Jukebox start to a client id"
-        },
-        {
-          "kind": "new",
-          "text": "Add a home page to Jukebox"
-        },
-        {
-          "kind": "new",
-          "text": "Rename bandstand to Jukebox and color the now playing page"
+          "text": "Set up your own Spotify key with a guide at the first start"
         }
       ]
     }
@@ -2013,7 +1997,7 @@
       "changes": [
         {
           "kind": "new",
-          "text": "Show larger tab titles and roomier side tabs in Rove, and ship it with its own chromium"
+          "text": "Show larger tab titles and roomier side tabs in Rove, and ship it with its own Chromium"
         }
       ]
     },
