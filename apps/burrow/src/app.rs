@@ -1742,7 +1742,7 @@ impl App {
                     p.hline(sep.x_range().shrink(8.0), sep.center().y, Stroke::new(1.0, t.hl_med));
                     if has_downloads {
                         let note = format!("Items unchanged for {} days go to the trash", trash::OLD_DAYS);
-                        clean_toggled = soroi_desktop_report::switch_row(ui, t, &mut clean, "Clean up Downloads", &note, 300.0);
+                        clean_toggled = soroi_desktop_report::switch_row(ui, t, &mut clean, "Clean up Downloads folder only", &note, 300.0);
                     }
                     reports = soroi_desktop_report::rows(ui, t, &mut crash, 300.0);
                 });
