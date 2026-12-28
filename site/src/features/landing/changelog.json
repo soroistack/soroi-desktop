@@ -1924,6 +1924,16 @@
   ],
   "rove": [
     {
+      "version": "0.4.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Reopen the tabs of the last time from Rove's new tab"
+        }
+      ]
+    },
+    {
       "version": "0.3.1",
       "date": "2026-12-28",
       "changes": [
