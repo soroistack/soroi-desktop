@@ -16,7 +16,7 @@ export const Route = createFileRoute("/$app")({
   head: ({ params }) => {
     const app = findApp(params.app);
     if (!app) return {};
-    const title = `${app.name}: ${app.job.toLowerCase()} for ${runsOnMac(app) ? "Linux and macOS" : "Linux"}`;
+    const title = `${app.name}: ${app.job.replace(/\b[A-Z](?=[a-z ])/g, (letter) => letter.toLowerCase())} for ${runsOnMac(app) ? "Linux and macOS" : "Linux"}`;
     const url = `${SITE}/${app.id}`;
     return {
       meta: [
