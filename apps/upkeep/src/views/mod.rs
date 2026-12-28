@@ -4,6 +4,7 @@ pub mod joblog;
 pub mod password;
 pub mod packages;
 pub mod side;
+pub mod steps;
 
 use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, CursorIcon, Frame, Id, Label, Margin, Rect, RichText, Sense, Stroke,

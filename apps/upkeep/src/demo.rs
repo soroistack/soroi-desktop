@@ -1,8 +1,9 @@
 //! A made-up upgrade for screenshots. It goes through the real rules, so the notes are real output.
 
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::check::{AurInfo, Disk, Helper, News, Pkg, Report};
+use crate::check::{After, AurInfo, Disk, Helper, News, Pkg, Report};
 use crate::date;
 use crate::risk;
 
@@ -58,10 +59,31 @@ fn aur(name: &str, old: &str, new: &str, desc: &str, maintainer: Option<&str>, v
     p
 }
 
+static UPGRADED: AtomicBool = AtomicBool::new(false);
+
+/// The made-up upgrade ran. The next check finds no updates, only what the upgrade left to do.
+pub fn upgraded() -> After {
+    UPGRADED.store(true, Ordering::Relaxed);
+    after()
+}
+
+fn after() -> After {
+    After {
+        reboot: Some(["glibc", "linux", "systemd"].map(String::from).to_vec()),
+        pacnew: vec!["/etc/pacman.conf.pacnew".into()],
+        ..After::default()
+    }
+}
+
 pub fn report() -> Report {
     let now = date::now();
     let mut r = Report::empty(Helper::Yay);
     r.checked = now;
+    if UPGRADED.load(Ordering::Relaxed) {
+        r.last_upgrade = Some(now);
+        r.after = after();
+        return r;
+    }
     r.last_upgrade = Some(now - 26 * DAY);
     r.disk = Some(Disk { free: 182 * 1024 * MIB, total: 476 * 1024 * MIB });
     r.pacnew = vec!["/etc/pacman.d/mirrorlist.pacnew".into()];

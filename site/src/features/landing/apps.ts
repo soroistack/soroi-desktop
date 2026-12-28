@@ -458,17 +458,17 @@ export const APPS: DesktopApp[] = [
     job: "Update manager",
     group: "system",
     summary:
-      "Before you upgrade, it shows what the upgrade changes and which parts need you: a news post to read, a config file the package manager will ask about, an AUR package to rebuild, a restart after.",
+      "It shows what an upgrade changes, and stops you only when a manual step comes first. After the upgrade, it says if you need to reboot or log out.",
     facts: [
       ["Safe", "The check syncs a private copy of the package lists, so it never touches the system's own."],
-      ["Arch", "Arch news, dropped libraries that AUR packages need, replaced packages, conflicts and .pacnew files."],
+      ["Arch", "Manual steps from Arch news, conflicts, AUR packages to rebuild and .pacnew files to merge."],
       ["Debian", "On Debian and Ubuntu: removed and held packages, changed config files, security and phased updates."],
-      ["After", "A restart for a new kernel or libc, and a log out for new drivers."],
+      ["After", "One line says what is left: a reboot for a new kernel or libc, a log out for new drivers."],
     ],
     icon: upkeepIcon,
     shot: {
       src: upkeepShot,
-      alt: "Upkeep: the packages in the upgrade with old and new versions, and a side panel with the items that need attention",
+      alt: "Upkeep: the packages in the upgrade with old and new versions, and the one manual step to do first",
       width: 1360,
       height: 860,
     },

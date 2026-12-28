@@ -11,7 +11,7 @@ use eframe::egui::{
 
 use crate::auth;
 use crate::browse::{self, Browse, Found, Scope, Update};
-use crate::check::{self, Helper, Level, Msg, Note, Pkg, Report};
+use crate::check::{self, After, Helper, Level, Msg, Note, Pkg, Report};
 use crate::list::{self, SortKey, Tab};
 use crate::pm;
 use crate::progress::{Plan, Progress};
@@ -151,6 +151,8 @@ pub struct JobLog {
     pub hidden: bool,
     /// After a good exit: when the view last moved a stage on.
     pub finished: Option<Instant>,
+    /// What the job left to do by hand.
+    pub after: After,
 }
 
 /// sudo waits for the password the person types in the window.
@@ -269,9 +271,21 @@ pub struct App {
     pub page: Page,
     pub browse: Browse,
     ask: Option<Ask>,
+    /// AUR packages the last upgrade left to rebuild. Only the check before it can tell.
+    rebuild: Vec<String>,
     toast: Option<Toast>,
     shot: Option<Shot>,
     select_name: Option<String>,
+}
+
+/// AUR packages that the upgrade in this report leaves to rebuild. The ones it builds anyway need no second build.
+fn to_rebuild(r: Option<&Report>) -> Vec<String> {
+    let Some(r) = r else { return Vec::new() };
+    let mut v: Vec<String> = r.notes.iter().filter(|n| n.tag == "AUR rebuild").flat_map(|n| n.items.clone()).collect();
+    v.retain(|n| r.pkgs.iter().all(|p| p.name != *n));
+    v.sort();
+    v.dedup();
+    v
 }
 
 /// The stage order for a job: pacman installs the repo packages first, then the AUR ones build.
@@ -368,6 +382,7 @@ impl App {
             page: Page::Updates,
             browse: Browse::new(opts.query.unwrap_or_default(), opts.scope.unwrap_or(Scope::All)),
             ask: opts.ask,
+            rebuild: Vec::new(),
             toast: None,
             shot,
             select_name: opts.select,
@@ -494,7 +509,8 @@ impl App {
                     self.run = Run::Idle;
                     self.checked_at = Some(Instant::now());
                     match r {
-                        Ok(rep) => {
+                        Ok(mut rep) => {
+                            rep.after.rebuild = self.rebuild.clone();
                             self.browse.use_report(&rep);
                             self.report = Some(rep);
                             self.error = None;
@@ -507,6 +523,9 @@ impl App {
             Run::Terminal { rx, terminal, job } => {
                 if let Ok(code) = rx.try_recv() {
                     let what = job.noun();
+                    if code == Some(0) && matches!(**job, Job::Upgrade) {
+                        self.rebuild = to_rebuild(self.report.as_ref());
+                    }
                     let (ok, title) = match code {
                         Some(0) => (true, format!("{what} finished")),
                         Some(c) => (false, format!("{what} stopped with exit code {c}")),
@@ -1142,16 +1161,19 @@ impl App {
             self.log = None;
             self.toast(false, &format!("{what} stopped"), "No password was given");
         } else if code == Some(0) {
+            let after = self.left_to_do();
             match &mut self.log {
                 Some(log) if !log.hidden => {
                     log.ok = Some(true);
                     log.title = format!("{what} finished");
                     log.took = Some(log.started.elapsed());
                     log.finished = Some(Instant::now() - FINISH_STEP);
+                    log.after = after;
                 }
                 _ => {
                     self.log = None;
-                    self.toast(true, &format!("{what} finished"), "Checking again");
+                    let steps = views::steps::after(&after);
+                    self.toast(true, &format!("{what} finished"), steps.first().map_or("Checking again", |s| &s.text));
                 }
             }
         } else {
@@ -1168,7 +1190,35 @@ impl App {
         self.check(ctx);
     }
 
-    /// Moves a finished job's view through its last stages, then closes it unless it was a full upgrade.
+    /// What the background job that just ended well left to do by hand.
+    fn left_to_do(&mut self) -> After {
+        let Some(log) = &self.log else { return After::default() };
+        let upgrade = matches!(log.job, Job::Upgrade);
+        // The log has whole seconds, so one second more keeps the first lines of the job.
+        let since = crate::date::now() - log.started.elapsed().as_secs() as i64 - 1;
+        let mut after = match (self.demo, upgrade) {
+            (false, _) => check::after(since),
+            (true, true) => crate::demo::upgraded(),
+            (true, false) => After::default(),
+        };
+        if upgrade {
+            self.rebuild = to_rebuild(self.report.as_ref());
+            after.rebuild = self.rebuild.clone();
+        }
+        after
+    }
+
+    /// Runs the button of a step by hand.
+    pub fn step(&mut self, ctx: &egui::Context, act: Option<views::steps::Act>) {
+        match act {
+            Some(views::steps::Act::Open(url)) => self.open(&url),
+            Some(views::steps::Act::Merge) => self.merge_pacnew(ctx),
+            None => {}
+        }
+    }
+
+    /// Moves a finished job's view through its last stages, then closes it unless it was a full upgrade or left
+    /// something to do.
     fn finish_tick(&mut self, ctx: &egui::Context) {
         let Some(log) = &mut self.log else { return };
         let Some(at) = log.finished else { return };
@@ -1178,7 +1228,7 @@ impl App {
         } else if log.progress.finish_step() {
             log.finished = Some(Instant::now());
             ctx.request_repaint_after(FINISH_STEP);
-        } else if !matches!(log.job, Job::Upgrade) {
+        } else if !matches!(log.job, Job::Upgrade) && log.after == After::default() {
             self.log = None;
         }
     }
@@ -1233,6 +1283,7 @@ impl App {
                     details: false,
                     hidden: false,
                     finished: None,
+                    after: After::default(),
                 });
                 self.run = Run::Background { rx, job: Box::new(job), since: Instant::now() };
             }
@@ -1435,15 +1486,14 @@ impl App {
         Some(match job {
             Job::Upgrade => {
                 let r = self.report.as_ref()?;
-                let after = |x: &&Note| x.level == Level::Caution && matches!(x.tag.as_str(), "reboot" | "log out" | "pacnew" | "conffile");
-                let notes = r.notes.iter().filter(|x| x.level == Level::Attention || after(x)).cloned().collect();
+                let notes = r.notes.iter().filter(|x| x.level == Level::Attention).cloned().collect();
                 Confirm {
                     title: format!("Upgrade {}?", crate::format::count(r.pkgs.len(), "package", "packages")),
                     body: format!("{} lists every change and asks before it starts.", pm::title()),
                     cmd,
                     notes,
-                    attention_head: "Read these first",
-                    other_head: "After the upgrade",
+                    attention_head: "Do this first",
+                    other_head: "",
                     link: None,
                     action: if self.background_command(job).is_some() { "Upgrade" } else { "Open terminal" },
                     anyway: "Upgrade anyway",

@@ -23,6 +23,16 @@ const SESSION: [&str; 27] = [
 /// Interpreters keep modules in a folder named after the minor version. Modules for 3.14 do not load in 3.15.
 const INTERPRETERS: [&str; 3] = ["python", "perl", "ruby"];
 
+/// Programs keep the old copy of these until a restart.
+pub fn needs_reboot(n: &str) -> bool {
+    is_kernel(n) || CORE.contains(&n)
+}
+
+/// The desktop session keeps the old copy of these until the next login.
+pub fn needs_relog(n: &str) -> bool {
+    SESSION.contains(&n)
+}
+
 fn is_kernel(n: &str) -> bool {
     KERNELS.contains(&n) || n.starts_with("linux-cachyos") || debian_kernel(n)
 }
@@ -51,7 +61,7 @@ fn lib_name(provide: &str) -> String {
 }
 
 /// `a`, `a and b`, `a, b and c`, `a, b and 3 more`.
-fn list(names: &[String], max: usize) -> String {
+pub fn list(names: &[String], max: usize) -> String {
     match names.len() {
         0 => String::new(),
         n if n > max => format!("{} and {} more", names[..max].join(", "), n - max),
@@ -98,10 +108,10 @@ fn mentioned(title: &str, p: &Pkg) -> bool {
     t.split(|c: char| !(c.is_ascii_alphanumeric() || "-_+.".contains(c))).any(|w| w.trim_end_matches('.') == p.name)
 }
 
-/// Security posts start with "Update to". The upgrade fixes those; it needs no extra step.
+/// Security posts, like "Update to php" or "Critical rsync security release". The upgrade fixes those; it needs no extra step.
 fn is_fix(n: &News) -> bool {
     let t = n.title.to_lowercase();
-    t.starts_with("update to") && !t.contains("intervention")
+    (t.starts_with("update to") || t.contains("security")) && !t.contains("intervention")
 }
 
 pub fn assess(r: &mut Report, foreign: &HashSet<String>) {
@@ -140,11 +150,7 @@ pub fn assess(r: &mut Report, foreign: &HashSet<String>) {
             p.notes.push(note.link(&n.link));
         }
         if !n.pkgs.is_empty() && !is_fix(n) {
-            let text = format!("Read \u{201c}{}\u{201d} before you upgrade. It is about {}.", n.title, list(&n.pkgs, 3));
-            global.push(Note::new(Level::Attention, "news", text).link(&n.link).items(n.pkgs.clone()));
-        } else if n.unread && n.pkgs.is_empty() {
-            let text = format!("Unread Arch news from {}: \u{201c}{}\u{201d}. It may not affect this machine.", date::day(n.date), n.title);
-            global.push(Note::new(Level::Caution, "news", text).link(&n.link));
+            global.push(Note::new(Level::Attention, "news", n.title.as_str()).link(&n.link).items(n.pkgs.clone()));
         }
     }
 
@@ -191,9 +197,9 @@ pub fn assess(r: &mut Report, foreign: &HashSet<String>) {
         if !p.replaces.is_empty() {
             replaced.push(format!("{} with {}", p.replaces.join(", "), p.name));
             p.notes.push(Note::new(
-                Level::Attention,
+                Level::Routine,
                 "replaces",
-                format!("Replaces {}. Pacman asks you to confirm the swap.", p.replaces.join(", ")),
+                format!("Replaces {}.", p.replaces.join(", ")),
             ));
         }
         if upgrade && !p.modified.is_empty() {
@@ -234,7 +240,7 @@ pub fn assess(r: &mut Report, foreign: &HashSet<String>) {
                 if dependents.len() == 1 { "it" } else { "they" }
             );
             rebuild.push((text.clone(), dependents.clone()));
-            p.notes.push(Note::new(Level::Attention, "AUR rebuild", text));
+            p.notes.push(Note::new(Level::Caution, "AUR rebuild", text));
         } else if !kept.is_empty() && !dependents.is_empty() {
             p.notes.push(Note::new(
                 Level::Routine,
@@ -268,11 +274,11 @@ pub fn assess(r: &mut Report, foreign: &HashSet<String>) {
     }
 
     for (text, deps) in rebuild {
-        global.push(Note::new(Level::Attention, "AUR rebuild", text).items(deps));
+        global.push(Note::new(Level::Caution, "AUR rebuild", text).items(deps));
     }
     if !replaced.is_empty() {
-        let text = format!("Pacman asks before it replaces {}.", list(&replaced, 3));
-        global.push(Note::new(Level::Attention, "replaces", text).items(replaced));
+        let text = format!("The upgrade replaces {}.", list(&replaced, 3));
+        global.push(Note::new(Level::Routine, "replaces", text).items(replaced));
     }
     if let Some(d) = r.disk {
         let need = r.download() + r.size_delta().max(0) as u64;
@@ -349,7 +355,7 @@ pub fn assess(r: &mut Report, foreign: &HashSet<String>) {
         );
         global.push(Note::new(Level::Caution, "kept back", text).items(r.kept.clone()));
     }
-    if let Some(pkgs) = &r.pending_reboot {
+    if let Some(pkgs) = &r.after.reboot {
         let text = if pkgs.is_empty() {
             "An earlier upgrade asks for a restart.".to_string()
         } else {
@@ -417,15 +423,15 @@ mod tests {
     }
 
     #[test]
-    fn library_bump_with_aur_dependents_needs_attention() {
+    fn library_bump_with_aur_dependents_asks_for_a_rebuild_after() {
         let mut icu = pkg("icu", "77.1-1", "78.1-1");
         icu.required_by = vec!["libxml2".into(), "aur-thing".into()];
         icu.provides_old = vec!["libicuuc.so=77-64".into()];
         icu.provides_new = vec!["libicuuc.so=78-64".into()];
         let mut r = report(vec![icu, pkg("curl", "8.23.0-1", "8.23.0-2")]);
         assess(&mut r, &HashSet::from(["aur-thing".to_string()]));
-        assert_eq!(r.verdict, Level::Attention);
-        assert_eq!(r.pkgs[0].level, Level::Attention);
+        assert_eq!(r.verdict, Level::Caution);
+        assert_eq!(r.pkgs[0].level, Level::Caution);
         let note = r.pkgs[0].notes.iter().find(|n| n.tag == "AUR rebuild").unwrap();
         assert!(note.text.contains("aur-thing") && note.text.contains("libicuuc.so.77"), "{}", note.text);
         assert_eq!(r.pkgs[1].level, Level::Routine);
@@ -461,7 +467,7 @@ mod tests {
         py.required_by = vec!["python-aur-thing".into()];
         let mut r = report(vec![py]);
         assess(&mut r, &HashSet::from(["python-aur-thing".to_string()]));
-        assert_eq!(r.pkgs[0].level, Level::Attention);
+        assert_eq!(r.pkgs[0].level, Level::Caution);
         let mut py = pkg("python", "3.14.9-1", "3.14.10-1");
         py.required_by = vec!["python-aur-thing".into()];
         let mut r = report(vec![py]);
@@ -496,7 +502,7 @@ mod tests {
         assert!(r.news[1].unread);
         // "Arch Linux" in a title is not about the linux package.
         assert!(!r.pkgs[1].notes.iter().any(|n| n.tag == "news"));
-        assert!(r.notes.iter().any(|n| n.tag == "news" && n.level == Level::Caution));
+        assert_eq!(r.notes.iter().filter(|n| n.tag == "news").count(), 1);
     }
 
     #[test]
@@ -521,7 +527,7 @@ mod tests {
         assess(&mut r, &HashSet::new());
         assert!(r.notes.iter().any(|n| n.tag == "disk" && n.level == Level::Attention));
         assert_eq!(r.pkgs[1].level, Level::Caution);
-        assert_eq!(r.pkgs[2].level, Level::Attention);
+        assert_eq!(r.pkgs[2].level, Level::Routine);
         assert!(!r.pkgs[2].notes.iter().any(|n| n.tag == "new"));
     }
 }

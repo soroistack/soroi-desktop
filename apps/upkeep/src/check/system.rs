@@ -1,10 +1,11 @@
-//! Facts about this machine: the last upgrade, leftover .pacnew or .dpkg-dist files and free disk space.
+//! Facts about this machine: the last upgrade and what it left to do, leftover .pacnew or .dpkg-dist files and free disk space.
 
 use std::ffi::CString;
 use std::path::Path;
 
-use super::Disk;
+use super::{After, Disk};
 use crate::date;
+use crate::risk;
 
 pub fn has(prog: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|paths| std::env::split_paths(&paths).any(|d| d.join(prog).is_file()))
@@ -31,6 +32,60 @@ fn last_upgrade_in(log: &str) -> Option<i64> {
         }
     }
     found
+}
+
+/// What pacman's upgrades since `since` and since the last boot left to do.
+pub fn after(since: i64) -> After {
+    let (Ok(log), Some(boot)) = (std::fs::read_to_string("/var/log/pacman.log"), boot_time()) else { return After::default() };
+    let login = login_time(boot).unwrap_or(boot);
+    let mut a = after_in(&log, boot.max(since), login.max(since));
+    a.pacnew.retain(|f| Path::new(f).exists());
+    a
+}
+
+fn after_in(log: &str, boot: i64, login: i64) -> After {
+    let mut a = After::default();
+    let mut reboot = Vec::new();
+    for line in log.lines().rev() {
+        let Some((time, what)) = line.strip_prefix('[').and_then(|l| l.split_once("] [ALPM] ")) else { continue };
+        let Some(t) = date::parse_log(time) else { continue };
+        if t < boot {
+            break;
+        }
+        if let Some(name) = what.strip_prefix("upgraded ").and_then(|w| w.split(' ').next()) {
+            if risk::needs_reboot(name) {
+                reboot.push(name.to_string());
+            }
+            if t >= login && risk::needs_relog(name) {
+                a.relog.push(name.to_string());
+            }
+        } else if let Some((_, file)) = what.strip_prefix("warning: ").and_then(|w| w.split_once(" installed as "))
+            && file.ends_with(".pacnew")
+        {
+            a.pacnew.push(file.to_string());
+        }
+    }
+    for v in [&mut reboot, &mut a.relog, &mut a.pacnew] {
+        v.sort();
+        v.dedup();
+    }
+    a.reboot = Some(reboot).filter(|v| !v.is_empty());
+    a
+}
+
+fn boot_time() -> Option<i64> {
+    std::fs::read_to_string("/proc/stat").ok()?.lines().find_map(|l| l.strip_prefix("btime "))?.trim().parse().ok()
+}
+
+/// When this desktop session started: the start time of its first process.
+fn login_time(boot: i64) -> Option<i64> {
+    let id = std::env::var("XDG_SESSION_ID").ok()?;
+    let out = std::process::Command::new("loginctl").args(["show-session", &id, "-p", "Leader", "--value"]).output().ok()?;
+    let stat = std::fs::read_to_string(format!("/proc/{}/stat", String::from_utf8_lossy(&out.stdout).trim())).ok()?;
+    // The name in the second field can have spaces. The start time is the 20th field after it, in clock ticks since boot.
+    let ticks: i64 = stat.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok()?;
+    // SAFETY: sysconf only reads a constant of the system.
+    Some(boot + ticks / unsafe { libc::sysconf(libc::_SC_CLK_TCK) })
 }
 
 /// .pacnew files under /etc that wait for a merge.
@@ -88,5 +143,24 @@ mod tests {
 ";
         let t = last_upgrade_in(log).unwrap();
         assert_eq!(date::day(t), "4 Nov 2026");
+    }
+
+    #[test]
+    fn a_restart_and_a_login_clear_what_an_upgrade_left() {
+        let log = "\
+[2026-12-01T10:00:00+0000] [ALPM] upgraded glibc (2.43-1 -> 2.44-1)
+[2026-12-02T10:00:00+0000] [ALPM] upgraded linux (7.2-1 -> 7.3-1)
+[2026-12-02T10:00:01+0000] [ALPM] warning: /etc/pacman.conf installed as /etc/pacman.conf.pacnew
+[2026-12-02T10:00:02+0000] [ALPM] upgraded mesa (26.2-1 -> 26.3-1)
+[2026-12-02T10:00:03+0000] [ALPM] upgraded curl (8.22-1 -> 8.23-1)
+[2026-12-02T10:00:04+0000] [ALPM] transaction completed
+";
+        let at = |s| date::parse_log(s).unwrap();
+        let a = after_in(log, at("2026-12-02T08:00:00+0000"), at("2026-12-02T09:00:00+0000"));
+        assert_eq!(a.reboot.as_deref(), Some(&["linux".to_string()][..]));
+        assert_eq!(a.relog, ["mesa"]);
+        assert_eq!(a.pacnew, ["/etc/pacman.conf.pacnew"]);
+        assert!(after_in(log, at("2026-12-02T08:00:00+0000"), at("2026-12-02T11:00:00+0000")).relog.is_empty());
+        assert_eq!(after_in(log, at("2026-12-02T11:00:00+0000"), at("2026-12-02T11:00:00+0000")), After::default());
     }
 }

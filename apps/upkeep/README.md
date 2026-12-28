@@ -1,9 +1,9 @@
 # Upkeep
 
 An update and package manager for Arch Linux (pacman and the AUR), Debian 12+ and Ubuntu 24.04+
-(apt). Before you run `pacman -Syu`, it shows what the upgrade changes and which parts need you: a
-news post to read, a question pacman will ask, an AUR package to rebuild, a restart after. A second
-page searches the repos and the AUR, and installs and removes packages. In the style of
+(apt). Before you run `pacman -Syu`, it shows what the upgrade changes, and stops you only when a
+manual step comes first. After it, it says if you need to reboot or log out. A second page
+searches the repos and the AUR, and installs and removes packages. In the style of
 [Lookout](../lookout). On Debian and Ubuntu it does the same with apt, see
 [Debian and Ubuntu](#debian-and-ubuntu).
 
@@ -12,24 +12,18 @@ page searches the repos and the AUR, and installs and removes packages. In the s
 - **What changes**: every package with its old and new version, the changed part highlighted,
   and the kind of change: major, minor, patch, rebuild, epoch or new. Packages from the repos and
   from the AUR, with the download size and the change on disk.
-- **What needs you**: each package gets notes, and the side panel collects them:
-  - **Needs attention**, before or during the upgrade:
-    - an Arch news post about a package in the upgrade, also an old post when the upgrade crosses
-      its version (`mkinitcpio >= 42`)
-    - a library that drops a shared library AUR packages link to, with no other package that
-      still provides it
-    - a Python, Perl or Ruby update that moves the module folder
-    - a package that replaces an installed one
-    - a dependency conflict
-    - too little disk space
-  - **Check after**, once the upgrade is done:
-    - a new kernel or core library, so restart
-    - graphics drivers or the compositor, so log out
-    - config files you changed, so a `.pacnew` can come
-    - GRUB and Limine, which pacman does not write to the boot partition
-    - orphaned AUR packages
-    - unread news
-    - a long gap since the last upgrade
+- **Before the upgrade**, a line above the list shows only what you must do first:
+  - an Arch news post about a package in the upgrade, also an old post when the upgrade crosses
+    its version (`mkinitcpio >= 42`)
+  - a dependency conflict
+  - too little disk space
+- **After the upgrade**, the same place shows what finishes it, until you reboot or log in again:
+  - reboot, for a new kernel or core library
+  - log out and in, for graphics drivers or the compositor
+  - rebuild the AUR packages that used a library the upgrade removed
+  - merge the new `.pacnew` files
+- **Notes per package**: the list marks what each package can bring, like `reboot`, `pacnew`,
+  `bootloader` or `orphan`. Select the package to read more.
 - **Safe to check**: the check syncs a temporary copy of the package databases, like
   `checkupdates`. The system database stays as it is, so a check never causes a partial upgrade.
 - **Upgrade in the window**: the Upgrade button runs the upgrade in Upkeep, without a terminal.
