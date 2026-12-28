@@ -5,6 +5,7 @@ mod browser;
 mod demo;
 mod extension;
 mod library;
+mod links;
 mod lists;
 mod mcp;
 mod names;

@@ -17,7 +17,7 @@ const KEY: &str = "key-of-the-test";
 const BANNER_TIME: Duration = Duration::from_secs(5);
 
 /// Pages that call `/hit/...` when something happens to them.
-const PAGES: [(&str, &str); 11] = [
+const PAGES: [(&str, &str); 13] = [
     (
         "banner",
         "<div class=cookie-banner style='position:fixed;bottom:0'>We use cookies.
@@ -64,6 +64,12 @@ const PAGES: [(&str, &str); 11] = [
         "<label>Card <input name=cardNumber value=4111111111111111></label>
         <label>Code <input name=otp value=834201></label><label>City <input name=city value=Haapsalu></label>",
     ),
+    (
+        "preview",
+        "<meta name=viewport content='width=device-width'><script>fetch('/hit/' + [document.cookie, localStorage.theme, matchMedia('(prefers-color-scheme: dark)').matches,
+        innerWidth]);localStorage.theme = 'changed'</script><button onclick='location.reload()'>Again</button>",
+    ),
+    ("handoff", "<a id=link>Preview</a><script>link.href = decodeURIComponent(location.search.slice(1))</script>"),
     ("files", "<a href=/file target=_blank>Price list</a>"),
     (
         "news",
@@ -155,7 +161,8 @@ fn serve() -> (String, Arc<Mutex<Vec<String>>>) {
             if let Some(hit) = path.strip_prefix("/hit/") {
                 seen.lock().unwrap().push(hit.into());
             }
-            let page = PAGES.iter().find(|(name, _)| path == format!("/{name}")).map_or("", |(_, page)| page);
+            let name = path.trim_start_matches('/').split('?').next();
+            let page = PAGES.iter().find(|(page, _)| name == Some(page)).map_or("", |(_, page)| page);
             let page = format!("<!doctype html><title>{path}</title>{page}");
             let kind = if path == "/file" { "application/octet-stream" } else { "text/html" };
             let head = format!("Content-Type: {kind}\r\nContent-Length: {}\r\nConnection: close", page.len());
@@ -217,6 +224,31 @@ fn pages_stay_whole_and_ai_apps_stay_in_their_limits() {
     browser.open("card");
     let card = browser.call("snapshot", json!({})).unwrap();
     assert!(card.contains("Haapsalu") && !card.contains("4111") && !card.contains("834201"), "{card}");
+
+    let link = json!({
+        "url": format!("{}/preview", browser.site.replace("127.0.0.1", "a.shop.localhost")),
+        "cookies": [{ "name": "session", "value": "mari", "domain": "shop.localhost" }],
+        "local_storage": { "theme": "night" },
+        "color_scheme": "dark",
+        "phone": true,
+    });
+    let link = browser.call("link", link).unwrap();
+    let link = link.lines().next().unwrap();
+    assert!(!link.contains("mari"), "{link}");
+    browser.hits.lock().unwrap().clear();
+    browser.call("open_tab", json!({ "url": link })).unwrap();
+    let page = browser.call("snapshot", json!({})).unwrap();
+    let button = page.split(['[', ']']).nth(1).unwrap();
+    browser.call("click", json!({ "element": button })).unwrap();
+    let opened = "session=mari,night,true,390";
+    assert_eq!(browser.hits(), [opened, "session=mari,changed,true,390"], "a link fills the storage once");
+    // A click takes the way of a link that the person opens.
+    browser.open(&format!("handoff?{}", link.replace('#', "%23")));
+    let page = browser.call("snapshot", json!({})).unwrap();
+    let element = page.split(['[', ']']).nth(1).unwrap();
+    browser.call("click", json!({ "element": element })).unwrap();
+    sleep(Duration::from_secs(1));
+    assert_eq!(browser.hits(), [opened], "a link works again later");
 
     browser.open("files");
     let page = browser.call("snapshot", json!({})).unwrap();

@@ -51,7 +51,7 @@ pub struct Tab {
     /// In a private window. AI apps have no way into it.
     pub private: bool,
     pub title: String,
-    /// Set while AI access is on.
+    /// Set while AI access is on, and after a link of an AI app was opened.
     session: Option<Registration>,
     /// The main frame. Chromium uses the same id for the tab.
     pub main: String,
@@ -108,9 +108,19 @@ impl Tab {
         (!self.outbox.is_empty()).then(|| (self.browser.clone(), std::mem::take(&mut self.outbox)))
     }
 
+    /// Without this, a message gets no answer.
+    pub fn listen(&mut self) {
+        if self.session.is_none() {
+            let host = self.browser.host();
+            self.session = host.and_then(|host| host.add_dev_tools_message_observer(Some(&mut Session::new())));
+        }
+    }
+
     fn connect(&mut self) {
-        let Some(host) = self.browser.host().filter(|_| !self.private) else { return };
-        self.session = host.add_dev_tools_message_observer(Some(&mut Session::new()));
+        if self.private {
+            return;
+        }
+        self.listen();
         self.send("Page.enable", json!({}));
         self.send("Page.getFrameTree", json!({}));
         self.send("Network.enable", json!({}));

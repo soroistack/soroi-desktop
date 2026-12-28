@@ -12,6 +12,8 @@ pub struct Dirs {
     pub lists: PathBuf,
     /// The AI apps that the person connected.
     pub apps: PathBuf,
+    /// The links that AI apps made, with their cookies.
+    pub links: PathBuf,
 }
 
 impl Dirs {
@@ -33,7 +35,13 @@ impl Dirs {
                 eprintln!("rove: cannot create {}: {e}", dir.display());
             }
         }
-        Dirs { data: data.join("chromium"), extension, lists, apps: config.join("ai-apps.json") }
+        Dirs {
+            data: data.join("chromium"),
+            extension,
+            lists,
+            apps: config.join("ai-apps.json"),
+            links: data.join("ai-links.json"),
+        }
     }
 }
 

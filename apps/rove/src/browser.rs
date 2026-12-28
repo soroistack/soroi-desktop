@@ -12,7 +12,7 @@ use soroi_desktop_theme::Palette;
 use crate::access::{self, Access};
 use crate::pages::{self, Instead};
 use crate::settings::{self, Dirs};
-use crate::{apps, demo, extension, library, lists, names, plain, search, tabs, theme, trim};
+use crate::{apps, demo, extension, library, links, lists, names, plain, search, tabs, theme, trim};
 
 const NEW_TAB: &str = "chrome://newtab/";
 /// The window opens after this time also when the extension did not start.
@@ -166,6 +166,7 @@ wrap_browser_process_handler! {
             block_in_private_windows();
             let dirs = &app().start.dirs;
             apps::load(&dirs.apps);
+            links::load(&dirs.links);
             // For the test, which cannot press the buttons in the settings.
             if let Ok(key) = std::env::var("ROVE_DEMO_KEY")
                 && app().start.demo
@@ -319,6 +320,20 @@ pub fn open_tab(url: &str, background: bool) {
     tabs::send_to_any("Target.createTarget", json!({ "url": url, "background": background }));
 }
 
+/// Opens the page of a link that an AI app made.
+fn open_link(tab: i32, page: String, link: Value) {
+    std::thread::spawn(move || {
+        if let Err(e) = links::prepare(tab, &page, &link) {
+            eprintln!("rove: {e}");
+        }
+        tabs::post(move || {
+            if let Some(frame) = tabs::with(tab, |tab| tab.browser()).and_then(|browser| browser.main_frame()) {
+                frame.load_url(Some(&page.as_str().into()));
+            }
+        });
+    });
+}
+
 /// Opens a page of Rove in this tab. These pages do not work in private windows, so there it is a tab in a normal one.
 pub fn open_page(tab: i32, page: &str) {
     let normal = tabs::with(tab, |tab| (!tab.private).then(|| tab.browser())).flatten();
@@ -422,9 +437,16 @@ wrap_request_handler! {
             _redirect: i32,
         ) -> i32 {
             let (Some(browser), Some(frame), Some(request)) = (browser, frame, request) else { return 0 };
+            if frame.is_main() != 1 {
+                return 0;
+            }
             let url = tabs::text(&request.url());
-            let Some(instead) = pages::instead_of(&url).filter(|_| frame.is_main() == 1) else { return 0 };
             let id = browser.identifier();
+            if let Some((page, link)) = links::find(&url) {
+                open_link(id, page, link);
+                return 1;
+            }
+            let Some(instead) = pages::instead_of(&url) else { return 0 };
             tabs::post(move || {
                 let Some(browser) = tabs::with(id, |tab| tab.browser()) else { return };
                 match instead {

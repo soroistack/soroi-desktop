@@ -29,6 +29,18 @@ pub fn allowed_for_ai(url: &str) -> bool {
     ["http://", "https://", "about:", "data:", "blob:"].iter().any(|s| url.starts_with(s))
 }
 
+/// The host of a web page, without the port.
+pub fn host(url: &str) -> Option<String> {
+    let (scheme, rest) = url.split_once("://")?;
+    if !["http", "https"].iter().any(|s| scheme.eq_ignore_ascii_case(s)) {
+        return None;
+    }
+    // Chromium reads a `\` like a `/`.
+    let host = rest.split(['/', '\\', '?', '#']).next()?.rsplit('@').next()?;
+    let name = host.rsplit_once(':').filter(|(_, port)| !port.contains(']')).map_or(host, |(name, _)| name);
+    (!name.is_empty()).then(|| name.to_ascii_lowercase())
+}
+
 /// The URL of a file. Letters like `#` have another meaning in a URL.
 pub fn of_file(path: &Path) -> String {
     let letter = |b: &u8| match b {

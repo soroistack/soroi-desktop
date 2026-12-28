@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 use cef::ImplBrowser;
 use serde_json::{Value, json};
 
-use crate::address;
 use crate::tabs::{self, Hands, Tab};
+use crate::{address, links};
 
 const LOAD_TIME: Duration = Duration::from_secs(30);
 const ANSWER_TIME: Duration = Duration::from_secs(30);
@@ -80,6 +80,44 @@ pub fn list() -> Value {
             &["element", "text"]
         ),
         tool(
+            "link",
+            "Makes a link to a page for the person, for now or later. In Rove it opens signed in, or in the state you \
+             choose. Use it when you hand over a page that needs a cookie, like a preview on a dev server. \
+             To check the link, open it with open_tab.",
+            false,
+            json!({
+                "url": { "type": "string" },
+                "cookies": {
+                    "type": "array",
+                    "description": "Set each time the link is opened, for the path /. They are not in the link itself. \
+                                    All ports of a host share their cookies.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": { "type": "string" },
+                            "value": { "type": "string" },
+                            "domain": { "type": "string", "description": "Only for a cookie that subdomains share, like shop.test." },
+                        },
+                        "required": ["name", "value"],
+                    },
+                },
+                "local_storage": {
+                    "type": "object",
+                    "description": "Keys and values, there before the scripts of the page run. For sites that keep the \
+                                    login or the theme there.",
+                },
+                "color_scheme": {
+                    "type": "string",
+                    "enum": ["light", "dark"],
+                    "description": "What the page gets for prefers-color-scheme. Without it, the page follows the \
+                                    desktop of the person. A site with its own theme switch needs its cookie or \
+                                    local_storage key too.",
+                },
+                "phone": { "type": "boolean", "description": "Shows the page in the size of a phone, 390 x 844." },
+            }),
+            &["url"]
+        ),
+        tool(
             "console",
             "Console messages and script errors since the page was opened.",
             true,
@@ -138,6 +176,10 @@ pub fn call(name: &str, args: &Value) -> Answer {
             let text = json!(args["text"].as_str().unwrap_or_default());
             let submit = args["submit"].as_bool().unwrap_or(false);
             act(&pick(args)?, &format!("rove.type({element}, {text}, {submit})"))
+        }
+        "link" => {
+            let link = links::make(&web_address(args["url"].as_str().unwrap_or_default())?, args)?;
+            Ok(format!("{link}\nIt works in Rove for 30 days."))
         }
         "console" => {
             let hands = pick(args)?;
@@ -254,6 +296,14 @@ fn page(id: i32) -> Answer {
 }
 
 fn navigate(id: i32, url: &str) -> Answer {
+    let link = links::find(url);
+    if let Some((page, link)) = &link {
+        if link.is_null() {
+            return Err("Rove does not know this link, or it is older than 30 days.".into());
+        }
+        links::prepare(id, page, link)?;
+    }
+    let url = link.as_ref().map_or(url, |(page, _)| page);
     drop(tabs::send(id, "Page.navigate", json!({ "url": url }))?);
     settle(id);
     page(id)
@@ -277,7 +327,12 @@ fn on_tab<R: Send + 'static>(id: i32, f: impl FnOnce(&mut Tab) -> R + Send + 'st
         .ok_or_else(|| "The tab was closed.".into())
 }
 
-fn cdp(id: i32, method: &'static str, params: Value) -> tabs::Reply {
+/// Links work without connected AI apps, and in private windows.
+pub fn listen(id: i32) -> Result<(), String> {
+    tabs::on_ui(move || tabs::with(id, |tab| tab.listen()))?.ok_or_else(|| "The tab was closed.".into())
+}
+
+pub fn cdp(id: i32, method: &'static str, params: Value) -> tabs::Reply {
     receive(tabs::send(id, method, params)?, ANSWER_TIME)
 }
 
