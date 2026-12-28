@@ -239,7 +239,9 @@ fn pages_stay_whole_and_ai_apps_stay_in_their_limits() {
     let article = browser.call("open_tab", json!({ "url": format!("{}/article", browser.site) })).unwrap();
     assert!(article.contains("Day 98") && article.contains("The timetable of the ferry changed"), "{article}");
     assert!(article.contains("(1 buttons") && !article.contains("Share"), "an article is there to read: {article}");
-    let link = browser.call("snapshot", json!({ "find": "timetable" })).unwrap();
+    let article = json!({ "url": format!("{}/article", browser.site), "find": "timetable|day 42" });
+    let link = browser.call("open_tab", article).unwrap();
+    assert!(link.contains("Day 42") && !link.contains("Day 9 "), "find gives only a part of a long text: {link}");
     assert!(
         link.contains("[e2 timetable of the ferry]") && !link.contains("Day 98"),
         "find gives the id of a link: {link}"

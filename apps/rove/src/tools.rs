@@ -18,8 +18,9 @@ const QUIET_TIME: f64 = 200.0;
 /// Some pages never stand still. They get this time after they are there.
 const RESTLESS_TIME: Duration = Duration::from_millis(1500);
 /// A page that stands still for this time is ready, also when a request is still open.
-const STILL_TIME: f64 = 1200.0;
-const LATE_TIME: Duration = Duration::from_secs(1);
+const STILL_TIME: f64 = 2000.0;
+/// Some pages answer a click late, and Chromium slows the timers of a tab in the background.
+const LATE_TIME: Duration = Duration::from_millis(1500);
 /// An empty page waits for its scripts.
 const EMPTY_TIME: Duration = Duration::from_secs(6);
 /// Cookie banners are answered in this time.
@@ -35,6 +36,10 @@ type Answer = Result<String, String>;
 
 pub fn list() -> Value {
     let tab = json!({ "type": "integer", "description": "Tab id. Without it, the tab you used last, or else the tab on the screen." });
+    let find = json!({
+        "type": "string",
+        "description": "Only the parts of the whole page with one of these words. Separate them with |, like: price|delivery.",
+    });
     let element = json!({ "type": "string", "description": "Element id from the last snapshot, like e12." });
     let tool = |name: &str, about: &str, reads: bool, params: Value, required: &[&str]| {
         json!({
@@ -54,9 +59,9 @@ pub fn list() -> Value {
         ),
         tool(
             "open_tab",
-            "Opens a web page in a new tab and gives its text, like snapshot.",
+            "Opens a web page in a new tab and gives its text, like snapshot. With find, it gives only what you look for.",
             false,
-            json!({ "url": { "type": "string" } }),
+            json!({ "url": { "type": "string" }, "find": find }),
             &["url"]
         ),
         tool("close_tab", "Closes a tab.", false, json!({ "tab": tab }), &["tab"]),
@@ -64,7 +69,7 @@ pub fn list() -> Value {
             "navigate",
             "Opens a URL in a tab, or goes back, forward or reloads. Gives the text of the page, like snapshot.",
             false,
-            json!({ "to": { "type": "string", "description": "A URL, or: back, forward, reload" }, "tab": tab }),
+            json!({ "to": { "type": "string", "description": "A URL, or: back, forward, reload" }, "find": find, "tab": tab }),
             &["to"]
         ),
         tool(
@@ -75,7 +80,7 @@ pub fn list() -> Value {
             true,
             json!({
                 "tab": tab,
-                "find": { "type": "string", "description": "Only the lines of the whole page with these words." },
+                "find": find,
                 "element": { "type": "string", "description": "Only this part of the page, like the id of a menu." },
                 "from": { "type": "integer", "description": "First line, for long pages." },
                 "urls": { "type": "boolean", "description": "Adds the address of each link." },
@@ -163,7 +168,7 @@ pub fn call(name: &str, args: &Value) -> Answer {
             let url = web_address(args["url"].as_str().unwrap_or_default())?;
             // The page loads only after the tab is watched, so the network log has its first requests.
             let hands = Hands::on(open_empty()?)?;
-            navigate(hands.0, &url)
+            navigate(hands.0, &url, &args["find"])
         }
         "close_tab" => {
             let hands = pick(args)?;
@@ -177,10 +182,10 @@ pub fn call(name: &str, args: &Value) -> Answer {
                 "back" => step(hands.0, |b| b.can_go_back() == 1, |b| b.go_back())?,
                 "forward" => step(hands.0, |b| b.can_go_forward() == 1, |b| b.go_forward())?,
                 "reload" => step(hands.0, |_| true, |b| b.reload())?,
-                url => return navigate(hands.0, &web_address(url)?),
+                url => return navigate(hands.0, &web_address(url)?, &args["find"]),
             }
             settle(hands.0);
-            read(hands.0, "rove.snapshot({})")
+            read_new(hands.0, &args["find"])
         }
         "snapshot" => read(pick(args)?.0, &format!("rove.snapshot({args} ?? {{}})")),
         "click" => {
@@ -305,7 +310,7 @@ fn page(id: i32) -> Answer {
     })?
 }
 
-fn navigate(id: i32, url: &str) -> Answer {
+fn navigate(id: i32, url: &str, find: &Value) -> Answer {
     let link = links::find(url);
     if let Some((page, link)) = &link {
         if link.is_null() {
@@ -317,7 +322,12 @@ fn navigate(id: i32, url: &str) -> Answer {
     // The answer comes when the new page starts. What went wrong is in the tab.
     let _ = receive(tabs::send(id, "Page.navigate", json!({ "url": url }))?, LOAD_TIME);
     settle(id);
-    read(id, "rove.snapshot({})")
+    read_new(id, find)
+}
+
+/// Without these words on the page, the AI app gets the start of it.
+fn read_new(id: i32, find: &Value) -> Answer {
+    read(id, &format!("rove.snapshot({{ find: {find}, isNew: true }})"))
 }
 
 /// The title and the address of the page, and its text from this script.

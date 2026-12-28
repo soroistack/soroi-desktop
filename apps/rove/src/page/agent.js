@@ -311,10 +311,24 @@
     return shown.join("\n");
   }
 
-  // A long text has only the part around the words that the AI app looks for.
-  function around(text, at) {
-    const [start, end] = [Math.max(0, at - 250), at + 350];
-    return (start ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : "");
+  // The lines with one of the words, which "|" separates. A long text has only the part around them.
+  function matches(words, urls) {
+    const parts = words.toLowerCase().split("|").map(squash).filter(Boolean);
+    return lines({ urls, refs: true }).flatMap((line) => {
+      const text = line.text.replace(INLINE, (link, _, label) => (parts.some((part) => label.toLowerCase().includes(part)) ? link : label));
+      const lower = text.toLowerCase();
+      let shown = -1;
+      return parts
+        .map((part) => lower.indexOf(part))
+        .filter((at) => at >= 0)
+        .sort((a, b) => a - b)
+        .flatMap((at) => {
+          if (at < shown) return [];
+          const start = Math.max(0, at - 200);
+          shown = at + 300;
+          return [{ ...line, text: (start ? "…" : "") + text.slice(start, shown) + (shown < text.length ? "…" : "") }];
+        });
+    });
   }
 
   const isLong = () => document.querySelectorAll(INTERACTIVE).length > FOLD_FROM;
@@ -412,14 +426,13 @@
       return document.body?.innerText.trim() ? performance.now() - changedAt : -1;
     },
 
-    snapshot({ from = 0, find: words, element, urls }) {
+    snapshot({ from = 0, find: words, element, urls, isNew }) {
       show("Reading");
       if (words) {
-        const found = lines({ urls, refs: true }).flatMap((line) => {
-          const at = line.text.toLowerCase().indexOf(words.toLowerCase());
-          return at < 0 ? [] : [{ ...line, text: around(line.text, at) }];
-        });
-        return found.length ? scrub(part(found, from, true)) : `Nothing on the page has "${words}".`;
+        const found = matches(words, urls);
+        if (found.length) return scrub(part(found, from, true));
+        const nothing = `Nothing on the page has "${words}".`;
+        return isNew ? `${nothing}\n${rove.snapshot({})}` : nothing;
       }
       const root = element && find(element);
       const text = scrub(part(lines({ root: root || document.body, fold: !root && isLong(), urls }), from, !!root || urls));
