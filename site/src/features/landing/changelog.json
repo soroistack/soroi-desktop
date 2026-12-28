@@ -2225,6 +2225,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.38.2",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "End the branch of a Dispatch chat that waits for you after 5 minutes"
+        }
+      ]
+    },
+    {
       "version": "0.38.1",
       "date": "2026-12-28",
       "changes": [
