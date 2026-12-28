@@ -8,7 +8,8 @@ A Chromium browser that keeps ads, trackers and cookie banners out. AI apps can 
   without a choice is hidden. An offer or a newsletter that opens over the page without a click is closed. It works in
   private windows too.
 - **New tab**: a dot chart of what was blocked on each of the last 30 days, and the sites you open most. Only the counts
-  are saved, on this computer.
+  are saved, on this computer. After a restart, a button opens the tabs of the last time in the same window, with their
+  groups and their history.
 - **Your theme**: the window and the pages of Rove take the colors of your GTK theme when it is Rosé Pine, Catppuccin,
   Tokyo Night, Gruvbox, Nord or Dracula. With another theme they are light or dark like the desktop, and websites are
   too. A change shows at the next start.

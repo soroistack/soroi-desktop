@@ -85,6 +85,18 @@ chrome.runtime.onMessage.addListener((keys, { tab, documentId, origin }, answer)
   if (tab) hide({ tabId: tab.id, documentIds: [documentId] }, origin, ({ keyed }) => keys.flatMap((key) => keyed[key] ?? []));
 });
 
+// Chromium does not tell which of the closed tabs was in front, so this keeps its address for the next start.
+const kept = chrome.storage.session.get("front").then(async (now) => {
+  if (!("front" in now)) await chrome.storage.session.set(await chrome.storage.local.get({ front: "" }));
+});
+async function keepFront() {
+  await kept;
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (tab?.url && tab.url !== "chrome://newtab/" && !tab.incognito) await chrome.storage.local.set({ front: tab.url });
+}
+chrome.tabs.onActivated.addListener(keepFront);
+chrome.tabs.onUpdated.addListener((_id, { url }) => url && keepFront());
+
 // The pages of Rove do not work in private windows, so the app opens a normal one.
 chrome.action.onClicked.addListener(({ id, incognito }) =>
   incognito ? ask("settings") : chrome.tabs.update(id, { url: "rove://settings" }),

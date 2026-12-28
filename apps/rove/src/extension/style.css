@@ -49,6 +49,10 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .start p { margin: 12px 0 0; color: var(--subtle); font-size: 17px; }
 .start canvas { position: relative; z-index: -1; flex: none; width: 100%; height: calc(max(48px, 12vh) + 336px); margin-top: calc(max(48px, 12vh) * -1 - 112px); }
 .days { display: flex; justify-content: space-between; margin-top: -10px; padding: 0 6px; color: var(--subtle); font-size: 14px; font-variant-numeric: tabular-nums; }
+.reopen { display: flex; flex: none; align-items: center; gap: 10px; height: 52px; margin-top: 32px; padding: 0 20px; }
+.reopen[hidden] { display: none; }
+.reopen span { overflow: hidden; margin-right: auto; text-overflow: ellipsis; white-space: nowrap; }
+.reopen img { flex: none; width: 20px; height: 20px; }
 .sites { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 2px 16px; margin: 40px -8px 0; }
 .sites a { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-radius: 8px; color: var(--text); text-decoration: none; transition: background-color 150ms; }
 .sites a:hover { background: var(--surface); }

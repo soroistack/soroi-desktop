@@ -91,6 +91,7 @@ fn answer(path: &str) -> Value {
         "search": search::chosen(),
         "lists_ready": browser::lists_ready(),
         "sample": browser::sample(),
+        "started": browser::started(),
     })
 }
 

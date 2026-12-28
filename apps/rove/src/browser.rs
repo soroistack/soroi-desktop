@@ -3,7 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::sync::{OnceLock, mpsc};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use cef::*;
 use serde_json::{Value, json};
@@ -29,6 +29,7 @@ static APP: OnceLock<AppData> = OnceLock::new();
 
 struct AppData {
     start: Start,
+    started: SystemTime,
     token: String,
     lists_ready: bool,
     /// The theme of the desktop, when Rove knows it.
@@ -82,7 +83,7 @@ pub fn run(start: Start) -> Result<(), String> {
         ..Default::default()
     };
     let program = std::env::current_exe().unwrap_or("rove".into());
-    let _ = APP.set(AppData { start, token, lists_ready, palette, program });
+    let _ = APP.set(AppData { start, started: SystemTime::now(), token, lists_ready, palette, program });
     let args = args::Args::new();
     let mut app = Rove::new(first_run);
     if initialize(Some(args.as_main_args()), Some(&settings), Some(&mut app), std::ptr::null_mut()) != 1 {
@@ -259,6 +260,11 @@ pub fn token() -> &'static str {
 /// What the demo shows as blocked on the last days.
 pub fn sample() -> Option<Vec<u32>> {
     app().start.demo.then(|| demo::BLOCKED.to_vec())
+}
+
+/// In milliseconds, like the clock of the extension.
+pub fn started() -> u64 {
+    app().started.duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
 }
 
 pub fn palette() -> Option<Palette> {

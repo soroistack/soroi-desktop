@@ -18,6 +18,7 @@
     "history",
     "management",
     "scripting",
+    "sessions",
     "storage",
     "tabs",
     "topSites",
