@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Rove",
-  "version": "0.1.0",
+  "version": "ROVE_VERSION",
   "description": "Blocks ads and cookie banners, and draws the pages of Rove.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2W6eVDMhqR6VsTyMCBfYFe2D4webEqjB+VzzFiZOssSoPO2vqw0bbWLKx79U+rSvXdOLOqBGYXBX8qjdHGe+OzXpyeeUU/PowB1EJm2DCFWfspaqXgej9CUnbnYl5axup2zfNvjvDgTiAUy0crtWU2J8LYij09yi7F5rOVPDphrSXBoAZIxN/Pj+UyUoh1L3PXO6f1edGQt4rHLIXFWFqq0NSUljfsJesLb/iEYXMJxOuCnoRbIKnRHh/AtHegpRvgKT3A6vnJDM34WasKo1ArUli+wiw9A0NZxOxmYHU1xlkaNVuZa7XWC9AbCpoBV33Wg/84d4XFrXCHtxAYbVbwIDAQAB",
   "icons": {
@@ -28,7 +28,7 @@
     "<all_urls>"
   ],
   "background": {
-    "service_worker": "background.js",
+    "service_worker": "background-ROVE_VERSION.js",
     "type": "module"
   },
   "action": {

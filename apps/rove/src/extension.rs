@@ -11,6 +11,8 @@ use crate::{lists, settings, theme};
 /// Follows from the key in the manifest.
 pub const ID: &str = "lnjlodphdpnghldmedlmeokmoebaolkd";
 
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 const FILES: [(&str, &[u8]); 21] = [
     ("manifest.json", include_bytes!("extension/manifest.json")),
     ("background.js", include_bytes!("extension/background.js")),
@@ -41,6 +43,9 @@ pub fn write(dir: &Path, lists_dir: &Path, palette: Option<Palette>) -> Result<S
     for (name, content) in FILES {
         let text = || String::from_utf8_lossy(content);
         match name {
+            "manifest.json" => put(&dir.join(name), text().replace("ROVE_VERSION", VERSION).as_bytes())?,
+            // Chromium keeps the old script after an update, unless the version and the file name are new.
+            "background.js" => put(&dir.join(format!("background-{VERSION}.js")), content)?,
             "app.js" => put(&dir.join(name), text().replace("APP_TOKEN", &token).as_bytes())?,
             "style.css" => put(&dir.join(name), (text() + &*palette.map(theme::css).unwrap_or_default()).as_bytes())?,
             _ => put(&dir.join(name), content)?,
