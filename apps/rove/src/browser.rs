@@ -31,6 +31,7 @@ struct AppData {
     start: Start,
     started: SystemTime,
     token: String,
+    signal: String,
     lists_ready: bool,
     /// The theme of the desktop, when Rove knows it.
     palette: Option<Palette>,
@@ -60,7 +61,7 @@ pub fn run(start: Start) -> Result<(), String> {
     api_hash(sys::CEF_API_VERSION_LAST, 0);
     let lists_ready = lists::are_ready(&start.dirs.lists) || get_first_lists(&start.dirs.lists);
     let palette = soroi_desktop_theme::detect_system();
-    let token = extension::write(&start.dirs.extension, &start.dirs.lists, palette)
+    let (token, signal) = extension::write(&start.dirs.extension, &start.dirs.lists, palette)
         .map_err(|e| format!("cannot start: {e}"))?;
     // Chromium takes the icon and the name of its windows from here.
     unsafe { std::env::set_var("CHROME_DESKTOP", "rove.desktop") };
@@ -83,7 +84,7 @@ pub fn run(start: Start) -> Result<(), String> {
         ..Default::default()
     };
     let program = std::env::current_exe().unwrap_or("rove".into());
-    let _ = APP.set(AppData { start, started: SystemTime::now(), token, lists_ready, palette, program });
+    let _ = APP.set(AppData { start, started: SystemTime::now(), token, signal, lists_ready, palette, program });
     let args = args::Args::new();
     let mut app = Rove::new(first_run);
     if initialize(Some(args.as_main_args()), Some(&settings), Some(&mut app), std::ptr::null_mut()) != 1 {
@@ -259,6 +260,11 @@ fn block_in_private_windows() {
 
 pub fn token() -> &'static str {
     &app().token
+}
+
+/// The secret part in the names of the events between the scripts of Rove.
+pub fn signal() -> &'static str {
+    &app().signal
 }
 
 /// What the demo shows as blocked on the last days.

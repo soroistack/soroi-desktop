@@ -40,9 +40,11 @@ const FILES: [(&str, &[u8]); 24] = [
     ("icon-128.png", include_bytes!("../assets/icons/rove-128.png")),
 ];
 
-/// Writes the extension to the disk, where Chromium loads it from, and gives its token.
-pub fn write(dir: &Path, lists_dir: &Path, palette: Option<Palette>) -> Result<String> {
-    let token = token(&dir.with_file_name("token"))?;
+/// Writes the extension to the disk, where Chromium loads it from, and gives its token and its signal.
+pub fn write(dir: &Path, lists_dir: &Path, palette: Option<Palette>) -> Result<(String, String)> {
+    let token = secret(&dir.with_file_name("token"))?;
+    // Websites could listen to the events of the scripts, and see Rove and its AI apps, if they knew the names.
+    let signal = secret(&dir.with_file_name("signal"))?;
     for (name, content) in FILES {
         let text = || String::from_utf8_lossy(content);
         match name {
@@ -50,6 +52,7 @@ pub fn write(dir: &Path, lists_dir: &Path, palette: Option<Palette>) -> Result<S
             // Chromium keeps the old script after an update, unless the version and the file name are new.
             "background.js" => put(&dir.join(format!("background-{VERSION}.js")), content)?,
             "app.js" => put(&dir.join(name), text().replace("APP_TOKEN", &token).as_bytes())?,
+            "ai.js" | "banners.js" => put(&dir.join(name), text().replace("ROVE_SIGNAL", &signal).as_bytes())?,
             "style.css" => put(&dir.join(name), (text() + &*palette.map(theme::css).unwrap_or_default()).as_bytes())?,
             _ => put(&dir.join(name), content)?,
         }
@@ -60,7 +63,7 @@ pub fn write(dir: &Path, lists_dir: &Path, palette: Option<Palette>) -> Result<S
         put(&dir.join("manifest.json"), theme::manifest(palette).as_bytes())?;
     }
     copy_lists(dir, lists_dir)?;
-    Ok(token)
+    Ok((token, signal))
 }
 
 pub fn theme_dir(dir: &Path) -> PathBuf {
@@ -81,12 +84,12 @@ fn put(path: &Path, content: &[u8]) -> Result<()> {
     if fs::read(path).is_ok_and(|old| old == content) { Ok(()) } else { fs::write(path, content) }
 }
 
-/// The extension proves with it that a request comes from it and not from a website.
-fn token(path: &Path) -> Result<String> {
-    if let Ok(token) = fs::read_to_string(path) {
-        return Ok(token);
+/// With the token, the extension proves that a request comes from it and not from a website.
+fn secret(path: &Path) -> Result<String> {
+    if let Ok(secret) = fs::read_to_string(path) {
+        return Ok(secret);
     }
-    let token = settings::random_key()?;
-    settings::save_secret(path, &token)?;
-    Ok(token)
+    let secret = settings::random_key()?;
+    settings::save_secret(path, &secret)?;
+    Ok(secret)
 }

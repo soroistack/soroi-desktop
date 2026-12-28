@@ -458,7 +458,7 @@
     isShown: () => document.visibilityState === "visible",
 
     // The extension answers cookie banners. It cancels this event while one is still open.
-    bannerIsOpen: () => !document.dispatchEvent(new Event("rove-banner", { cancelable: true })),
+    bannerIsOpen: () => !document.dispatchEvent(new Event("ROVE_SIGNAL-banner", { cancelable: true })),
 
     // The time since the page changed last. Nothing: it is not there yet. Below zero: it is empty.
     quiet() {

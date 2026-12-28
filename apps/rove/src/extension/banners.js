@@ -214,7 +214,7 @@
     }
   }, FIRST + 500);
   // The MCP server waits with a snapshot while this is true.
-  document.addEventListener("rove-banner", (question) => {
+  document.addEventListener("ROVE_SIGNAL-banner", (question) => {
     if (Date.now() - started < FIRST && banners().some(shown)) question.preventDefault();
   });
 

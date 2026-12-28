@@ -59,7 +59,7 @@ chrome.webRequest.onErrorOccurred.addListener(
 );
 
 // Marks the tabs that AI apps use: the icon of the site gets a purple ring, also in tabs at the side.
-const MARK = "#ai";
+const MARK = "#";
 let marking = Promise.resolve();
 const markAiTabs = () => (marking = marking.then(markNew).catch(console.error));
 async function markNew() {

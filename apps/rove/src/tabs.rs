@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use cef::*;
 use serde_json::{Value, json};
 
-use crate::address;
+use crate::{address, browser};
 
 const LOG_SIZE: usize = 500;
 /// A request that takes longer is one that stays open, and the page does not need it.
@@ -147,7 +147,7 @@ impl Tab {
         self.send("Page.getFrameTree", json!({}));
         self.send("Network.enable", json!({}));
         self.send("Runtime.enable", json!({}));
-        self.add_script(include_str!("page/agent.js"));
+        self.add_script(&include_str!("page/agent.js").replace("ROVE_SIGNAL", browser::signal()));
     }
 
     fn disconnect(&mut self) {
@@ -420,7 +420,7 @@ impl Hands {
                     tabs.to_mark.push(id);
                     // Without a page there is no script yet. The extension then hears of the first load.
                     if let Some(world) = tab.world() {
-                        let code = "document.dispatchEvent(new Event('rove-ai'))";
+                        let code = format!("document.dispatchEvent(new Event('{}-ai'))", browser::signal());
                         tab.send("Runtime.evaluate", json!({ "expression": code, "contextId": world }));
                     }
                 }
