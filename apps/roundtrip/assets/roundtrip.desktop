@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Roundtrip
+GenericName=API Client
+Comment=See a project's HTTP API, try inputs and run flows
+Exec=roundtrip
+Icon=roundtrip
+Terminal=false
+Categories=Development;WebDevelopment;
+Keywords=api;http;rest;endpoint;request;openapi;swagger;postman;insomnia;
+StartupWMClass=roundtrip

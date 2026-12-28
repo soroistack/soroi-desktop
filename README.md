@@ -27,6 +27,7 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Lineup](apps/lineup)           | Display manager: arrange screens, modes, scale and brightness     |
 | [Tailor](apps/tailor)           | Settings: themes, fonts, cursor, keyboard, touchpad, night light  |
 | [Bough](apps/bough)             | Git graph: branches, diffs, staging and the everyday git actions  |
+| [Roundtrip](apps/roundtrip)     | API client: endpoints, cases and flows that your AI agent writes  |
 | [Moorings](apps/moorings)       | Dev servers: what runs on which port, from which worktree         |
 | [Rove](apps/rove)               | Browser: no ads, Chrome extensions, AI apps can use it (Arch)     |
 | [Swarm](apps/swarm)             | Torrents: magnet links, search, play videos while they download   |

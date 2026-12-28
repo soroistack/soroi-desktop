@@ -1,0 +1,4 @@
+Section: devel
+Depends: ${gui:Depends}
+Recommends: git
+Description: HTTP API viewer and tester that your AI agent keeps up to date
