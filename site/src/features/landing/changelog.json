@@ -2096,7 +2096,11 @@
       "changes": [
         {
           "kind": "new",
-          "text": "Point at a message in a Dispatch chat to see when it was sent"
+          "text": "Show the message time in Dispatch chats only on hover"
+        },
+        {
+          "kind": "new",
+          "text": "Show the date and time above each message in Dispatch chats"
         }
       ]
     },
@@ -4433,6 +4437,16 @@
     }
   ],
   "upkeep": [
+    {
+      "version": "0.17.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show only manual steps before an Upkeep upgrade, and reboot or log out after it"
+        }
+      ]
+    },
     {
       "version": "0.16.0",
       "date": "2026-12-25",
