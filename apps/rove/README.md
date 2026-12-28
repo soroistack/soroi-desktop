@@ -21,7 +21,7 @@ A Chromium browser that keeps ads, trackers and cookie banners out. AI apps can 
   too. A change shows at the next start.
 - **Extensions**: install them from the Chrome Web Store.
 - **One browser for you and your AI apps**: they work in the same tabs, with the same logins. The site icon of a
-  tab an AI app uses has a small cursor. In the tab on the screen, a cursor shows where the app reads, clicks and
+  tab an AI app uses has a purple ring. In the tab on the screen, a cursor shows where the app reads, clicks and
   types.
 - **Its own pages**: `rove://settings`, `rove://extensions`, `rove://history` and `rove://downloads`. Tabs are on top or on
   the side. The number on the Rove button is how many files were blocked on the page.

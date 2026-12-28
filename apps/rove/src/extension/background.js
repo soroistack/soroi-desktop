@@ -58,7 +58,7 @@ chrome.webRequest.onErrorOccurred.addListener(
   { urls: ["<all_urls>"] },
 );
 
-// Marks the tabs that AI apps use: the icon of the site gets a small cursor. Tabs at the side show the same icon.
+// Marks the tabs that AI apps use: the icon of the site gets a purple ring, also in tabs at the side.
 const MARK = "#ai";
 let marking = Promise.resolve();
 const markAiTabs = () => (marking = marking.then(markNew).catch(console.error));
@@ -79,16 +79,14 @@ async function mark(id) {
   const icon = await fetch(chrome.runtime.getURL(`_favicon/?pageUrl=${encodeURIComponent(url)}&size=32`));
   const canvas = new OffscreenCanvas(32, 32);
   const draw = canvas.getContext("2d");
-  draw.drawImage(await createImageBitmap(await icon.blob()), 0, 0, 32, 32);
-  const cursor = new Path2D("M17 16 L22.4 31.5 L25.2 24.6 L32 21.8 Z");
-  draw.lineJoin = "round";
-  // A gap around the cursor keeps it clear on every icon.
-  draw.globalCompositeOperation = "destination-out";
-  draw.lineWidth = 5;
-  draw.stroke(cursor);
-  draw.globalCompositeOperation = "source-over";
-  draw.fillStyle = "#a88be0";
-  draw.fill(cursor);
+  draw.strokeStyle = "#b08cf0";
+  draw.lineWidth = 3;
+  draw.arc(16, 16, 14.5, 0, 2 * Math.PI);
+  draw.stroke();
+  draw.beginPath();
+  draw.arc(16, 16, 10.5, 0, 2 * Math.PI);
+  draw.clip();
+  draw.drawImage(await createImageBitmap(await icon.blob()), 5.5, 5.5, 21, 21);
   const bytes = new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer());
   const href = `data:image/png;base64,${btoa(String.fromCharCode(...bytes))}${MARK}`;
   await chrome.scripting.executeScript({ target: { tabId: id }, args: [href], func: setIcon });
