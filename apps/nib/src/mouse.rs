@@ -26,6 +26,11 @@ impl Editor {
             return;
         }
         let hit = self.tabs[self.tab].windows().into_iter().find(|w| self.wins[w].rect.has(x, y));
+        if let Some(w) = hit
+            && self.terminal_mouse(w, &e)
+        {
+            return;
+        }
         if wheel != 0 {
             if let Some(w) = hit {
                 self.scroll_by(w, wheel);
@@ -35,7 +40,9 @@ impl Editor {
         match (e.kind, hit) {
             (Kind::Down(MouseButton::Left), Some(w)) => {
                 self.float = None;
-                if self.mode != Mode::Insert || w != self.win_id() {
+                if self.mode == Mode::Terminal {
+                    self.mode = Mode::Normal;
+                } else if self.mode != Mode::Insert || w != self.win_id() {
                     self.key(Key::ESC);
                 }
                 self.focus(w);

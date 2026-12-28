@@ -123,6 +123,7 @@ impl Editor {
                 self.list_go(self.cur().line);
                 true
             }
+            Role::Terminal => self.terminal_key(k),
             Role::List | Role::Scratch if k == Key::ch('q') => {
                 let w = self.win_id();
                 self.close_window(w);

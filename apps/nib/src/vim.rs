@@ -97,9 +97,52 @@ const CASES: &[(&str, &str, &str)] = &[
     (CODE, "\"ayw\"Ayw\"ap", "one ttwotw|owo(a, b) three\n  if x { y(1); }\n\nlast"),
     (CODE, "dd\"ap", "  if| x { y(1); }\n\nlast"),
     (CODE, "xxg;x", "one |(a, b) three\n  if x { y(1); }\n\nlast"),
+    (CODE, "/x/e<CR>x", "one two(a, b) three\n  if | { y(1); }\n\nlast"),
+    (CODE, "d/ee/e<CR>", "one| \n  if x { y(1); }\n\nlast"),
+    (CODE, "/last/-1<CR>dd", "one two(a, b) three\n  if x { y(1); }\n|last"),
+    ("|ab ab ab", "/ab/e<CR>nx", "ab a| ab"),
+    ("|ab ab ab", "/ab/e<CR>nNx", "a| ab ab"),
+    ("|ab ab ab", "/ab/s+1<CR>nx", "ab a| ab"),
     ("ab|c(", "vafd", "ab|("),
     ("ab|ë", "i<C-t>x<C-w>y<Esc>", "  ab|yë"),
 ];
+
+#[test]
+fn a_new_tag_name_goes_to_the_other_tag_too() {
+    let run = |keys: &str| {
+        let mut ed = editor();
+        ed.command("setf html");
+        let id = ed.buf_id();
+        ed.set_text(id, &["<div a><div>x</div>".into(), "</div>".into()]);
+        ed.buf_mut().commit();
+        ed.set_cur(crate::text::pos(0, 1));
+        parse_keys(keys).into_iter().for_each(|k| ed.key(k));
+        ed.buf().text.lines.join("\n")
+    };
+    assert_eq!(run("cwmain<Esc>"), "<main a><div>x</div>\n</main>");
+    assert_eq!(run("cwmain<Esc>u"), "<div a><div>x</div>\n</div>");
+    assert_eq!(run("7lcwb<Esc>"), "<div a><b>x</b>\n</div>");
+    assert_eq!(run("jlcwb<Esc>"), "<b a><div>x</div>\n</b>");
+    assert_eq!(run("6li<lt>b<Esc>"), "<div a><b<div>x</div>\n</div>");
+}
+
+#[test]
+fn a_merge_conflict_ends_with_the_chosen_side() {
+    let run = |keys: &str| {
+        let mut ed = editor();
+        let id = ed.buf_id();
+        let text = "a\n<<<<<<< HEAD\nours\n||||||| 1\nbase\n=======\ntheirs\n>>>>>>> b\nz";
+        ed.set_text(id, &text.split('\n').map(String::from).collect::<Vec<_>>());
+        ed.buf_mut().unmerged = true;
+        parse_keys(keys).into_iter().for_each(|k| ed.key(k));
+        ed.buf().text.lines.join(" ")
+    };
+    assert_eq!(run("]x<leader>co"), "a ours z");
+    assert_eq!(run("]x<leader>ct"), "a theirs z");
+    assert_eq!(run("]x<leader>cb"), "a base z");
+    assert_eq!(run("]x<leader>ca"), "a ours theirs z");
+    assert_eq!(run("]x<leader>cn"), "a z");
+}
 
 #[test]
 fn keys_do_what_they_do_in_neovim() {

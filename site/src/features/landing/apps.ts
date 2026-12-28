@@ -341,12 +341,13 @@ export const APPS: DesktopApp[] = [
     job: "Code editor",
     group: "system",
     summary:
-      "A code editor for the terminal with Vim keys. Language servers, search, a file tree, git and formatting are built in, so there are no plugins to set up.",
+      "A code editor for the terminal with Vim keys. Language servers, search, a file tree, git, formatting and a shell are built in, so there are no plugins to set up.",
     facts: [
       ["Vim keys", "Motions, operators, macros, registers, text objects and :s work as in Neovim. Space shows the other keys while you wait."],
       ["Knows your code", "Completion, errors, definitions, references and rename from the language servers you already have."],
-      ["Git", "Change marks, blame, staging by hunk, side-by-side diffs and a commit graph."],
-      ["Fast", "The first screen shows in about 30 ms. A log with a million lines opens in 0.1 s."],
+      ["Git", "Change marks, blame, staging by hunk, side-by-side diffs, merge conflicts and a commit graph."],
+      ["Markdown", "A preview in your browser follows your typing and your cursor."],
+      ["Terminal", "Space t t opens a shell below your files. A program goes on while its window is hidden."],
     ],
     icon: nibIcon,
     shot: {

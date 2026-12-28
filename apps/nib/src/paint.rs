@@ -261,7 +261,7 @@ impl Editor {
         let pat = self.search.as_ref().filter(|_| self.highlight && preview.is_none());
         let strong = Style::fg(th.base).on(th.gold);
         if let Some(p) = pat {
-            let hits = p.all(&b.text, lines.start, lines.end.saturating_sub(1).min(b.text.last()));
+            let hits = p.all(&b.text, lines.start, lines.end);
             for (x, y) in hits {
                 let here = me && x <= w.cur && w.cur < y;
                 v.push((x, y, if here { strong } else { bg(th.blend(th.gold, 20)) }, false));
@@ -371,6 +371,9 @@ impl Editor {
         if self.wins[&id].side.is_some() && self.diff().is_some() {
             return self.draw_side(g, id);
         }
+        if self.terminal_live(id) {
+            return self.draw_terminal(g, id);
+        }
         let w = &self.wins[&id];
         let lines = w.top..(w.top + w.rect.h).min(self.bufs[&w.buf].text.len());
         let syn = self.syntax_rows(w.buf, lines.clone());
@@ -383,6 +386,7 @@ impl Editor {
         let hints = self.lsp.hints.get(&b.id).filter(|h| h.0 == b.version && self.settings.inlay_hints);
         let preview = self.cmdline.as_ref().and_then(|c| c.preview.as_ref()).filter(|p| p.buf == b.id);
         let visual = me && matches!(self.mode, Mode::Visual(_));
+        let conflicts = b.conflicts();
         let mut y = 0;
         let mut cursor = None;
         for n in lines.clone() {
@@ -403,6 +407,18 @@ impl Editor {
                 ..Line::default()
             };
             l.base = self.page();
+            if let Some(c) = conflicts.iter().find(|c| (c.start..=c.end).contains(&n)) {
+                let part = "otb".chars().find(|s| c.side(*s).is_some_and(|r| r.contains(&n)));
+                l.base = l.base.on(match part {
+                    Some('o') => th.blend(th.foam, 15),
+                    Some('t') => th.blend(th.iris, 15),
+                    Some(_) => th.blend(th.gold, 10),
+                    None => th.overlay,
+                });
+                if part.is_none() {
+                    l.spans.push((0..s.len(), Style::fg(th.subtle).with(BOLD)));
+                }
+            }
             if n == w.cur.line && !visual {
                 l.base = l.base.on(th.overlay);
             }

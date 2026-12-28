@@ -55,6 +55,7 @@ pub enum Move {
     Mark(char, bool),
     Hunk(bool),
     Diag(bool),
+    Conflict(bool),
     Changed(bool),
 }
 
@@ -161,6 +162,8 @@ pub enum Act {
     InlineDiff,
     StageHunk,
     ResetHunk,
+    /// Ends a merge conflict: `o` ours, `t` theirs, `b` the base, `a` ours and theirs, `n` nothing.
+    Take(char),
     DiffOpen,
     DiffFiles,
     History,
@@ -172,6 +175,7 @@ pub enum Act {
     WhyPage,
     WhyToggle,
     Database,
+    Terminal,
     Suspend,
     Fold(char),
     /// Visual mode.
@@ -274,6 +278,8 @@ const TABLE: &[(&str, &str, &str, Bind)] = &[
     ("nvo", "[c", "Git change before", Bind::Move(M::Hunk(false))),
     ("nvo", "]d", "Next diagnostic", Bind::Move(M::Diag(true))),
     ("nvo", "[d", "Diagnostic before", Bind::Move(M::Diag(false))),
+    ("nvo", "]x", "Next merge conflict", Bind::Move(M::Conflict(true))),
+    ("nvo", "[x", "Merge conflict before", Bind::Move(M::Conflict(false))),
     ("nvo", "]]", "Next section", Bind::Move(M::Changed(true))),
     ("nvo", "[[", "Section before", Bind::Move(M::Changed(false))),
 
@@ -458,6 +464,8 @@ const TABLE: &[(&str, &str, &str, Bind)] = &[
     ("n", "<leader>ds", "Symbols in this file", Do(A::Symbols)),
     ("n", "<leader>ws", "Symbols in the project", Do(A::WorkspaceSymbols)),
     ("n", "<leader>th", "Inlay hints on or off", Do(A::InlayHints)),
+    ("n", "<leader>tt", "Terminal", Do(A::Terminal)),
+    ("n", "<leader>tm", "Markdown preview", Do(A::Ex("MarkdownPreviewToggle"))),
     ("n", "<leader>S", "Database (sqlit)", Do(A::Database)),
     ("n", "gd", "Definition", Do(A::Definition)),
     ("n", "gD", "Declaration", Do(A::Declaration)),
@@ -480,6 +488,11 @@ const TABLE: &[(&str, &str, &str, Bind)] = &[
     ("n", "<leader>gi", "Diff in the text", Do(A::InlineDiff)),
     ("nv", "<leader>gs", "Stage the hunk", Do(A::StageHunk)),
     ("nv", "<leader>gr", "Reset the hunk", Do(A::ResetHunk)),
+    ("n", "<leader>co", "Take ours", Do(A::Take('o'))),
+    ("n", "<leader>ct", "Take theirs", Do(A::Take('t'))),
+    ("n", "<leader>cb", "Take the base", Do(A::Take('b'))),
+    ("n", "<leader>ca", "Take both sides", Do(A::Take('a'))),
+    ("n", "<leader>cn", "Take nothing", Do(A::Take('n'))),
     ("n", "<leader>gw", "Why this hunk", Do(A::Why)),
     ("n", "<leader>go", "All notes of the diff", Do(A::WhyList)),
     ("n", "<leader>ga", "Before and after page", Do(A::WhyPage)),
@@ -490,6 +503,7 @@ const TABLE: &[(&str, &str, &str, Bind)] = &[
 pub const GROUPS: &[(&str, &str)] = &[
     ("<leader>s", "Search"),
     ("<leader>g", "Git"),
+    ("<leader>c", "Merge conflict"),
     ("<leader>d", "Document"),
     ("<leader>w", "Workspace"),
     ("<leader>t", "Toggle"),

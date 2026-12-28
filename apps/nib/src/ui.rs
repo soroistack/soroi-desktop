@@ -41,6 +41,7 @@ impl Editor {
         let shape = match self.mode {
             Mode::Insert => Shape::Bar,
             Mode::Replace => Shape::Underline,
+            Mode::Terminal => self.terms.get(&self.buf_id()).map_or(Shape::Block, |t| t.cursor_shape()),
             _ if !self.pending.is_empty() => Shape::Underline,
             _ => Shape::Block,
         };
@@ -154,6 +155,7 @@ impl Editor {
             Mode::Normal => ("Normal", th.rose),
             Mode::Insert => ("Insert", th.foam),
             Mode::Replace => ("Replace", th.pine),
+            Mode::Terminal => ("Terminal", th.gold),
             Mode::Visual('v') => ("Visual", th.iris),
             Mode::Visual('V') => ("V-Line", th.iris),
             Mode::Visual(_) => ("V-Block", th.iris),
@@ -244,7 +246,7 @@ impl Editor {
         let b = self.buf();
         let key = (b.id, b.version, p.source.clone());
         if self.counted.as_ref().is_none_or(|c| c.0 != key) {
-            let hits: Vec<Pos> = p.all(&b.text, 0, b.text.last()).into_iter().map(|h| h.0).collect();
+            let hits: Vec<Pos> = p.all(&b.text, 0, b.text.len()).into_iter().map(|h| h.0).collect();
             self.counted = Some((key, hits));
         }
         let hits = &self.counted.as_ref()?.1;

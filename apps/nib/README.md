@@ -11,12 +11,15 @@ formatting are built in, so there are no plugins to pick, update or repair.
   symbols. Nib finds the servers in the project, in Mason's folder and in `PATH`, and never
   downloads one.
 - **Search**: files, text, symbols, keys and open files in one picker with a preview.
-- **Git**: change marks, blame after the line, staging by hunk, side-by-side diffs, file history and
-  a commit graph.
+- **Git**: change marks, blame after the line, staging by hunk, side-by-side diffs, merge conflicts,
+  file history and a commit graph.
+- **Terminal**: a shell below your files, or any command in a window with `:terminal`.
+- **Markdown preview**: the page in your browser follows your typing and your cursor.
 - **Format on save** with the project's own formatter: prettier, oxfmt, Pint, black or stylua, else
   the language server.
 - **Sessions**: `nib` in a folder opens the files you had there last time. Undo survives a restart.
-- **Fast**: the first screen shows in about 30 ms, and a file with a million lines opens in 0.1 s.
+- **Fast**: the text of a file shows in 3 ms and its colours in 70 ms. Our Neovim with plugins needs
+  230 ms.
 
 ## Install
 
@@ -43,13 +46,16 @@ Space is the leader key. Press it and wait: Nib shows what comes next. `:help` l
 | `Space s f`            | Search files                                 |
 | `Space s g`            | Search text in the project                   |
 | `Space Space`          | Open files                                   |
-| `\\`                    | File tree: `a` new, `r` rename, `d` trash    |
+| `\`                    | File tree: `a` new, `r` rename, `d` trash    |
 | `gd` `grr` `grn` `gra` | Definition, references, rename, code actions |
 | `K`                    | Documentation                                |
 | `]c` `[c`              | Next and last change                         |
 | `Space g v`            | Diff of the project                          |
 | `Space g s`            | Stage the hunk                               |
 | `Space g l`            | Commit graph                                 |
+| `Space c o` `Space c t` | Keep our side or theirs of a merge conflict |
+| `Space t t`            | Terminal                                     |
+| `Space t m`            | Markdown preview                             |
 | `sa` `sd` `sr`         | Add, delete and replace surroundings         |
 
 ## Settings

@@ -27,6 +27,15 @@ pub struct Item {
     pub docs: Option<String>,
 }
 
+impl Item {
+    /// What stands in the text while the item is selected. A snippet shows only its first word.
+    fn word(&self) -> &str {
+        let s = self.insert.lines().next().unwrap_or("");
+        let s = if self.snippet { s.split(['(', '{', '[', '<', '$', ' ']).next().unwrap_or("") } else { s };
+        if s.is_empty() { &self.label } else { s }
+    }
+}
+
 pub struct Completion {
     pub items: Vec<Item>,
     /// The items that fit, best first.
@@ -38,6 +47,8 @@ pub struct Completion {
     /// Servers that want to be asked again with every character.
     partial: Vec<usize>,
     pub scroll: usize,
+    /// `C-n` put the selected word into the text: where it starts and what stood there before.
+    walked: Option<(Pos, String)>,
 }
 
 pub struct Snippet {
@@ -125,12 +136,14 @@ impl Editor {
         if down || up {
             c.at = (c.at + if down { 1 } else { n - 1 }) % n;
             c.scroll = 0;
+            self.walk_item();
             self.ask_docs();
         } else if k.is_ctrl('f') {
             c.scroll += 4;
         } else if k.is_ctrl('b') {
             c.scroll = c.scroll.saturating_sub(4);
         } else if k.is_ctrl('e') {
+            self.unwalk();
             self.completion = None;
             self.complete_token += 1;
         } else if k.is_ctrl('y') {
@@ -139,6 +152,34 @@ impl Editor {
             return self.snippet_type(k);
         }
         true
+    }
+
+    /// Puts the word of the selected item into the text, so typing can go on after it.
+    fn walk_item(&mut self) {
+        self.unwalk();
+        let (id, p) = (self.buf_id(), self.cur());
+        let Some(c) = &self.completion else { return };
+        let it = &c.items[c.shown[c.at]];
+        let from = pos(p.line, it.from.min(p.col));
+        let new = it.word().to_string();
+        let old = self.line()[from.col..p.col].to_string();
+        self.rewrite_input(vec![Input::Erase(old.chars().count()), Input::Text(new.clone())]);
+        let e = self.edit(id, from, p, &new);
+        self.set_cur(e);
+        if let Some(c) = &mut self.completion {
+            c.walked = Some((from, old));
+        }
+    }
+
+    /// Brings back what was typed before `C-n`.
+    fn unwalk(&mut self) {
+        let Some((from, old)) = self.completion.as_mut().and_then(|c| c.walked.take()) else { return };
+        let (id, p) = (self.buf_id(), self.cur());
+        let n = self.line()[from.col..p.col].chars().count();
+        // The empty text stands for the key, which the next rewrite takes out again.
+        self.rewrite_input(vec![Input::Erase(n), Input::Text(old.clone()), Input::Text(String::new())]);
+        let e = self.edit(id, from, p, &old);
+        self.set_cur(e);
     }
 
     pub fn complete_typed(&mut self, c: char) {
@@ -163,6 +204,9 @@ impl Editor {
             self.complete_token += 1;
             return;
         }
+        if let Some(c) = &mut self.completion {
+            c.walked = None;
+        }
         match &self.completion {
             Some(x) if x.start.line == self.cur().line => {
                 let again = x.partial.clone();
@@ -179,8 +223,9 @@ impl Editor {
     }
 
     pub fn complete_erased(&mut self) {
-        let Some(c) = &self.completion else { return };
         let p = self.cur();
+        let Some(c) = &mut self.completion else { return };
+        c.walked = None;
         if p.line != c.start.line || p.col <= c.start.col {
             self.completion = None;
             self.complete_token += 1;
@@ -201,6 +246,7 @@ impl Editor {
             start,
             partial: Vec::new(),
             scroll: 0,
+            walked: None,
         });
         self.add_paths();
         let clients = self.clients_for(id, "completionProvider");
@@ -428,6 +474,7 @@ impl Editor {
     }
 
     fn accept(&mut self) {
+        self.unwalk();
         self.complete_token += 1;
         let Some(mut c) = self.completion.take() else { return };
         let Some(i) = c.shown.get(c.at).copied() else { return };

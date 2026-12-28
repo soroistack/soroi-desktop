@@ -263,6 +263,20 @@ impl Undo {
         g.edits.push(e);
     }
 
+    /// The line `n` before the open group. `None` when line breaks changed.
+    pub fn line_before(&self, n: usize, now: &str) -> Option<String> {
+        let mut s = now.to_string();
+        for e in self.open.as_ref()?.edits.iter().rev() {
+            if e.old.contains('\n') || e.new.contains('\n') {
+                return None;
+            }
+            if e.start.line == n {
+                s.replace_range(e.start.col..e.new_end.col, &e.old);
+            }
+        }
+        Some(s)
+    }
+
     /// Closes the group. Gives true when it holds a change.
     pub fn commit(&mut self) -> bool {
         match self.open.take() {

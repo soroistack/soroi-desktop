@@ -12,6 +12,39 @@ pub struct Pattern {
     multi: bool,
 }
 
+/// Where in a match the cursor goes: the `e+1` of `/x/e+1`.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Offset {
+    Lines(i64),
+    Start(i64),
+    End(i64),
+}
+
+/// Splits `x/e+1`. Text after the slash that is no offset stays in the pattern, so `/src/app` finds that text.
+pub fn split_offset(s: &str, slash: char) -> (&str, Option<Offset>) {
+    let mut skip = false;
+    let at = s.char_indices().find(|(_, c)| {
+        let hit = *c == slash && !skip;
+        skip = *c == '\\' && !skip;
+        hit
+    });
+    let Some((i, _)) = at else { return (s, None) };
+    let rest = &s[i + 1..];
+    let (make, n): (fn(i64) -> Offset, &str) = match rest.chars().next() {
+        None => return (&s[..i], None),
+        Some('e') => (Offset::End, &rest[1..]),
+        Some('s' | 'b') => (Offset::Start, &rest[1..]),
+        Some(_) => (Offset::Lines, rest),
+    };
+    let n = match n {
+        "" => Some(0),
+        "+" => Some(1),
+        "-" => Some(-1),
+        n => n.parse().ok().filter(|n: &i64| n.abs() < 100_000),
+    };
+    n.map_or((s, None), |n| (&s[..i], Some(make(n))))
+}
+
 /// Translates a Vim pattern. `smart` is false for `*`, which ignores case always.
 pub fn compile(p: &str, smart: bool) -> Result<Pattern, String> {
     let (body, multi, case) = translate(p)?;
@@ -400,6 +433,15 @@ mod tests {
         assert_eq!(hits("$5", "a$5"), [(1, 3)]);
         assert_eq!(hits("[", "a[1"), [(1, 2)]);
         assert_eq!(hits(&literal("a.b*[c]"), "axb a.b*[c]"), [(4, 11)]);
+    }
+
+    #[test]
+    fn an_offset_is_no_part_of_the_pattern() {
+        assert_eq!(split_offset("x/e+1", '/'), ("x", Some(Offset::End(1))));
+        assert_eq!(split_offset("x/-", '/'), ("x", Some(Offset::Lines(-1))));
+        assert_eq!(split_offset("/", '/'), ("", None));
+        assert_eq!(split_offset("a\\/e", '/'), ("a\\/e", None));
+        assert_eq!(split_offset("src/app", '/'), ("src/app", None));
     }
 
     #[test]

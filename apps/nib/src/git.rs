@@ -25,6 +25,45 @@ pub fn diff(old: &[String], new: &[String]) -> Vec<Hunk> {
     d.hunks().map(|h| Hunk { old: r(h.before), new: r(h.after) }).collect()
 }
 
+/// A merge conflict in a file, by the lines of its markers.
+#[derive(Debug, PartialEq)]
+pub struct Conflict {
+    pub start: usize,
+    pub base: Option<usize>,
+    pub middle: usize,
+    pub end: usize,
+}
+
+impl Conflict {
+    /// The lines of a side: `o` ours, `t` theirs, `b` the base.
+    pub fn side(&self, c: char) -> Option<Range<usize>> {
+        match c {
+            'o' => Some(self.start + 1..self.base.unwrap_or(self.middle)),
+            't' => Some(self.middle + 1..self.end),
+            _ => self.base.map(|b| b + 1..self.middle),
+        }
+    }
+}
+
+pub fn conflicts(lines: &[String]) -> Vec<Conflict> {
+    let mut out = Vec::new();
+    let (mut start, mut base, mut middle) = (None, None, None);
+    for (i, s) in lines.iter().enumerate() {
+        if s.starts_with("<<<<<<< ") {
+            (start, base, middle) = (Some(i), None, None);
+        } else if s.starts_with("||||||| ") && start.is_some() && middle.is_none() {
+            base = Some(i);
+        } else if s == "=======" && start.is_some() && middle.is_none() {
+            middle = Some(i);
+        } else if s.starts_with(">>>>>>> ")
+            && let (Some(start), Some(middle)) = (start.take(), middle)
+        {
+            out.push(Conflict { start, base, middle, end: i });
+        }
+    }
+    out
+}
+
 /// The part that differs in two versions of a line, as byte ranges.
 pub fn inner(a: &str, b: &str) -> (Range<usize>, Range<usize>) {
     let head: usize = a.chars().zip(b.chars()).take_while(|(x, y)| x == y).map(|(x, _)| x.len_utf8()).sum();

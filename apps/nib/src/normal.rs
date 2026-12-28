@@ -9,6 +9,7 @@ use crate::motion::{self, Reach};
 use crate::object::{self, Object};
 use crate::ops::Span;
 use crate::register::{Reg, Shape};
+use crate::search::Offset;
 use crate::text::{Pos, first_nonblank, indent_of, last_col, next_col, pos, prev_col, to_vis, word_at};
 
 impl Editor {
@@ -84,6 +85,7 @@ impl Editor {
                 | Act::AddLine(_)
                 | Act::StageHunk
                 | Act::ResetHunk
+                | Act::Take(_)
                 | Act::BlockInsert(_) => true,
                 Act::VisualPut => visual,
                 _ => false,
@@ -112,6 +114,7 @@ impl Editor {
                 | Typed(_)
                 | Mark(..)
                 | Diag(_)
+                | Conflict(_)
                 | Changed(_)
         )
     }
@@ -337,16 +340,16 @@ impl Editor {
             }
             SearchNext(same) => {
                 let fwd = self.search_fwd == same;
-                (self.search_from(p, fwd, n)?, Exclusive)
+                (self.search_from(p, fwd, n)?, self.search_reach())
             }
-            Typed(fwd) => (self.search_from(p, fwd, n)?, Exclusive),
+            Typed(fwd) => (self.search_from(p, fwd, n)?, self.search_reach()),
             Star(fwd, whole) => {
                 let (a, b) = word_at(s, p.col)?;
                 let word = crate::search::literal(&s[a..b]);
                 let pat = if whole { format!("\\<{word}\\>") } else { word };
                 self.remember('/', &pat);
                 self.search = crate::search::compile(&pat, false).ok();
-                (self.search_fwd, self.highlight) = (fwd, true);
+                (self.search_fwd, self.highlight, self.search_offset) = (fwd, true, None);
                 (self.search_from(pos(p.line, a), fwd, n)?, Exclusive)
             }
             Mark(c, line) => {
@@ -364,6 +367,19 @@ impl Editor {
                 if line { (motion::line_start(t, q.line), Line) } else { (q, Exclusive) }
             }
             Hunk(fwd) => (self.next_hunk(fwd, n)?, Line),
+            Conflict(fwd) => {
+                let v = self.buf().conflicts();
+                let hit = if fwd {
+                    v.iter().find(|c| c.start > p.line).or(v.first())
+                } else {
+                    v.iter().rev().find(|c| c.start < p.line).or(v.last())
+                };
+                let Some(line) = hit.map(|c| c.start) else {
+                    self.say("No merge conflicts in this file");
+                    return None;
+                };
+                (pos(line, 0), Line)
+            }
             Diag(fwd) => {
                 let mut v: Vec<Pos> = self.buf().diagnostics().map(|d| d.start).collect();
                 v.sort();
@@ -437,6 +453,31 @@ impl Editor {
         Some(pos(line, crate::text::from_vis(t.line(line), vis, tab).min(last_col(t.line(line)))))
     }
 
+    fn search_reach(&self) -> Reach {
+        match self.search_offset {
+            Some(Offset::Lines(_)) => Reach::Line,
+            Some(Offset::End(_)) => Reach::Inclusive,
+            _ => Reach::Exclusive,
+        }
+    }
+
+    /// The place of the search offset in a match.
+    fn in_match(&self, a: Pos, b: Pos) -> Pos {
+        let t = &self.buf().text;
+        let (mut p, by) = match self.search_offset {
+            None => return a,
+            Some(Offset::Lines(n)) => return pos(a.line.saturating_add_signed(n as isize).min(t.last()), 0),
+            Some(Offset::Start(n)) => (a, n),
+            Some(Offset::End(n)) if b.col == 0 && b.line > a.line => (pos(b.line - 1, last_col(t.line(b.line - 1))), n),
+            Some(Offset::End(n)) => (pos(b.line, prev_col(t.line(b.line), b.col)), n),
+        };
+        let s = t.line(p.line);
+        for _ in 0..by.unsigned_abs().min(s.len() as u64) {
+            p.col = if by > 0 { next_col(s, p.col).min(last_col(s)) } else { prev_col(s, p.col) };
+        }
+        p
+    }
+
     pub fn search_from(&mut self, p: Pos, fwd: bool, n: usize) -> Option<Pos> {
         let Some(pat) = self.search.clone() else {
             self.error("No search yet".into());
@@ -446,15 +487,33 @@ impl Editor {
         let mut at = p;
         let mut around = false;
         for _ in 0..n {
-            match pat.next(&self.buf().text, at, fwd) {
-                Some((a, _, w)) => {
-                    at = a;
-                    around |= w;
+            let mut from = at;
+            if matches!(self.search_offset, Some(Offset::Start(_) | Offset::End(_))) {
+                // The cursor can stand before the place in a match that starts left of it.
+                let hits = pat.all(&self.buf().text, at.line, at.line + 1).into_iter().map(|h| self.in_match(h.0, h.1));
+                let near = if fwd { hits.into_iter().find(|q| *q > at) } else { hits.rev().find(|q| *q < at) };
+                if let Some(q) = near {
+                    at = q;
+                    continue;
                 }
-                None => {
+            }
+            loop {
+                let Some((a, b, w)) = pat.next(&self.buf().text, from, fwd) else {
                     self.error(format!("Not found: {}", pat.source));
                     return None;
+                };
+                around |= w;
+                let to = self.in_match(a, b);
+                let gone = match self.search_offset {
+                    Some(Offset::Lines(_)) => to.line.cmp(&at.line),
+                    _ => to.cmp(&at),
+                };
+                // With an offset the cursor can stand on the place of this match already.
+                if w || self.search_offset.is_none() || gone.is_gt() == fwd && gone.is_ne() {
+                    at = to;
+                    break;
                 }
+                from = a;
             }
         }
         if around {
@@ -618,6 +677,7 @@ impl Editor {
                 | Act::BlockInsert(_)
                 | Act::VisualPut
                 | Act::ResetHunk
+                | Act::Take(_)
         );
         if changes && !self.editable() {
             self.drop_capture();
@@ -863,6 +923,7 @@ impl Editor {
             Act::Tree => self.toggle_tree(),
             Act::SurroundDelete(c) => self.surround_change(c, None),
             Act::SurroundReplace(a, b) => self.surround_change(a, Some(b)),
+            Act::Take(side) => self.take_side(side),
             Act::AddLine(below) => {
                 let id = self.buf_id();
                 let new = "\n".repeat(n);
@@ -890,6 +951,7 @@ impl Editor {
             Act::CodeAction => self.lsp_code_action(),
             Act::Symbols => self.lsp_symbols(false),
             Act::WorkspaceSymbols => self.pick("workspace symbols"),
+            Act::Terminal => self.toggle_terminal(),
             Act::InlayHints => {
                 self.settings.inlay_hints = !self.settings.inlay_hints;
                 self.lsp.hints.clear();
@@ -1195,6 +1257,10 @@ fn number_at(s: &str, col: usize, by: i64, from_here: bool) -> Option<(usize, us
 
 /// Opens a link or a file with the program the desktop uses for it.
 pub fn open_outside(what: &str) {
+    // A test must not open windows on the screen of the person who runs it.
+    if cfg!(test) {
+        return;
+    }
     let cmd = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
     let null = std::process::Stdio::null;
     if let Ok(mut c) = std::process::Command::new(cmd).arg(what).stdin(null()).stdout(null()).stderr(null()).spawn() {

@@ -424,6 +424,15 @@ fn tag_pairs(t: &Text, line: usize) -> Vec<Pair> {
     out
 }
 
+/// The tag that belongs to the one at a place, both given by their `<`.
+pub fn other_tag(t: &Text, a: Pos) -> Option<Pos> {
+    tag_pairs(t, a.line).into_iter().find_map(|(outer, inner)| match a {
+        a if a == outer.a => Some(inner.b),
+        a if a == inner.b => Some(outer.a),
+        _ => None,
+    })
+}
+
 fn tags(t: &Text, p: Pos, count: usize) -> Option<Pair> {
     let mut v = tag_pairs(t, p.line);
     v.retain(|(o, _)| o.a <= p && p < o.b);

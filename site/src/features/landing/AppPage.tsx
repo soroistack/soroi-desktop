@@ -6,6 +6,7 @@ import { AppJob } from "./AppJob";
 import { buttonClasses } from "./button-classes";
 import { FactList } from "./FactList";
 import { MORE_SHOTS } from "./more-shots";
+import { NibSpeed } from "./NibSpeed";
 import { RoveTest } from "./RoveTest";
 import { Section } from "./Section";
 import { Shot } from "./Shot";
@@ -50,6 +51,7 @@ export function AppPage({ app }: { app: DesktopApp }) {
         <FactList facts={app.facts} />
       </Section>
       {app.id === "rove" && <RoveTest />}
+      {app.id === "nib" && <NibSpeed />}
       {more.length > 0 && (
         <section aria-label="Screenshots" className={`grid grid-cols-1 items-center gap-8 ${more.length > 1 ? "md:grid-cols-2" : ""}`}>
           {more.map((shot) => (

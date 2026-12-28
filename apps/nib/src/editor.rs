@@ -46,6 +46,8 @@ pub enum Mode {
     Visual(char),
     Command,
     Pick,
+    /// The keys go to the program in the window.
+    Terminal,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -88,6 +90,8 @@ pub struct Editor {
     pub last_tab: usize,
     pub mode: Mode,
     pub anchor: Pos,
+    /// The file the selection is in.
+    selected_in: Option<BufId>,
     /// `$` in a block selection: every line to its end.
     pub block_end: bool,
     /// The width of the block that `.` works on again.
@@ -97,6 +101,7 @@ pub struct Editor {
     pub regs: Registers,
     pub search: Option<Pattern>,
     pub search_fwd: bool,
+    pub search_offset: Option<crate::search::Offset>,
     pub highlight: bool,
     pub last_find: Option<(char, bool, bool)>,
     pub last_sub: Option<(String, String, String)>,
@@ -143,6 +148,12 @@ pub struct Editor {
     pub exit_code: i32,
     /// A program that takes over the terminal next.
     pub run: Option<(Vec<String>, PathBuf)>,
+    pub preview: Option<crate::preview::Preview>,
+    pub terms: HashMap<BufId, crate::shell::Terminal>,
+    /// The terminal whose buffer holds a copy of its text, for normal mode.
+    pub term_copy: Option<BufId>,
+    /// Where the mouse button went down in a terminal.
+    pub term_press: Option<(usize, usize)>,
     pub suspend: bool,
     pub last_check: Instant,
     pub drag: bool,
@@ -180,6 +191,7 @@ impl Editor {
             last_tab: 0,
             mode: Mode::Normal,
             anchor: Pos::default(),
+            selected_in: None,
             block_end: false,
             block_width: None,
             pending: Vec::new(),
@@ -187,6 +199,7 @@ impl Editor {
             regs: Registers::default(),
             search: None,
             search_fwd: true,
+            search_offset: None,
             highlight: false,
             last_find: None,
             last_sub: None,
@@ -227,6 +240,10 @@ impl Editor {
             quit: false,
             exit_code: 0,
             run: None,
+            preview: None,
+            terms: HashMap::new(),
+            term_copy: None,
+            term_press: None,
             suspend: false,
             last_check: now,
             drag: false,
@@ -337,6 +354,10 @@ impl Editor {
                 self.bufs.insert(id, b);
                 self.start_syntax(id);
                 self.refresh_base(id);
+                let n = self.bufs[&id].conflicts().len();
+                if n > 0 {
+                    self.say(format!("Merge conflicts: {n}. ]x goes to the next, <Space>c ends one"));
+                }
                 Some(id)
             }
             Err(e) => {
@@ -403,7 +424,7 @@ impl Editor {
         let shown = self.wins.values().any(|w| w.buf == id);
         let empty = self.bufs.get(&id).is_some_and(|b| b.is_file() && b.path.is_none() && !b.modified());
         let panel = self.bufs.get(&id).is_some_and(|b| !b.is_file());
-        if !shown && (empty || panel) {
+        if !shown && (empty || panel) && !self.runs(id) {
             self.bufs.remove(&id);
             for w in self.wins.values_mut() {
                 w.alt = w.alt.filter(|a| *a != id);
@@ -413,12 +434,22 @@ impl Editor {
         }
     }
 
+    /// The buffer holds a terminal that goes on without a window.
+    pub fn runs(&self, id: BufId) -> bool {
+        self.terms.get(&id).is_some_and(|t| !t.done)
+    }
+
     pub fn close_buffer(&mut self, id: BufId, force: bool) -> bool {
+        if !force && self.terms.get(&id).is_some_and(|t| t.busy()) {
+            self.error("A program runs in this terminal. :bd! stops it".into());
+            return false;
+        }
         if !force && self.bufs.get(&id).is_some_and(|b| b.modified()) {
             self.error("The file has unsaved changes. Use :w first, or add !".into());
             return false;
         }
-        let next = self.next_file(id, true).filter(|n| *n != id);
+        let last = || self.bufs.values().filter(|b| b.is_file() && b.id != id).max_by_key(|b| b.used).map(|b| b.id);
+        let next = self.next_file(id, true).filter(|n| *n != id).or_else(last);
         let shown: Vec<WinId> = self.wins.values().filter(|w| w.buf == id).map(|w| w.id).collect();
         let next = match next {
             _ if shown.is_empty() => 0,
@@ -705,6 +736,19 @@ impl Editor {
 
     /// Puts every cursor on a place that exists.
     pub fn fix_cursors(&mut self) {
+        let id = self.buf_id();
+        match self.mode {
+            // A selection ends when another file comes to its window.
+            Mode::Visual(_) if self.selected_in.is_some_and(|b| b != id) => self.mode = Mode::Normal,
+            Mode::Visual(_) => {
+                self.selected_in = Some(id);
+                self.anchor = self.buf().text.clamp(self.anchor);
+            }
+            _ => {}
+        }
+        if matches!(self.mode, Mode::Normal | Mode::Insert | Mode::Replace) {
+            self.selected_in = None;
+        }
         let inserting = matches!(self.mode, Mode::Insert | Mode::Replace);
         let me = self.win_id();
         for w in self.wins.values_mut() {
@@ -768,6 +812,7 @@ impl Editor {
         match (was, i) {
             (Mode::Command, i) => self.command_input(i),
             (Mode::Pick, i) => self.picker_input(i),
+            (Mode::Terminal, i) => self.terminal_input(i),
             (Mode::Insert | Mode::Replace, i) => self.insert_input(i),
             (_, Input::Key(k)) => self.normal_key(k),
             (_, Input::Text(t)) => self.paste_text(&t),
@@ -923,6 +968,9 @@ impl Editor {
         if self.blame_due() {
             due(self.idle_since + Duration::from_millis(400));
         }
+        if let Some(t) = self.escape_due() {
+            due(t);
+        }
         if self.lsp.busy() {
             due(Instant::now() + Duration::from_millis(100));
         }
@@ -938,6 +986,7 @@ impl Editor {
     /// Work that waits for time to pass.
     pub fn tick(&mut self) {
         let now = Instant::now();
+        self.send_escapes();
         if !self.pending.is_empty() && now >= self.pending_since + Duration::from_millis(crate::ui::KEY_HELP_MS) {
             self.dirty = true;
         }
@@ -966,6 +1015,8 @@ impl Editor {
 
     /// Brings highlights, git signs and language servers up to date before a draw.
     pub fn settle(&mut self) {
+        self.settle_terminals();
+        self.fix_cursors();
         let shown: Vec<BufId> = self.wins.values().map(|w| w.buf).collect();
         for id in shown {
             let Some(b) = self.bufs.get_mut(&id) else { continue };
@@ -984,6 +1035,7 @@ impl Editor {
             }
         }
         self.settle_diff();
+        self.settle_preview();
         self.lsp_flush();
     }
 

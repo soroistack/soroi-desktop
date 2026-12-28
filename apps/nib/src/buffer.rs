@@ -23,6 +23,7 @@ pub enum Role {
     DiffFiles,
     Graph,
     List,
+    Terminal,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -82,6 +83,8 @@ pub struct Buffer {
     pub disk: Option<Stamp>,
     /// Set when the file changed on disk while the buffer has other changes.
     pub conflict: bool,
+    /// The file had merge conflicts when it was read.
+    pub unmerged: bool,
     pub diags: HashMap<usize, Vec<Diag>>,
     /// The text in the git index.
     pub base: Option<Arc<Vec<String>>>,
@@ -123,6 +126,7 @@ impl Buffer {
             readonly: role != Role::File,
             disk: None,
             conflict: false,
+            unmerged: false,
             diags: HashMap::new(),
             base: None,
             hunks: Vec::new(),
@@ -164,6 +168,7 @@ impl Buffer {
             self.latin1 = true;
             e.into_bytes().iter().map(|b| *b as char).collect()
         });
+        self.unmerged = s.lines().any(|l| l.starts_with("<<<<<<< "));
         self.crlf = s.split_inclusive('\n').take(20).any(|l| l.ends_with("\r\n"));
         self.text = if self.crlf { Text::new(&s.replace("\r\n", "\n")) } else { Text::new(&s) };
     }
@@ -212,6 +217,10 @@ impl Buffer {
             None if self.title.is_empty() => "[No Name]".into(),
             None => self.title.clone(),
         }
+    }
+
+    pub fn conflicts(&self) -> Vec<crate::git::Conflict> {
+        if self.unmerged { crate::git::conflicts(&self.text.lines) } else { Vec::new() }
     }
 
     pub fn is_file(&self) -> bool {
@@ -365,6 +374,7 @@ impl Buffer {
         self.disk = stamp(&path);
         self.crlf = fresh.crlf;
         self.latin1 = fresh.latin1;
+        self.unmerged = fresh.unmerged;
         self.conflict = false;
         self.undo.commit();
         let edits = self.become_text(&fresh.text.lines);

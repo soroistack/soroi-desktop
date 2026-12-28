@@ -308,10 +308,45 @@ impl Editor {
         self.set_cur(pos(p.line, col));
         self.mode = Mode::Normal;
         self.snippet = None;
+        self.rename_tag();
         self.commit();
         if self.replaying == 0 {
             self.autosave(id);
         }
+    }
+
+    /// Gives the other tag of a pair the same name, when the insert changed only the name of one.
+    fn rename_tag(&mut self) {
+        let p = self.cur();
+        let b = self.buf();
+        let new = self.line();
+        let Some(at) = new[..next_col(new, p.col)].rfind('<').filter(|_| markup(b.kind.name)) else { return };
+        let Some(old) = b.undo.line_before(p.line, new).filter(|o| o != new && o.len() > at) else { return };
+        let name = |s: &str| -> (usize, String) {
+            let from = at + 1 + s[at + 1..].starts_with('/') as usize;
+            (from, s[from..].chars().take_while(|c| c.is_alphanumeric() || "-_.:".contains(*c)).collect())
+        };
+        if !old.is_char_boundary(at) || !old[at..].starts_with('<') {
+            return;
+        }
+        let ((from, was), (to, now)) = (name(&old), name(new));
+        let only = old[..from] == new[..to] && old[from + was.len()..] == new[to + now.len()..];
+        if was == now || !only || (now.is_empty() && !new[to..].starts_with('>')) {
+            return;
+        }
+        let (id, a, now_line) = (b.id, pos(p.line, at), new.to_string());
+        // The pair fits only in the text before the change.
+        self.buf_mut().text.lines[p.line] = old;
+        let other = object::other_tag(&self.buf().text, a);
+        self.buf_mut().text.lines[p.line] = now_line;
+        let Some(mut q) = other else { return };
+        if q.line == p.line && q.col > at {
+            q.col = q.col + now.len() - was.len();
+        }
+        q.col += 1 + self.buf().text.line(q.line)[q.col + 1..].starts_with('/') as usize;
+        let end = pos(q.line, q.col + was.len());
+        let e = self.edit(id, q, end, &now);
+        self.set_cur(p.shift(q, end, e));
     }
 
     fn fill_block(&mut self, b: &Block, new: &str) {

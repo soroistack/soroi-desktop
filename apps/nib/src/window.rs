@@ -301,7 +301,7 @@ impl Editor {
     fn forget_panel(&mut self, buf: Option<BufId>) {
         let Some(b) = buf else { return };
         let shown = self.wins.values().any(|w| w.buf == b);
-        if !shown && self.bufs.get(&b).is_some_and(|b| !b.is_file()) {
+        if !shown && !self.runs(b) && self.bufs.get(&b).is_some_and(|b| !b.is_file()) {
             self.bufs.remove(&b);
         }
     }

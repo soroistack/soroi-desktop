@@ -852,6 +852,31 @@ impl Editor {
 
     // ---- hunks
 
+    /// Replaces the merge conflict under the cursor with one of its sides.
+    pub fn take_side(&mut self, side: char) {
+        let line = self.cur().line;
+        let all = self.buf().conflicts();
+        let Some(c) = all.iter().find(|c| (c.start..=c.end).contains(&line)) else {
+            return self.say("The cursor is in no merge conflict. ]x goes to the next one");
+        };
+        let parts = match side {
+            'a' => vec![c.side('o'), c.side('t')],
+            'n' => vec![],
+            s => vec![c.side(s)],
+        };
+        if parts.contains(&None) {
+            return self.say("This conflict does not show the base. Set merge.conflictStyle to diff3 in git for that");
+        }
+        let t = &self.buf().text;
+        let new: Vec<String> = parts.into_iter().flatten().flat_map(|r| t.lines[r].to_vec()).collect();
+        self.set_lines(c.start, c.end, &new);
+        self.set_cur(crate::motion::line_start(&self.buf().text, c.start.min(self.buf().text.last())));
+        self.say(match all.len() - 1 {
+            0 => "No merge conflicts left".to_string(),
+            n => format!("{n} merge conflicts left"),
+        });
+    }
+
     pub fn next_hunk(&mut self, fwd: bool, n: usize) -> Option<Pos> {
         let line = self.cur().line;
         if self.buf().role == Role::Tree {

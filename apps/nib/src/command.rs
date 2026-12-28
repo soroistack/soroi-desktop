@@ -127,6 +127,10 @@ pub const CMDS: &[(&str, &str, &str)] = &[
     ("DiffviewFileHistory", "DiffviewFileHistory", "Commits of the repository, or of a file with %"),
     ("DiffviewClose", "DiffviewClose", "Close the diff"),
     ("GitGraph", "GitGraph", "Git graph"),
+    ("MarkdownPreview", "MarkdownPreview", "Show the Markdown file in the browser"),
+    ("MarkdownPreviewStop", "MarkdownPreviewStop", "End the preview"),
+    ("MarkdownPreviewToggle", "MarkdownPreviewToggle", "Start or end the preview"),
+    ("ter", "terminal", "Open a shell in this window, or run a command in it"),
 ];
 
 /// Commands that take a file name.
@@ -285,7 +289,8 @@ impl Editor {
             let old = l.old.clone();
             self.set_cur(from.1);
             self.win_mut().top = from.2;
-            match search::compile(&text, true).ok().filter(|_| !text.is_empty()) {
+            let text = search::split_offset(&text, kind).0;
+            match search::compile(text, true).ok().filter(|_| !text.is_empty()) {
                 Some(p) => {
                     let hit = p.next(&self.buf().text, from.1, kind == '/');
                     (self.search, self.highlight) = (Some(p), true);
@@ -345,9 +350,13 @@ impl Editor {
                 self.win_mut().top = l.from.2;
                 self.search_fwd = fwd;
                 self.search = l.old.0;
+                let (text, offset) = search::split_offset(&l.text, l.kind);
                 if !l.text.is_empty() {
-                    self.remember('/', &l.text);
-                    match search::compile(&l.text, true) {
+                    self.search_offset = offset;
+                }
+                if !text.is_empty() {
+                    self.remember('/', text);
+                    match search::compile(text, true) {
                         Ok(p) => self.search = Some(p),
                         Err(e) => {
                             self.drop_capture();
@@ -646,6 +655,7 @@ impl Editor {
                 self.quit_window(bang)?;
             }
             "wqall" | "xall" => {
+                self.terminals_rest(bang)?;
                 if self.save_all() {
                     self.quit = true;
                 }
@@ -658,7 +668,10 @@ impl Editor {
                         self.show(b);
                         return Err(format!("{n} has unsaved changes. Use :wqa to save all, or :qa!"));
                     }
-                    None => self.quit = true,
+                    None => {
+                        self.terminals_rest(bang)?;
+                        self.quit = true;
+                    }
                 }
             }
             "edit" if args.is_empty() => {
@@ -965,6 +978,10 @@ impl Editor {
                 }
             }
             "GitGraph" => self.open_graph(),
+            "MarkdownPreview" => self.open_preview(),
+            "MarkdownPreviewStop" => self.stop_preview(),
+            "MarkdownPreviewToggle" => self.toggle_preview(),
+            "terminal" => self.open_terminal((!args.is_empty()).then(|| args.to_string()), false),
             _ => {}
         }
         Ok(())
@@ -1380,6 +1397,14 @@ impl Editor {
         ids.into_iter().filter(|id| !self.save_now(*id, false)).count() == 0
     }
 
+    /// An error while a program runs in a terminal, because quitting stops it.
+    fn terminals_rest(&self, force: bool) -> Result<(), String> {
+        match self.busy_terminal().filter(|_| !force) {
+            Some(name) => Err(format!("{name} runs in a terminal. :qa! stops it")),
+            None => Ok(()),
+        }
+    }
+
     fn quit_window(&mut self, force: bool) -> Result<(), String> {
         let (w, id) = (self.win_id(), self.buf_id());
         let shown = self.wins.values().filter(|x| x.buf == id).count();
@@ -1396,6 +1421,9 @@ impl Editor {
             let name = self.bufs[&b].name();
             self.show(b);
             return Err(format!("{name} has unsaved changes"));
+        }
+        if last && self.wins[&w].fixed.is_none() {
+            self.terminals_rest(force)?;
         }
         self.close_window(w);
         Ok(())
