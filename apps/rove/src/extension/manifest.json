@@ -11,6 +11,7 @@
   },
   "permissions": [
     "browsingData",
+    "debugger",
     "declarativeNetRequest",
     "downloads",
     "downloads.open",
@@ -32,6 +33,13 @@
     "service_worker": "background-ROVE_VERSION.js",
     "type": "module"
   },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["ai.js"],
+      "run_at": "document_start"
+    }
+  ],
   "action": {
     "default_title": "Blocked on this page"
   },

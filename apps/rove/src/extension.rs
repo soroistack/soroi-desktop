@@ -13,9 +13,10 @@ pub const ID: &str = "lnjlodphdpnghldmedlmeokmoebaolkd";
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-const FILES: [(&str, &[u8]); 23] = [
+const FILES: [(&str, &[u8]); 24] = [
     ("manifest.json", include_bytes!("extension/manifest.json")),
     ("background.js", include_bytes!("extension/background.js")),
+    ("ai.js", include_bytes!("extension/ai.js")),
     ("banners.js", include_bytes!("extension/banners.js")),
     ("hide.js", include_bytes!("extension/hide.js")),
     ("sponsors.js", include_bytes!("extension/sponsors.js")),

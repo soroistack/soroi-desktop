@@ -17,7 +17,7 @@ const KEY: &str = "key-of-the-test";
 const BANNER_TIME: Duration = Duration::from_secs(5);
 
 /// Pages that call `/hit/...` when something happens to them.
-const PAGES: [(&str, &str); 13] = [
+const PAGES: [(&str, &str); 15] = [
     (
         "banner",
         "<div class=cookie-banner style='position:fixed;bottom:0'>We use cookies.
@@ -70,6 +70,17 @@ const PAGES: [(&str, &str); 13] = [
         innerWidth]);localStorage.theme = 'changed'</script><button onclick='location.reload()'>Again</button>",
     ),
     ("handoff", "<a id=link>Preview</a><script>link.href = decodeURIComponent(location.search.slice(1))</script>"),
+    (
+        "cart",
+        "<h1>Winter tires</h1><p id=empty>The cart is empty.</p>
+        <button onclick=\"setTimeout(()=>{empty.remove();out.textContent='4 tires, 312.40 EUR'},500)\">Add</button>
+        <p id=out></p><a href=/news target=_blank>Ferry news</a>",
+    ),
+    (
+        "article",
+        "<h1>Ice on the strait</h1><button>Share</button><p id=text></p><p>The <a href=/news>timetable of the ferry</a> changed.</p>
+        <script>text.textContent = Array.from({ length: 99 }, (_, i) => 'Day ' + i + ' was cold and windy.').join(' ')</script>",
+    ),
     ("files", "<a href=/file target=_blank>Price list</a>"),
     (
         "news",
@@ -214,6 +225,25 @@ fn pages_stay_whole_and_ai_apps_stay_in_their_limits() {
     sleep(Duration::from_secs(2));
     let page = browser.call("snapshot", json!({})).unwrap();
     assert!(page.contains("by mail"), "a window that a click opened stays: {page}");
+
+    browser.open("cart");
+    let added = browser.call("click", json!({ "element": "e1" })).unwrap();
+    assert!(
+        added.contains("312.40") && added.contains("Gone: The cart is empty"),
+        "a click gives what changed: {added}"
+    );
+    assert!(!added.contains("Winter"), "a click does not give the same page again: {added}");
+    let news = browser.call("click", json!({ "element": "e2" })).unwrap();
+    assert!(news.contains("Ferry to Kihnu"), "a click goes on in the tab it opened: {news}");
+
+    let article = browser.call("open_tab", json!({ "url": format!("{}/article", browser.site) })).unwrap();
+    assert!(article.contains("Day 98") && article.contains("The timetable of the ferry changed"), "{article}");
+    assert!(article.contains("(1 buttons") && !article.contains("Share"), "an article is there to read: {article}");
+    let link = browser.call("snapshot", json!({ "find": "timetable" })).unwrap();
+    assert!(
+        link.contains("[e2 timetable of the ferry]") && !link.contains("Day 98"),
+        "find gives the id of a link: {link}"
+    );
 
     browser.open("popup");
     browser.call("tabs", json!({})).unwrap();

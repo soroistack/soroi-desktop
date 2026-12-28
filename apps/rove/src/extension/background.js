@@ -58,8 +58,57 @@ chrome.webRequest.onErrorOccurred.addListener(
   { urls: ["<all_urls>"] },
 );
 
-// Wakes this script while the page loads, so the hiding rules of the site are there in time.
-chrome.webNavigation.onBeforeNavigate.addListener(() => {});
+// Marks the tabs that AI apps use: the icon of the site gets a small cursor. Tabs at the side show the same icon.
+const MARK = "#ai";
+let marking = Promise.resolve();
+const markAiTabs = () => (marking = marking.then(markNew).catch(console.error));
+async function markNew() {
+  const targets = await ask("ai-tabs");
+  if (!targets.length) return;
+  const { ai } = await chrome.storage.session.get({ ai: [] });
+  const ids = (await chrome.debugger.getTargets()).filter(({ id }) => targets.includes(id)).map(({ tabId }) => tabId);
+  await chrome.storage.session.set({ ai: [...ai, ...ids] });
+  await Promise.all(ids.map(mark));
+}
+
+async function mark(id) {
+  // Chromium saves a new icon a moment after it shows it.
+  await new Promise((done) => setTimeout(done, 500));
+  const { url, status, favIconUrl } = await chrome.tabs.get(id);
+  if (status !== "complete" || favIconUrl?.endsWith(MARK) || !/^https?:/.test(url)) return;
+  const icon = await fetch(chrome.runtime.getURL(`_favicon/?pageUrl=${encodeURIComponent(url)}&size=32`));
+  const canvas = new OffscreenCanvas(32, 32);
+  const draw = canvas.getContext("2d");
+  draw.drawImage(await createImageBitmap(await icon.blob()), 0, 0, 32, 32);
+  const cursor = new Path2D("M17 16 L22.4 31.5 L25.2 24.6 L32 21.8 Z");
+  draw.lineJoin = "round";
+  // A gap around the cursor keeps it clear on every icon.
+  draw.globalCompositeOperation = "destination-out";
+  draw.lineWidth = 5;
+  draw.stroke(cursor);
+  draw.globalCompositeOperation = "source-over";
+  draw.fillStyle = "#a88be0";
+  draw.fill(cursor);
+  const bytes = new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer());
+  const href = `data:image/png;base64,${btoa(String.fromCharCode(...bytes))}${MARK}`;
+  await chrome.scripting.executeScript({ target: { tabId: id }, args: [href], func: setIcon });
+}
+
+function setIcon(href) {
+  for (const link of document.querySelectorAll('link[rel~="icon" i]')) link.remove();
+  document.head.append(Object.assign(document.createElement("link"), { rel: "icon", href }));
+}
+
+chrome.tabs.onUpdated.addListener(async (id, change) => {
+  if (!change.favIconUrl && change.status !== "complete") return;
+  const { ai } = await chrome.storage.session.get({ ai: [] });
+  if (ai.includes(id)) await mark(id).catch(() => {});
+});
+
+// This also wakes the script while the page loads, so the hiding rules of the site are there in time.
+chrome.webNavigation.onBeforeNavigate.addListener(({ frameId }) => {
+  if (!frameId) markAiTabs();
+});
 
 // The names of a host in the lists: a.b.ee, b.ee and ee.
 const hostNames = (address) =>
@@ -87,6 +136,10 @@ chrome.webNavigation.onCommitted.addListener(({ tabId, frameId, url }) => {
 // From hide.js: classes and ids that are new on a page. From banners.js: the question for the buttons of the site.
 // From sponsors.js and titles.js: the question for the choices of the person.
 chrome.runtime.onMessage.addListener((keys, { tab, documentId, origin }, answer) => {
+  if (keys === "ai") {
+    markAiTabs();
+    return;
+  }
   if (keys === "buttons") {
     lists.then(({ press }) => answer(hostNames(origin).flatMap((name) => press[name] ?? [])));
     return true;

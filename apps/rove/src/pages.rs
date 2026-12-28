@@ -72,6 +72,7 @@ fn page(name: &str) -> Option<String> {
 fn answer(path: &str) -> Value {
     let parts: Vec<&str> = path.split('/').collect();
     match parts[..] {
+        ["ai-tabs"] => return json!(tabs::take_new_ai_tabs()),
         ["ready"] => browser::open_pages(),
         ["connect", app] => browser::connect_app(if app == "claude" { "Claude Code" } else { "Other app" }),
         ["disconnect", key] => browser::disconnect_app(key),

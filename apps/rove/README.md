@@ -20,8 +20,9 @@ A Chromium browser that keeps ads, trackers and cookie banners out. AI apps can 
   Tokyo Night, Gruvbox, Nord or Dracula. With another theme they are light or dark like the desktop, and websites are
   too. A change shows at the next start.
 - **Extensions**: install them from the Chrome Web Store.
-- **One browser for you and your AI apps**: they work in the same tabs, with the same logins. A dot marks the tabs an
-  AI app used.
+- **One browser for you and your AI apps**: they work in the same tabs, with the same logins. The site icon of a
+  tab an AI app uses has a small cursor. In the tab on the screen, a cursor shows where the app reads, clicks and
+  types.
 - **Its own pages**: `rove://settings`, `rove://extensions`, `rove://history` and `rove://downloads`. Tabs are on top or on
   the side. The number on the Rove button is how many files were blocked on the page.
 - **Developer tools** open at the right side of the page.
@@ -41,7 +42,8 @@ text for the MCP settings of another app. When the app starts, the settings show
 off at once. Each app has its own key. To start the server yourself, run `rove mcp --key KEY`.
 
 Tools: `tabs`, `open_tab`, `close_tab`, `navigate`, `snapshot`, `click`, `type`, `link`, `console`, `network`.
-`snapshot` gives the page as short text, with an id for each link, button and field. AI apps work in the background and
+`open_tab` gives the page as short text, with an id for each link, button and field, and `click` and `type` give what
+changed. Menus are one line, and long pages are cut: `snapshot` gives the rest. AI apps work in the background and
 the tab you look at stays on the screen, but a link that a site opens in a new tab comes to the front.
 
 `link` makes a link that you can open later, like `http://localhost:3000/orders#rove=9ceb44f0e959c4a2`. The app chooses what

@@ -13,6 +13,15 @@ use crate::{address, links};
 
 const LOAD_TIME: Duration = Duration::from_secs(30);
 const ANSWER_TIME: Duration = Duration::from_secs(30);
+/// A page stands still when nothing changed in it for this time.
+const QUIET_TIME: f64 = 200.0;
+/// Some pages never stand still. They get this time after they are there.
+const RESTLESS_TIME: Duration = Duration::from_millis(1500);
+/// A page that stands still for this time is ready, also when a request is still open.
+const STILL_TIME: f64 = 1200.0;
+const LATE_TIME: Duration = Duration::from_secs(1);
+/// An empty page waits for its scripts.
+const EMPTY_TIME: Duration = Duration::from_secs(6);
 /// Cookie banners are answered in this time.
 const BANNER_TIME: Duration = Duration::from_secs(4);
 /// Some sites have URLs of many thousand letters.
@@ -45,7 +54,7 @@ pub fn list() -> Value {
         ),
         tool(
             "open_tab",
-            "Opens a web page in a new tab and waits until it is loaded.",
+            "Opens a web page in a new tab and gives its text, like snapshot.",
             false,
             json!({ "url": { "type": "string" } }),
             &["url"]
@@ -53,23 +62,36 @@ pub fn list() -> Value {
         tool("close_tab", "Closes a tab.", false, json!({ "tab": tab }), &["tab"]),
         tool(
             "navigate",
-            "Opens a URL in a tab, or goes back, forward or reloads. Waits until the page is loaded.",
+            "Opens a URL in a tab, or goes back, forward or reloads. Gives the text of the page, like snapshot.",
             false,
             json!({ "to": { "type": "string", "description": "A URL, or: back, forward, reload" }, "tab": tab }),
             &["to"]
         ),
         tool(
             "snapshot",
-            "Reads the page as short text: headings, text, and the elements you can use with their ids. \
+            "Reads the page again, or more of it. [e12] is the id of an element, and without a kind it is a link. \
+             Menus, long lists and articles are cut short: use find, element or from for the rest, and find also for links in a text. \
              Password values are never included.",
             true,
-            json!({ "tab": tab, "from": { "type": "integer", "description": "First line, for long pages." } }),
+            json!({
+                "tab": tab,
+                "find": { "type": "string", "description": "Only the lines of the whole page with these words." },
+                "element": { "type": "string", "description": "Only this part of the page, like the id of a menu." },
+                "from": { "type": "integer", "description": "First line, for long pages." },
+                "urls": { "type": "boolean", "description": "Adds the address of each link." },
+            }),
             &[]
         ),
-        tool("click", "Clicks an element.", false, json!({ "element": element, "tab": tab }), &["element"]),
+        tool(
+            "click",
+            "Clicks an element. Gives the text of the new page, or what changed on the page.",
+            false,
+            json!({ "element": element, "tab": tab }),
+            &["element"]
+        ),
         tool(
             "type",
-            "Replaces the text of a field, or picks an option of a select.",
+            "Replaces the text of a field, or picks an option of a select. Gives what changed on the page.",
             false,
             json!({
                 "element": element,
@@ -147,7 +169,7 @@ pub fn call(name: &str, args: &Value) -> Answer {
             let hands = pick(args)?;
             cdp(hands.0, "Page.close", json!({}))?;
             wait(START_TIME, || Ok(!tabs::ids()?.contains(&hands.0)))?;
-            list_tabs()
+            Ok(format!("Closed tab {}.", hands.0))
         }
         "navigate" => {
             let hands = pick(args)?;
@@ -158,15 +180,9 @@ pub fn call(name: &str, args: &Value) -> Answer {
                 url => return navigate(hands.0, &web_address(url)?),
             }
             settle(hands.0);
-            page(hands.0)
+            read(hands.0, "rove.snapshot({})")
         }
-        "snapshot" => {
-            let hands = pick(args)?;
-            let from = args["from"].as_u64().unwrap_or(0);
-            wait(BANNER_TIME, || Ok(script(hands.0, "rove.bannerIsOpen()")? == false))?;
-            let text = script(hands.0, &format!("rove.snapshot({from})"))?;
-            Ok(format!("{}\n\n{}", page(hands.0)?, text.as_str().unwrap_or_default()))
-        }
+        "snapshot" => read(pick(args)?.0, &format!("rove.snapshot({args} ?? {{}})")),
         "click" => {
             let element = json!(args["element"].as_str().unwrap_or_default());
             act(&pick(args)?, &format!("rove.click({element})"))
@@ -249,7 +265,7 @@ fn is_shown(id: i32) -> bool {
 fn web_tabs() -> Result<Vec<(i32, String, String)>, String> {
     let mut found = Vec::new();
     for id in tabs::ids()? {
-        if let Ok((title, url)) = on_tab(id, |tab| (title(tab), tab.url()))
+        if let Ok((title, url)) = on_tab(id, |tab| (tab.title.clone(), tab.url()))
             && address::allowed_for_ai(&url)
         {
             found.push((id, title, url));
@@ -269,11 +285,6 @@ fn list_tabs() -> Answer {
     Ok(if lines.is_empty() { "No web page is open.".into() } else { lines.join("\n") })
 }
 
-/// Without the dot, which is only for the person.
-fn title(tab: &Tab) -> String {
-    tab.title.trim_start_matches('●').trim_start().to_string()
-}
-
 fn web_address(input: &str) -> Answer {
     let url = address::resolve(input).ok_or(format!("{input} is no web address."))?;
     if address::allowed_for_ai(&url) { Ok(url) } else { Err("Only web pages can be opened, no local files.".into()) }
@@ -289,9 +300,8 @@ fn page(id: i32) -> Answer {
         if let Some(e) = &tab.error {
             return Err(format!("The page did not load: {e}"));
         }
-        let loading = if tab.is_loading() { "\nThe page is still loading." } else { "" };
         let dialog = tab.dialog.take().map(|d| format!("\n{d}")).unwrap_or_default();
-        Ok(format!("Tab {id}: {}\nURL: {url}{loading}{dialog}", title(tab)))
+        Ok(format!("Tab {id}: {}\nURL: {url}{dialog}", tab.title))
     })?
 }
 
@@ -304,9 +314,18 @@ fn navigate(id: i32, url: &str) -> Answer {
         links::prepare(id, page, link)?;
     }
     let url = link.as_ref().map_or(url, |(page, _)| page);
-    drop(tabs::send(id, "Page.navigate", json!({ "url": url }))?);
+    // The answer comes when the new page starts. What went wrong is in the tab.
+    let _ = receive(tabs::send(id, "Page.navigate", json!({ "url": url }))?, LOAD_TIME);
     settle(id);
-    page(id)
+    read(id, "rove.snapshot({})")
+}
+
+/// The title and the address of the page, and its text from this script.
+fn read(id: i32, code: &str) -> Answer {
+    let top = page(id)?;
+    wait(BANNER_TIME, || Ok(script(id, "rove.bannerIsOpen()")? == false))?;
+    let text = script(id, code)?;
+    Ok(format!("{top}\n\n{}", text.as_str().unwrap_or_default()))
 }
 
 fn step(id: i32, can: fn(&cef::Browser) -> bool, go: fn(&cef::Browser)) -> Result<(), String> {
@@ -365,7 +384,7 @@ fn evaluate(id: i32, code: &str, gesture: bool, time: Duration) -> tabs::Reply {
     if !allowed {
         return Err("The person opened a page of the browser in this tab.".into());
     }
-    let params = json!({ "expression": code, "contextId": world, "returnByValue": true, "userGesture": gesture });
+    let params = json!({ "expression": code, "contextId": world, "returnByValue": true, "awaitPromise": true, "userGesture": gesture });
     let answer = receive(tabs::send(id, "Runtime.evaluate", params)?, time)?;
     match answer["exceptionDetails"]["exception"]["description"].as_str() {
         Some(error) => Err(error.lines().next().unwrap_or_default().trim_start_matches("Error: ").into()),
@@ -379,9 +398,29 @@ fn scrub(id: i32, text: &str) -> Answer {
 }
 
 fn act(hands: &Hands, code: &str) -> Answer {
+    // The person can have opened tabs from here before.
+    while tabs::opened_by(hands.0)?.is_some() {}
     let done = evaluate(hands.0, code, true, ANSWER_TIME)?;
     settle(hands.0);
-    Ok(format!("{}\n{}", done.as_str().unwrap_or_default(), page(hands.0)?))
+    let done = done.as_str().unwrap_or_default();
+    let mut new = tabs::opened_by(hands.0)?;
+    let is_unchanged = || evaluate(hands.0, "rove.unchanged()", false, Duration::from_secs(1)) == Ok(json!(true));
+    if new.is_none() && is_unchanged() {
+        // Some pages answer a click late.
+        wait(LATE_TIME, || {
+            new = tabs::opened_by(hands.0)?;
+            Ok(new.is_some() || on_tab(hands.0, |tab| tab.page_is_coming())? || !is_unchanged())
+        })?;
+        if new.is_none() && !is_unchanged() {
+            settle(hands.0);
+        }
+    }
+    if let Some(new) = new {
+        let hands = Hands::on(new)?;
+        settle(hands.0);
+        return Ok(format!("{done} It opened a new tab.\n{}", read(hands.0, "rove.snapshot({})")?));
+    }
+    Ok(format!("{done}\n{}", read(hands.0, "rove.result()")?))
 }
 
 fn wait(time: Duration, mut ready: impl FnMut() -> Result<bool, String>) -> Result<(), String> {
@@ -392,9 +431,30 @@ fn wait(time: Duration, mut ready: impl FnMut() -> Result<bool, String>) -> Resu
     Ok(())
 }
 
-/// Gives a click time to start a load, a load time to end, and a cookie banner time to go away.
+/// Waits until the page can be read: the new page is there, its data came, and it stands still. Pictures can come later.
 fn settle(id: i32) {
-    sleep(Duration::from_millis(300));
-    let _ = wait(LOAD_TIME, || on_tab(id, |tab| !tab.is_loading()));
-    sleep(Duration::from_millis(300));
+    // A click needs a moment to start something.
+    sleep(Duration::from_millis(100));
+    let mut there_since = None;
+    let _ = wait(LOAD_TIME, || {
+        let (failed, coming, busy) =
+            on_tab(id, |tab| (tab.error.is_some(), tab.page_is_coming(), tab.waits_for_data()))?;
+        if failed {
+            return Ok(true);
+        }
+        if coming {
+            there_since = None;
+            return Ok(false);
+        }
+        let quiet = evaluate(id, "rove.quiet()", false, Duration::from_secs(1)).unwrap_or_default().as_f64();
+        if quiet.is_none() && on_tab(id, |tab| tab.is_loading())? {
+            return Ok(false);
+        }
+        let there = there_since.get_or_insert_with(Instant::now).elapsed();
+        Ok(match quiet {
+            Some(time) if time < 0.0 => there > EMPTY_TIME,
+            Some(time) if time >= QUIET_TIME => !busy || time >= STILL_TIME,
+            _ => !busy && there > RESTLESS_TIME,
+        })
+    });
 }

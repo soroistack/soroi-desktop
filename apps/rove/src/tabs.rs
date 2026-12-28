@@ -4,6 +4,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use cef::*;
 use serde_json::{Value, json};
@@ -11,6 +12,8 @@ use serde_json::{Value, json};
 use crate::address;
 
 const LOG_SIZE: usize = 500;
+/// A request that takes longer is one that stays open, and the page does not need it.
+const DATA_TIME: Duration = Duration::from_secs(3);
 
 /// The script world of the app. Pages cannot see it.
 const WORLD: &str = "rove";
@@ -44,6 +47,8 @@ struct Tabs {
     ai_access: bool,
     /// The tab that an AI app used last. It can differ from the tab on the screen.
     current: Option<i32>,
+    /// Tabs that an AI app used for the first time. The extension marks them.
+    to_mark: Vec<i32>,
 }
 
 pub struct Tab {
@@ -60,7 +65,7 @@ pub struct Tab {
     waiting: HashMap<i64, Sender<Reply>>,
     outbox: Vec<String>,
     next_id: i64,
-    pub used_by_ai: bool,
+    used_by_ai: bool,
     /// How many tool calls work in this tab now.
     hands: u32,
     pub error: Option<String>,
@@ -69,13 +74,21 @@ pub struct Tab {
     open_dialog: Option<Value>,
     pub console: Vec<String>,
     pub requests: Vec<Request>,
+    /// The request for a new page, until that page is there.
+    coming: Option<String>,
+    /// The tab that opened this one, until an AI app was told.
+    opener: Option<i32>,
 }
+
+const PENDING: &str = "pending";
 
 pub struct Request {
     id: String,
     pub method: String,
     pub url: String,
     pub result: String,
+    is_data: bool,
+    started: Instant,
 }
 
 impl Tab {
@@ -85,6 +98,15 @@ impl Tab {
 
     pub fn is_loading(&self) -> bool {
         self.browser.is_loading() == 1
+    }
+
+    pub fn page_is_coming(&self) -> bool {
+        self.coming.is_some() && self.is_loading()
+    }
+
+    /// Scripts and data are on their way.
+    pub fn waits_for_data(&self) -> bool {
+        self.requests.iter().any(|r| r.is_data && r.result == PENDING && r.started.elapsed() < DATA_TIME)
     }
 
     pub fn world(&self) -> Option<i64> {
@@ -148,14 +170,6 @@ impl Tab {
         self.send("Page.addScriptToEvaluateOnNewDocument", script);
     }
 
-    /// The dot shows the person which tabs an AI app used.
-    fn mark(&mut self) {
-        if !self.used_by_ai {
-            self.used_by_ai = true;
-            self.add_script(include_str!("page/mark.js"));
-        }
-    }
-
     fn receive(&mut self, message: &Value) {
         if let Some(id) = message["id"].as_i64() {
             // Only the answer to Page.getFrameTree has a frame tree.
@@ -192,6 +206,7 @@ impl Tab {
             "Page.frameNavigated" if params["frame"]["parentId"].is_null() => {
                 self.main = string(&params["frame"]["id"]);
                 self.console.clear();
+                self.coming = None;
             }
             "Page.javascriptDialogOpening" => {
                 self.open_dialog = Some(params.clone());
@@ -204,6 +219,7 @@ impl Tab {
                 let id = string(&params["requestId"]);
                 if params["type"] == "Document" && params["frameId"] == self.main.as_str() {
                     self.requests.clear();
+                    self.coming = Some(id.clone());
                 }
                 if string(&params["request"]["url"]).starts_with("data:") {
                     return;
@@ -212,7 +228,9 @@ impl Tab {
                     id,
                     method: string(&params["request"]["method"]),
                     url: address::without_secrets(&string(&params["request"]["url"])),
-                    result: "pending".into(),
+                    result: PENDING.into(),
+                    is_data: ["Script", "XHR", "Fetch"].contains(&params["type"].as_str().unwrap_or_default()),
+                    started: Instant::now(),
                 };
                 push(&mut self.requests, request);
             }
@@ -224,6 +242,7 @@ impl Tab {
             "Network.loadingFailed" => {
                 let error = string(&params["errorText"]);
                 let blocked = error == "net::ERR_BLOCKED_BY_CLIENT";
+                self.coming.take_if(|id| params["requestId"] == id.as_str());
                 self.finish(&params["requestId"], if blocked { "BLOCKED".into() } else { format!("failed ({error})") });
             }
             _ => {}
@@ -299,6 +318,8 @@ pub fn added(browser: &Browser) {
             open_dialog: None,
             console: Vec::new(),
             requests: Vec::new(),
+            coming: None,
+            opener: browser.host().map(|host| host.opener_identifier()).filter(|id| *id > 0),
         };
         if tabs.ai_access {
             tab.connect();
@@ -331,6 +352,14 @@ pub fn with<R>(id: i32, f: impl FnOnce(&mut Tab) -> R) -> Option<R> {
     change(|tabs| tabs.all.get_mut(&id).map(f))
 }
 
+/// The tabs that the extension has to mark, each of them once.
+pub fn take_new_ai_tabs() -> Vec<String> {
+    change(|tabs| {
+        let new = std::mem::take(&mut tabs.to_mark).into_iter();
+        new.filter_map(|id| tabs.all.get(&id)).map(|tab| tab.main.clone()).collect()
+    })
+}
+
 /// Runs on the UI thread, from any other thread, and waits for the result.
 pub fn on_ui<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> Result<R, String> {
     let (send, receive) = mpsc::channel();
@@ -349,6 +378,19 @@ pub fn ids() -> Result<Vec<i32>, String> {
 
 pub fn current() -> Result<Option<i32>, String> {
     on_ui(|| TABS.with_borrow(|tabs| tabs.current.filter(|id| tabs.all.contains_key(id))))
+}
+
+/// The tab that a click in this tab opened, once.
+pub fn opened_by(opener: i32) -> Result<Option<i32>, String> {
+    on_ui(move || {
+        change(|tabs| {
+            let new = tabs.all.iter_mut().find(|(_, tab)| tab.opener == Some(opener) && !tab.private);
+            new.map(|(id, tab)| {
+                tab.opener = None;
+                *id
+            })
+        })
+    })
 }
 
 pub fn send(id: i32, method: &'static str, params: Value) -> Result<Receiver<Reply>, String> {
@@ -373,8 +415,15 @@ impl Hands {
             change(|tabs| {
                 let tab = tabs.all.get_mut(&id).filter(|tab| !tab.private)?;
                 tab.hands += 1;
-                tab.mark();
                 tab.answer_dialog();
+                if !std::mem::replace(&mut tab.used_by_ai, true) {
+                    tabs.to_mark.push(id);
+                    // Without a page there is no script yet. The extension then hears of the first load.
+                    if let Some(world) = tab.world() {
+                        let code = "document.dispatchEvent(new Event('rove-ai'))";
+                        tab.send("Runtime.evaluate", json!({ "expression": code, "contextId": world }));
+                    }
+                }
                 tabs.current = Some(id);
                 Some(())
             })

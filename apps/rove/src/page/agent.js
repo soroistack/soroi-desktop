@@ -85,14 +85,20 @@
     return "button";
   }
 
+  function labelOf(el) {
+    const label = el.labels?.[0]?.cloneNode(true);
+    label?.querySelectorAll("select,textarea").forEach((field) => field.remove());
+    return squash(label?.textContent ?? "");
+  }
+
   function name(el) {
     const by = el.getAttribute("aria-labelledby");
     const labelled = by && by.split(/\s+/).map((id) => el.getRootNode().getElementById?.(id)?.textContent ?? "").join(" ");
     const own = /^(input|select|textarea)$/i.test(el.tagName)
-      ? el.labels?.[0]?.textContent || el.placeholder || (/^(button|submit|reset)$/.test(el.type) ? el.value || el.type : "") || el.alt || el.name
+      ? labelOf(el) || el.placeholder || (/^(button|submit|reset)$/.test(el.type) ? el.value || el.type : "") || el.alt || el.name
       : el.isContentEditable
         ? ""
-        : el.innerText || el.querySelector?.("img[alt]")?.alt;
+        : el.innerText || el.querySelector?.('img[alt]:not([alt=""])')?.alt || el.querySelector?.("[title]")?.title;
     return cut(squash(labelled || el.getAttribute("aria-label") || own || el.title || ""), 100);
   }
 
@@ -109,13 +115,83 @@
     return parts.length ? ` (${parts.join(", ")})` : "";
   }
 
-  function lines() {
+  const REGION = 'nav,header,footer,aside,[role="navigation"],[role="banner"],[role="contentinfo"],[role="complementary"]';
+  const REGION_NAME = /(^|[-_ ])(nav|navbar|navigation|menu|header|footer|sidebar)([-_ ]|$)/i;
+  const FIELD = 'input:not([type="hidden"],[type="checkbox"],[type="radio"],[type="range"]),textarea';
+  const FOLD_FROM = 60;
+
+  // A menu or a footer is one line with an id. The AI app can open it, and most of the time it does not need it.
+  function isFoldable(el) {
+    if (!el.matches(REGION) && !REGION_NAME.test(`${el.id} ${el.getAttribute("class") ?? ""}`)) return false;
+    return el.querySelectorAll(INTERACTIVE).length > 5 && !el.querySelector('h1,main,article,[role="main"],[role="dialog"]');
+  }
+
+  function folded(el) {
+    const parts = [...el.querySelectorAll(INTERACTIVE)].filter(
+      (part) => !part.matches(FIELD) && part.checkVisibility({ visibilityProperty: true }),
+    );
+    if (!parts.length) return;
+    const names = new Set(parts.map((part) => cut(name(part), 30)).filter(Boolean));
+    if (!names.size) return;
+    return `[${refOf(el)}] menu with ${parts.length} items: ${cut([...names].join(", "), 120)}`;
+  }
+
+  const PROSE = 150;
+  // A link in a text, like [e12 the timetable].
+  const INLINE = /\[(e\d+) ([^\]]*)\]/g;
+
+  // Each line has its text and the number of links in it. Links come in long lists, and texts are what a page is about.
+  function lines({ root = document.body, fold = false, urls = false, refs = false } = {}) {
     const out = [];
+    const seen = new Set();
+    const links = new Map();
     let text = "";
+    let prefix = "";
+    const add = (line, count = 0, isButton = false) => {
+      // The text under a picture often starts like the description of the picture.
+      const image = out.at(-1)?.text.match(/^\(image: (.*)\)$/)?.[1];
+      if (image && line.startsWith(image)) out.pop();
+      out.push({ text: prefix + line, links: count, isButton });
+    };
     const flush = () => {
-      const line = squash(text);
-      if (line) out.push(`- ${cut(line, 600)}`);
+      let line = cut(squash(text), 4000);
       text = "";
+      const plain = squash(line.replace(INLINE, ""));
+      if (!/[\p{L}\p{N}]/u.test(line)) return;
+      const count = plain ? 0 : (line.match(INLINE)?.length ?? 0);
+      const label = line.replace(INLINE, "$2");
+      if (count === 1) {
+        // A picture and its title often lead to the same page.
+        const { href } = find(line.match(/e\d+/)[0]);
+        const other = links.get(href);
+        if (other && (other.startsWith(label) || label.startsWith(other))) return;
+        links.set(href, label);
+      } else if (label.length > 20) {
+        // Pages often have the same text again for phones or for screen readers.
+        if (seen.has(label)) return;
+        seen.add(label);
+      }
+      // Nobody follows most links of a long text, and `find` gives their ids.
+      if (plain.length > PROSE && !refs) line = line.replace(INLINE, "$2");
+      else if (count === 1) line = line.replace(INLINE, "[$1] $2");
+      add(line, count);
+    };
+    const addLink = (el, isInline) => {
+      const label = name(el).replaceAll("[", "(").replaceAll("]", ")");
+      const isAnchor = el.hash && el.pathname === location.pathname && el.closest("h1,h2,h3,h4,h5,h6");
+      if (!urls && (!label || isAnchor)) return;
+      // Skip links are only for keyboards.
+      if (!urls && el.hash && el.pathname === location.pathname && el.getBoundingClientRect().width <= 1) return;
+      if (!isInline && !urls && /^https?:/.test(label)) {
+        flush();
+        add(label);
+        return;
+      }
+      const path = el.origin === location.origin ? el.pathname + el.search + el.hash : el.href;
+      const more = state(el) + (urls ? ` -> ${cut(path, 300)}` : "");
+      if (!isInline) flush();
+      text += ` [${refOf(el)} ${label}]${more} `;
+      if (!isInline) flush();
     };
     const walk = (node) => {
       if (node.nodeType === Node.TEXT_NODE) {
@@ -126,19 +202,35 @@
       const style = getComputedStyle(node);
       if (style.display === "none") return;
       const invisible = style.visibility !== "visible";
+      const isInline = /^(inline|contents)/.test(style.display);
       if (!invisible && node.matches(INTERACTIVE)) {
+        if (node.tagName === "A" && role(node) === "link") return addLink(node, isInline);
+        const label = name(node);
+        const isButton = role(node) === "button";
+        if (fold && !label && isButton) return;
+        if (fold && node.disabled && seen.has(`disabled ${label}`)) return;
+        if (node.disabled) seen.add(`disabled ${label}`);
         flush();
-        const href = node.tagName === "A" ? ` -> ${cut(node.origin === location.origin ? node.pathname + node.search + node.hash : node.href, 150)}` : "";
-        out.push(`- ${role(node)} "${name(node)}" [${refOf(node)}]${state(node)}${href}`);
-        if (node.tagName === "SELECT") out.push(`  options: ${cut([...node.options].map((o) => squash(o.text)).join(" | "), 400)}`);
+        add(`[${refOf(node)}] ${role(node)} "${label}"${state(node)}`, 0, isButton && !node.closest('form,dialog,[role="dialog"]'));
+        if (node.tagName === "SELECT") add(`  options: ${cut([...node.options].map((o) => squash(o.text)).join(" | "), 400)}`);
+        return;
+      }
+      if (fold && node !== root && !invisible && isFoldable(node)) {
+        flush();
+        const line = folded(node);
+        if (line) add(line);
+        // A few fields are a search. Many are filters.
+        const fields = node.querySelectorAll(FIELD);
+        if (fields.length < 4) fields.forEach(walk);
         return;
       }
       if (/^H[1-6]$/.test(node.tagName)) {
         flush();
-        if (!node.querySelector(INTERACTIVE)) {
-          if (!invisible) out.push(`${"#".repeat(+node.tagName[1])} ${cut(squash(node.innerText), 200)}`);
-          return;
-        }
+        prefix = `${"#".repeat(+node.tagName[1])} `;
+        node.childNodes.forEach(walk);
+        flush();
+        prefix = "";
+        return;
       }
       if (node.tagName === "LABEL" && node.control) {
         // The field shows this text as its name.
@@ -147,19 +239,27 @@
         return;
       }
       if (node.tagName === "IMG") {
-        if (node.alt) text += ` [image: ${node.alt}] `;
+        if (node.alt) text += ` (image: ${cut(node.alt, 100)}) `;
+        return;
+      }
+      if (node.tagName === "BR") {
+        const cell = node.parentElement.closest("td,th");
+        if (cell && cell.textContent.length < 80) text += " ";
+        else flush();
         return;
       }
       if (node.tagName === "IFRAME") {
         flush();
         const inner = node.contentDocument?.body;
         if (inner) walk(inner);
-        else if (node.src) out.push(`- frame from another site, not read: ${cut(node.src, 150)}`);
+        else if (node.src) add(`frame from another site, not read: ${cut(node.src, 80)}`);
         return;
       }
       const cell = style.display === "table-cell";
-      const block = !cell && !/^(inline|contents)/.test(style.display);
-      if (block) flush();
+      const block = !cell && !isInline;
+      // The cells of a row stay in one line.
+      const inCell = block && node.tagName !== "TR" && node.parentElement?.closest("td,th") && !node.querySelector("p,li,tr,h1,h2,h3,h4");
+      if (block && !inCell) flush();
       if (node.shadowRoot) {
         if (!watchedRoots.has(node.shadowRoot)) {
           watchedRoots.add(node.shadowRoot);
@@ -169,15 +269,134 @@
       } else if (node.tagName === "SLOT" && node.assignedNodes().length) node.assignedNodes().forEach(walk);
       else if (invisible) [...node.children].forEach(walk);
       else node.childNodes.forEach(walk);
-      if (block) flush();
-      else if (cell && node.nextElementSibling) text += " | ";
+      if (inCell) text += " ";
+      else if (block) flush();
+      else if (cell && node.nextElementSibling && /\S/.test(text)) text += " | ";
     };
-    if (document.body) walk(document.body);
+    if (root) walk(root);
     flush();
     return out;
   }
 
-  const describe = (el) => `${role(el)} "${name(el)}"`;
+  const MAX_SIZE = 8000;
+  const MAX_LINKS = 20;
+  const ARTICLE = 1500;
+
+  // The start of the page. A list of links ends soon, and after an article sooner.
+  // An article is there to read, so it has no buttons and no ids for the links in its text.
+  function part(all, from, refs) {
+    let [size, links, texts, shortInARow] = [0, 0, 0, 0];
+    let end = from;
+    for (; end < all.length; end++) {
+      const { text, links: count } = all[end];
+      size += text.length;
+      links += count;
+      // Links weigh more, because short lines can also be a table or code.
+      shortInARow += count ? 2 : 1;
+      const { length } = text.replace(INLINE, "");
+      if (!count && length > 80) {
+        texts += length;
+        shortInARow = 0;
+      }
+      if (size > MAX_SIZE || links > MAX_LINKS || (texts > ARTICLE && shortInARow > 12)) break;
+    }
+    if (end === from) end++;
+    const isArticle = texts > ARTICLE && !refs;
+    let some = all.slice(from, end);
+    const buttons = isArticle ? some.filter((line) => line.isButton).length : 0;
+    if (isArticle) some = some.filter((line) => !line.isButton);
+    const shown = some.map(({ text }) => (isArticle ? text.replace(INLINE, "$2") : text));
+    if (buttons) shown.push(`(${buttons} buttons: snapshot with find="button")`);
+    if (end < all.length) shown.push(`(${all.length - end} more lines: snapshot with from=${end}, or find="words")`);
+    return shown.join("\n");
+  }
+
+  // A long text has only the part around the words that the AI app looks for.
+  function around(text, at) {
+    const [start, end] = [Math.max(0, at - 250), at + 350];
+    return (start ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : "");
+  }
+
+  const isLong = () => document.querySelectorAll(INTERACTIVE).length > FOLD_FROM;
+  const address = () => location.pathname + location.search;
+
+  const NOTHING = "Nothing changed on the page.";
+
+  // What the page had before a click, so the answer has only what is new.
+  let before;
+  const remember = () => (before = { address: address(), lines: new Set(lines().map((line) => line.text)) });
+
+  function changes() {
+    const now = lines().map((line) => line.text);
+    const added = now.filter((line) => !before.lines.has(line));
+    if (added.length > 40) return;
+    const kept = new Set(now);
+    const id = (line) => line.match(/^\[e\d+\]/)?.[0];
+    const changed = new Set(added.map(id));
+    const gone = [...before.lines].filter((line) => !kept.has(line) && !(id(line) && changed.has(id(line))));
+    const parts = added.length ? ["Changed on the page:", cut(added.join("\n"), MAX_SIZE / 2)] : [];
+    if (gone.length) parts.push(`Gone: ${cut(gone.map((line) => cut(line, 60)).join(" / "), 300)}`);
+    return parts.join("\n") || NOTHING;
+  }
+
+  // The time since the page changed last, or nothing while it is not there yet.
+  let changedAt = performance.now();
+  new MutationObserver(() => (changedAt = performance.now())).observe(document, { childList: true, subtree: true, characterData: true });
+
+  // Shows the person where the AI app works. In a tab in the background nobody sees it, so no time is lost there.
+  const GLIDE = 250;
+  const STAY = 8000;
+  let cursor;
+  function makeCursor() {
+    const host = document.createElement("div");
+    host.popover = "manual";
+    host.ariaHidden = "true";
+    host.style.cssText = "all:initial;position:fixed;inset:0 auto auto 0;overflow:visible;pointer-events:none;transition:opacity 300ms";
+    const draw = (name, attributes) => {
+      const el = document.createElementNS("http://www.w3.org/2000/svg", name);
+      for (const [key, value] of Object.entries(attributes)) el.setAttribute(key, value);
+      return el;
+    };
+    const arrow = draw("svg", { width: 24, height: 24, viewBox: "0 0 24 24" });
+    arrow.style.cssText = "display:block;transform-origin:2px 2px;filter:drop-shadow(0 1px 3px rgb(0 0 0 / .35))";
+    arrow.append(draw("path", { d: "M2 2 L8.5 20.5 L11.8 12.3 L20 9 Z", fill: "#7d5fb2", stroke: "#fff", "stroke-width": 2, "stroke-linejoin": "round" }));
+    const label = document.createElement("span");
+    label.style.cssText =
+      "position:absolute;left:18px;top:20px;padding:2px 8px;border-radius:6px;background:#7d5fb2;color:#fff;font:500 12px/18px Geist,system-ui,sans-serif;white-space:nowrap";
+    host.attachShadow({ mode: "closed" }).append(arrow, label);
+    return { host, arrow, label, x: innerWidth / 2, y: innerHeight / 2, timer: 0 };
+  }
+
+  async function show(text, el) {
+    if (document.visibilityState !== "visible") return;
+    cursor ??= makeCursor();
+    const { host, label, x, y } = cursor;
+    if (el) {
+      let box = el.getBoundingClientRect();
+      [cursor.x, cursor.y] = [box.x + box.width / 2, box.y + box.height / 2];
+      for (let frame = el.ownerDocument.defaultView.frameElement; frame; frame = frame.ownerDocument.defaultView.frameElement) {
+        box = frame.getBoundingClientRect();
+        cursor.x += box.x;
+        cursor.y += box.y;
+      }
+    }
+    label.textContent = text;
+    if (!host.isConnected) document.documentElement.append(host);
+    // Opened again, it is also over a dialog that the page opened since.
+    host.togglePopover(false);
+    host.togglePopover(true);
+    host.style.opacity = 1;
+    clearTimeout(cursor.timer);
+    cursor.timer = setTimeout(() => (host.style.opacity = 0), STAY);
+    const place = (x, y) => `${x}px ${y}px`;
+    host.style.translate = place(cursor.x, cursor.y);
+    if (!el || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    host.animate({ translate: [place(x, y), place(cursor.x, cursor.y)] }, { duration: GLIDE, easing: "ease-out" });
+    await new Promise((done) => setTimeout(done, GLIDE));
+    cursor.arrow.animate({ scale: [1, 0.75, 1] }, 200);
+  }
+
+  const describe = (el) => `${role(el)} "${cut(name(el), 40)}"`;
 
   globalThis.rove = {
     scrub,
@@ -187,19 +406,42 @@
     // The extension answers cookie banners. It cancels this event while one is still open.
     bannerIsOpen: () => !document.dispatchEvent(new Event("rove-banner", { cancelable: true })),
 
-    snapshot(from) {
-      const all = lines();
-      const max = 300;
-      const part = all.slice(from, from + max);
-      if (from + max < all.length) part.push(`(${all.length - from - max} more lines, call snapshot with from=${from + max})`);
-      return scrub(part.join("\n"));
+    // The time since the page changed last. Nothing: it is not there yet. Below zero: it is empty.
+    quiet() {
+      if (document.readyState === "loading") return null;
+      return document.body?.innerText.trim() ? performance.now() - changedAt : -1;
     },
 
-    click(ref) {
+    snapshot({ from = 0, find: words, element, urls }) {
+      show("Reading");
+      if (words) {
+        const found = lines({ urls, refs: true }).flatMap((line) => {
+          const at = line.text.toLowerCase().indexOf(words.toLowerCase());
+          return at < 0 ? [] : [{ ...line, text: around(line.text, at) }];
+        });
+        return found.length ? scrub(part(found, from, true)) : `Nothing on the page has "${words}".`;
+      }
+      const root = element && find(element);
+      const text = scrub(part(lines({ root: root || document.body, fold: !root && isLong(), urls }), from, !!root || urls));
+      return document.readyState === "loading" ? `${text}\n(The page is still loading.)` : text;
+    },
+
+    unchanged: () => before?.address === address() && changes() === NOTHING,
+
+    // After a click: the new page, or what is new on the old one.
+    result() {
+      const text = before?.address === address() && changes();
+      before = undefined;
+      return text ? scrub(text) : rove.snapshot({});
+    },
+
+    async click(ref) {
       const el = find(ref);
       if (el.disabled) throw new Error(`${describe(el)} is disabled.`);
       if (el.type === "file") throw new Error("File uploads are not available to AI apps.");
+      remember();
       el.scrollIntoView({ block: "center", behavior: "instant" });
+      await show("Clicking", el);
       const box = el.getBoundingClientRect();
       const [clientX, clientY] = [box.x + box.width / 2, box.y + box.height / 2];
       const hit = el.getRootNode().elementFromPoint(clientX, clientY);
@@ -215,10 +457,12 @@
       return `Clicked ${text}.${covered ? " Another element covers it, so a person could not click it." : ""}`;
     },
 
-    type(ref, value, submit) {
+    async type(ref, value, submit) {
       const el = find(ref);
       if (el.disabled || el.readOnly) throw new Error(`${describe(el)} cannot be edited.`);
+      remember();
       el.scrollIntoView({ block: "center", behavior: "instant" });
+      await show("Typing", el);
       el.focus();
       if (el.tagName === "SELECT") {
         const option = [...el.options].find((o) => squash(o.text) === value || o.value === value);
