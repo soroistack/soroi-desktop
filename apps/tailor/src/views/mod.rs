@@ -21,20 +21,31 @@ use eframe::egui::{
 
 use crate::app::{App, Page};
 use crate::theme::parts::{self, Btn, Icon};
-use crate::theme::{Theme, W, font};
+use crate::theme::{Theme, W, font, layout};
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     topbar::show(ui, t, app);
     ui.add_space(16.0);
     let rect = ui.available_rect_before_wrap();
     ui.allocate_rect(rect, Sense::hover());
-    let side_w = (rect.width() * 0.24).clamp(220.0, 280.0);
-    let side = Rect::from_min_size(rect.min, vec2(side_w, rect.height()));
-    let body = Rect::from_min_max(pos2(side.max.x + 14.0, rect.min.y), rect.max);
+    // In a narrow window the pages go on top.
+    let narrow = rect.width() < 700.0;
+    let (side, body, pad) = if narrow {
+        let side = Rect::from_min_size(rect.min, vec2(rect.width(), sidebar::tabs_height(app) + 16.0));
+        (side, Rect::from_min_max(pos2(rect.min.x, side.max.y + 12.0), rect.max), vec2(16.0, 14.0))
+    } else {
+        let side_w = (rect.width() * 0.24).clamp(220.0, 280.0);
+        let side = Rect::from_min_size(rect.min, vec2(side_w, rect.height()));
+        (side, Rect::from_min_max(pos2(side.max.x + 14.0, rect.min.y), rect.max), vec2(26.0, 20.0))
+    };
     card(ui, t, side);
     card(ui, t, body);
-    ui.scope_builder(UiBuilder::new().max_rect(side.shrink2(vec2(10.0, 12.0))), |ui| sidebar::show(ui, t, app));
-    let inner = body.shrink2(vec2(26.0, 20.0));
+    if narrow {
+        ui.scope_builder(UiBuilder::new().max_rect(side.shrink(8.0)), |ui| sidebar::tabs(ui, t, app));
+    } else {
+        ui.scope_builder(UiBuilder::new().max_rect(side.shrink2(vec2(10.0, 12.0))), |ui| sidebar::show(ui, t, app));
+    }
+    let inner = body.shrink2(pad);
     ui.scope_builder(UiBuilder::new().max_rect(inner), |ui| {
         if cfg!(target_os = "macos") && !app.demo {
             ScrollArea::vertical().id_salt(app.page.key()).auto_shrink([false, false]).show(ui, |ui| {
@@ -69,10 +80,11 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
 
 /// Page name in Bold 20 with a muted line under it.
 pub fn page_head(ui: &mut Ui, t: &Theme, name: &str, sub: &str) {
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 50.0), Sense::hover());
+    let sub = wrapped(ui, sub, W::Medium, 12.0, t.muted, ui.available_width());
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), (32.0 + sub.size().y).max(50.0)), Sense::hover());
     let p = ui.painter();
     parts::text(p, r.min + vec2(0.0, 2.0), Align2::LEFT_TOP, name, W::Bold, 20.0, t.text);
-    parts::text(p, r.min + vec2(0.0, 32.0), Align2::LEFT_TOP, sub, W::Medium, 12.0, t.muted);
+    p.galley(r.min + vec2(0.0, 32.0), sub, t.muted);
     ui.add_space(6.0);
 }
 
@@ -81,24 +93,30 @@ pub fn section(ui: &mut Ui, t: &Theme, name: &str, note: Option<&str>) {
     ui.add_space(10.0);
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
     let p = ui.painter();
-    parts::text(p, pos2(r.min.x, r.center().y), Align2::LEFT_CENTER, name, W::SemiBold, 13.0, t.subtle);
+    let mut right = r.max.x;
     if let Some(n) = note {
-        parts::text(p, pos2(r.max.x, r.center().y), Align2::RIGHT_CENTER, n, W::Medium, 11.5, t.muted);
+        right = parts::text(p, pos2(r.max.x, r.center().y), Align2::RIGHT_CENTER, n, W::Medium, 11.5, t.muted).min.x - 12.0;
     }
+    let g = layout::cut(p, name, W::SemiBold, 13.0, t.subtle, right - r.min.x);
+    p.galley(Align2::LEFT_CENTER.anchor_size(pos2(r.min.x, r.center().y), g.size()).min, g, t.subtle);
     p.hline(r.x_range(), r.max.y - 2.0, Stroke::new(1.0, t.hl_low.lerp_to_gamma(t.hl_med, 0.5)));
     ui.add_space(8.0);
 }
 
 pub const LABEL_W: f32 = 230.0;
+/// A row narrower than this has its control under the label.
+pub const NARROW_ROW: f32 = 480.0;
 
 /// A setting: its name and an optional note on the left, the control on the right.
 pub fn row(ui: &mut Ui, t: &Theme, label: &str, note: &str, control: impl FnOnce(&mut Ui)) {
     let top = ui.cursor().min;
     let width = ui.available_width();
-    let note_g = (!note.is_empty()).then(|| wrapped(ui, note, W::Medium, 11.5, t.muted, LABEL_W - 16.0));
+    let narrow = width < NARROW_ROW;
+    let note_g = (!note.is_empty()).then(|| wrapped(ui, note, W::Medium, 11.5, t.muted, if narrow { width } else { LABEL_W - 16.0 }));
     let left_h = 20.0 + note_g.as_ref().map_or(0.0, |g| g.size().y + 2.0);
+    let at = if narrow { vec2(0.0, left_h + if note.is_empty() { 6.0 } else { 12.0 }) } else { vec2(LABEL_W, 0.0) };
     let ctrl = ui
-        .scope_builder(UiBuilder::new().max_rect(Rect::from_min_size(pos2(top.x + LABEL_W, top.y), vec2(width - LABEL_W, 400.0))), |ui| {
+        .scope_builder(UiBuilder::new().max_rect(Rect::from_min_size(top + at, vec2(width - at.x, 400.0))), |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                 control(ui);
@@ -107,7 +125,7 @@ pub fn row(ui: &mut Ui, t: &Theme, label: &str, note: &str, control: impl FnOnce
             .rect
         })
         .inner;
-    let h = left_h.max(ctrl.height()).max(30.0);
+    let h = if narrow { at.y + ctrl.height() } else { left_h.max(ctrl.height()).max(30.0) };
     let p = ui.painter();
     // The label lines up with the first row of controls, which are about 28 px high.
     let label_y = top.y + 5.0;

@@ -208,8 +208,8 @@ pub fn rows(app: &App) -> Vec<Row> {
             });
             v.push(Row::Item {
                 icon: None,
-                label: "Report a bug".into(),
-                detail: "Tell the Soroi team what went wrong".into(),
+                label: "Send feedback".into(),
+                detail: "Report a bug or share an idea".into(),
                 selected: false,
                 progress: None,
                 act: Act::Bug,

@@ -7,7 +7,7 @@ use eframe::egui::{
     vec2,
 };
 
-use super::files::{HEAD_H, ROW_H};
+use super::files::{HEAD_H, ROW_H, empty};
 use super::glyph;
 use crate::app::{App, FIND_ID};
 use crate::date;
@@ -92,7 +92,10 @@ pub fn toolbar(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     ui.spacing_mut().item_spacing.x = 10.0;
     let labels = Tab::ALL.map(Tab::label);
     let on = Tab::ALL.iter().position(|x| *x == app.tab).unwrap_or(0);
-    if let Some(i) = parts::segmented(ui, t, "tabs", &labels, on) {
+    let scope_button = parts::text_size(ui.painter(), scope.label(), W::SemiBold, 12.0).x + 34.0;
+    let tabs = vec2(ui.available_width() - scope_button, rect.height());
+    let picked = ui.allocate_ui_with_layout(tabs, Layout::left_to_right(Align::Center), |ui| parts::segmented(ui, t, "tabs", &labels, on));
+    if let Some(i) = picked.inner {
         app.set_tab(Tab::ALL[i]);
     }
     let scopes = Scope::ALL.map(Scope::label);
@@ -127,9 +130,11 @@ enum Act {
 }
 
 /// Left edges and widths of the name, folder, size and date columns.
+/// A narrow table leaves out the size and the date. They get no width.
 fn layout(rect: Rect) -> ([f32; 4], [f32; 4]) {
-    let free = (rect.width() - SIZE_W - DATE_W - GAP * 3.0 - PAD * 2.0).max(200.0);
-    let ws = [free * 0.46, free * 0.54, SIZE_W, DATE_W];
+    let (size, date, gaps) = if rect.width() < 540.0 { (0.0, 0.0, 1.0) } else { (SIZE_W, DATE_W, 3.0) };
+    let free = (rect.width() - size - date - GAP * gaps - PAD * 2.0).max(200.0);
+    let ws = [free * 0.46, free * 0.54, size, date];
     let mut xs = [0.0; 4];
     let mut x = rect.left() + PAD;
     for i in 0..4 {
@@ -144,7 +149,7 @@ pub fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     p.rect_filled(rect, CornerRadius::same(10), t.surface);
     let head = Rect::from_min_size(rect.min, vec2(rect.width(), HEAD_H));
     let (xs, ws) = layout(rect);
-    for (i, title) in ["Name", "Folder", "Size", "Modified"].into_iter().enumerate() {
+    for (i, title) in ["Name", "Folder", "Size", "Modified"].into_iter().enumerate().filter(|(i, _)| ws[*i] > 0.0) {
         let (x, a) = match i {
             0 => (xs[0] + 24.0, Align2::LEFT_CENTER),
             2 => (xs[2] + ws[2], Align2::RIGHT_CENTER),
@@ -162,8 +167,7 @@ pub fn table(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     }
     if app.table.rows.is_empty() {
         let (head, sub) = empty_message(app);
-        parts::text(&p, body.center() - vec2(0.0, 12.0), Align2::CENTER_CENTER, &head, W::SemiBold, 14.0, t.text);
-        parts::text(&p, body.center() + vec2(0.0, 12.0), Align2::CENTER_CENTER, &sub, W::Medium, 12.0, t.muted);
+        empty(ui, t, body, &head, &sub);
         return;
     }
     let text = app.search.as_ref().map(|s| s.text.clone()).unwrap_or_default();
@@ -373,10 +377,12 @@ fn paint_row(ui: &Ui, t: &Theme, r: Rect, e: &Entry, folder: &str, words: &[Vec<
     }
 
     parts::text(p, pos2(xs[1], mid), Align2::LEFT_CENTER, &cut_start(p, folder, ws[1]), W::Medium, 12.0, t.subtle);
-    if !e.dir {
+    if !e.dir && ws[2] > 0.0 {
         parts::text(p, pos2(xs[2] + ws[2], mid), Align2::RIGHT_CENTER, &format::size(e.size), W::Mono, 12.0, t.subtle);
     }
-    parts::text(p, pos2(xs[3], mid), Align2::LEFT_CENTER, &date::short(e.modified, now), W::Medium, 12.0, t.subtle);
+    if ws[3] > 0.0 {
+        parts::text(p, pos2(xs[3], mid), Align2::LEFT_CENTER, &date::short(e.modified, now), W::Medium, 12.0, t.subtle);
+    }
     if let Some(l) = line {
         let fmt = |color, background| TextFormat { font_id: font(W::Mono, 11.0), color, background, ..Default::default() };
         let none = egui::Color32::TRANSPARENT;
@@ -385,7 +391,7 @@ fn paint_row(ui: &Ui, t: &Theme, r: Rect, e: &Entry, folder: &str, words: &[Vec<
         job.append(&l.text[..l.mark.start], 0.0, fmt(t.subtle, none));
         job.append(&l.text[l.mark.clone()], 0.0, fmt(t.readable(t.gold, bg), Theme::tint(t.gold, 0.14)));
         job.append(&l.text[l.mark.end..], 0.0, fmt(t.subtle, none));
-        job.wrap = TextWrapping::truncate_at_width(xs[3] + ws[3] - xs[0] - 24.0);
+        job.wrap = TextWrapping::truncate_at_width(r.width() - PAD * 2.0 - 24.0);
         let g = p.layout_job(job);
         p.galley(pos2(xs[0] + 24.0, r.center().y + 10.0 - g.size().y / 2.0), g, t.subtle);
     }

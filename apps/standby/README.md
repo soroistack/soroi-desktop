@@ -11,10 +11,14 @@ systemd-logind one place to set them, so you no longer edit three config files b
 - **Power profile**: switch between Performance, Balanced and Power saver now, and pick the profile
   TLP uses when you plug in and when you unplug.
 - **When idle**: dim, lock, screen off and suspend timers, each for plugged in and on battery.
+- **Keep awake**: one switch that pauses every idle timer, for a game or a film. It works at once and
+  stays on after you close Standby, until you turn it off, log out or restart. Your timers do not
+  change, and closing the lid still does what you set.
 - **Closing the lid**: what logind does on battery, plugged in, and with a screen plugged in.
 - **Themes**: the same as Lookout. *System* follows your GTK theme.
 
-Nothing changes until you press Apply.
+Timers, profiles for each source, the charge limit and lid actions change when you press Apply.
+Keep awake holds a systemd idle inhibitor, so it needs no config change and no password.
 
 ## Where the settings go
 

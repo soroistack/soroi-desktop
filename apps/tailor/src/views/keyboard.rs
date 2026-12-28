@@ -5,7 +5,7 @@ use crate::app::{App, Popup};
 use crate::sys::hypr::Input;
 use crate::sys::xkb::{self, Layout};
 use crate::theme::parts::{self, Btn, Icon};
-use crate::theme::{Theme, W, font};
+use crate::theme::{Theme, W, font, layout};
 use crate::worker::Change;
 
 /// Applies new input settings everywhere: the snapshot, Hyprland and tailor.lua.
@@ -43,10 +43,14 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         p.rect_filled(num, CornerRadius::same(6), if i == 0 { Theme::tint(t.iris, 0.18) } else { t.hl_low });
         parts::text(&p, num.center(), Align2::CENTER_CENTER, &(i + 1).to_string(), W::MonoMedium, 11.5, if i == 0 { t.iris } else { t.subtle });
         let name = s.xkb.label(&l.layout, &l.variant);
-        let n = parts::text(&p, pos2(num.max.x + 14.0, r.center().y), Align2::LEFT_CENTER, &name, W::SemiBold, 13.0, t.text);
         let code = if l.variant.is_empty() { l.layout.clone() } else { format!("{}:{}", l.layout, l.variant) };
-        parts::tag(&p, t, pos2(n.max.x + 10.0, r.center().y), &code, t.foam, true);
         let tools = Rect::from_min_max(pos2(r.max.x - 110.0, r.min.y), r.max);
+        let x = num.max.x + 14.0;
+        let code_w = parts::text_size(&p, &code, W::MonoMedium, 11.0).x + 26.0;
+        let g = layout::cut(&p, &name, W::SemiBold, 13.0, t.text, tools.min.x - code_w - x);
+        let n = Align2::LEFT_CENTER.anchor_size(pos2(x, r.center().y), g.size());
+        p.galley(n.min, g, t.text);
+        parts::tag(&p, t, pos2(n.max.x + 10.0, r.center().y), &code, t.foam, true);
         ui.scope_builder(UiBuilder::new().max_rect(tools).layout(egui::Layout::right_to_left(egui::Align::Center)), |ui| {
             ui.add_space(8.0);
             ui.spacing_mut().item_spacing.x = 4.0;

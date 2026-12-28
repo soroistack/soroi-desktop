@@ -6,7 +6,7 @@ use crate::app::{App, Modal, hidden_security};
 use crate::model::Security;
 use crate::share::{self, Auth};
 use crate::theme::parts::{self, Btn, Icon};
-use crate::theme::{Theme, W, font};
+use crate::theme::{Theme, W, font, layout};
 
 enum Res {
     Keep,
@@ -22,7 +22,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         .backdrop_color(t.shade(110))
         .frame(parts::float_frame(t).fill(t.surface).corner_radius(12).inner_margin(Margin::same(22)).shadow(t.shadow()))
         .show(ctx, |ui| {
-            ui.set_width(400.0);
+            ui.set_width(layout::dialog_width(ctx, 400.0));
             ui.spacing_mut().item_spacing.y = 6.0;
             res = match modal {
                 Modal::Password { action, title, password, show, error } => password_body(ui, t, action, title, password, show, error.as_deref(), enter),

@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod app;
 mod features;
 mod items;
@@ -31,7 +34,7 @@ Keys: type to search, Enter opens, Ctrl+K lists actions, Tab asks Claude, Esc cl
 
 const SIZE: [f32; 2] = [760.0, 500.0];
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://9970c97cde33287f133d2b79b5793cee@errors.soroi.dev/desktop-beacon";
 
 fn main() -> Result<(), String> {

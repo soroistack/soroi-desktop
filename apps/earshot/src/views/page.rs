@@ -5,7 +5,7 @@ use super::widgets::{self, Tile};
 use crate::app::{App, Item};
 use crate::audio::{Cmd, Device, Kind, State, Stream, Target};
 use crate::theme::parts::{self, Btn, Icon};
-use crate::theme::{Theme, W};
+use crate::theme::{Theme, W, layout};
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     topbar(ui, t, app);
@@ -15,6 +15,14 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         return;
     }
     let avail = ui.available_rect_before_wrap();
+    if avail.width() < 700.0 {
+        column(ui, avail, "all", |ui| {
+            output_side(ui, t, app);
+            ui.add_space(12.0);
+            input_side(ui, t, app);
+        });
+        return;
+    }
     let gap = 20.0;
     let w = ((avail.width() - gap) / 2.0).floor();
     let left = Rect::from_min_size(avail.min, vec2(w, avail.height()));
@@ -229,7 +237,7 @@ fn topbar(ui: &mut Ui, t: &Theme, app: &mut App) {
             let (mark, _) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::hover());
             parts::brand(ui.painter(), t, mark);
             ui.add_space(12.0);
-            super::title(ui, t, "Earshot", &sub);
+            layout::title(ui, t, "Earshot", &sub, 240.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 10.0;
                 let (r, _) = ui.allocate_exact_size(vec2(29.0, 29.0), Sense::hover());
@@ -349,19 +357,12 @@ fn disconnected(ui: &mut Ui, t: &Theme, app: &App) {
         16.0,
         t.text,
     );
-    parts::text(
-        p,
-        c + vec2(0.0, 26.0),
-        Align2::CENTER_CENTER,
-        &body,
-        W::Medium,
-        13.0,
-        t.subtle,
-    );
+    let at = c + vec2(0.0, 26.0);
+    let bottom = layout::centered(p, at, &body, W::Medium, 13.0, t.subtle, rect.width());
     if app.s.error.is_some() {
         parts::text(
             p,
-            c + vec2(0.0, 48.0),
+            pos2(c.x, bottom + 14.0),
             Align2::CENTER_CENTER,
             "Earshot tries again every 2 seconds.",
             W::Medium,

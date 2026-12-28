@@ -7,7 +7,7 @@ export function AppsSection() {
       <div className="flex max-w-2xl flex-col gap-3">
         <h2 className="font-display text-title font-medium tracking-tight">The apps</h2>
         <p className="text-fg-muted">
-          Open an app to see its screenshots, settings and install commands. All of them run on Linux and macOS.
+          Open an app to see its screenshots, settings and install commands. They run on Linux and macOS. Rove is for Arch Linux only.
         </p>
       </div>
       {GROUPS.map((group) => (

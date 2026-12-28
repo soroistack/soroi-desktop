@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Bough
+GenericName=Git Client
+Comment=See a git repository as a graph, stage, commit and run the everyday actions
+Exec=bough %f
+Icon=bough
+Terminal=false
+Categories=Development;RevisionControl;
+Keywords=git;graph;commit;branch;merge;diff;gitkraken;gitk;
+StartupWMClass=bough

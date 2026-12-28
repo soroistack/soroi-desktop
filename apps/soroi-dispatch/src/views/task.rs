@@ -74,7 +74,7 @@ fn header(
 ) -> (egui::Pos2, Arc<egui::Galley>) {
     let p = ui.painter();
     let title = parts::wrapped(p, &task.title, W::Bold, 20.0, t.text, r.width() - 140.0, 1);
-    let label = if running && task.column == Column::Working { "Working" } else { task.column.label() };
+    let label = if task.column == Column::NeedsYou { task.need.label() } else { task.column.label() };
     let tr = parts::tag(p, t, pos2(r.max.x - 2.0 - tag_w(p, label), r.min.y + 13.0), label, state_color(t, task));
     if running {
         let dot = pos2(tr.min.x - 12.0, tr.center().y);
@@ -264,6 +264,7 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
             match e.kind {
                 Kind::You => {
                     let r = you(ui, t, app, &e.text);
+                    sent(ui, t, r, e.at);
                     mine.push((r, e.text.clone()));
                     if recent.contains(&i) && unread.contains(&e.text) {
                         ui.add_space(4.0);
@@ -275,7 +276,8 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
                     if text.is_empty() {
                         continue;
                     }
-                    super::markdown::show(ui, t, &text, BODY, t.text);
+                    let r = ui.scope(|ui| super::markdown::show(ui, t, &text, BODY, t.text)).response.rect;
+                    sent(ui, t, r, e.at);
                     let shots = crate::model::previews(&e.text);
                     if !shots.is_empty() {
                         ui.add_space(10.0);
@@ -367,10 +369,10 @@ fn previews(ui: &mut Ui, t: &Theme, shots: &[String], app: &mut App, id: u64) {
                     app.open_shot(id, p, shots);
                 }
             }
-            let shown = if p.starts_with('/') {
-                format::tilde(std::path::Path::new(p))
-            } else if crate::model::is_command(p) {
+            let shown = if crate::model::is_command(p) {
                 format!("$ {p}")
+            } else if p.starts_with('/') {
+                format::tilde(std::path::Path::new(p))
             } else {
                 p.clone()
             };
@@ -481,6 +483,17 @@ fn pinned(ui: &mut Ui, t: &Theme, app: &mut App, text: &str, view: Rect, offset:
     }
 }
 
+/// When a message was sent, like `Dec 27, 14:56`, in the gap above it while the pointer is on it.
+fn sent(ui: &Ui, t: &Theme, message: Rect, at: i64) {
+    let row = Rect::from_x_y_ranges(ui.max_rect().x_range(), message.y_range());
+    if at > 0 && ui.rect_contains_pointer(row) {
+        let when = format::date_time(at, format::now());
+        // Left of the scroll bar.
+        let right = row.right_top() - vec2(12.0, 2.0);
+        parts::text(ui.painter(), right, Align2::RIGHT_BOTTOM, &when, W::Medium, 12.0, t.muted);
+    }
+}
+
 fn note(ui: &mut Ui, t: &Theme, text: &str) {
     ui.label(RichText::new(text).font(font(W::Medium, 12.0)).color(t.muted));
 }
@@ -488,12 +501,7 @@ fn note(ui: &mut Ui, t: &Theme, text: &str) {
 /// Where a turn left the card. It stays at that point of the chat; new messages come below it.
 fn outcome(ui: &mut Ui, t: &Theme, column: Column, need: crate::model::Need, status: &str) {
     let c = super::color_of(t, column, need);
-    let label = match (column, need) {
-        (Column::Done, _) => "Done",
-        (_, crate::model::Need::Failed) => "Failed",
-        (_, crate::model::Need::Review) => "Check",
-        _ => "Needs you",
-    };
+    let label = if column == Column::Done { "Done" } else { need.label() };
     egui::Frame::NONE.fill(Theme::tint(c, 0.10)).corner_radius(8).inner_margin(Margin::symmetric(12, 9)).show(
         ui,
         |ui| {

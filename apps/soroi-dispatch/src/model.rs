@@ -1,3 +1,4 @@
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
 use serde_json::Value;
@@ -73,6 +74,8 @@ impl Kind {
 pub struct Entry {
     pub kind: Kind,
     pub text: String,
+    /// Unix seconds. 0: not known, for chats saved before Dispatch kept it.
+    pub at: i64,
 }
 
 /// A permission question from Claude that waits for the user.
@@ -94,7 +97,13 @@ pub enum Need {
     Ask,
     Question,
     Failed,
-    /// Claude says it finished. You check it and mark the task done when all of it is ready.
+    /// Claude says nothing is left, so you can mark the task done.
+    Ready,
+    /// The work is built but not on the default branch.
+    Unmerged,
+    /// The work is on the default branch but not released or deployed.
+    Unreleased,
+    /// Claude finished, and something else is still open, like a draft to send.
     Review,
 }
 
@@ -105,12 +114,31 @@ impl Need {
             Need::Ask => "ask",
             Need::Question => "question",
             Need::Failed => "failed",
+            Need::Ready => "ready",
+            Need::Unmerged => "unmerged",
+            Need::Unreleased => "unreleased",
             Need::Review => "review",
         }
     }
 
     pub fn from_key(s: &str) -> Need {
-        [Need::Ask, Need::Question, Need::Failed, Need::Review].into_iter().find(|n| n.key() == s).unwrap_or(Need::None)
+        use Need::*;
+        [Ask, Question, Failed, Ready, Unmerged, Unreleased, Review]
+            .into_iter()
+            .find(|n| n.key() == s)
+            .unwrap_or(Need::None)
+    }
+
+    /// The word that tells you what to do with a card in "Needs you".
+    pub fn label(self) -> &'static str {
+        match self {
+            Need::None | Need::Ask | Need::Question => "Needs you",
+            Need::Failed => "Failed",
+            Need::Ready => "Can close",
+            Need::Unmerged => "Not merged",
+            Need::Unreleased => "Not released",
+            Need::Review => "Check",
+        }
     }
 }
 
@@ -201,6 +229,8 @@ pub struct Task {
     /// One line under the title: what Claude does now, what it needs, or its result.
     pub status: String,
     pub log: Vec<Entry>,
+    /// Not saved: how many entries and script lines came in since Dispatch started. The live graph follows it.
+    pub pushed: usize,
     pub created: i64,
     pub updated: i64,
     /// When the card came into its column. The board sorts by it, so cards keep their place
@@ -321,6 +351,7 @@ impl Task {
             need: Need::Question,
             status: String::new(),
             log: Vec::new(),
+            pushed: 0,
             created: now,
             updated: now,
             entered: now,
@@ -392,6 +423,10 @@ impl Task {
     }
 
     pub fn push(&mut self, kind: Kind, text: &str) {
+        self.push_at(kind, text, format::now());
+    }
+
+    pub fn push_at(&mut self, kind: Kind, text: &str, at: i64) {
         let text = text.trim_end();
         if text.trim().is_empty() {
             return;
@@ -401,7 +436,8 @@ impl Task {
         } else {
             text.to_string()
         };
-        self.log.push(Entry { kind, text });
+        self.log.push(Entry { kind, text, at });
+        self.pushed += 1;
         if self.log.len() > LOG_MAX {
             self.log.drain(..self.log.len() - LOG_MAX);
         }
@@ -413,6 +449,7 @@ impl Task {
             Some(e) if e.kind == Kind::Script && e.text.chars().count() < ENTRY_MAX => {
                 e.text.push('\n');
                 e.text.push_str(line.trim_end());
+                self.pushed += 1;
             }
             _ => self.push(Kind::Script, line),
         }
@@ -439,7 +476,7 @@ impl Task {
     pub fn finish_turn(&mut self, text: &str) {
         match outcome(text) {
             // Only you move a task to Done: Claude's "done" may be one step of a bigger task.
-            Outcome::Done(s) => self.set(Column::NeedsYou, Need::Review, &s),
+            Outcome::Done(need, s) => self.set(Column::NeedsYou, need, &s),
             Outcome::Needs(s) => self.set(Column::NeedsYou, Need::Question, &s),
             Outcome::Failed(s) => self.set(Column::NeedsYou, Need::Failed, &s),
             Outcome::Waiting(s) => self.set(Column::Working, Need::None, &s),
@@ -465,7 +502,8 @@ impl Task {
 
 #[derive(Debug, PartialEq)]
 pub enum Outcome {
-    Done(String),
+    /// Claude finished its turn's work. The need says what is still open.
+    Done(Need, String),
     Needs(String),
     Failed(String),
     /// Claude ends the turn only to wait for a background command and goes on by itself.
@@ -477,7 +515,7 @@ pub enum Outcome {
 impl Outcome {
     /// A needs input line that asks for nothing, like "nothing yet, the test still runs; I'll
     /// report once it ends". Claude sometimes writes it instead of a waiting line.
-    pub fn asks_nothing(&self) -> bool {
+    fn asks_nothing(&self) -> bool {
         let Outcome::Needs(s) = self else { return false };
         let s = s.to_lowercase();
         ["nothing", "none", "no input", "n/a"].iter().any(|w| s.starts_with(w))
@@ -494,9 +532,20 @@ impl Outcome {
             .any(|w| s.contains(w))
     }
 
+    /// The card stays in Working after this turn. `background`: a command that looks like a wait
+    /// still runs. It can also be a server left on for you, so it never holds back a clear answer.
+    pub fn waits(&self, background: bool) -> bool {
+        match self {
+            Outcome::Waiting(_) => true,
+            Outcome::Plain(_) => background,
+            Outcome::Needs(_) => background && self.asks_nothing(),
+            Outcome::Done(..) | Outcome::Failed(_) => false,
+        }
+    }
+
     pub fn text(&self) -> &str {
         match self {
-            Outcome::Done(s) | Outcome::Needs(s) | Outcome::Failed(s) | Outcome::Waiting(s) | Outcome::Plain(s) => s,
+            Outcome::Done(_, s) | Outcome::Needs(s) | Outcome::Failed(s) | Outcome::Waiting(s) | Outcome::Plain(s) => s,
         }
     }
 }
@@ -649,10 +698,15 @@ pub fn previews(text: &str) -> Vec<String> {
     text.lines().filter_map(preview_of).collect()
 }
 
-/// A preview line that is a shell command to run in a terminal, like `cargo run -p burrow`:
-/// not a link and not a file path.
+/// A preview line that is a shell command to run in a terminal, like `cargo run -p burrow` or
+/// `/home/me/start.sh --demo`: not a link, and not a path unless it starts with a program.
 pub fn is_command(preview: &str) -> bool {
-    !preview.contains("://") && !preview.starts_with(['/', '~'])
+    if preview.starts_with(['/', '~']) {
+        let program = format::expand(preview.split_whitespace().next().unwrap_or_default());
+        return program.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0);
+    }
+    // A command can have a link in it, like `BASE_URL=http://localhost:3104 pnpm dev`.
+    !preview.split_once("://").is_some_and(|(scheme, _)| scheme.chars().all(|c| c.is_ascii_alphanumeric()))
 }
 
 pub fn is_image(path: &str) -> bool {
@@ -660,14 +714,17 @@ pub fn is_image(path: &str) -> bool {
     matches!(ext.as_deref(), Some("png" | "jpg" | "jpeg" | "gif" | "webp"))
 }
 
-/// Reads the `result:`, `needs input:` or `failed:` line Claude ends its turn with.
+/// Reads the line Claude ends its turn with, like `can close:`, `not merged:` or `needs input:`.
 pub fn outcome(text: &str) -> Outcome {
     let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     for l in lines.iter().rev().take(6) {
         let clean = l.trim_start_matches(['*', '_', '`', '>', '-', ' ']).replace("**", "");
         let lower = clean.to_lowercase();
         for (mark, make) in [
-            ("result:", Outcome::Done as fn(String) -> Outcome),
+            ("can close:", (|s| Outcome::Done(Need::Ready, s)) as fn(String) -> Outcome),
+            ("not merged:", |s| Outcome::Done(Need::Unmerged, s)),
+            ("not released:", |s| Outcome::Done(Need::Unreleased, s)),
+            ("result:", |s| Outcome::Done(Need::Review, s)),
             ("needs input:", Outcome::Needs),
             ("failed:", Outcome::Failed),
             ("waiting:", Outcome::Waiting),
@@ -740,19 +797,25 @@ mod tests {
 
     #[test]
     fn reads_the_marker_line() {
-        assert_eq!(outcome("Fixed it.\n\nresult: login test is stable"), Outcome::Done("login test is stable".into()));
+        assert_eq!(
+            outcome("Fixed it.\n\nresult: login test is stable"),
+            Outcome::Done(Need::Review, "login test is stable".into())
+        );
         assert_eq!(outcome("**Needs input:** which port?\n"), Outcome::Needs("which port?".into()));
         assert_eq!(outcome("x\nFAILED: `cargo` is missing"), Outcome::Failed("`cargo` is missing".into()));
         assert_eq!(outcome("Here is the answer.\nIt is 4."), Outcome::Plain("It is 4.".into()));
         assert!(matches!(outcome(""), Outcome::Plain(_)));
         assert_eq!(outcome("Deploy runs.\nwaiting: deploy #14"), Outcome::Waiting("deploy #14".into()));
+        assert!(outcome("waiting: deploy #14").waits(false));
+        assert!(outcome("The role test still runs.").waits(true));
+        assert!(!outcome("The role test still runs.").waits(false));
         assert!(
-            outcome("needs input: nothing yet, the role test is still running; I'll report once it ends")
-                .asks_nothing()
+            outcome("needs input: nothing yet, the role test is still running; I'll report once it ends").waits(true)
         );
-        assert!(outcome("needs input: None, I'll continue when it finishes").asks_nothing());
-        assert!(!outcome("needs input: which port should the server use?").asks_nothing());
-        assert!(!outcome("result: nothing to do").asks_nothing());
+        assert!(outcome("needs input: None, I'll continue when it finishes").waits(true));
+        for clear in ["needs input: which port should the server use?", "result: ready to check", "failed: no login"] {
+            assert!(!outcome(clear).waits(true), "{clear}");
+        }
         assert_eq!(without_marker("Did it.\n\nresult: ok\n"), "Did it.");
         assert_eq!(without_marker("result: ok"), "");
         assert_eq!(without_marker("Just text."), "Just text.");
@@ -763,6 +826,8 @@ mod tests {
         assert_eq!(previews("preview: `cargo run -p burrow`"), vec!["cargo run -p burrow"]);
         assert!(is_command("cargo run -p burrow"));
         assert!(!is_command("http://localhost:5173/x") && !is_command("/tmp/a.png"));
+        assert!(is_command("cd /tmp && BASE_URL=http://localhost:3104 pnpm dev"));
+        assert!(is_command("/bin/sh --demo") && !is_command("/etc/passwd") && !is_command("/tmp"));
         let text = "Fixed.\n**Ticket:** `KAA-50` Dispatch\nresult: done";
         assert_eq!(ticket(text).as_deref(), Some("KAA-50"));
         assert_eq!(without_marker(text), "Fixed.");
@@ -783,6 +848,15 @@ mod tests {
         t.finish_turn("done\nresult: ok");
         assert_eq!((t.column, t.need, t.status.as_str()), (Column::NeedsYou, Need::Review, "ok"));
         assert_eq!(outcome("x\nresult: shipped").text(), "shipped");
+        for (line, need) in [
+            ("**Can close:** it is live", Need::Ready),
+            ("not merged: it is live", Need::Unmerged),
+            ("not released: it is live", Need::Unreleased),
+        ] {
+            t.finish_turn(line);
+            assert_eq!((t.column, t.need, t.status.as_str()), (Column::NeedsYou, need, "it is live"));
+            assert_eq!(Need::from_key(need.key()), need);
+        }
         t.finish_turn("failed: no network");
         assert_eq!((t.column, t.need), (Column::NeedsYou, Need::Failed));
     }

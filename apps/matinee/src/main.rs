@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod app;
 mod awake;
 mod demo;
@@ -37,7 +40,7 @@ Keys: Space plays or pauses. Arrows seek and change the volume. F fullscreen, M 
 Needs libmpv (the mpv package). ffmpeg makes the seek bar previews.
 Settings: ~/.config/matinee/settings. Positions: ~/.local/state/matinee/history";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://fc10ac8b9edc4364202d346672ec3622@errors.soroi.dev/desktop-matinee";
 
 fn main() -> Result<(), String> {

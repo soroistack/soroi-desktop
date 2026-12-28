@@ -9,7 +9,7 @@ use eframe::egui;
 use crate::demo;
 use crate::model::Config;
 use crate::sys::battery::{self, Battery};
-use crate::sys::{hypridle, logind, tlp};
+use crate::sys::{awake, hypridle, logind, tlp};
 use crate::theme::{self, Palette};
 
 /// Battery numbers change slowly. Settings change only through Standby or by hand.
@@ -24,6 +24,7 @@ pub struct Snapshot {
     pub logind: logind::State,
     pub idle_file: bool,
     pub idle_running: bool,
+    pub awake: bool,
     pub platform_profile: Option<String>,
     /// The settings in force now.
     pub config: Config,
@@ -52,9 +53,9 @@ fn read(slow: Option<&Snapshot>) -> Snapshot {
     let (battery, on_ac) = battery::scan();
     let tlp = tlp::read(battery.as_ref().map(|b| b.name.as_str()));
     let file = hypridle::read();
-    let (logind, idle_running) = match slow {
-        Some(s) => (s.logind.clone(), s.idle_running),
-        None => (logind::read(), hypridle_running()),
+    let (logind, idle_running, awake) = match slow {
+        Some(s) => (s.logind.clone(), s.idle_running, s.awake),
+        None => (logind::read(), hypridle_running(), awake::is_on()),
     };
     let config = Config {
         profile_ac: tlp.profile_ac,
@@ -71,6 +72,7 @@ fn read(slow: Option<&Snapshot>) -> Snapshot {
         logind,
         idle_file: file.exists,
         idle_running,
+        awake,
         config,
         system_theme: None,
     }

@@ -19,7 +19,7 @@ pub fn state_color(t: &Theme, s: State) -> Color32 {
         State::Downloading => t.iris,
         State::Seeding | State::Done => t.foam,
         State::Paused => t.muted,
-        State::Error => t.love,
+        State::Error | State::Missing => t.love,
     }
 }
 
@@ -28,6 +28,14 @@ pub fn status_line(x: &Torrent) -> String {
     let mut parts = vec![x.state.label().to_string()];
     match x.state {
         State::Error => parts.push(x.error.clone().unwrap_or_default()),
+        State::Missing => {
+            let deleted = x.files.iter().filter(|f| f.missing).count();
+            let chosen = x.files.iter().filter(|f| f.selected).count();
+            if deleted < chosen {
+                parts.push(format!("{deleted} of {chosen}"));
+            }
+            parts.push(fmt::size(x.total));
+        }
         State::Seeding | State::Done => {
             parts.push(fmt::size(x.total));
             if x.total > 0 {
@@ -44,15 +52,29 @@ pub fn status_line(x: &Torrent) -> String {
     parts.join(" \u{b7} ")
 }
 
+/// What Space and the button of a stopped torrent do.
+pub fn resume_label(x: &Torrent) -> &'static str {
+    if x.state == State::Missing { "Download again" } else { "Resume" }
+}
+
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let n = app.snap.torrents.len();
     let busy = app.snap.torrents.iter().filter(|x| x.state == State::Downloading).count();
     let sub = match (n, busy) {
+        // The icon rail has no room for the error.
+        _ if super::compact(ui) && app.snap.error.is_some() => {
+            format!("Torrents are off: {}", app.snap.error.as_deref().unwrap_or_default())
+        }
         (0, _) => "Magnet links, torrent files and streams".to_string(),
         (_, 0) => format!("{n} torrent{}", if n == 1 { "" } else { "s" }),
         _ => format!("{busy} downloading \u{b7} {}", fmt::speed(app.snap.down)),
     };
     ui.allocate_ui_with_layout(vec2(ui.available_width(), 48.0), Layout::left_to_right(Align::Min), |ui| {
+        if super::compact(ui) {
+            ui.spacing_mut().item_spacing.x = 0.0;
+        }
+        let room = ui.available_width() - 220.0;
+        let sub = parts::fit(ui.painter(), &sub, W::Medium, 12.5, room);
         title(ui, t, "Downloads", &sub);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let labels: Vec<&str> = Filter::ALL.iter().map(|f| f.label()).collect();
@@ -121,6 +143,7 @@ fn rows(ui: &mut Ui, t: &Theme, app: &mut App) {
             parts::text(&painter, pos2(x, rect.min.y + 22.0), Align2::LEFT_CENTER, &name, W::SemiBold, 13.5, t.text);
             let dots = ".".repeat((ui.input(|i| i.time) * 2.0) as usize % 4);
             let msg = format!("Getting the torrent info from peers{dots}");
+            let msg = parts::fit(&painter, &msg, W::Medium, 12.0, rect.width() - 100.0);
             parts::text(&painter, pos2(x, rect.min.y + 42.0), Align2::LEFT_CENTER, &msg, W::Medium, 12.0, t.muted);
             spinner(&painter, t, pos2(rect.min.x + 26.0, rect.center().y), ui.input(|i| i.time) as f32);
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(60));
@@ -169,8 +192,12 @@ fn row(ui: &mut Ui, t: &Theme, app: &mut App, x: &Torrent) {
 
     let c = state_color(t, x.state);
     let tb = Rect::from_center_size(pos2(rect.min.x + 26.0, rect.center().y), vec2(30.0, 30.0));
-    let ic = if x.state.running() { Icon::Pause } else { Icon::Play };
-    let tip = if x.state.running() { "Pause (Space)" } else { "Resume (Space)" };
+    let ic = match x.state {
+        s if s.running() => Icon::Pause,
+        State::Missing => Icon::Down,
+        _ => Icon::Play,
+    };
+    let tip = format!("{} (Space)", if x.state.running() { "Pause" } else { resume_label(x) });
     let toggle = super::at(ui, tb, ("toggle", x.id), Layout::left_to_right(Align::Center), |ui| {
         parts::icon_button(ui, t, ic, Some(c))
     });
@@ -184,14 +211,16 @@ fn row(ui: &mut Ui, t: &Theme, app: &mut App, x: &Torrent) {
     let name = parts::fit(&p, &x.name, W::SemiBold, 13.5, name_w);
     parts::text(&p, pos2(x0, rect.min.y + 20.0), Align2::LEFT_CENTER, &name, W::SemiBold, 13.5, t.text);
     let status = parts::fit(&p, &status_line(x), W::Medium, 12.0, name_w);
-    let sc = if x.state == State::Error { t.love } else { t.muted };
+    let sc = if matches!(x.state, State::Error | State::Missing) { t.love } else { t.muted };
     parts::text(&p, pos2(x0, rect.min.y + 39.0), Align2::LEFT_CENTER, &status, W::Medium, 12.0, sc);
     let bar = Rect::from_min_size(pos2(x0, rect.max.y - 14.0), vec2(rect.max.x - x0 - 16.0, 4.0));
     parts::bar(&p, t, bar, x.progress(), c);
 
     let rx = rect.max.x - 16.0;
-    let pct = format!("{:.0}%", (x.progress() * 100.0).floor());
-    parts::text(&p, pos2(rx, rect.min.y + 20.0), Align2::RIGHT_CENTER, &pct, W::MonoMedium, 12.5, t.subtle);
+    if x.state != State::Missing {
+        let pct = format!("{:.0}%", (x.progress() * 100.0).floor());
+        parts::text(&p, pos2(rx, rect.min.y + 20.0), Align2::RIGHT_CENTER, &pct, W::MonoMedium, 12.5, t.subtle);
+    }
     let speed = match x.state {
         State::Downloading => Some((Icon::Down, x.down, t.iris)),
         State::Seeding => Some((Icon::Up, x.up, t.foam)),
@@ -208,11 +237,11 @@ fn row(ui: &mut Ui, t: &Theme, app: &mut App, x: &Torrent) {
 
 fn menu(ui: &mut Ui, app: &mut App, x: &Torrent) {
     let id = x.id;
-    if x.main_media().is_some() && ui.button("Play").clicked() {
+    if x.state != State::Missing && x.main_media().is_some() && ui.button("Play").clicked() {
         app.play(id, None);
         ui.close();
     }
-    let label = if x.state.running() { "Pause" } else { "Resume" };
+    let label = if x.state.running() { "Pause" } else { resume_label(x) };
     if ui.button(label).clicked() {
         app.toggle_pause(id);
         ui.close();
@@ -244,7 +273,8 @@ fn empty(ui: &mut Ui, t: &Theme, app: &mut App) {
     let head = if app.filter == Filter::All { "Nothing downloads yet" } else { "Nothing here" };
     parts::text(&p, c + vec2(0.0, 58.0), Align2::CENTER_CENTER, head, W::Bold, 17.0, t.text);
     let line = "Paste a magnet link, drop a .torrent file here, or search";
-    parts::text(&p, c + vec2(0.0, 84.0), Align2::CENTER_CENTER, line, W::Medium, 13.0, t.muted);
+    let line = parts::fit(&p, line, W::Medium, 13.0, drop.width() - 24.0);
+    parts::text(&p, c + vec2(0.0, 84.0), Align2::CENTER_CENTER, &line, W::Medium, 13.0, t.muted);
     let br = Rect::from_center_size(c + vec2(0.0, 124.0), vec2(220.0, 34.0));
     super::at(ui, br, "empty", Layout::left_to_right(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 8.0;

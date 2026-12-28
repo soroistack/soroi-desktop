@@ -1,0 +1,100 @@
+# Rove
+
+A Chromium browser that keeps ads, trackers and cookie banners out. AI apps can use it too, over MCP.
+
+- **Ads, trackers and cookie banners**: one switch, "Block ads and trackers". It uses EasyList, EasyPrivacy, and
+  the cookie lists of Fanboy and uBlock, and a blocked file is never requested. On a cookie banner Rove presses "reject",
+  or "essential only" when there is no reject button. It never presses "accept all", also when a list says so. A banner
+  without a choice is hidden. An offer or a newsletter that opens over the page without a click is closed. It works in
+  private windows too.
+- **New tab**: a dot chart of what was blocked on each of the last 30 days, and the sites you open most. Only the counts
+  are saved, on this computer.
+- **Your theme**: the window and the pages of Rove take the colors of your GTK theme when it is Rosé Pine, Catppuccin,
+  Tokyo Night, Gruvbox, Nord or Dracula. With another theme they are light or dark like the desktop, and websites are
+  too. A change shows at the next start.
+- **Extensions**: install them from the Chrome Web Store.
+- **One browser for you and your AI apps**: they work in the same tabs, with the same logins. A dot marks the tabs an
+  AI app used.
+- **Its own pages**: `rove://settings`, `rove://extensions`, `rove://history` and `rove://downloads`. Tabs are on top or on
+  the side. The number on the Rove button is how many files were blocked on the page.
+- **Developer tools** open at the right side of the page.
+
+What Rove takes out of Chromium: bookmarks, profiles and sign-in, the password manager, saved addresses and cards,
+translation, casting, the reading list, Google Lens and Gemini, usage reports, and Safe Browsing. So Rove does
+not warn about known fake sites. DuckDuckGo is the first search engine, and the settings have six others, including Google. For passwords,
+add the password manager you use as an extension.
+
+What still comes from servers of Google: extensions and their updates, the spelling dictionary, and Chromium's own
+security lists and video protection module.
+
+## AI apps
+
+Any app that supports MCP can use Rove. In `rove://settings`, "Connect an AI app" copies a command for Claude Code, or the
+text for the MCP settings of another app. When the app starts, the settings show it as connected, and "Disconnect" cuts it
+off at once. Each app has its own key. To start the server yourself, run `rove mcp --key KEY`.
+
+Tools: `tabs`, `open_tab`, `close_tab`, `navigate`, `snapshot`, `click`, `type`, `console`, `network`.
+`snapshot` gives the page as short text, with an id for each link, button and field. AI apps work in the background and
+the tab you look at stays on the screen, but a link that a site opens in a new tab comes to the front.
+
+**An AI app acts as you.** It can read and use every open tab with your logins. Text on a web page can try to give it
+orders. Disconnect the apps you do not use.
+
+What limits it:
+
+- The tools talk to a socket file in `$XDG_RUNTIME_DIR` that only your user can open. There is no network port.
+  Without a connected app, the file does not exist, and an app without its key is refused.
+- It cannot open or read local files, the pages of Rove, or the pages of extensions.
+- It cannot see private windows, and it cannot go past the warning about a wrong certificate.
+- Values of password, card and one-time-code fields are left out, also when the page shows them somewhere else
+  or turns the field into plain text. A password that a site prints on its *next* page is not recognized.
+- It cannot run its own scripts. While it works in a tab, downloads and file uploads are refused, and page dialogs get
+  the answer "Cancel". It can open pages on this computer, such as your dev servers.
+
+## Install
+
+Arch Linux, from the AUR. It brings `cef`, the Chromium library, version 158 or newer:
+
+```
+yay -S soroi-rove-bin
+```
+
+From source, with `cef` installed: `scripts/install.sh rove`.
+
+On other systems, unpack a "minimal" build from <https://cef-builds.spotifycdn.com/index.html>, put the files of its
+`Release` and `Resources` folders into one folder, and name that folder in `CEF_PATH` when you build. These builds
+cannot play H.264 video, and the one of Arch can.
+
+## Develop
+
+```
+cargo run -p rove               # your own data
+cargo run -p rove -- --demo     # test pages with ads and banners, no saved data
+cargo run -p rove -- mcp --demo --key KEY # the MCP server for the demo
+cargo test -p rove              # needs no CEF
+cargo test -p rove -- --ignored # opens the browser and uses it like an AI app
+```
+
+The window, tabs and menus are Chromium's own. Blocking, cookie banners and the pages of Rove are an extension in
+`src/extension`, which the app writes to its data folder at each start.
+
+How Chromium becomes Rove:
+
+- `trim.rs`: which menu entries stay, and the settings that turn features off.
+- `names.rs`: copies of Chromium's language files with the name Rove, in `~/.cache/rove`.
+- `pages.rs` and `plain.rs`: `chrome://settings` and the like open the page of Rove. The rare pages without one, such as
+  `chrome://flags`, open in a window without an address.
+- `library.rs`: some things have no setting in CEF, such as the side for developer tools. Rove changes a few bytes of the
+  library in memory for them. It finds the places at the first start after an update of CEF and keeps them in
+  `~/.cache/rove/library`. In a newer CEF a place may be missing: Rove then prints a line, and that part works as in CEF.
+
+## Why CEF
+
+| Engine    | Chrome extensions | Window and tabs    | Size of the engine       |
+| --------- | ----------------- | ------------------ | ------------------------ |
+| CEF       | yes               | Chromium's own     | 380 MB                   |
+| WebKitGTK | no                | to be built in GTK | part of many desktops    |
+| wry       | no                | to be built in GTK | WebKitGTK on Linux       |
+| Servo 0.9 | no                | to be built        | built into the app       |
+
+Rove started on WebKitGTK and moved, because only Chromium runs Chrome extensions.

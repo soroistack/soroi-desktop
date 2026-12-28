@@ -1,8 +1,12 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod app;
 mod demo;
 mod engine;
 mod fmt;
 mod ipc;
+mod missing;
 mod model;
 mod open;
 mod search;
@@ -31,7 +35,7 @@ Delete remove, O open the folder, arrows select, Ctrl F or / search, Ctrl 1 2 3 
 Play streams a video while it downloads, in the player you pick in Settings.
 Settings: ~/.config/swarm/settings. Torrents: ~/.local/share/swarm";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://swarm@errors.soroi.dev/desktop-swarm";
 
 fn main() -> Result<(), String> {
@@ -61,7 +65,7 @@ fn main() -> Result<(), String> {
         .with_title("Swarm")
         .with_app_id("swarm")
         .with_inner_size([1180.0, 760.0])
-        .with_min_inner_size([720.0, 480.0])
+        .with_min_inner_size([480.0, 480.0])
         .with_drag_and_drop(true);
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {

@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod app;
 mod demo;
 mod format;
@@ -39,7 +42,7 @@ Ports and the number of kept mails are in ~/.config/mailroom/settings.
 Keys: / search, arrows or J K select, O or Enter open in browser, 1-4 tabs,
 U read or unread, D or Delete delete.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://83d739aa6d2ea6f2464f068b3206f11c@errors.soroi.dev/desktop-mailroom";
 
 fn main() -> Result<(), String> {
@@ -106,7 +109,7 @@ fn main() -> Result<(), String> {
         .with_title("Mailroom")
         .with_app_id("mailroom")
         .with_inner_size([1200.0, 780.0])
-        .with_min_inner_size([860.0, 520.0]);
+        .with_min_inner_size([480.0, 480.0]);
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);

@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod app;
 mod clipboard;
 mod date;
@@ -67,7 +70,7 @@ Ctrl+Shift+F search the text in files too,
 / filter this folder, Ctrl+L type a path,
 Ctrl+H hidden files, Tab next list, F4 terminal, F5 reload.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://089205b94747d073cc16ab6d4f640a31@errors.soroi.dev/desktop-burrow";
 
 fn main() -> Result<(), String> {
@@ -104,7 +107,7 @@ fn main() -> Result<(), String> {
         .with_title("Burrow")
         .with_app_id("burrow")
         .with_inner_size([1360.0, 860.0])
-        .with_min_inner_size([820.0, 520.0])
+        .with_min_inner_size([480.0, 480.0])
         .with_drag_and_drop(true);
     if opts.pick.is_some() {
         viewport = pick::viewport(viewport);

@@ -147,6 +147,15 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     writes: true,
     keys: [{ key: "theme", default: "system" }, CRASH_REPORTS],
   },
+  bough: {
+    file: "~/.config/bough/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      CRASH_REPORTS,
+      { key: "recent", default: "", meaning: "One line per repository you opened, newest first. Bough keeps the last 12." },
+    ],
+  },
   moorings: {
     file: "~/.config/moorings/settings",
     writes: true,
@@ -240,6 +249,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
         default: "7",
         meaning: "Days a card stays in Done before Dispatch cleans up after the task and deletes the card: `0`, `1`, `3`, `7` or `14`. `0`: never.",
       },
+      { key: "done_graph", default: "false", meaning: "Shows the live graph instead of the cards in the Done column. `v` on the board sets it." },
       {
         key: "config_dir",
         default: "",
@@ -734,6 +744,14 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     writes: false,
     keys: [CRASH_REPORTS],
     note: "Screenshots go to your Pictures folder with names like `2026-12-02T14:05:09-screenshot.png`, and recordings to your Videos folder as `…-recording.mp4`. `xdg-user-dir` names both folders. `--theme <key>` picks a theme for one start.",
+  },
+  rove: {
+    note: "The settings are the page `rove://settings` in the browser.",
+    files: [
+      { paths: ["~/.local/share/rove/chromium/"], holds: "History, cookies, extensions and the numbers on the new tab." },
+      { paths: ["~/.config/rove/ai-apps.json"], holds: "The AI apps you connected and their keys. Only you can read it." },
+      { paths: ["~/.cache/rove/"], holds: "The block lists." },
+    ],
   },
   latch: {
     file: "~/.config/latch/settings",

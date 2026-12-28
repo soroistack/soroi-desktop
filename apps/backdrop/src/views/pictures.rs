@@ -9,7 +9,7 @@ use crate::backend::Effect;
 use crate::builtin::{self, STILLS};
 use crate::settings::Picture;
 use crate::theme::parts::{self, Icon};
-use crate::theme::{Theme, W};
+use crate::theme::{Theme, W, font, layout};
 
 struct Tile {
     picture: Picture,
@@ -24,12 +24,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     super::hero(ui, t, app, &path, "On your desktop");
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
     let mut row = ui.new_child(eframe::egui::UiBuilder::new().max_rect(r));
-    super::title(
-        &mut row,
-        t,
-        &current.label(),
-        "Click a picture to change it",
-    );
+    let hint = "Click a picture to change it";
+    layout::title(&mut row, t, &current.label(), hint, 0.0);
     if cfg!(not(target_os = "macos")) {
         let choices: Vec<(String, bool)> = Effect::ALL
             .iter()
@@ -146,13 +142,12 @@ fn empty(ui: &mut Ui, t: &Theme) {
         16.0,
         t.muted,
     );
-    parts::text(
-        p,
-        r.left_center() + vec2(44.0, 0.0),
-        Align2::LEFT_CENTER,
-        "Put images in this folder to see them here. Open folder is at the top.",
-        W::Medium,
-        12.0,
+    let g = p.layout(
+        "Put images in this folder to see them here. Open folder is at the top.".into(),
+        font(W::Medium, 12.0),
         t.muted,
+        r.width() - 56.0,
     );
+    let at = Align2::LEFT_CENTER.anchor_size(r.left_center() + vec2(44.0, 0.0), g.size());
+    p.galley(at.min, g, t.muted);
 }

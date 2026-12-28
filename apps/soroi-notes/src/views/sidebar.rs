@@ -8,6 +8,11 @@ use crate::views::{Action, kbd, mod_key};
 
 pub const WIDTH: f32 = 268.0;
 
+/// The window has no room for the sidebar next to the page, so it shows one of them at a time.
+pub fn folded(ctx: &egui::Context) -> bool {
+    ctx.content_rect().width() < 720.0
+}
+
 fn row(ui: &mut Ui, t: &Theme, icon: parts::Icon, label: &str, keys: &str) -> egui::Response {
     let w = ui.available_width();
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 32.0), Sense::click());
@@ -342,7 +347,7 @@ pub fn show(ui: &mut Ui, t: &Theme, n: &Notes, actions: &mut Vec<Action>) {
     } else {
         "Settings. Connect to Soroi to sync"
     };
-    if parts::icon_button(ui, t, Id::unique("settings"), gear, parts::Icon::Gear, false, false)
+    if parts::icon_button(ui, t, Id::unique("settings-button"), gear, parts::Icon::Gear, false, false)
         .on_hover_text(tip)
         .clicked()
     {

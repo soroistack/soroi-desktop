@@ -8,11 +8,11 @@ const ROW_H: f32 = 44.0;
 pub struct Rows {
     /// The crash reports switch changed. Save the setting.
     pub toggled: bool,
-    /// "Report a bug" was clicked. Open the [`crate::BugDialog`].
+    /// "Send feedback" was clicked. Open the [`crate::BugDialog`].
     pub report: bool,
 }
 
-/// The crash reports switch and "Report a bug", for a menu or a Settings page.
+/// The crash reports switch and "Send feedback", for a menu or a Settings page.
 pub fn rows(ui: &mut Ui, t: &Theme, on: &mut bool, width: f32) -> Rows {
     let toggled = crash_toggle(ui, t, on, width);
     let report = bug_row(ui, t, width);
@@ -58,9 +58,9 @@ pub fn switch_row(ui: &mut Ui, t: &Theme, on: &mut bool, label: &str, note: &str
     resp.clicked()
 }
 
-/// "Report a bug". Returns true on click.
+/// "Send feedback". Returns true on click.
 pub fn bug_row(ui: &mut Ui, t: &Theme, width: f32) -> bool {
-    let (rect, resp) = row(ui, t, width, "Report a bug", "Tell the Soroi team what went wrong");
+    let (rect, resp) = row(ui, t, width, "Send feedback", "Report a bug or share an idea");
     let p = ui.painter();
     p.text(rect.right_center() - vec2(12.0, 0.0), Align2::RIGHT_CENTER, "\u{2192}", font(W::Medium, 13.0), t.subtle);
     resp.clicked()

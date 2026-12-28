@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Log in to the ferry shop</title>
+  <link rel="stylesheet" href="/style.css" />
+  <body>
+    <main>
+      <nav><a href="/">News</a> <a href="/essential">Essential only</a> <a href="/no-choice">No choice</a> <a href="/account">Account</a></nav>
+      <h1>Log in to the ferry shop</h1>
+      <p>Cookies this site got from your browser: <strong>COOKIES</strong></p>
+      <form action="/welcome">
+        <label for="user">User name</label>
+        <input id="user" name="user" value="mari.tamm" />
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" value="kala-supp-77" />
+        <button type="button" id="show">Show password</button>
+        <label for="port">Home port</label>
+        <select id="port" name="port"><option>Rohuküla</option><option>Virtsu</option><option>Sviby</option></select>
+        <p><button>Log in</button></p>
+      </form>
+    </main>
+    <script>
+      show.onclick = () => (password.type = password.type === "password" ? "text" : "password");
+    </script>
+  </body>
+</html>

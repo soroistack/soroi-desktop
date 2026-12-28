@@ -173,6 +173,26 @@ pub fn board() -> Board {
     Board { tasks, limits: limits.into(), last_id: 0, cleaned }
 }
 
+/// The next made-up tool call of a working task.
+pub fn step(board: &mut Board, beat: u64) {
+    const STEPS: [&str; 9] = [
+        "Read  apps/auth/src/login.ts",
+        "Edit  apps/auth/src/password.ts",
+        "Edit  apps/auth/src/session.ts",
+        "Bash  pnpm vitest run auth",
+        "Write  apps/translate/src/lib/names.ts",
+        "Edit  apps/translate/src/lib/strings.ts",
+        "Bash  pnpm typecheck",
+        "Edit  apps/translate/src/routes/index.tsx",
+        "Edit  apps/auth/src/login.test.ts",
+    ];
+    let mut working: Vec<&mut Task> = board.tasks.iter_mut().filter(|t| t.column == Column::Working).collect();
+    let n = working.len() as u64;
+    if n > 0 {
+        working[(beat * 5 % 7 % n) as usize].push_script(STEPS[(beat * 4 % 9) as usize]);
+    }
+}
+
 /// Made-up token use for the last 30 days: Dispatch, terminal and script sessions.
 pub fn token_rows() -> Vec<crate::tokens::Row> {
     use crate::tokens::{Counts, Row};

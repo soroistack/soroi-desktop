@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod actions;
 mod app;
 mod demo;
@@ -28,7 +31,7 @@ Keys: / filter, arrows select, Enter connect or disconnect, Del forget, S share 
 R scan.
 Needs NetworkManager and nmcli.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://1e521def803cf0ad7bafa964d2ff3a8a@errors.soroi.dev/desktop-uplink";
 
 fn main() -> Result<(), String> {
@@ -58,7 +61,7 @@ fn main() -> Result<(), String> {
         .with_title("Uplink")
         .with_app_id("uplink")
         .with_inner_size([1280.0, 820.0])
-        .with_min_inner_size([900.0, 580.0]);
+        .with_min_inner_size([480.0, 480.0]);
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);

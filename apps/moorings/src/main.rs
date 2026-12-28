@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod actions;
 mod app;
 mod demo;
@@ -28,7 +31,7 @@ const USAGE: &str = "usage: moorings [--theme <name>] [--all] [--filter <text>] 
 Keys: / filter, arrows select, Enter open, Ctrl C copy the URL, F folder, T terminal,
 Delete twice stop, A all ports, R ask again.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://64aef5395803e6ffd2f5f5b7cb38fff0@errors.soroi.dev/desktop-moorings";
 
 fn main() -> Result<(), String> {
@@ -62,7 +65,7 @@ fn main() -> Result<(), String> {
         .with_title("Moorings")
         .with_app_id("moorings")
         .with_inner_size([1180.0, 780.0])
-        .with_min_inner_size([860.0, 540.0]);
+        .with_min_inner_size([480.0, 480.0]);
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);

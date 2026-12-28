@@ -141,6 +141,8 @@ pub struct Notes {
     pub when: Option<views::when::Menu>,
     /// Shows every planned page in the sidebar.
     pub all_planned: bool,
+    /// A narrow window shows the page list instead of the open page.
+    pub list: bool,
 }
 
 struct Shot {
@@ -189,6 +191,7 @@ fn notes(account: Option<Account>, backend: Backend, ctx: &egui::Context) -> Box
         open_created: None,
         when: None,
         all_planned: false,
+        list: false,
     })
 }
 
@@ -608,6 +611,7 @@ impl App {
     }
 
     pub fn new_page(&mut self) {
+        self.notes.list = false;
         self.notes.worker.send(Cmd::Create(String::new()));
     }
 
@@ -820,6 +824,7 @@ fn open_page(p: Page, pages: &[Summary], focus_title: bool) -> OpenPage {
 }
 
 fn open_id(n: &mut Notes, id: &str) {
+    n.list = false;
     if n.open.as_ref().is_some_and(|o| o.id == id) {
         return;
     }

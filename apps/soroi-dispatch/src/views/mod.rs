@@ -1,5 +1,6 @@
 pub mod agents;
 pub mod board;
+pub mod graph;
 pub mod markdown;
 pub mod mcp;
 pub mod modal;
@@ -289,6 +290,7 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
                 v.push(("Shift U", "Update Claude Code"));
             }
             v.push(("Shift S", "Stats"));
+            v.push(("v", if app.settings.done_graph { "Done as list" } else { "Done as graph" }));
             v.push((",", "Settings"));
             v
         }
@@ -373,7 +375,8 @@ pub fn color_of(t: &Theme, column: Column, need: crate::model::Need) -> Color32 
     match (column, need) {
         (Column::Working, _) => t.iris,
         (Column::NeedsYou, Need::Failed) => t.love,
-        (Column::NeedsYou, Need::Review) => t.foam,
+        (Column::NeedsYou, Need::Ready) => t.foam,
+        (Column::NeedsYou, Need::Unmerged | Need::Unreleased | Need::Review) => t.rose,
         (Column::NeedsYou, _) => t.gold,
         (Column::Done, _) => t.foam,
     }

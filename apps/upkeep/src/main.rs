@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod app;
 mod apps;
 mod auth;
@@ -23,7 +26,7 @@ const USAGE: &str = "usage: upkeep [--theme <name>] [--page updates|packages] [-
 
   --theme   system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
             catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
-  --page    The page to open: updates (default) or packages.
+  --page    The page to open: packages (default) or updates.
   --query   Searches the repos and the AUR on the packages page.
   --update  Opens the updates page and asks to update this package alone, or these packages,
             split by commas.
@@ -38,7 +41,7 @@ Keys: F5 check again, Ctrl+U upgrade, Tab updates or packages, Ctrl+1 updates, C
       / search, arrows select (also while you type), Space marks for one install or update,
       Enter package page, Ctrl+I install, Ctrl+Shift+U update, Del remove.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://7a415a4ac32004be922a9f9e6fd088fb@errors.soroi.dev/desktop-upkeep";
 
 fn main() -> Result<(), String> {
@@ -73,7 +76,7 @@ fn main() -> Result<(), String> {
         .with_title("Upkeep")
         .with_app_id("upkeep")
         .with_inner_size([1360.0, 860.0])
-        .with_min_inner_size([1180.0, 660.0]);
+        .with_min_inner_size([480.0, 480.0]);
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);

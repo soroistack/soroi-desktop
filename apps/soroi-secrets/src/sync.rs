@@ -8,12 +8,12 @@ use std::collections::{BTreeMap, HashSet};
 
 use serde_json::{Map, Value};
 use soroi_secrets_crypto::{
-    self as crypto, Code, CodeKind, b64, open_sym, seal_sym, seal_to, unb64,
+    self as crypto, Code, CodeKind, Recipient, b64, open_sym, seal_sym, seal_to, unb64,
 };
 
 use crate::api::{
     ApiError, Grant, NewVault, PulledItem, PulledVault, PushItem, Pushed, Remote, Rotate,
-    RotateItem, ServerAccount,
+    RotateItem, ServerAccount, UpgradeKey,
 };
 use crate::model::{GrantRow, ItemData, ItemRow, KeyHistoryRow, VaultRow, item_context};
 use crate::store::{AccountFile, LocalCopy, Member, RemoteVault, Store};
@@ -46,6 +46,8 @@ pub enum Upkeep {
         key_version: u32,
         grants: Vec<Grant>,
     },
+    /// This account's own copy of a vault key, from before ML-KEM.
+    Upgrade(UpgradeKey),
     /// A revoke happened: fetch these people's keys, then `plan_rotate`.
     Rotate {
         vault_id: String,
@@ -53,35 +55,52 @@ pub enum Upkeep {
     },
 }
 
+fn inbox_kem_public(vault_key: &crypto::Key, vault_id: &str, key_version: u32) -> String {
+    let seed = crypto::inbox_kem_seed(vault_key, vault_id, key_version);
+    b64(&crypto::kem_public(&seed))
+}
+
 fn arr32(text: &str) -> Option<[u8; 32]> {
     unb64(text).ok()?.as_slice().try_into().ok()
 }
 
-/// Checks the key bundle signature and the pinned `sigPublic`. None means: do not trust this key.
-fn trusted(pins: &mut BTreeMap<String, String>, m: &Member) -> Result<[u8; 32], String> {
+/// Checks the key signatures and the pinned `sigPublic`. An error means: do not trust this key.
+fn trusted(pins: &mut BTreeMap<String, String>, m: &Member) -> Result<Recipient, String> {
     let (Some(enc), Some(sig)) = (arr32(&m.enc_public), arr32(&m.sig_public)) else {
         return Err(format!("The keys of {} are damaged", m.user_id));
     };
-    let signature = unb64(&m.key_bundle_sig).unwrap_or_default();
-    if !crypto::verify(
-        &sig,
-        crypto::key_bundle_message(&m.user_id, &enc).as_bytes(),
-        &signature,
-    ) {
+    let signed = |message: String, signature: &str| {
+        let signature = unb64(signature).unwrap_or_default();
+        crypto::verify(&sig, message.as_bytes(), &signature)
+    };
+    let kem = match (&m.kem_public, &m.kem_sig) {
+        (Some(public), Some(kem_sig)) => {
+            let public = unb64(public).unwrap_or_default();
+            let message = crypto::kem_bundle_message(&m.user_id, &enc, &public);
+            Some((public, signed(message, kem_sig)))
+        }
+        _ => None,
+    };
+    let message = crypto::key_bundle_message(&m.user_id, &enc);
+    if !signed(message, &m.key_bundle_sig) || kem.as_ref().is_some_and(|(_, ok)| !ok) {
         return Err(format!(
             "The keys of {} are not signed by them. Not shared.",
             m.user_id
         ));
     }
+    let recipient = Recipient {
+        public: enc,
+        kem: kem.map(|(public, _)| public),
+    };
     match pins.get(&m.user_id) {
         Some(pinned) if *pinned != m.sig_public => Err(format!(
             "The signing key of {} changed since this computer first saw it. Not shared. Check their fingerprint on the web.",
             m.user_id
         )),
-        Some(_) => Ok(enc),
+        Some(_) => Ok(recipient),
         None => {
             pins.insert(m.user_id.clone(), m.sig_public.clone());
-            Ok(enc)
+            Ok(recipient)
         }
     }
 }
@@ -445,7 +464,7 @@ impl Session {
                 continue;
             };
             let mut v = self.copy.versions[vi].clone();
-            if v.blob.starts_with("s1.") {
+            if crypto::is_sealed(&v.blob) {
                 continue;
             }
             if v.key_version != vault.key_version {
@@ -512,9 +531,33 @@ impl Session {
         Ok(conflicts)
     }
 
+    /// This account's vault keys that are still sealed without ML-KEM.
+    fn plan_upgrades(&self) -> Vec<Upkeep> {
+        let me = self.me();
+        if me.kem.is_none() {
+            return vec![];
+        }
+        self.copy
+            .grants
+            .iter()
+            .filter(|g| g.user_id == self.account.account_id && !crypto::is_hybrid(&g.grant))
+            .filter(|g| self.copy.remote.contains_key(&g.vault_id))
+            .filter_map(|g| {
+                let key = self.vault_keys.get(&(g.vault_id.clone(), g.key_version))?;
+                let context = format!("vault-key:{}:{}", g.vault_id, g.key_version);
+                Some(Upkeep::Upgrade(UpgradeKey {
+                    vault_id: g.vault_id.clone(),
+                    key_version: g.key_version,
+                    my_grant: seal_to(&me, &key[..], &context).ok()?,
+                    inbox_kem_public: inbox_kem_public(key, &g.vault_id, g.key_version),
+                }))
+            })
+            .collect()
+    }
+
     /// Key work that vaults need from this account, as far as it can be done without the network.
     pub fn plan_upkeep(&mut self, report: &mut Report) -> Vec<Upkeep> {
-        let mut out = vec![];
+        let mut out = self.plan_upgrades();
         let remote: Vec<(String, RemoteVault)> = self
             .copy
             .remote
@@ -544,9 +587,9 @@ impl Session {
             let mut grants = vec![];
             for m in &r.pending_members {
                 match trusted(&mut self.copy.pins, m) {
-                    Ok(enc) => {
+                    Ok(to) => {
                         let ctx = format!("vault-key:{}:{}", vault_id, vault.key_version);
-                        if let Ok(sealed) = seal_to(&enc, &key[..], &ctx) {
+                        if let Ok(sealed) = seal_to(&to, &key[..], &ctx) {
                             grants.push(Grant {
                                 user_id: m.user_id.clone(),
                                 sealed,
@@ -591,17 +634,16 @@ impl Session {
         let new_key = crypto::random_key().map_err(|e| e.to_string())?;
         let inbox_private = crypto::random_key().map_err(|e| e.to_string())?;
         let me = self.account.account_id.clone();
-        let my_enc = arr32(&self.account.enc_public).ok_or("Damaged account keys")?;
-        let seal_for = |enc: &[u8; 32]| {
+        let seal_for = |to: &Recipient| {
             seal_to(
-                enc,
+                to,
                 &new_key[..],
                 &format!("vault-key:{vault_id}:{key_version}"),
             )
         };
         let mut grants = vec![Grant {
             user_id: me.clone(),
-            sealed: seal_for(&my_enc).map_err(|e| e.to_string())?,
+            sealed: seal_for(&self.me()).map_err(|e| e.to_string())?,
         }];
         let wanted: HashSet<&String> = self
             .copy
@@ -614,9 +656,9 @@ impl Session {
             .filter(|m| m.user_id != me && wanted.contains(&m.user_id))
         {
             match trusted(&mut self.copy.pins, m) {
-                Ok(enc) => grants.push(Grant {
+                Ok(to) => grants.push(Grant {
                     user_id: m.user_id.clone(),
-                    sealed: seal_for(&enc).map_err(|e| e.to_string())?,
+                    sealed: seal_for(&to).map_err(|e| e.to_string())?,
                 }),
                 Err(e) => report.notes.push(e),
             }
@@ -654,6 +696,7 @@ impl Session {
             vault_id: vault_id.to_string(),
             key_version,
             inbox_public: b64(&crypto::x25519_public(&inbox_private)),
+            inbox_kem_public: inbox_kem_public(&new_key, vault_id, key_version),
             inbox_private: seal_sym(
                 &new_key,
                 &inbox_private[..],
@@ -675,6 +718,9 @@ impl Session {
     pub fn sync(&mut self, r: &dyn Remote) -> Result<Report, ApiError> {
         let mut report = Report::default();
         let server = |e: String| ApiError::Server(e);
+        if let Some((kem_public, kem_sig)) = self.kem_due() {
+            self.kem_answer(r.add_kem(&kem_public, &kem_sig))?;
+        }
         for _ in 0..4 {
             let vaults = r.pull(&self.cursors())?;
             self.apply_pull(vaults, &mut report).map_err(server)?;
@@ -688,6 +734,7 @@ impl Session {
                     } => {
                         r.grant_keys(&vault_id, key_version, &grants)?;
                     }
+                    Upkeep::Upgrade(u) => r.upgrade_key(&u)?,
                     Upkeep::Rotate {
                         vault_id,
                         member_ids,
@@ -734,7 +781,10 @@ impl Session {
     /// The account as the server stores it.
     pub fn server_account(&self) -> ServerAccount {
         let a = &self.account;
+        let (kem_public, kem_sig) = self.kem_keys();
         ServerAccount {
+            kem_public: Some(kem_public),
+            kem_sig: Some(kem_sig),
             account_id: a.account_id.clone(),
             salt: a.salt.clone(),
             enc_public: a.enc_public.clone(),
@@ -742,6 +792,33 @@ impl Session {
             key_bundle_sig: a.key_bundle_sig.clone(),
             keyset: a.keyset.clone(),
             recovery_keyset: a.recovery_keyset.clone(),
+        }
+    }
+
+    /// The account's ML-KEM key and its signature, as other people see them.
+    fn kem_keys(&self) -> (String, String) {
+        let public = crypto::kem_public(&self.keyset.kem_seed());
+        let id = &self.account.account_id;
+        let message = crypto::kem_bundle_message(id, &self.keyset.enc_public(), &public);
+        let sig = crypto::sign(&self.keyset.sig_private, message.as_bytes());
+        (b64(&public), b64(&sig))
+    }
+
+    /// The ML-KEM key of an account from before it, for `e2e.account.addKem`.
+    pub fn kem_due(&self) -> Option<(String, String)> {
+        (!self.account.local && !self.copy.kem_sent).then(|| self.kem_keys())
+    }
+
+    /// Takes the answer of `addKem`. A self-hosted server from before ML-KEM refuses the call,
+    /// and sync goes on without it.
+    pub fn kem_answer(&mut self, answer: Result<bool, ApiError>) -> Result<(), ApiError> {
+        match answer {
+            Ok(true) => {
+                self.copy.kem_sent = true;
+                self.save().map_err(ApiError::Server)
+            }
+            Ok(false) | Err(ApiError::Server(_)) => Ok(()),
+            Err(e) => Err(e),
         }
     }
 
@@ -817,6 +894,7 @@ impl Session {
         r.account_create(&self.server_account())
             .map_err(|e| e.to_string())?;
         self.copy.sent_keyset = sent_marker(&self.account);
+        self.copy.kem_sent = true;
         if self.account.local {
             self.account.local = false;
             self.store.save_account(&self.account)?;
@@ -849,6 +927,10 @@ impl Session {
                         g.vault_id == v.id && g.user_id == *me && g.key_version == v.key_version
                     })
                     .ok_or("No key grant for a local vault")?;
+                let key = self
+                    .vault_keys
+                    .get(&(v.id.clone(), v.key_version))
+                    .ok_or("No key for a local vault")?;
                 Ok(NewVault {
                     id: v.id.clone(),
                     kind: v.kind.clone(),
@@ -858,6 +940,7 @@ impl Session {
                         v.name.clone()
                     },
                     inbox_public: v.inbox_public.clone(),
+                    inbox_kem_public: inbox_kem_public(key, &v.id, v.key_version),
                     inbox_private: v.inbox_private.clone(),
                     my_grant: grant.grant.clone(),
                 })
@@ -943,11 +1026,16 @@ impl Session {
         let aside = Store::at(&store.dir.join("joining"));
         let _ = std::fs::remove_dir_all(&aside.dir);
         aside.save_account(&account)?;
-        aside.save_copy(&LocalCopy::default())?;
+        aside.save_copy(&LocalCopy {
+            kem_sent: server.kem_public.is_some(),
+            ..Default::default()
+        })?;
         let mut s = Session::open_new(aside.clone(), account, keyset, sk.bytes.clone(), auk)?;
         s.sync(r).map_err(|e| e.to_string())?;
         if s.personal_vault().is_none_or(|v| v.kind != "personal") {
-            crate::vault::new_vault(&mut s.copy, &s.account, "personal", "Personal")?;
+            let me = s.me();
+            let id = &s.account.account_id;
+            crate::vault::new_vault(&mut s.copy, id, &me, "personal", "Personal")?;
             s.load_keys();
             s.publish_local_vaults(r)?;
         }
@@ -984,6 +1072,8 @@ pub mod tests {
         pub vaults: RefCell<Vec<FakeVault>>,
         seq: RefCell<u64>,
         pub people: RefCell<Vec<Member>>,
+        /// Another device whose app does not know `s2.` boxes.
+        pub old_device: RefCell<bool>,
     }
 
     #[derive(Clone, Default)]
@@ -1043,6 +1133,16 @@ pub mod tests {
                 }
             }
             Ok(())
+        }
+        fn add_kem(&self, kem_public: &str, kem_sig: &str) -> crate::api::Result<bool> {
+            if *self.old_device.borrow() {
+                return Ok(false);
+            }
+            if let Some(a) = self.account.borrow_mut().as_mut() {
+                a.kem_public = Some(kem_public.into());
+                a.kem_sig = Some(kem_sig.into());
+            }
+            Ok(true)
         }
         fn people_keys(&self, ids: &[String]) -> crate::api::Result<Vec<Member>> {
             Ok(self
@@ -1221,6 +1321,16 @@ pub mod tests {
                     .push((g.user_id.clone(), key_version, g.sealed.clone()));
             }
             Ok(grants.len() as u32)
+        }
+        fn upgrade_key(&self, u: &UpgradeKey) -> crate::api::Result<()> {
+            for v in self.vaults.borrow_mut().iter_mut() {
+                for g in v.grants.iter_mut() {
+                    if v.id == u.vault_id && g.0 == self.me && g.1 == u.key_version {
+                        g.2 = u.my_grant.clone();
+                    }
+                }
+            }
+            Ok(())
         }
         fn rotate(&self, r: &Rotate) -> crate::api::Result<()> {
             let seq = self.next();
@@ -1412,7 +1522,9 @@ pub mod tests {
         a.upload_account(&server, &server.me, "correct horse battery")
             .unwrap();
         // A team vault made here, then shared with a colleague who has keys.
-        let team = crate::vault::new_vault(&mut a.copy, &a.account, "team", "Ops").unwrap();
+        let me = a.me();
+        let id = &a.account.account_id;
+        let team = crate::vault::new_vault(&mut a.copy, id, &me, "team", "Ops").unwrap();
         a.load_keys();
         a.publish_local_vaults(&server).unwrap();
         a.sync(&server).unwrap();
@@ -1427,7 +1539,14 @@ pub mod tests {
         let colleague = Keyset::new().unwrap();
         let cid = "0190aaaa-0000-7000-8000-0000000000c1";
         let enc = colleague.enc_public();
+        let kem = crypto::kem_public(&colleague.kem_seed());
+        let kem_message = crypto::kem_bundle_message(cid, &enc, &kem);
         let member = Member {
+            kem_public: Some(b64(&kem)),
+            kem_sig: Some(b64(&crypto::sign(
+                &colleague.sig_private,
+                kem_message.as_bytes(),
+            ))),
             user_id: cid.into(),
             enc_public: b64(&enc),
             sig_public: b64(&colleague.sig_public()),
@@ -1458,8 +1577,10 @@ pub mod tests {
             .unwrap()
             .2
             .clone();
+        assert!(sealed.starts_with("s2."));
         let key = crypto::open_sealed(
             &colleague.enc_private,
+            &colleague.kem_seed(),
             &sealed,
             &format!("vault-key:{team}:1"),
         )
@@ -1470,6 +1591,9 @@ pub mod tests {
         let forged = Keyset::new().unwrap();
         let mut bad = member.clone();
         bad.sig_public = b64(&forged.sig_public());
+        assert!(trusted(&mut a.copy.pins, &bad).is_err());
+        let mut bad = member.clone();
+        bad.kem_public = Some(b64(&crypto::kem_public(&forged.kem_seed())));
         assert!(trusted(&mut a.copy.pins, &bad).is_err());
 
         // A revoke: the server asks for a new key; the colleague stays a member.
@@ -1508,6 +1632,47 @@ pub mod tests {
         assert!(!a.has_unsynced());
         // History before the rotation still opens through the key chain.
         assert!(a.history(&item).iter().all(|(_, d)| d.is_ok()));
+    }
+
+    #[test]
+    fn an_old_account_gets_hybrid_keys_once_every_device_knows_them() {
+        let server = Fake::new("0190aaaa-0000-7000-8000-000000000005");
+        let password = "correct horse battery";
+        let (mut a, kit) = Session::create(device("h"), password, Some(&server.me)).unwrap();
+        a.add(None, login("GitHub", "https://github.com", "me", "pw"))
+            .unwrap();
+        // The account as an app from before ML-KEM left it.
+        a.account.local = false;
+        a.copy.kem_sent = false;
+        let vault = a.personal_vault().unwrap().id.clone();
+        let key = &a.vault_keys[&(vault.clone(), 1)][..];
+        let old = seal_to(&a.me(), key, &format!("vault-key:{vault}:1")).unwrap();
+        assert!(old.starts_with("s1."));
+        a.copy.grants[0].grant = old;
+        let mut account = a.server_account();
+        (account.kem_public, account.kem_sig) = (None, None);
+        server.account_create(&account).unwrap();
+        a.publish_local_vaults(&server).unwrap();
+        let grant = || server.vaults.borrow()[0].grants[0].2.clone();
+
+        *server.old_device.borrow_mut() = true;
+        a.sync(&server).unwrap();
+        assert!(grant().starts_with("s1."));
+
+        *server.old_device.borrow_mut() = false;
+        a.sync(&server).unwrap();
+        assert!(grant().starts_with("s2."));
+
+        let b = Session::join(
+            device("i"),
+            &server,
+            server.account_get().unwrap().unwrap(),
+            password,
+            &kit.secret_key.text(),
+            None,
+        )
+        .unwrap();
+        assert_eq!(b.entries[0].data.password(), Some("pw"));
     }
 
     #[test]

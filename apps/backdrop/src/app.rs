@@ -404,6 +404,7 @@ impl App {
             .pivot(Align2::CENTER_BOTTOM)
             .fixed_pos(pos2(screen.center().x, screen.bottom() - 20.0))
             .show(ctx, |ui| {
+                ui.set_max_width(screen.width() - 24.0);
                 parts::float_frame(t)
                     .inner_margin(Margin::symmetric(14, 9))
                     .show(ui, |ui| {
@@ -574,10 +575,8 @@ impl eframe::App for App {
         egui::Frame::NONE
             .fill(t.base)
             .inner_margin(Margin {
-                left: 24,
-                right: 24,
-                top: 18,
                 bottom: 0,
+                ..theme::layout::page_margin(ui)
             })
             .show(ui, |ui| {
                 ui.set_min_size(ui.available_size());

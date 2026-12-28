@@ -131,6 +131,13 @@ pub fn date(at: i64) -> String {
     format!("{} {}", months[a.tm_mon.clamp(0, 11) as usize], a.tm_mday)
 }
 
+/// A day and time in local time, like `Dec 25, 09:59`, with the year when it is not this one.
+pub fn date_time(at: i64, now: i64) -> String {
+    let (a, n) = (crate::usage::local(at), crate::usage::local(now));
+    let year = if a.tm_year == n.tm_year { String::new() } else { format!(", {}", a.tm_year + 1900) };
+    format!("{}{year}, {:02}:{:02}", date(at), a.tm_hour, a.tm_min)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

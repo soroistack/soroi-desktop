@@ -3,24 +3,24 @@
 class SoroiMcp < Formula
   desc "MCP server that gives Claude the Soroi Desktop apps"
   homepage "https://github.com/soroistack/soroi-desktop"
-  version "0.2.1"
+  version "0.3.0"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-mcp-v0.2.1/soroi-mcp-v0.2.1-aarch64-apple-darwin.tar.gz"
-      sha256 "65b0488295b3d612fba2ed276c35280233d91806f088dceac11aca0aadfcc42d"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-mcp-v0.3.0/soroi-mcp-v0.3.0-aarch64-apple-darwin.tar.gz"
+      sha256 "fcc0e11f9adafcfbbaf18534e5dca260aefbf786b2746bbf17de5963cc4620cb"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-mcp-v0.2.1/soroi-mcp-v0.2.1-x86_64-apple-darwin.tar.gz"
-      sha256 "014c547ece571a14af4fb448c7b443d7b7716af753c325e1c2ab3e96136cd0bb"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-mcp-v0.3.0/soroi-mcp-v0.3.0-x86_64-apple-darwin.tar.gz"
+      sha256 "b1113fa3b35212d046a76e9dff302a6eddaae25d61fdaaf73d463d4011cee7ce"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-mcp-v0.2.1/soroi-mcp-v0.2.1-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "b91ea2689f3aa74fbd1f3197ad2bb2d2f28567177e0b730f982c4659823da528"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-mcp-v0.3.0/soroi-mcp-v0.3.0-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "f2d008c9bf49d8587c65e0f765a2ce6472ab61470f587867b371caa61b04d976"
     end
   end
 

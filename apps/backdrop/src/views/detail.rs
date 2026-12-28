@@ -11,7 +11,7 @@ use crate::library::{Kind, Set};
 use crate::settings::EVERY_CHOICES;
 use crate::settings::Picture;
 use crate::theme::parts::{self, Btn, Icon};
-use crate::theme::{Theme, W};
+use crate::theme::{Theme, W, layout};
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let Some(set) = app.view_set().cloned() else {
@@ -43,7 +43,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                 .unwrap_or_default()
                 .to_string_lossy()
                 .into_owned();
-            super::title(ui, t, &set.name, &name);
+            layout::title(ui, t, &set.name, &name, if active { 150.0 } else { 275.0 });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 if parts::button(ui, t, "Use as picture", Btn::Ghost, Some(Icon::Pin))

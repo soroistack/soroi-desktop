@@ -23,6 +23,14 @@ impl Stage {
         }
     }
 
+    /// How much of the whole bar the stage takes. Downloads, builds and installs are most of a job's time.
+    pub fn weight(self) -> f32 {
+        match self {
+            Stage::Download | Stage::Build | Stage::Install => 2.0,
+            Stage::Prepare | Stage::Verify | Stage::Finish => 1.0,
+        }
+    }
+
     pub fn doing(self) -> &'static str {
         match self {
             Stage::Prepare => "Preparing",
@@ -40,6 +48,8 @@ pub enum State {
     Waiting,
     /// Downloading, building or installing now.
     Active,
+    /// The file is here and waits for its install.
+    Fetched,
     /// An AUR package that is built and waits for its install.
     Built,
     Done,
@@ -162,6 +172,8 @@ pub struct Progress {
     /// The stages this job goes through, in order. Build joins when an AUR package builds.
     pub stages: Vec<Stage>,
     pub items: Vec<Item>,
+    /// The items that were built or installed, in the order they started.
+    pub started: Vec<usize>,
     /// `(k, n)` of the stage's last counted line, like pacman's `(3/12)`.
     pub step: Option<(usize, usize)>,
     /// What runs now, in words: `linux`, `Arming ConditionNeedsUpdate`.
@@ -183,6 +195,9 @@ pub struct Progress {
     /// apt's `Need to get` bytes, and the bytes of the files it fetched before the current one.
     apt_need: u64,
     apt_got: u64,
+    /// The packages that were done when the builds started, and the builds finished since.
+    before_builds: usize,
+    built: usize,
 }
 
 /// What a job builds, which sets the order of its stages.
@@ -204,7 +219,7 @@ impl Progress {
             Plan::Mixed => vec![Prepare, Download, Verify, Install, Build, Finish],
             Plan::Aur => vec![Prepare, Build, Verify, Install, Finish],
         };
-        Progress { stage: Prepare, stages, items: Vec::new(), step: None, now: String::new(), apt_list: false, complete: false, downloads: Vec::new(), total: None, pkg_list: false, making: None, fetching: None, apt_need: 0, apt_got: 0 }
+        Progress { stage: Prepare, stages, items: Vec::new(), started: Vec::new(), step: None, now: String::new(), apt_list: false, complete: false, downloads: Vec::new(), total: None, pkg_list: false, making: None, fetching: None, apt_need: 0, apt_got: 0, before_builds: 0, built: 0 }
     }
 
     fn index(&self, s: Stage) -> usize {
@@ -226,19 +241,24 @@ impl Progress {
         if self.complete {
             return 1.0;
         }
+        let sum = |s: &[Stage]| s.iter().map(|s| s.weight()).sum::<f32>();
+        let before = sum(&self.stages[..self.index(self.stage)]);
+        (before + self.stage.weight() * self.inside().clamp(0.0, 1.0)) / sum(&self.stages)
+    }
+
+    /// 0 to 1 for the current stage.
+    fn inside(&self) -> f32 {
         if self.stage == Stage::Download
             && let Some(b) = self.total.as_ref().or(self.downloads.last().filter(|_| self.downloads.len() == 1))
         {
-            let i = self.index(Stage::Download) as f32;
-            return (i + b.pct as f32 / 100.0) / self.stages.len() as f32;
+            return b.pct as f32 / 100.0;
         }
-        let i = self.stages.iter().position(|s| *s == self.stage).unwrap_or(0);
-        let inside = match (self.stage, self.step) {
+        match (self.stage, self.step) {
             (Stage::Install, _) if !self.items.is_empty() => self.done() as f32 / self.items.len() as f32,
+            (Stage::Build, _) => self.built as f32 / self.items.len().saturating_sub(self.before_builds).max(1) as f32,
             (_, Some((k, n))) if n > 0 => (k.saturating_sub(1)) as f32 / n as f32,
             _ => 0.0,
-        };
-        (i as f32 + inside.clamp(0.0, 1.0)) / self.stages.len() as f32
+        }
     }
 
     /// Moves to stage `s`. The stages never go back: a later pacman run, like the install after a build,
@@ -254,8 +274,13 @@ impl Progress {
         }
         if s != self.stage {
             self.step = None;
-            // The file rows show until the job moves on, so they would stay for the rest of the job.
-            self.end_downloads();
+            // The finished file rows stay during the short check, then the installs take their place.
+            if s != Stage::Verify {
+                self.end_downloads();
+            }
+            if s == Stage::Build {
+                self.before_builds = self.done();
+            }
         }
         self.stage = s;
         true
@@ -299,6 +324,11 @@ impl Progress {
         }
         self.item(name).state = State::Active;
         self.now = name.to_string();
+        if let Some(at) = self.items.iter().position(|i| i.name == name)
+            && !self.started.contains(&at)
+        {
+            self.started.push(at);
+        }
     }
 
     fn settle(&mut self, to: State) {
@@ -326,7 +356,7 @@ impl Progress {
         };
         if let Some(name) = pkg {
             if let Some(i) = self.items.iter_mut().find(|i| i.name == name && i.state != State::Done) {
-                i.state = if b.pct < 100 { State::Active } else { State::Waiting };
+                i.state = if b.pct < 100 { State::Active } else { State::Fetched };
             }
             if b.pct < 100 {
                 self.now = name;
@@ -467,6 +497,7 @@ impl Progress {
         if let Some(rest) = l.strip_prefix("==> Finished making: ") {
             let name = rest.split_whitespace().next().unwrap_or(rest);
             self.item(name).state = State::Built;
+            self.built += 1;
             return;
         }
         if self.stage == Stage::Build && l.starts_with("==> ") {
@@ -629,6 +660,9 @@ mod tests {
         assert_eq!((p.stage, p.now.as_str()), (Stage::Install, "Updating linux initcpios"));
         p.feed("==> Making package: sqlit 1.4-1 (Sat Dec  5 12:00:00 2026)");
         p.feed("==> Checking runtime dependencies...");
+        let before = p.fraction();
+        p.feed("==> Finished making: sqlit 1.4-1 (Sat Dec  5 12:01:00 2026)");
+        assert!(p.fraction() > before);
         p.feed("(1/1) checking keys in keyring");
         p.feed("(1/1) upgrading sqlit");
         assert_eq!(p.stage, Stage::Build);
@@ -686,7 +720,7 @@ mod tests {
         assert!(p.downloading());
         p.bar(parse_curl("100  6.03M 100  6.03M   0      0  4.89M      0   00:01   00:01              0", "headroom-0.5.1-x86_64.tar.gz").unwrap());
         p.feed("==> Validating source files with sha256sums...");
-        assert_eq!(p.items[0].state, State::Waiting);
+        assert_eq!(p.items[0].state, State::Fetched);
         p.feed("Packages (1) linux-7.3.6.arch1-1");
         p.feed(":: Retrieving packages...");
         p.bar(parse_bar(" linux-7.3.6.arch1-1-x86_64  82.1 MiB  12.3 MiB/s 00:05 [####--]  56%").unwrap());
@@ -694,7 +728,7 @@ mod tests {
         assert_eq!(p.items[1].state, State::Active);
         p.feed("(1/1) upgrading linux");
         p.feed(":: Running post-transaction hooks...");
-        assert_eq!(p.items[0].state, State::Waiting);
+        assert_eq!(p.items[0].state, State::Fetched);
         p.feed("==> Making package: soroi-headroom-bin 0.5.1-1 (Tue Dec 15 00:30:00 2026)");
         p.feed("==> Checking runtime dependencies...");
         assert_eq!((p.stage, p.items[0].state), (Stage::Build, State::Active));
@@ -779,7 +813,7 @@ mod tests {
         let f = p.fraction();
         assert!(f > 1.0 / 5.0 && f < 2.0 / 5.0, "{f}");
         p.bar(parse_bar(" linux-7.3.6.arch1-1-x86_64  145.0 MiB  12.3 MiB/s 00:00 [######] 100%").unwrap());
-        assert_eq!(p.items[0].state, State::Waiting);
+        assert_eq!(p.items[0].state, State::Fetched);
         assert_eq!(p.downloads.iter().filter(|d| d.pct < 100).count(), 0);
     }
 

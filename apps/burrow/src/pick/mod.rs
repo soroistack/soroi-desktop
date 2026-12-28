@@ -28,7 +28,7 @@ use request::{Answer, Mode, Request};
 
 pub const NAME_ID: &str = "burrow-pick-name";
 pub const SIZE: [f32; 2] = [1240.0, 780.0];
-const MIN_SIZE: [f32; 2] = [820.0, 520.0];
+const MIN_SIZE: [f32; 2] = [480.0, 480.0];
 
 pub struct Pick {
     pub req: Request,

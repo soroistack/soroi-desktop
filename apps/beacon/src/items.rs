@@ -106,7 +106,7 @@ pub enum Run {
     },
     /// Uses this entry of `emoji::TONES` from now on.
     SkinTone(usize),
-    /// Opens the "Report a bug" dialog.
+    /// Opens the "Send feedback" dialog.
     ReportBug,
     /// Turns crash reports on or off.
     CrashReports,

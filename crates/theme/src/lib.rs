@@ -1,4 +1,5 @@
 mod fonts;
+pub mod layout;
 pub mod motion;
 pub mod window;
 

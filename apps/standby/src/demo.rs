@@ -36,6 +36,7 @@ pub fn shared() -> Shared {
         logind: logind::State { lid: Some(Lid::default()), can_hibernate: false },
         idle_file: true,
         idle_running: true,
+        awake: false,
         platform_profile: Some("balanced".into()),
         config: Config {
             profile_ac: Some(Profile::Performance),

@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod account;
 mod api;
 mod app;
@@ -42,7 +45,7 @@ indent list items, Shift+Enter line break, Ctrl+Enter page break, Ctrl+Shift+L/E
 Ctrl+\\ clear formatting, Ctrl+Z undo, Ctrl+Y redo, Ctrl+N new document, Ctrl+O open a .docx or .md file,
 Ctrl+P save as PDF. Ctrl+click opens a link.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://30f55753c8428e2a7eb610e86fe5cb30@errors.soroi.dev/desktop-docs";
 
 fn main() -> Result<(), String> {
@@ -72,7 +75,7 @@ fn main() -> Result<(), String> {
         .with_title("Docs")
         .with_app_id("soroi-docs")
         .with_inner_size([1280.0, 900.0])
-        .with_min_inner_size([960.0, 480.0])
+        .with_min_inner_size([480.0, 480.0])
         .with_drag_and_drop(true);
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {

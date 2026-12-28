@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod actions;
 mod app;
 mod cache;
@@ -27,7 +30,7 @@ const USAGE: &str = "usage: headroom [folder] [--disks] [--theme <name>] [--demo
 Keys: click a folder to zoom in, Backspace up, arrows select, Enter open, Ctrl+O show in the
 file manager, Ctrl+C copy path, Del move to trash, Ctrl+R or F5 refresh, Ctrl+D disks.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://382c7c62a32c25808ca45d8da96835ad@errors.soroi.dev/desktop-headroom";
 
 fn main() -> Result<(), String> {
@@ -57,7 +60,7 @@ fn main() -> Result<(), String> {
         .with_title("Headroom")
         .with_app_id("headroom")
         .with_inner_size([1360.0, 860.0])
-        .with_min_inner_size([720.0, 560.0]);
+        .with_min_inner_size([480.0, 480.0]);
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);

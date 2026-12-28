@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use eframe::egui::{Align2, CornerRadius, CursorIcon, Id, Rect, Sense, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, pos2, vec2};
+use eframe::egui::{Align2, CornerRadius, CursorIcon, Id, Rect, ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, pos2, vec2};
 
 use super::{bar, card, elided, label, topbar};
 use crate::app::{App, PATH_ID, Screen};
@@ -18,7 +18,10 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let sub = format!("{} · pick a disk or a folder to see what fills it", format::count(app.mounts.len() as u64, "filesystem", "filesystems"));
     topbar(ui, t, app, &host, &sub);
     ui.add_space(18.0);
+    ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| places(ui, t, app));
+}
 
+fn places(ui: &mut Ui, t: &Theme, app: &mut App) {
     let w = ui.available_width();
     let last = app.view.as_ref().map(|v| (v.tree.root_path.clone(), v.tree.root().size));
     let n = if last.is_some() { 3.0 } else { 2.0 };
@@ -61,7 +64,13 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     label(&p, head.left_center(), Align2::LEFT_CENTER, "Filesystems", W::SemiBold, 14.0, t.text);
     ui.add_space(10.0);
 
-    let cols = if w > 1100.0 { 3 } else { 2 };
+    let cols = if w > 1100.0 {
+        3
+    } else if w >= 640.0 {
+        2
+    } else {
+        1
+    };
     let cw = (w - GAP * (cols as f32 - 1.0)) / cols as f32;
     let mounts = app.mounts.clone();
     for chunk in mounts.chunks(cols) {

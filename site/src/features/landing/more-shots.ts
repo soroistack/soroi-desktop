@@ -16,6 +16,8 @@ import lookoutTree from "~/assets/screenshots/more/lookout-tree.webp";
 import matineeStart from "~/assets/screenshots/more/matinee-start.webp";
 import matineeTracks from "~/assets/screenshots/more/matinee-tracks.webp";
 import pinholeDetails from "~/assets/screenshots/more/pinhole-details.webp";
+import rovePage from "~/assets/screenshots/more/rove-page.webp";
+import roveSettings from "~/assets/screenshots/more/rove-settings.webp";
 import upkeepConfirm from "~/assets/screenshots/more/upkeep-confirm.webp";
 import upkeepPackage from "~/assets/screenshots/more/upkeep-package.webp";
 import viewfinderRecord from "~/assets/screenshots/more/viewfinder-record.webp";
@@ -55,6 +57,10 @@ export const MORE_SHOTS: Record<string, Screenshot[]> = {
   ],
   pinhole: [
     { src: pinholeDetails, alt: "Pinhole: an image with its details in a side panel", width: 1600, height: 1030 },
+  ],
+  rove: [
+    { src: rovePage, alt: "Rove: a news page with its cookie banner rejected, its ads hidden and the number of blocked files on the toolbar", width: 1280, height: 800 },
+    { src: roveSettings, alt: "Rove: the settings with ad blocking, tabs, search engine, password managers and AI apps", width: 1280, height: 800 },
   ],
   upkeep: [
     { src: upkeepPackage, alt: "Upkeep: the details of one package with its notes", width: 1360, height: 860 },

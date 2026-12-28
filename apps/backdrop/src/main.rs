@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod app;
 mod backend;
 mod builtin;
@@ -29,7 +32,7 @@ const USAGE: &str = "usage: backdrop [--apply | --daemon | --status] [--at HH:MM
 
 Settings: ~/.config/backdrop/settings.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://6b98a6bc255df7e6588c1841d189e029@errors.soroi.dev/desktop-backdrop";
 
 fn main() -> Result<(), String> {
@@ -73,7 +76,7 @@ fn main() -> Result<(), String> {
         .with_title("Backdrop")
         .with_app_id("backdrop")
         .with_inner_size([1180.0, 760.0])
-        .with_min_inner_size([760.0, 480.0]);
+        .with_min_inner_size([480.0, 480.0]);
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);

@@ -19,7 +19,7 @@ and says in one line what it needs from you. Keyboard only.
   a reply box. `Enter` sends, `Shift+Enter` adds a line. `Ctrl+V` with an image on the clipboard adds it as
   `[Image #1]`, and Claude gets the picture with the message, like a paste in Claude Code. Links,
   also ones in backticks, open in the browser on a click. Previews show under the message that gave
-  them, and each "Check" or "Needs you" line stays where that turn ended. Once your last message scrolls
+  them, and each label line, like "Can close" or "Needs you", stays where that turn ended. Once your last message scrolls
   out of view, it stays pinned at the top of the chat, like in Claude Code; a click goes back to it.
   Under the title it shows the git worktrees the chat made or worked in, read from its transcript,
   or the folder it started in when it has none.
@@ -42,6 +42,8 @@ and says in one line what it needs from you. Keyboard only.
 - **Another chat**: tell Claude "make another chat for this". Claude writes a brief and runs
   `soroi-dispatch --spawn`, which adds a new card that starts at once in Claude's folder, on the
   same login. The current chat stays open, and both chats note the other's number.
+- **Close from outside**: `soroi-dispatch --archive 12 13` archives cards and `--done 12` marks them
+  done. A card that works or waits for a permission stays. The Soroi MCP has a tool for each.
 - **Browser chat**: chats run in Code Mode, where Claude Code turns Claude in Chrome off. When a
   step needs a browser, Claude runs `soroi-dispatch --spawn --browser`: a new card with Chrome on
   and Code Mode off works on it in the background, and its result comes back to the first chat
@@ -89,6 +91,7 @@ the letter also work on the board.
 | `Ctrl+C`     | `Ctrl+C`     | Copy the card's title                                           |
 | `Ctrl+Enter` | `Ctrl+Enter` | Mark the task done                                              |
 | `m`          | `Ctrl+M`     | MCP servers                                                     |
+| `v`          |              | Show the Done column as a live graph or as a list               |
 | `Shift+U`    |              | Update Claude Code (`claude update`) when a new version is out  |
 | `Shift+S`    |              | Stats: tasks done and token use per day                         |
 | `,`          | `Ctrl+,`     | Settings                                                        |
@@ -112,18 +115,41 @@ board they wrap inside the column. Working lists the oldest card first; Needs yo
 the newest first, so a card that just came in is on top. Cards keep their place while Claude
 works: a column changes order only when a card comes in or goes out.
 
+## Live graph
+
+`v` on the board, or a click on Graph over the Done column, swaps the done cards for a live git graph.
+Every open task is a branch that forks from main. Each tool call adds a row on top with a dot on its branch, also
+each call inside a Code Mode script, and pushes the older rows down. With no news the graph stands still. A file
+that Claude changes with Edit or Write is a big dot, and reads, commands and the rest are small ones. A red ring
+marks a call that failed. The branch of a chat with no news for an hour ends, also when it waits for you, and the
+chat forks again when it goes on. A branch turns to a thin line in the color of the card when the
+task waits for you, and it merges into main when you mark the task done. Sub-agents are branches of their task.
+The gold dot is you: it sits on the selected card's branch. A click on a branch or a line of text selects the
+card and a double click opens it.
+
 ## How it works
 
 Each turn runs `claude -p` in the task's folder with stream-json input and output. Claude Code
 asks for permissions on that stream, and Dispatch shows the question on the card until you answer.
-Dispatch tells Claude to end each turn with one line: `result:`, `needs input:` or `failed:`.
-That line picks the column. Done means the whole task is ready, and only you decide that: a
-`result:` line puts the card in Needs you with a "check" tag, and `Ctrl+Enter`, on the board or in the task
-view, moves it to Done.
+Dispatch tells Claude to end each turn with one line, and that line picks the column and the label:
+
+| Line            | Label        | Meaning                                                   |
+| --------------- | ------------ | --------------------------------------------------------- |
+| `can close:`    | Can close    | Nothing is left                                           |
+| `not merged:`   | Not merged   | Built, but not on the default branch yet                  |
+| `not released:` | Not released | On the default branch, the release or deploy is still open |
+| `result:`       | Check        | Finished, but something else is open, like a draft to send |
+| `needs input:`  | Needs you    | Claude waits for your answer                              |
+| `failed:`       | Failed       | Claude cannot do the task                                 |
+
+All of these put the card in Needs you. Done means the whole task is ready, and only you decide that:
+`Ctrl+Enter`, on the board or in the task view, moves the card to Done. The label is what Claude found at the
+end of its last turn. It does not change when another chat merges the work later.
 
 A turn that only waits for a background command, like a `sleep` before a deploy check, keeps the
-card in Working. Claude ends it with `waiting:`, or Dispatch sees the background wait itself, and
-Claude Code goes on by itself when the command ends. The card moves with that next turn.
+card in Working. Claude ends it with `waiting:`, or with no clear line while Dispatch sees a background
+wait, and Claude Code goes on by itself when the command ends. The card moves with that next turn. A
+line from the table always goes to Needs you, also when a server Claude started still runs.
 
 Dispatch also asks Claude to add a `preview: <URL or path>` line when there is something to look
 at: the dev server page, the deployed page, or a PNG screenshot for a small visual change. It
@@ -178,7 +204,9 @@ last turn. When a login reaches its limit, the card says so and `u` moves the ta
 
 A login box shows how many limit resets it holds (the ones `/limit-reset` uses) and the day the first one
 ends. `/usage` leaves them out, so Dispatch asks claude.ai with the login token from `.credentials.json`
-after each usage check. macOS keeps that token in the Keychain, so there the count stays hidden.
+after each usage check. macOS keeps that token in the Keychain, so there the count stays hidden. `Shift+R`
+opens the resets with what each one refills and when it expires, and any extra usage Claude Code announces
+for the login.
 
 Every hour Dispatch compares `claude --version` with the newest version on Claude Code's release channel
 (`autoUpdatesChannel`, `latest` when unset). When a newer one is out, the top bar shows it and `Shift+U`
@@ -237,6 +265,7 @@ per line:
 | `effort`          |          | `--effort`: `low`, `medium`, `high`, `xhigh` or `max`. Empty: the login's own setting.   |
 | `claude`          |          | The Claude Code program. Empty: `claude` on your PATH.                                   |
 | `cleanup_days`    | `7`      | Days in Done before the cleanup: `0`, `1`, `3`, `7` or `14`. `0`: never.                  |
+| `done_graph`      | `false`  | Shows the live graph in the Done column. `v` on the board sets it.                       |
 
 ## Run
 

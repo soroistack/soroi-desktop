@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod account;
 mod api;
 mod app;
@@ -41,7 +44,7 @@ Keys: Ctrl K search, Ctrl N new page, Ctrl S save now, Ctrl B bold, Ctrl I itali
 Ctrl D date and reminder, Ctrl T task, Shift Tab from the text to the title,
 [[ link a page, Ctrl+click follow a link.";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
+/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://ec65241b5dd13d875f49d99a06089637@errors.soroi.dev/desktop-notes";
 
 fn main() -> Result<(), String> {
@@ -83,7 +86,7 @@ fn main() -> Result<(), String> {
         .with_title("Notes")
         .with_app_id("soroi-notes")
         .with_inner_size([1240.0, 820.0])
-        .with_min_inner_size([720.0, 480.0]);
+        .with_min_inner_size([480.0, 480.0]);
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);

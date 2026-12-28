@@ -14,6 +14,8 @@ use crate::theme::parts::{self, Icon};
 use crate::theme::{self, Choice, Palette, Theme, W};
 use crate::views;
 
+const KEEP_AWAKE: &str = "Switching keep awake";
+
 #[derive(Default)]
 pub struct Options {
     pub screenshot: Option<PathBuf>,
@@ -202,6 +204,13 @@ impl App {
         }
     }
 
+    /// Works at once, without Apply. A draft with changes stays.
+    pub fn keep_awake(&mut self, ctx: &egui::Context, on: bool) {
+        if self.busy.is_none() {
+            self.run(ctx, Job::KeepAwake(on), KEEP_AWAKE);
+        }
+    }
+
     fn take_snapshots(&mut self) {
         while let Ok(s) = self.rx.try_recv() {
             if let Some(p) = s.system_theme {
@@ -228,8 +237,8 @@ impl App {
 
     fn take_outcomes(&mut self, ctx: &egui::Context) {
         while let Ok(o) = self.out_rx.try_recv() {
-            self.busy = None;
-            if o.ok {
+            let keeps_draft = self.busy.take() == Some(KEEP_AWAKE);
+            if o.ok && !keeps_draft {
                 self.sync_next = true;
             }
             self.refresh();
@@ -276,6 +285,7 @@ impl App {
         let lift = 8.0 * (1.0 - enter);
         egui::Area::new(Id::unique("toast")).order(Order::Tooltip).anchor(Align2::CENTER_TOP, vec2(0.0, 72.0 - lift)).interactable(false).show(ctx, |ui| {
             ui.set_opacity(alpha);
+            ui.set_max_width(ctx.content_rect().width() - 24.0);
             parts::float_frame(t).inner_margin(Margin { left: 14, right: 16, top: 10, bottom: 10 }).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let p = ui.painter().clone();
@@ -284,7 +294,8 @@ impl App {
                     parts::icon(&p, r.center(), ic, 15.0, c);
                     ui.label(egui::RichText::new(&toast.title).font(theme::font(W::SemiBold, 13.0)).color(t.text));
                     if !toast.detail.is_empty() {
-                        ui.label(egui::RichText::new(&toast.detail).font(theme::font(W::Medium, 12.0)).color(t.subtle));
+                        let detail = egui::RichText::new(&toast.detail).font(theme::font(W::Medium, 12.0)).color(t.subtle);
+                        ui.add(egui::Label::new(detail).truncate());
                     }
                 });
             });
@@ -336,7 +347,7 @@ impl eframe::App for App {
         if self.busy.is_some() {
             ctx.request_repaint_after(Duration::from_millis(16));
         }
-        egui::Frame::NONE.fill(t.base).inner_margin(Margin { left: 24, right: 24, top: 18, bottom: 0 }).show(ui, |ui| {
+        egui::Frame::NONE.fill(t.base).inner_margin(Margin { bottom: 0, ..theme::layout::page_margin(ui) }).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             views::show(ui, &t, self);
         });

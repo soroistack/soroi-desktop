@@ -1,10 +1,9 @@
 use eframe::egui::{Align, Align2, Layout, Sense, Ui, pos2, vec2};
 
-use super::title;
 use crate::actions::Action;
 use crate::app::App;
 use crate::theme::parts::{self, Icon};
-use crate::theme::{Theme, W};
+use crate::theme::{Theme, W, layout};
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let (host, sub, wifi, wifi_hw, scanning) = match &app.snap {
@@ -24,7 +23,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         let (mark, _) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::hover());
         parts::brand(ui.painter(), t, mark);
         ui.add_space(12.0);
-        title(ui, t, &host, &sub);
+        layout::title(ui, t, &host, &sub, if has_wifi { 260.0 } else { 130.0 });
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             let theme = parts::icon_button(ui, t, Icon::Gear, app.theme_menu).on_hover_text("Settings");
