@@ -1912,6 +1912,26 @@
   ],
   "rove": [
     {
+      "version": "0.3.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Let AI apps make links that open a page signed in"
+        }
+      ]
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show larger tab titles and roomier side tabs in Rove"
+        }
+      ]
+    },
+    {
       "version": "0.2.0",
       "date": "2026-12-28",
       "changes": [
