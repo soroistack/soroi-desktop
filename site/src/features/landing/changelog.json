@@ -1111,20 +1111,36 @@
       "date": "2026-12-29",
       "changes": [
         {
-          "kind": "fix",
-          "text": "Fit the skip switch note in narrow Jukebox windows"
+          "kind": "new",
+          "text": "Play the radio of any song: press F, and songs like it that Spotify picks come next"
         },
         {
           "kind": "new",
-          "text": "Drop skipped songs from chosen spotify playlists"
+          "text": "Get songs you do not have yet in New for you, with the reason for each one"
         },
         {
           "kind": "new",
-          "text": "Suggest new songs from public spotify playlists"
+          "text": "Let a playlist drop the songs you keep skipping. It is off until you turn it on, and each song can go back"
         },
         {
           "kind": "new",
-          "text": "Add song radio, artist pages and full search to Jukebox, and drop ListenBrainz"
+          "text": "Open an artist with their albums and singles"
+        },
+        {
+          "kind": "new",
+          "text": "Search albums, artists, playlists and podcasts too, or paste a Spotify link"
+        },
+        {
+          "kind": "new",
+          "text": "Right click a song for its radio, artist, album and link"
+        },
+        {
+          "kind": "new",
+          "text": "Choose the loudness and an exclusive output for the sound on this computer"
+        },
+        {
+          "kind": "new",
+          "text": "Sort the mixes with Spotify data only. ListenBrainz is gone"
         }
       ]
     },
@@ -1134,39 +1150,23 @@
       "changes": [
         {
           "kind": "new",
-          "text": "Package Jukebox and add it to the site"
-        },
-        {
-          "kind": "fix",
-          "text": "Find a mix for songs with guests and make new song search clear"
+          "text": "Play your Spotify playlists, liked songs and searches with the keyboard or the mouse"
         },
         {
           "kind": "new",
-          "text": "Count playlist songs in the mixes"
+          "text": "Hear the music on this computer without the Spotify app, or on any Spotify device"
         },
         {
           "kind": "new",
-          "text": "Add mixes with scores, similar songs and direct sound controls"
+          "text": "Sort liked and playlist songs into mixes with a score for each song"
         },
         {
           "kind": "new",
-          "text": "Play on this computer without the spotify app"
-        },
-        {
-          "kind": "fix",
-          "text": "Show whole theme names in narrow Jukebox windows"
+          "text": "Find new songs that fit a mix"
         },
         {
           "kind": "new",
-          "text": "Guide the first Jukebox start to a client id"
-        },
-        {
-          "kind": "new",
-          "text": "Add a home page to Jukebox"
-        },
-        {
-          "kind": "new",
-          "text": "Rename bandstand to Jukebox and color the now playing page"
+          "text": "Set up your own Spotify key with a guide at the first start"
         }
       ]
     }
@@ -1886,22 +1886,25 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Speed up the file search in Nib, select all with Ctrl+a in search fields and make the sidebar text larger"
+          "text": "Type in the file search without lag, also in projects with very many files"
         },
         {
           "kind": "fix",
-          "text": "Keep the block cursor in Nib while keys for a jump are typed"
+          "text": "Select all text in a search, find or command field with Ctrl+A"
+        },
+        {
+          "kind": "fix",
+          "text": "Read the sidebar more easily: its text is larger"
+        },
+        {
+          "kind": "fix",
+          "text": "See no underscore flash at the old place when you jump"
         },
         {
           "kind": "new",
-          "text": "Add a close project command to Nib"
+          "text": "Close a project without closing Nib. Its files come back the next time you open it"
         }
       ]
-    },
-    {
-      "version": "0.2.1",
-      "date": "2026-12-29",
-      "changes": []
     },
     {
       "version": "0.2.0",
@@ -2068,7 +2071,7 @@
       "changes": [
         {
           "kind": "new",
-          "text": "Show larger tab titles and roomier side tabs in Rove, and ship it with its own chromium"
+          "text": "Show larger tab titles and roomier side tabs in Rove, and ship it with its own Chromium"
         }
       ]
     },
