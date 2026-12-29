@@ -1,6 +1,6 @@
 [package]
 name = "jukebox"
-version = "0.2.0"
+version = "0.2.1"
 edition.workspace = true
 description = "A small player for Spotify: now playing, search, playlists, the queue and devices, all from the keyboard"
 license.workspace = true
