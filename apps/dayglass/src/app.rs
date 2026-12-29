@@ -5,6 +5,7 @@ use std::time::{Duration as StdDuration, Instant, SystemTime};
 
 use chrono::{Datelike, Duration, Local, Months, NaiveDate, NaiveDateTime};
 use eframe::egui::{self, ColorImage, Frame, Key, Margin, Modifiers, Ui, ViewportCommand};
+use soroi_desktop_popover::Popover;
 
 use crate::account::Account;
 use crate::expand::Instance;
@@ -137,7 +138,7 @@ pub struct App {
     settings_rev: u64,
     popover: bool,
     full: bool,
-    had_focus: bool,
+    outside: Popover,
     demo: bool,
     system_palette: Option<Palette>,
     applied: Option<Theme>,
@@ -213,7 +214,7 @@ impl App {
             settings_rev: 0,
             popover: opts.popover && opts.screenshot.is_none(),
             full: opts.full,
-            had_focus: false,
+            outside: Popover::default(),
             demo,
             system_palette: theme::detect_system(),
             applied: None,
@@ -1050,20 +1051,6 @@ impl App {
         }
     }
 
-    /// A popover closes when focus moves elsewhere, but not while the user copies a link for the calendar form.
-    fn close_on_blur(&mut self, ctx: &egui::Context) {
-        if !self.popover {
-            return;
-        }
-        match ctx.input(|i| i.viewport().focused) {
-            Some(true) => self.had_focus = true,
-            Some(false) if self.had_focus && self.view == View::Month => {
-                ctx.send_viewport_cmd(ViewportCommand::Close)
-            }
-            _ => {}
-        }
-    }
-
     fn screenshot(&mut self, ctx: &egui::Context) {
         let loading = self
             .settings
@@ -1132,7 +1119,7 @@ impl App {
 }
 
 impl eframe::App for App {
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let t = self.palette(&ctx).theme();
         if self.applied != Some(t) {
@@ -1157,7 +1144,13 @@ impl eframe::App for App {
             self.last_round = Instant::now();
         }
         self.keys(&ctx);
-        self.close_on_blur(&ctx);
+        if self.popover {
+            // The user can copy a link elsewhere for the calendar form.
+            let keep_open = self.view != View::Month;
+            if self.outside.clicked_outside(&ctx, frame, keep_open) {
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+            }
+        }
         self.update_list();
 
         let list = std::mem::take(&mut self.list);
