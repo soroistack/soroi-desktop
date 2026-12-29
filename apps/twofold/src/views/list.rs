@@ -1,8 +1,7 @@
 use eframe::egui::{Align2, Area, CornerRadius, CursorIcon, Id, Order, ScrollArea, Sense, Ui, pos2, vec2};
 
-use super::{GAP, header::verdict_color};
+use super::GAP;
 use crate::app::App;
-use crate::notes::Verdict;
 use crate::review::Side;
 use crate::theme::parts::{cut, float_frame, text};
 use crate::theme::{Theme, W, motion};
@@ -33,17 +32,11 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, top: f32, was_open: bool) {
                     let lit = if i == app.at { 1.0 } else { hover * 0.6 };
                     let p = ui.painter();
                     p.rect_filled(r, CornerRadius::same(8), t.hl_med.gamma_multiply(lit));
-                    let verdict = app.notes.of(&change.title);
-                    let color = verdict_color(t, &verdict).unwrap_or(t.hl_high);
-                    p.circle_filled(pos2(r.min.x + 16.0, r.center().y), 4.0, color);
                     let kind = match (&change.sides[0], &change.sides[Side::After as usize]) {
                         (None, Some(_)) => "New",
                         (Some(_), None) => "Removed",
                         (None, None) => "Not visible",
-                        _ => match verdict {
-                            Verdict::Fix(_) => "Needs work",
-                            _ => "",
-                        },
+                        _ => "",
                     };
                     let k = text(
                         p,
@@ -56,12 +49,12 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, top: f32, was_open: bool) {
                     );
                     cut(
                         p,
-                        pos2(r.min.x + 32.0, r.center().y),
+                        pos2(r.min.x + 12.0, r.center().y),
                         &change.title,
                         W::Medium,
                         13.5,
                         t.text,
-                        k.min.x - r.min.x - 44.0,
+                        k.min.x - r.min.x - 24.0,
                     );
                     if response.clicked() {
                         go = Some(i);

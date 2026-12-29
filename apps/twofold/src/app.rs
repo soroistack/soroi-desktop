@@ -9,10 +9,10 @@ use eframe::glow;
 
 use crate::desk::Desk;
 use crate::gl::{Canvas, Gpu};
-use crate::notes::{self, Notes, Recent, Verdict};
 use crate::pages::{Event, Pages, Style, View as PageView};
 use crate::pictures::{self, Picture, Pictures};
 use crate::programs::Program;
+use crate::recent::{self, Recent};
 use crate::review::{Change, Mark, PROGRAM_SIZE, ProgramSpec, Review, Shows, Side, View};
 use crate::settings::Settings;
 use crate::theme::{self, Choice, Palette, Theme};
@@ -104,7 +104,6 @@ pub struct App {
     pub settings: Settings,
     is_check: bool,
     pub review: Option<Review>,
-    pub notes: Notes,
     pub at: usize,
     came: Instant,
     pub halves: [Half; 2],
@@ -120,8 +119,6 @@ pub struct App {
     pub flip: Option<Side>,
     pub design: bool,
     pub list_open: bool,
-    /// The text of an open note.
-    pub note: Option<String>,
     /// What differs between two pictures without a marked place, as parts of the picture from 0 to 1.
     pub found: HashMap<usize, Vec<[f32; 4]>>,
     comparing: Option<(usize, Receiver<Vec<[f32; 4]>>)>,
@@ -163,7 +160,6 @@ impl App {
             settings,
             is_check: start.is_check,
             review: None,
-            notes: Notes::default(),
             at: 0,
             came: Instant::now(),
             halves: [half(Side::Before)?, half(Side::After)?],
@@ -176,12 +172,11 @@ impl App {
             flip: None,
             design: false,
             list_open: false,
-            note: None,
             found: HashMap::new(),
             comparing: None,
             toast: None,
             queue: Vec::new(),
-            recent: notes::recent(),
+            recent: recent::load(),
             error: None,
             system_palette: theme::detect_system(),
             applied: None,
@@ -196,8 +191,7 @@ impl App {
     pub fn open(&mut self, review: Review, change: usize) {
         self.close_all();
         if !self.is_check {
-            self.notes = Notes::load(&review);
-            self.notes.save(&review);
+            recent::add(&review);
         }
         (self.found, self.comparing, self.error) = (HashMap::new(), None, None);
         self.review = Some(review);
@@ -226,7 +220,6 @@ impl App {
         self.at = change;
         self.came = Instant::now();
         self.zoom = Zoom::default();
-        self.note = None;
         self.leave_pane();
     }
 
@@ -267,29 +260,6 @@ impl App {
         let (text, since) = self.toast.as_ref()?;
         let left = TOAST.checked_sub(since.elapsed())?.as_secs_f32();
         Some((text, (left / 0.2).min(1.0)))
-    }
-
-    pub fn judge(&mut self, verdict: Verdict) {
-        let Some(review) = &self.review else { return };
-        let Some(change) = review.changes.get(self.at) else { return };
-        let same = self.notes.of(&change.title) == verdict;
-        let forward = verdict == Verdict::Good && !same;
-        self.notes.set(review, &change.title, if same { Verdict::Open } else { verdict });
-        if forward {
-            // On to the next change that nobody looked at.
-            let open = |i: &usize| self.notes.of(&review.changes[*i].title) == Verdict::Open;
-            match (self.at + 1..review.changes.len()).chain(0..self.at).find(open) {
-                Some(next) => self.go(next),
-                None => self.say("You looked at every change. Press Y to copy your notes."),
-            }
-        }
-    }
-
-    pub fn copy_notes(&mut self, ctx: &egui::Context) {
-        if let Some(review) = &self.review {
-            ctx.copy_text(self.notes.as_text(review));
-            self.say("Notes copied. Paste them to your AI agent.");
-        }
     }
 
     pub fn set_boxes(&mut self, on: bool) {

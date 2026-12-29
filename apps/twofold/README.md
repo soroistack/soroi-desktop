@@ -1,7 +1,7 @@
 # Twofold
 
 See what your AI agent changed: the old and the new version next to each other, with the changed part marked. Go through
-the changes with the arrow keys, and say of each one if it is good.
+the changes with the arrow keys.
 
 ![A café page before and after, with a box around the button that changed](docs/page.png)
 
@@ -11,7 +11,6 @@ the changes with the arrow keys, and say of each one if it is good.
   game play the same moves.
 - **What changed is marked**: the agent names the part. Between two pictures, Twofold finds it when the agent does not.
 - **One place, two versions**: Space flips between them in one pane, so a small shift jumps out.
-- **Your answer goes back**: G is "looks good", C is a note on what needs work. The agent reads them, or Y copies them.
 - **Any width**: W lays the pages out as a phone, a tablet or a desktop.
 
 ![Two versions of a small game with the star that only the new one can reach](docs/game.png)
@@ -39,14 +38,12 @@ twofold --run ./game-old ./game-new                    # two programs
 twofold --demo                                         # a made-up review to try it
 ```
 
-For agents: `--guide` explains the file, `--check` opens every change without a window, says what is wrong and saves
-pictures, and `--notes` prints your answers.
+For agents: `--guide` explains the file, and `--check` opens every change without a window, says what is wrong and saves
+pictures.
 
 | Key | What it does |
 | --- | --- |
 | `→` `←` or `J` `K` | Next and last change |
-| `G` `C` | Looks good, needs work |
-| `Y` | Copy the notes for the agent |
 | `Space` `F` | One pane: flip between before and after, or back to two panes |
 | `H` | Highlights on and off |
 | `S` `M` | Scroll together, act on both |
@@ -66,7 +63,7 @@ In a picture, the wheel zooms, a drag moves it and a double click shows all of i
 ## Files
 
 - `~/.config/twofold/settings`: the theme, highlights, scrolling and the width of pages.
-- `~/.local/share/twofold`: your answers, and the cookies of the two browsers.
+- `~/.local/share/twofold`: the reviews you opened, and the cookies of the two browsers.
 
 ## Develop
 

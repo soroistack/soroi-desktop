@@ -181,7 +181,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       { key: "width", default: "1280", meaning: "How wide a page is laid out, in pixels. `pane` is the width of the pane." },
     ],
     files: [
-      { paths: ["~/.local/share/twofold/reviews/"], holds: "Your answers for each review." },
+      { paths: ["~/.local/share/twofold/recent.json"], holds: "The reviews you opened, for the start page." },
       { paths: ["~/.local/share/twofold/web/"], holds: "The cookies and logins of the pages, for each side." },
     ],
   },

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use eframe::egui::{
     Align2, Color32, CornerRadius, CursorIcon, Galley, Painter, Pos2, Rect, Response, Sense, Shape, Stroke, Ui, Vec2,
-    epaint::text::LayoutJob, pos2, text::TextWrapping, vec2,
+    epaint::text::LayoutJob, text::TextWrapping, vec2,
 };
 
 use super::{Theme, W, font, motion};
@@ -42,11 +42,9 @@ pub fn cut(p: &Painter, left_center: Pos2, s: &str, w: W, size: f32, c: Color32,
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
-    Check,
     Left,
     Right,
     List,
-    Edit,
 }
 
 /// Paints an icon in a 16 px box scaled to `size`.
@@ -57,20 +55,13 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
     let line = |pts: &[(f32, f32)]| {
         p.add(Shape::line(pts.iter().map(|&(x, y)| pt(x, y)).collect(), st));
     };
-    let closed = |pts: &[(f32, f32)]| {
-        p.add(Shape::closed_line(pts.iter().map(|&(x, y)| pt(x, y)).collect(), st));
-    };
     match ic {
-        Icon::Check => line(&[(3.5, 8.5), (6.5, 11.5), (12.5, 4.5)]),
         Icon::Left => line(&[(9.8, 3.6), (5.4, 8.0), (9.8, 12.4)]),
         Icon::Right => line(&[(6.2, 3.6), (10.6, 8.0), (6.2, 12.4)]),
         Icon::List => {
             for y in [4.0, 8.0, 12.0] {
                 line(&[(3.0, y), (13.0, y)]);
             }
-        }
-        Icon::Edit => {
-            closed(&[(3.0, 13.0), (3.6, 10.2), (10.8, 3.0), (13.0, 5.2), (5.8, 12.4)]);
         }
     }
 }
@@ -99,45 +90,6 @@ pub fn kbd(p: &Painter, t: &Theme, left_center: Pos2, s: &str) -> Rect {
     p.rect_filled(r, CornerRadius::same(4), t.hl_med);
     text(p, r.center(), Align2::CENTER_CENTER, s, W::MonoMedium, 10.0, t.subtle);
     r
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Btn {
-    Primary,
-    Secondary,
-    Good,
-}
-
-/// Button with an optional icon before and a kbd hint after the text.
-pub fn button(ui: &mut Ui, t: &Theme, label: &str, kind: Btn, ic: Option<Icon>, hint: Option<&str>) -> Response {
-    let p = ui.painter().clone();
-    let ts = text_size(&p, label, W::SemiBold, 12.0);
-    let hs = hint.map(|h| text_size(&p, h, W::MonoMedium, 10.0));
-    let iw = if ic.is_some() { 20.0 } else { 0.0 };
-    let w = 24.0 + iw + ts.x + hs.map_or(0.0, |h| 6.0 + h.x);
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, ts.y + 13.0), Sense::click());
-    let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
-    let hover = motion::toggle(ui.ctx(), resp.id.with("hover"), resp.hovered());
-    let (fill, tc) = match kind {
-        Btn::Primary => (t.iris.lerp_to_gamma(t.text, 0.12 * hover), t.on_accent(t.iris)),
-        Btn::Secondary => (t.overlay.lerp_to_gamma(t.hl_med, 0.35 + 0.65 * hover), t.text),
-        Btn::Good => (t.pine.lerp_to_gamma(t.text, 0.12 * hover), t.on_accent(t.pine)),
-    };
-    // egui fades a button that is off. Words in the accent ink would be lost then.
-    let tc = if ui.is_enabled() { tc } else { t.text };
-    p.rect_filled(rect, CornerRadius::same(7), if ui.is_enabled() { fill } else { t.hl_med });
-    let mut x = rect.min.x + 12.0;
-    if let Some(ic) = ic {
-        icon(&p, pos2(x + 7.0, rect.center().y), ic, 14.0, tc);
-        x += iw;
-    }
-    let left = pos2(x, rect.center().y);
-    text(&p, left, Align2::LEFT_CENTER, label, W::SemiBold, 12.0, tc);
-    if let Some(h) = hint {
-        let at = left + vec2(ts.x + 6.0, 0.0);
-        text(&p, at, Align2::LEFT_CENTER, h, W::MonoMedium, 10.0, tc.gamma_multiply(0.7));
-    }
-    resp
 }
 
 /// Square icon button with a hover fill.

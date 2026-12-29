@@ -6,7 +6,6 @@ use eframe::egui::{
 
 use crate::app::{App, Placed, Zoom};
 use crate::desk::{Cursor, Desk};
-use crate::notes::Verdict;
 use crate::review::Side;
 use crate::settings::WIDTHS;
 
@@ -24,7 +23,7 @@ impl App {
             _ => None,
         });
         let modifiers = changed.unwrap_or_else(|| ctx.input(|i| i.modifiers));
-        if self.focus.is_none() || self.note.is_some() || modifiers.alt {
+        if self.focus.is_none() || modifiers.alt {
             return;
         }
         let is_key = |e: &Event| {
@@ -47,7 +46,7 @@ impl App {
                 }
             }
         }
-        if ctx.memory(|m| m.focused().is_some()) || self.review.is_none() {
+        if self.review.is_none() {
             return;
         }
         // Outside of a pane, a key works with Alt too, so one habit is enough.
@@ -98,30 +97,12 @@ impl App {
         if press(Key::R) {
             self.reload();
         }
-        if press(Key::Y) {
-            self.copy_notes(ctx);
-        }
-        if press(Key::G) {
-            self.judge(Verdict::Good);
-        }
-        if press(Key::C) {
-            self.open_note();
-        }
     }
 
     pub fn next_width(&mut self) {
         let at = WIDTHS.iter().position(|w| *w == self.settings.width).unwrap_or(0);
         self.settings.width = WIDTHS[(at + 1) % WIDTHS.len()];
         self.settings.save();
-    }
-
-    pub fn open_note(&mut self) {
-        self.leave_pane();
-        let title = self.change().map(|c| c.title.clone()).unwrap_or_default();
-        self.note = Some(match self.notes.of(&title) {
-            Verdict::Fix(note) => note,
-            _ => String::new(),
-        });
     }
 
     /// Gives the mouse over a window to the app in it.

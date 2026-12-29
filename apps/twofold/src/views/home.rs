@@ -35,13 +35,11 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             ui.interact(r, Id::unique(("recent", i)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
         let hover = motion::toggle(ui.ctx(), response.id.with("hover"), response.hovered());
         p.rect_filled(r, CornerRadius::same(9), t.hl_med.gamma_multiply(hover * 0.7));
-        let state = match recent.changes - recent.judged.min(recent.changes) {
-            0 => "Done".to_string(),
-            1 if recent.changes == 1 => "1 change".into(),
-            left if left == recent.changes => format!("{left} changes"),
-            left => format!("{left} of {} left", recent.changes),
+        let count = match recent.changes {
+            1 => "1 change".into(),
+            n => format!("{n} changes"),
         };
-        let s = text(&p, pos2(r.max.x - 12.0, r.center().y), Align2::RIGHT_CENTER, &state, W::Medium, 12.5, t.muted);
+        let s = text(&p, pos2(r.max.x - 12.0, r.center().y), Align2::RIGHT_CENTER, &count, W::Medium, 12.5, t.muted);
         cut(&p, pos2(left, r.center().y), &recent.title, W::SemiBold, 14.0, t.text, s.min.x - left - 16.0);
         if response.on_hover_text(recent.file.display().to_string()).clicked() {
             open = Some(recent.file.clone());

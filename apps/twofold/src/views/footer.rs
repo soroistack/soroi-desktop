@@ -1,4 +1,4 @@
-use eframe::egui::{Align2, CornerRadius, CursorIcon, Id, Rect, Sense, Ui, pos2, vec2};
+use eframe::egui::{Align2, CornerRadius, CursorIcon, Id, Pos2, Rect, Sense, Ui, pos2, vec2};
 
 use super::GAP;
 use crate::app::App;
@@ -15,7 +15,6 @@ enum Act {
     Width,
     Design,
     Reload,
-    Copy,
 }
 
 /// The switches of the panes, with their keys. What does not matter for this change is left out.
@@ -42,14 +41,13 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, r: Rect) {
         (true, Act::Reload, "R", "Reload".into(), false),
     ];
     let mut act = None;
-    let copy = item(ui, t, r, None, Act::Copy, "Y", "Copy notes", false, &mut act);
     let mut x = r.min.x + GAP - 2.0;
     for (_, what, key, label, on) in items.into_iter().filter(|i| i.0) {
         let place = item_size(ui, key, &label);
-        if x + place > copy.min.x - 8.0 {
+        if x + place > r.max.x - GAP {
             break;
         }
-        x = item(ui, t, r, Some(x), what, key, &label, on, &mut act).max.x + 2.0;
+        x = item(ui, t, pos2(x, r.center().y), what, key, &label, on, &mut act).max.x + 2.0;
     }
     match act {
         Some(Act::Flip) => app.flip = if app.flip.is_some() { None } else { Some(Side::After) },
@@ -62,7 +60,6 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, r: Rect) {
         Some(Act::Width) => app.next_width(),
         Some(Act::Design) => app.design = !app.design,
         Some(Act::Reload) => app.reload(),
-        Some(Act::Copy) => app.copy_notes(&ui.ctx().clone()),
         None => {}
     }
 }
@@ -71,13 +68,11 @@ fn item_size(ui: &Ui, key: &str, label: &str) -> f32 {
     kbd_size(ui.painter(), key).x + text_size(ui.painter(), label, W::Medium, 12.5).x + 22.0
 }
 
-/// Without `x`, it is at the right end.
 #[allow(clippy::too_many_arguments)]
 fn item(
     ui: &mut Ui,
     t: &Theme,
-    r: Rect,
-    x: Option<f32>,
+    left: Pos2,
     what: Act,
     key: &str,
     label: &str,
@@ -85,8 +80,7 @@ fn item(
     act: &mut Option<Act>,
 ) -> Rect {
     let width = item_size(ui, key, label);
-    let x = x.unwrap_or(r.max.x - GAP + 2.0 - width);
-    let place = Rect::from_min_size(pos2(x, r.center().y - 14.0), vec2(width, 28.0));
+    let place = Rect::from_min_size(left - vec2(0.0, 14.0), vec2(width, 28.0));
     let response = ui
         .interact(place, Id::unique(("footer", what as u8)), Sense::click())
         .on_hover_cursor(CursorIcon::PointingHand);
@@ -94,7 +88,7 @@ fn item(
     let lit = motion::toggle(ui.ctx(), response.id.with("on"), on);
     let p = ui.painter();
     p.rect_filled(place, CornerRadius::same(7), t.hl_med.gamma_multiply((0.55 * lit + 0.45 * hover).min(1.0)));
-    let k = kbd(p, t, pos2(x + 8.0, place.center().y), key);
+    let k = kbd(p, t, left + vec2(8.0, 0.0), key);
     text(
         p,
         pos2(k.max.x + 6.0, place.center().y),

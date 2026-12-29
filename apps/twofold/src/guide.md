@@ -14,8 +14,7 @@ game that runs in the pane.
 4. Run `twofold --check <file> <folder>`. It opens every change without a window, says what is wrong, and saves a picture
    of each one. **Look at the pictures.** Both sides must show the change with real data, not a spinner or a login form.
 5. Give the person the command `twofold <file>`, with one line for each change.
-6. When they are done, `twofold --notes <file>` prints what they said. Fix what needs work, and keep the titles: a title
-   that stays keeps its answer.
+   They tell you in the chat what to change.
 
 ## A review
 

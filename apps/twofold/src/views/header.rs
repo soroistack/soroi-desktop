@@ -1,9 +1,8 @@
-use eframe::egui::{Align2, Color32, CornerRadius, CursorIcon, Id, Rect, Sense, Ui, UiBuilder, pos2, vec2};
+use eframe::egui::{Align2, CornerRadius, CursorIcon, Id, Rect, Sense, Ui, UiBuilder, pos2, vec2};
 
 use super::GAP;
 use crate::app::App;
-use crate::notes::Verdict;
-use crate::theme::parts::{Btn, Icon, button, cut, icon_button, text, wrapped};
+use crate::theme::parts::{Icon, cut, icon_button, text, wrapped};
 use crate::theme::{Theme, W, motion};
 
 const HEIGHT: f32 = 56.0;
@@ -14,21 +13,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, all: Rect) -> f32 {
     let row = Rect::from_min_size(all.min, vec2(all.width(), HEIGHT)).shrink2(vec2(GAP + 2.0, 0.0));
     let p = ui.painter().clone();
 
-    let mut buttons = ui.new_child(
-        UiBuilder::new().max_rect(row).layout(eframe::egui::Layout::right_to_left(eframe::egui::Align::Center)),
-    );
     let Some(change) = app.change() else { return all.min.y };
     let (title, description, checks) = (change.title.clone(), change.description.clone(), change.checks.clone());
-    let verdict = app.notes.of(&title);
-    let good = if verdict == Verdict::Good { Btn::Good } else { Btn::Secondary };
-    if button(&mut buttons, t, "Looks good", good, Some(Icon::Check), Some("G")).clicked() {
-        app.judge(Verdict::Good);
-    }
-    let fix = if matches!(verdict, Verdict::Fix(_)) { Btn::Primary } else { Btn::Secondary };
-    if button(&mut buttons, t, "Needs work", fix, Some(Icon::Edit), Some("C")).clicked() {
-        app.open_note();
-    }
-    let right = buttons.min_rect().min.x - 16.0;
 
     let mut nav = ui.new_child(
         UiBuilder::new().max_rect(row).layout(eframe::egui::Layout::left_to_right(eframe::egui::Align::Center)),
@@ -43,7 +29,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, all: Rect) -> f32 {
     if icon_button(&mut nav, t, Icon::List, 28.0).clicked() {
         app.list_open = !app.list_open;
     }
-    let left = nav.min_rect().max.x + 12.0;
+    let (left, right) = (nav.min_rect().max.x + 12.0, row.max.x);
     let count = format!("{} of {}", app.at + 1, app.count());
     let middle = row.center().y;
     let under = if description.is_empty() { checks.join("   ") } else { description };
@@ -73,7 +59,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, all: Rect) -> f32 {
     bottom + STRIP + 10.0
 }
 
-/// One piece for each change, in the color of its verdict.
+/// One piece for each change.
 fn strip(ui: &mut Ui, t: &Theme, app: &mut App, r: Rect) {
     let n = app.count();
     let gap = if r.width() / n as f32 > 12.0 { 4.0 } else { 1.0 };
@@ -86,8 +72,7 @@ fn strip(ui: &mut Ui, t: &Theme, app: &mut App, r: Rect) {
             ui.interact(hit, Id::unique(("strip", i)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
         let hover = motion::toggle(ui.ctx(), response.id.with("hover"), response.hovered());
         let current = motion::toggle(ui.ctx(), response.id.with("current"), i == app.at);
-        let color = verdict_color(t, &app.notes.of(&change.title)).unwrap_or(t.hl_high);
-        let color = color.lerp_to_gamma(t.text, (0.75 * current).max(0.35 * hover));
+        let color = t.hl_high.lerp_to_gamma(t.text, (0.75 * current).max(0.35 * hover));
         let bar = Rect::from_center_size(hit.center(), vec2(width, STRIP - 2.0 + 2.0 * hover.max(current)));
         ui.painter().rect_filled(bar, CornerRadius::same(3), color);
         if response.on_hover_text(&change.title).clicked() {
@@ -96,13 +81,5 @@ fn strip(ui: &mut Ui, t: &Theme, app: &mut App, r: Rect) {
     }
     if let Some(i) = go {
         app.go(i);
-    }
-}
-
-pub fn verdict_color(t: &Theme, verdict: &Verdict) -> Option<Color32> {
-    match verdict {
-        Verdict::Open => None,
-        Verdict::Good => Some(t.pine),
-        Verdict::Fix(_) => Some(t.gold),
     }
 }

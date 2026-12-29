@@ -6,10 +6,10 @@ mod diff;
 mod gl;
 mod input;
 mod keymap;
-mod notes;
 mod pages;
 mod pictures;
 mod programs;
+mod recent;
 mod review;
 mod settings;
 mod theme;
@@ -19,7 +19,6 @@ use std::path::Path;
 
 use app::{App, Start};
 use eframe::egui;
-use notes::Notes;
 use review::Review;
 use theme::Choice;
 
@@ -39,7 +38,6 @@ For AI agents, without a window:
   --guide                        How to write a review. Start here
   --check <review.json> [<folder>]  Loads every change and says what is wrong. Ends with code 1
                                  when something is. With a folder, it saves a picture of each one
-  --notes <review.json>          What the person said about each change
 
 Files: ~/.local/share/twofold, ~/.config/twofold/settings";
 
@@ -48,7 +46,6 @@ struct Args {
     names: Vec<String>,
     run: bool,
     check: bool,
-    notes: bool,
     demo: bool,
     theme: Option<Choice>,
     at: usize,
@@ -61,7 +58,6 @@ fn parse(args: &[String]) -> Result<Args, String> {
         match arg.as_str() {
             "--run" => out.run = true,
             "--check" => out.check = true,
-            "--notes" => out.notes = true,
             "--demo" => out.demo = true,
             "--theme" => {
                 let name = rest.next().ok_or("--theme needs a name")?;
@@ -112,15 +108,11 @@ fn start(args: Args) -> Result<bool, String> {
     let folder = (args.check && names.len() == things + 1).then(|| names.pop()).flatten();
     let review = match names[..] {
         [] if args.demo => Some(demo::review()?),
-        [] if !args.check && !args.notes => None,
+        [] if !args.check => None,
         [file] if !args.run => Some(Review::load(Path::new(file))?),
         [before, after] => Some(Review::of_two(before, after, args.run)?),
         _ => return Err("give a review file, or two things to compare".into()),
     };
-    if let Some(review) = review.as_ref().filter(|_| args.notes) {
-        println!("{}", Notes::load(review).as_text(review));
-        return Ok(true);
-    }
     match review {
         Some(review) if args.check => return check::run(review, args.theme, folder.map(Path::new)),
         review => window(Start { review, is_check: false, change: args.at, theme: args.theme })?,

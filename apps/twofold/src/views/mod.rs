@@ -2,7 +2,6 @@ mod footer;
 mod header;
 mod home;
 mod list;
-mod note;
 mod pane;
 
 use eframe::egui::{Align2, CornerRadius, Rect, Ui, pos2, vec2};
@@ -41,7 +40,6 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     }
     footer::show(ui, t, app, Rect::from_min_max(pos2(all.min.x, panes.max.y), all.max));
     list::show(ui, t, app, top, list_was_open);
-    note::show(ui, t, app, top);
     if let Some((words, strength)) = app.toast() {
         let p = ui
             .ctx()

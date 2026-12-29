@@ -369,13 +369,12 @@ export const APPS: DesktopApp[] = [
     job: "Visual review",
     group: "system",
     summary:
-      "See what your AI agent changed. The old and the new version run next to each other, with the changed part marked: web pages, pictures, even two builds of a game. Go through the changes with the arrow keys and answer each one.",
+      "See what your AI agent changed. The old and the new version run next to each other, with the changed part marked: web pages, pictures, even two builds of a game. Go through the changes with the arrow keys.",
     facts: [
       ["Live", "Both sides run for real. Click, type and scroll, and open menus in each of them."],
       ["Games", "Any Wayland program runs in the panes. Act on both sends your keys and mouse to both sides, so two builds play the same moves."],
       ["Marked", "The agent names what changed and Twofold draws a box around it. In two pictures it finds the differences itself."],
       ["Flip", "Space puts both versions in one place, one after the other. A shift of a few pixels jumps out."],
-      ["Answer", "G is looks good, C is a note on what needs work. The agent reads your notes, or one key copies them."],
       ["For the agent", "twofold --guide teaches it to write a review. --check opens every change without a window and says what is wrong before you see it."],
     ],
     icon: twofoldIcon,
