@@ -2418,6 +2418,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.38.4",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Stop at the ends of a Dispatch column before going round"
+        }
+      ]
+    },
+    {
       "version": "0.38.3",
       "date": "2026-12-28",
       "changes": [
