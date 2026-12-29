@@ -1,0 +1,24 @@
+[package]
+name = "soroi-posts"
+version = "0.1.0"
+edition.workspace = true
+description = "Posts: go through your social posts and replies, and send each one with Enter from your Rove browser"
+license.workspace = true
+repository.workspace = true
+homepage = "https://posts.soroi.dev"
+readme = "README.md"
+keywords = ["social", "claude", "soroi", "gui", "egui"]
+categories = ["gui"]
+
+[dependencies]
+soroi-desktop-report = { workspace = true, features = ["ui"] }
+soroi-desktop-theme.workspace = true
+base64 = "0.23.1"
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+dirs.workspace = true
+eframe.workspace = true
+libc.workspace = true
+png.workspace = true
+serde_json.workspace = true
+ureq = "3.5.2"
+zbus = { version = "5.19.0", default-features = false, features = ["blocking-api", "async-io"] }

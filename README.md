@@ -44,14 +44,14 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Sheets](apps/soroi-sheets)     | Spreadsheets on this computer: tabs, formulas, CSV, Soroi sync    |
 | [Docs](apps/soroi-docs)         | Documents on real pages: .docx and PDF in and out, Soroi sync     |
 | [PDF](apps/soroi-pdf)           | PDFs: read, mark up, fill in forms, rearrange pages, Soroi sync   |
-| [Ads](apps/soroi-ads)           | Replies to social threads: Claude drafts, Enter posts (Linux)     |
+| [Posts](apps/soroi-posts)       | Social posts and replies: Claude fills in, Enter posts (Linux)    |
 | [Time](apps/soroi-time)         | A timer for your hours in the tray or menu bar, Soroi Time sync   |
 | [Photos](apps/soroi-photos)     | Backs up photo folders to Soroi Photos from the tray, upload only |
 | [Chat](apps/soroi-chat)         | Channels and direct messages of your Soroi workspace, live        |
 | [Secrets](apps/soroi-secrets)   | Passwords and API keys, end-to-end encrypted, fill on request     |
 | [soroi-setup](apps/soroi-setup) | First-run setup: apps, desktop shortcuts and autostart, a theme   |
 
-Every app but Ads, Rove and Twofold runs on Linux and macOS. On macOS the system tools drive the macOS parts: Core Audio,
+Every app but Posts, Rove and Twofold runs on Linux and macOS. On macOS the system tools drive the macOS parts: Core Audio,
 CoreGraphics, pmset, networksetup, system_profiler and `defaults`. Dayglass lives in the menu
 bar, Skyline is a bar window under it, Tidings keeps the history of Notification Center, and
 Latch locks every screen with a kiosk window and the account password. The apps come as packages

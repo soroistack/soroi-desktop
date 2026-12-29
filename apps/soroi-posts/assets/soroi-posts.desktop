@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Posts
+GenericName=Social posts and replies
+Comment=Go through your social posts and replies, and send each one with Enter
+Exec=soroi-posts
+Icon=soroi-posts
+Terminal=false
+Categories=Network;Office;
+Keywords=posts;social;reply;comment;post;reddit;bluesky;linkedin;instagram;facebook;claude;soroi;
+StartupWMClass=soroi-posts
+Actions=Tray;
+
+[Desktop Action Tray]
+Name=Show in the tray
+Exec=soroi-posts --tray
