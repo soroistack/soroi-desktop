@@ -3,24 +3,24 @@
 class Jukebox < Formula
   desc "Small player for Spotify with search, playlists, mixes and devices"
   homepage "https://desktop.soroi.dev/jukebox"
-  version "0.2.0"
+  version "0.2.1"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/jukebox-v0.2.0/jukebox-v0.2.0-aarch64-apple-darwin.tar.gz"
-      sha256 "4c9a4e6f942c674518d14b6e5596b18cbc5f82297bb283fbbd368df5ea92a6a9"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/jukebox-v0.2.1/jukebox-v0.2.1-aarch64-apple-darwin.tar.gz"
+      sha256 "284433330450356773673bee5bd240ef60940845578f033454d682a3834beafc"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/jukebox-v0.2.0/jukebox-v0.2.0-x86_64-apple-darwin.tar.gz"
-      sha256 "0edc2d646cfc1264842d9fb5d049107ec8618481c1d25f68da05aab938bc9618"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/jukebox-v0.2.1/jukebox-v0.2.1-x86_64-apple-darwin.tar.gz"
+      sha256 "96b83aa3996755116250a79258ac74487b292e5e3c22b961f2bd20eb726b8fd7"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/jukebox-v0.2.0/jukebox-v0.2.0-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "e76a9e6689d89fa198011cdd2b4e7f63b407c86ba407d0eb1dca814a0ec8f394"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/jukebox-v0.2.1/jukebox-v0.2.1-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "55eead24a4894da3eec6c138f883d0ba07933c2c2c2eba02f57f805c2176041d"
     end
   end
 
