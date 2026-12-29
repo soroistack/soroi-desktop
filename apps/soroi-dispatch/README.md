@@ -36,7 +36,7 @@ and says in one line what it needs from you. Keyboard only.
   shows how much of your 5-hour and 7-day limits you have used.
 - **Previews**: Claude ends visible work with a `preview:` link or screenshot. The card shows a
   preview tag, the task view shows the picture or link, and `p` (`Ctrl+P` in the task view)
-  opens it.
+  opens it. A command runs in a terminal, or directly when it starts an installed window app.
 - **Inbox**: other programs add cards by putting a task JSON file (the same form as in
   `tasks.json`, without `id`) in `~/.local/share/soroi-dispatch/inbox/`. With a `session` and an
   `account`, a reply goes on in that Claude Code session. `"start": true` sends the prompt at once.

@@ -1,5 +1,6 @@
 //! Finds the terminal the Soroi Desktop apps open on Linux and BSD. The order: the terminal picked in
 //! Tailor (~/.config/xdg-terminals.list), $TERMINAL, xdg-terminal-exec, Tether, then other common terminals.
+//! Also knows which installed programs need no terminal.
 
 use std::path::{Path, PathBuf};
 
@@ -88,8 +89,34 @@ fn desktop_exec(line: &str) -> Option<String> {
         return None;
     }
     let text = data_dirs().iter().find_map(|d| std::fs::read_to_string(d.join("applications").join(id)).ok())?;
-    let exec = text.lines().skip_while(|l| l.trim() != "[Desktop Entry]").skip(1).take_while(|l| !l.starts_with('['));
-    exec.filter_map(|l| l.strip_prefix("Exec=")).next()?.split_whitespace().next().map(|p| p.trim_matches('"').to_string())
+    entry(&text)
+        .find_map(|l| l.strip_prefix("Exec="))?
+        .split_whitespace()
+        .next()
+        .map(|p| p.trim_matches('"').to_string())
+}
+
+/// The lines of a .desktop file's main group.
+fn entry(text: &str) -> impl Iterator<Item = &str> {
+    text.lines().skip_while(|l| l.trim() != "[Desktop Entry]").skip(1).take_while(|l| !l.starts_with('['))
+}
+
+/// True when `program` is an installed app with its own window, by its .desktop file.
+pub fn has_window(program: &str) -> bool {
+    let files =
+        data_dirs().into_iter().filter_map(|d| std::fs::read_dir(d.join("applications")).ok()).flatten().flatten();
+    let mut entries = files.map(|f| f.path()).filter(|p| p.extension().is_some_and(|x| x == "desktop"));
+    installed(program) && entries.any(|p| std::fs::read_to_string(p).is_ok_and(|text| opens_window(&text, program)))
+}
+
+fn opens_window(text: &str, program: &str) -> bool {
+    let Some(exec) = entry(text).find_map(|l| l.strip_prefix("Exec=")) else { return false };
+    let mut words = exec.split_whitespace().map(|w| w.trim_matches('"'));
+    let name = words.next().and_then(|p| Path::new(p).file_name());
+    // An app started as `java -jar app.jar` does not make every java command a window.
+    name.is_some_and(|n| n == program)
+        && words.all(|w| w.starts_with('%'))
+        && !entry(text).any(|l| l == "Terminal=true")
 }
 
 fn data_dirs() -> Vec<PathBuf> {
@@ -133,5 +160,14 @@ mod tests {
         assert_eq!(desktop_exec("tether.desktop:new-window").as_deref(), Some("tether"));
         assert_eq!(desktop_exec("# a comment"), None);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn knows_the_apps_with_their_own_window() {
+        let file = |lines: &str| format!("[Desktop Entry]\nType=Application\n{lines}\n");
+        assert!(opens_window(&file("Exec=/usr/bin/twofold %f\nTerminal=false"), "twofold"));
+        assert!(!opens_window(&file("Exec=twofold %f\nTerminal=false"), "cargo"));
+        assert!(!opens_window(&file("Exec=htop\nTerminal=true"), "htop"));
+        assert!(!opens_window(&file("Exec=java -jar app.jar\nTerminal=false"), "java"));
     }
 }

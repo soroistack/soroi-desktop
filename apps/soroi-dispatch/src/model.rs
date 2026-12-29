@@ -709,6 +709,12 @@ pub fn is_command(preview: &str) -> bool {
     !preview.split_once("://").is_some_and(|(scheme, _)| scheme.chars().all(|c| c.is_ascii_alphanumeric()))
 }
 
+/// A command that only starts an installed app with its own window, like `twofold review.json`.
+pub fn opens_window(command: &str) -> bool {
+    let program = command.split_whitespace().next().unwrap_or_default();
+    !command.contains([';', '|', '&', '<', '>']) && soroi_desktop_terminal::has_window(program)
+}
+
 pub fn is_image(path: &str) -> bool {
     let ext = std::path::Path::new(path).extension().map(|e| e.to_string_lossy().to_lowercase());
     matches!(ext.as_deref(), Some("png" | "jpg" | "jpeg" | "gif" | "webp"))
