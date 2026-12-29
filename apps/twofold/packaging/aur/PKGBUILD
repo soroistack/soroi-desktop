@@ -2,7 +2,7 @@
 # Builds twofold from the Soroi Desktop monorepo. Updated by .github/workflows/release.yml.
 pkgname=soroi-twofold
 _app=twofold
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 _cef=158.0.7-1
 pkgdesc="Before and after side by side, for reviewing what an AI agent changed in pages, pictures and games"
