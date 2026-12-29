@@ -13,6 +13,8 @@ use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Theme, W, font, layout};
 
 pub const TOP_H: f32 = 52.0;
+pub const SHOW: &str = if cfg!(target_os = "macos") { "Show in Finder" } else { "Show in Files" };
+pub const SAVE_AND_SHOW: &str = if cfg!(target_os = "macos") { "Save in Downloads and show in Finder" } else { "Save in Downloads and show in Files" };
 
 /// One line about sync, for the top bar and Settings.
 pub fn sync_line(app: &App) -> String {

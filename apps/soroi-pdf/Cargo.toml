@@ -11,6 +11,7 @@ keywords = ["pdf", "viewer", "soroi", "egui"]
 categories = ["gui", "office"]
 
 [dependencies]
+soroi-desktop-files.workspace = true
 soroi-desktop-report = { workspace = true, features = ["ui"] }
 soroi-desktop-theme.workspace = true
 dirs.workspace = true

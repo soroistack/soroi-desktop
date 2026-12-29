@@ -11,6 +11,7 @@ license=('MIT' 'BSD-3-Clause' 'Apache-2.0')
 depends=('gcc-libs' 'glibc' 'libglvnd' 'libxkbcommon' 'wayland' 'libx11' 'libxcursor' 'libxi' 'libxrandr')
 optdepends=('xdg-utils: open the Soroi sign-in in the browser'
             'zenity: open and save PDF files'
+            'wl-clipboard: copy a PDF as a file'
             'cups: print')
 makedepends=('cargo')
 # PDF renders and writes PDFs with PDFium. pdfium-render expects the API of this build.

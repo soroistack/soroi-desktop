@@ -106,7 +106,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     }
     let rows: &[&[Tools]] = match full.width() {
         w if w < 700.0 => &[&[edit_tools], &[page_tools, view_tools], &[]],
-        w if w < 1100.0 => &[&[edit_tools], &[page_tools, view_tools]],
+        w if w < 1170.0 => &[&[edit_tools], &[page_tools, view_tools]],
         _ => &[&[edit_tools, page_tools, view_tools]],
     };
     // The save buttons go on a row of their own when the first one has no room.
@@ -307,7 +307,13 @@ fn file_tools(ui: &mut Ui, t: &Theme, app: &mut App) {
         if parts::icon_button(ui, t, Icon::Download, false).on_hover_text("Save a copy as a file").clicked() {
             app.export();
         }
-        if in_file && parts::icon_button(ui, t, Icon::Folder, false).on_hover_text("Keep a copy in your PDFs, where it syncs").clicked() {
+        if parts::icon_button(ui, t, Icon::Folder, false).on_hover_text(if in_file { super::SHOW } else { super::SAVE_AND_SHOW }).clicked() {
+            app.show_file();
+        }
+        if parts::icon_button(ui, t, Icon::Copy, false).on_hover_text("Copy the file, to paste it in a folder, mail or chat").clicked() {
+            app.copy_file();
+        }
+        if in_file && parts::icon_button(ui, t, Icon::Bookmark, false).on_hover_text("Keep a copy in your PDFs, where it syncs").clicked() {
             app.keep_in_library();
         }
     });

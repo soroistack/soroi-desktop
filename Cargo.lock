@@ -7785,6 +7785,14 @@ name = "soroi-desktop-brightness"
 version = "0.1.0"
 
 [[package]]
+name = "soroi-desktop-files"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "soroi-desktop-mac",
+]
+
+[[package]]
 name = "soroi-desktop-keys"
 version = "0.1.0"
 
@@ -7851,6 +7859,7 @@ dependencies = [
  "png",
  "roxmltree",
  "serde_json",
+ "soroi-desktop-files",
  "soroi-desktop-report",
  "soroi-desktop-theme",
  "subsetter",
@@ -7902,6 +7911,7 @@ dependencies = [
  "pdfium-render",
  "png",
  "serde_json",
+ "soroi-desktop-files",
  "soroi-desktop-report",
  "soroi-desktop-theme",
  "ureq",

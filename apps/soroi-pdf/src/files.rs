@@ -1,7 +1,7 @@
 //! The system file dialog: zenity on Linux, AppleScript on macOS. Runs on a thread; the answer comes
 //! back on a channel.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 use std::sync::mpsc::Sender;
 
@@ -31,7 +31,7 @@ fn run(cmd: &mut Command) -> Result<Option<PathBuf>, String> {
 fn dialog(save: Option<&str>, title: &str) -> Result<Option<PathBuf>, String> {
     if cfg!(target_os = "macos") {
         let script = match save {
-            Some(name) => format!("POSIX path of (choose file name default name \"{}\")", name.replace('"', "")),
+            Some(name) => format!("POSIX path of (choose file name default name \"{}\" default location (path to downloads folder))", name.replace('"', "")),
             None => format!("POSIX path of (choose file with prompt \"{title}\" of type {{\"pdf\", \"com.adobe.pdf\"}})"),
         };
         return run(Command::new("osascript").args(["-e", &script]));
@@ -39,7 +39,7 @@ fn dialog(save: Option<&str>, title: &str) -> Result<Option<PathBuf>, String> {
     let mut cmd = Command::new("zenity");
     cmd.arg("--file-selection").arg(format!("--title={title}"));
     if let Some(name) = save {
-        cmd.args(["--save", "--confirm-overwrite"]).arg(format!("--filename={name}"));
+        cmd.args(["--save", "--confirm-overwrite"]).arg(format!("--filename={}", soroi_desktop_files::downloads().join(name).display()));
     } else {
         cmd.args(["--file-filter=PDF files | *.pdf *.PDF", "--file-filter=All files | *"]);
     }
@@ -81,17 +81,6 @@ pub fn save(purpose: Purpose, name: String, bytes: Vec<u8>, tx: Sender<Picked>, 
         }
         ctx.request_repaint();
     });
-}
-
-/// Shows the file in the file manager. Finder selects it; on Linux xdg-open opens its folder.
-pub fn reveal(path: &Path) -> Result<(), String> {
-    let (opener, args) = if cfg!(target_os = "macos") {
-        ("open", vec!["-R".as_ref(), path.as_os_str()])
-    } else {
-        ("xdg-open", vec![path.parent().unwrap_or(path).as_os_str()])
-    };
-    let null = std::process::Stdio::null;
-    Command::new(opener).args(args).stdin(null()).stdout(null()).stderr(null()).spawn().map(|_| ()).map_err(|e| format!("{opener}: {e}"))
 }
 
 /// Sends a PDF to the default printer with CUPS' `lp`, which Linux and macOS both have.

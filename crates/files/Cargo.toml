@@ -1,0 +1,12 @@
+[package]
+name = "soroi-desktop-files"
+version = "0.1.0"
+description = "Copy a file to the clipboard, save it in Downloads and show it in the file manager, shared by the Soroi Desktop apps"
+publish = false
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+soroi-desktop-mac.workspace = true
+dirs.workspace = true

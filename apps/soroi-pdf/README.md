@@ -18,7 +18,10 @@ in the web app at [pdf.soroi.dev](https://pdf.soroi.dev) and on your other compu
 - **Forms**: fill in text fields, check boxes, radio buttons and lists. The values are saved in the
   form, so the form stays a form.
 - **Save**: nothing changes until you save. Save writes over the PDF, Save as new keeps the old one,
-  and the download button saves a copy anywhere. Undo and redo work on everything until then.
+  and the download button saves a copy anywhere, starting in Downloads. Undo and redo work on everything until then.
+- **Copy and show**: the copy button puts the PDF on the clipboard as a file, with your changes, so
+  you can paste it in a folder, mail or chat. The folder button shows the file in the file manager.
+  A PDF from your list goes to Downloads first.
 - **Print**: sends the PDF with your changes to the default printer (CUPS).
 - **Sync**: off until you connect. PDF syncs your list every minute and a few seconds after a save.
   A PDF changed here and on the web keeps both: the copy from this computer gets
@@ -59,6 +62,7 @@ soroi-pdf offer.pdf --zoom 100  # open at 100% instead of the window's width
 - `~/.local/share/soroi-pdf/pdfs/<id>.pdf` and `index.json`: the PDFs in your list.
 - `~/.local/share/soroi-pdf/deleted.json` and `synced-with`: the sync state.
 - `~/.local/share/soroi-pdf/recent.json`: files you opened from folders.
+- `~/.cache/soroi-pdf/copied/`: the last PDF you copied as a file.
 - `~/.config/soroi-pdf/settings`: `theme`, `crash_reports` and `server`.
 - `~/.config/soroi-pdf/account`: the Soroi server and API token, readable only by you.
 
