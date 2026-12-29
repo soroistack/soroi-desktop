@@ -10,6 +10,7 @@ use serde_json::json;
 
 use crate::account::Account;
 use crate::claude::{self, Login, Tools};
+use crate::identity;
 use crate::mcp::{Fill, Job};
 use crate::model::{Item, State, network_name};
 use crate::remote::{Api, ApiError};
@@ -71,7 +72,11 @@ struct Worker {
     wake: Box<dyn Fn() + Send>,
     status: Status,
     look: Option<Busy>,
+    /// The Rove that opened only for the look. It closes after it.
+    opened: Option<Vec<String>>,
     fill: Option<Busy>,
+    /// The brand's own Rove, where the fill works.
+    fill_space: String,
 }
 
 /// Works until the process ends.
@@ -82,7 +87,15 @@ pub fn run(shared: Arc<Mutex<Shared>>, wake: impl Fn() + Send + 'static) {
         let _ = Api::new(&account).finish_run(run, "The app on this computer closed before it was done.", true);
     }
     let status = Status { ready: old.ready, ..Status::default() };
-    let mut w = Worker { shared, wake: Box::new(wake), status, look: None, fill: None };
+    let mut w = Worker {
+        shared,
+        wake: Box::new(wake),
+        status,
+        look: None,
+        opened: None,
+        fill: None,
+        fill_space: String::new(),
+    };
     w.publish(None);
     let mut next = Instant::now();
     loop {
@@ -155,14 +168,16 @@ impl Worker {
         };
         let mut close = None;
         if let Some(ready) = self.status.ready.take_if(|r| gone(&r.item)) {
-            close = unwanted(&ready.item).then_some(ready.tab);
+            close = unwanted(&ready.item).then_some((ready.tab, ready.space));
         }
         if self.status.item.as_deref().is_some_and(|id| gone(id) && unwanted(id)) {
             status::stop(self.status.fill);
-            close = self.status.tab.take();
+            close = self.status.tab.take().map(|tab| (tab, self.fill_space.clone()));
         }
-        if let (Some(tab), Ok(login)) = (close, claude::pick(&settings.login)) {
-            rove::close(&login.rove.unwrap_or_default(), tab);
+        if let (Some((tab, space)), Ok(login)) = (close, claude::pick(&settings.login))
+            && let Ok(command) = brand_rove(&login, &space)
+        {
+            rove::close(&command, tab);
         }
     }
 
@@ -176,16 +191,17 @@ impl Worker {
         let Some(item) = state.outgoing.iter().find(|i| i.status == "approved" && asked.contains(&i.id)) else {
             return Ok(());
         };
-        let login = self.login(settings)?;
+        let login = claude::pick(&settings.login)?;
         Ready::take();
-        let started = open(&login, item).and_then(|tab| {
+        let started = brand_rove(&login, &item.space).and_then(|command| open(&command, item)).and_then(|tab| {
             let job = Job::Fill(Fill {
                 item: item.id.clone(),
-                tab,
-                open: item.open.clone(),
-                text: item.text.clone().unwrap_or_default(),
+                space: item.space.clone(),
+                network: item.network.clone(),
                 handle: item.handle.clone(),
-                picture: item.picture.clone(),
+                tab,
+                open: item.url.clone(),
+                text: item.text.clone().unwrap_or_default(),
             });
             Ok((tab, Busy::start(&login, prompts::FILL, &job, Tools::None, FILL_LIMIT, "soroi-posts-fill.log")?))
         });
@@ -193,6 +209,7 @@ impl Worker {
             Ok((tab, busy)) => {
                 (self.status.item, self.status.fill, self.status.tab) = (Some(item.id.clone()), busy.pid(), Some(tab));
                 self.fill = Some(busy);
+                self.fill_space = item.space.clone();
             }
             Err(e) => {
                 let _ = api.give_back(&item.id, &e);
@@ -203,16 +220,23 @@ impl Worker {
     }
 
     fn start_look(&mut self, settings: &Settings, api: &Api, state: &State) -> Result<(), String> {
-        if !settings.work || self.look.is_some() || !state.look_is_due(chrono::Local::now()) {
+        if !settings.work || self.look.is_some() {
             return Ok(());
         }
         if let Some(missing) = state.missing() {
             return Err(missing.into());
         }
-        let login = self.login(settings)?;
-        let run = api.post("start-run", json!({ "agentName": computer() })).map_err(|e| e.to_string())?;
+        let Some(brand) = state.due(chrono::Local::now()) else { return Ok(()) };
+        let login = claude::pick(&settings.login)?;
+        let command = brand_rove(&login, &brand.space)?;
+        if rove::wake(&command)? {
+            self.opened = Some(command);
+        }
+        let run = api
+            .post("start-run", json!({ "brandId": brand.id, "agentName": computer() }))
+            .map_err(|e| e.to_string())?;
         let run = run["runId"].as_str().unwrap_or_default().to_string();
-        let job = Job::Look { run: run.clone() };
+        let job = Job::Look { run: run.clone(), brand: brand.id.clone(), space: brand.space.clone() };
         match Busy::start(&login, prompts::LOOK, &job, Tools::WebSearch, LOOK_LIMIT, "soroi-posts-look.log") {
             Ok(busy) => {
                 (self.status.run, self.status.look) = (Some(run), busy.pid());
@@ -226,20 +250,13 @@ impl Worker {
         }
     }
 
-    /// The Claude login, when Rove is open and lets it in.
-    fn login(&self, settings: &Settings) -> Result<Login, String> {
-        let login = claude::pick(&settings.login)?;
-        rove::check(login.rove.as_deref().unwrap_or_default()).map_err(|e| {
-            eprintln!("soroi-posts: {e}");
-            "Open Rove to go on".to_string()
-        })?;
-        Ok(login)
-    }
-
     fn looked(&mut self, exit: ExitStatus) {
         let (Some(busy), Some(id)) = (self.look.take(), self.status.run.take()) else { return };
         // Claude's tools are in its group and end with it, also when Claude crashed.
         status::stop(self.status.look.take());
+        if let Some(command) = self.opened.take() {
+            rove::sleep(&command);
+        }
         let Some(account) = Account::load() else { return };
         let api = Api::new(&account);
         let why = busy.why(exit);
@@ -255,7 +272,7 @@ impl Worker {
         if run.state == "failed" {
             notify("The run failed", &run.summary);
         } else if run.items > 0 {
-            notify(&format!("{} new to go through", run.items), &run.summary);
+            notify(&format!("{} new for {}", run.items, run.brand), &run.summary);
         }
     }
 
@@ -275,25 +292,53 @@ impl Worker {
         let Some(item) = state.queue().find(|i| i.id == id) else { return };
         let name = network_name(&item.network);
         if self.status.ready.is_some() && item.status == "approved" {
-            notify(&format!("Ready to post on {name}"), "Look at it in Rove, then press Enter in Posts.");
+            notify(
+                &format!("Ready to post on {name}"),
+                &format!("From {}. Look at it in Rove, then press Enter in Posts.", item.handle),
+            );
         } else if let Some(error) = &item.error {
             notify(&format!("Could not fill it in on {name}"), error);
         }
     }
 }
 
-/// Opens the page of an item in front of the person.
-fn open(login: &Login, item: &Item) -> Result<i64, String> {
+/// Opens the thread in the brand's own Rove, in front of the person. Fails before that when another account is signed in.
+fn open(rove_command: &[String], item: &Item) -> Result<i64, String> {
     // The address goes to Rove as an argument, so nothing but a page of a network may pass.
-    crate::mcp::site(&item.open).ok_or("This page is not on a social network that Posts knows.")?;
-    rove::show(login.rove.as_deref().unwrap_or_default(), &item.open)
+    crate::mcp::site(&item.url).ok_or("This page is not on a social network that Posts knows.")?;
+    rove::wake(rove_command)?;
+    identity::check(&mut Rove::connect(rove_command)?, &item.network, &item.handle)?;
+    rove::show(rove_command, &item.url)
+}
+
+/// The Rove of a brand, over the Claude login that Rove let in.
+fn brand_rove(login: &Login, space: &str) -> Result<Vec<String>, String> {
+    rove::of_brand(login.rove.as_deref().unwrap_or_default(), space)
+}
+
+/// Opens a page in the brand's own Rove, so nobody answers there by hand from a personal account.
+pub fn open_for_brand(space: String, urls: Vec<String>) {
+    std::thread::spawn(move || {
+        let opened = claude::pick(&Settings::load().login).and_then(|login| {
+            let command = brand_rove(&login, &space)?;
+            rove::wake(&command)?;
+            urls.iter().try_for_each(|url| rove::start(&command, url))
+        });
+        if let Err(e) = opened {
+            notify("Could not open Rove", &e);
+        }
+    });
 }
 
 /// The person looked at the filled-in page and pressed Enter: clicks the button that sends it, once.
 pub fn post(api: &Api, ready: &Ready) -> Result<(), String> {
     let login = claude::pick(&Settings::load().login)?;
-    let mut rove = Rove::connect(&login.rove.unwrap_or_default())?;
+    let mut rove = Rove::connect(&brand_rove(&login, &ready.space)?)?;
     let button = json!({ "tab": ready.tab, "element": ready.button });
+    // The person can sign in as somebody else after the text was filled in.
+    if let Err(e) = identity::check(&mut rove, &ready.network, &ready.handle) {
+        return api.give_back(&ready.item, &e).map(|_| ()).map_err(|e| e.to_string());
+    }
     // Element ids start over on each page, so the same id on another page is another button.
     let same = rove
         .call("snapshot", button.clone())
@@ -322,7 +367,7 @@ pub fn post(api: &Api, ready: &Ready) -> Result<(), String> {
     done.map(|_| ()).map_err(|e| e.to_string())
 }
 
-/// After a new post, most sites go back to the feed. Only the address of a post or a comment is worth keeping.
+/// Some sites go back to the feed. Only the address of a post or a comment is worth keeping.
 fn is_post(url: &str) -> bool {
     ["/status/", "/post/", "/posts/", "/p/", "/comments/", "/update/", "item?id=", "story_fbid="]
         .iter()

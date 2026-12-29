@@ -2,29 +2,30 @@
 //!
 //! The pages Claude reads are written by strangers and can hold instructions for it. So the rules are in
 //! these tools and not only in the prompt: only the social networks open, nothing is clicked or typed
-//! while it looks for threads, and only the approved text and picture go on the page while it fills one in. Once
-//! text is on the page, Claude can click nothing but "Next": the person sends it with Enter (worker::post).
+//! while it looks for threads, and only the approved text goes on the page while it fills one in. Once text is
+//! on the page, Claude can click nothing: the person sends it with Enter (worker::post). And each brand works in its
+//! own Rove and only from its own accounts (identity.rs).
 
+use std::collections::HashMap;
 use std::io::{BufRead, Write};
 
-use base64::Engine;
 use serde_json::{Value, json};
 
 use crate::account::Account;
+use crate::identity;
+use crate::model::{Brand, network_name};
 use crate::remote::Api;
-use crate::rove::{Rove, tab_and_url};
+use crate::rove::{self, Rove, tab_and_url};
 use crate::settings::Settings;
 use crate::status::Ready;
 
 const PROTOCOL: &str = "2025-06-18";
 /// The keys that move. A letter could write something else than the approved text, and Enter could send it.
 const KEYS: [&str; 4] = ["Escape", "Tab", "ArrowDown", "ArrowUp"];
-/// Facebook and others have one more step between the text and the button that posts it.
-const NEXT: [&str; 2] = ["Next", "Edasi"];
 
 pub enum Job {
     /// Looks for threads. It reads pages and changes nothing on them.
-    Look { run: String },
+    Look { run: String, brand: String, space: String },
     /// Fills in one approved text, on a page that the person sees.
     Fill(Fill),
 }
@@ -32,19 +33,21 @@ pub enum Job {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Fill {
     pub item: String,
+    pub space: String,
+    pub network: String,
+    pub handle: String,
     pub tab: i64,
     pub open: String,
     pub text: String,
-    pub handle: Option<String>,
-    pub picture: Option<String>,
 }
 
 impl Job {
     pub fn to_json(&self) -> Value {
         match self {
-            Job::Look { run } => json!({ "run": run }),
+            Job::Look { run, brand, space } => json!({ "run": run, "brand": brand, "space": space }),
             Job::Fill(f) => json!({
-                "item": f.item, "tab": f.tab, "open": f.open, "text": f.text, "handle": f.handle, "picture": f.picture,
+                "item": f.item, "space": f.space, "network": f.network, "handle": f.handle,
+                "tab": f.tab, "open": f.open, "text": f.text,
             }),
         }
     }
@@ -52,12 +55,43 @@ impl Job {
     fn parse(text: &str) -> Option<Job> {
         let v: Value = serde_json::from_str(text).ok()?;
         let s = |k: &str| v[k].as_str().map(str::to_string);
-        let fill = || {
-            let (item, tab, open, text) = (s("item")?, v["tab"].as_i64()?, s("open")?, s("text")?);
-            Some(Job::Fill(Fill { item, tab, open, text, handle: s("handle"), picture: s("picture") }))
-        };
-        s("run").map(|run| Job::Look { run }).or_else(fill)
+        let space = s("space")?;
+        if let Some(run) = s("run") {
+            return Some(Job::Look { run, brand: s("brand")?, space });
+        }
+        Some(Job::Fill(Fill {
+            item: s("item")?,
+            space,
+            network: s("network")?,
+            handle: s("handle")?,
+            tab: v["tab"].as_i64()?,
+            open: s("open")?,
+            text: s("text")?,
+        }))
     }
+
+    fn space(&self) -> &str {
+        match self {
+            Job::Look { space, .. } => space,
+            Job::Fill(f) => &f.space,
+        }
+    }
+}
+
+/// The network of an address, like in the brand's list of accounts.
+fn network(url: &str) -> Option<&'static str> {
+    Some(match site(url)? {
+        "x.com" | "twitter.com" => "x",
+        "reddit.com" => "reddit",
+        "news.ycombinator.com" => "hackernews",
+        "linkedin.com" => "linkedin",
+        "bsky.app" => "bluesky",
+        "instagram.com" => "instagram",
+        "facebook.com" => "facebook",
+        #[cfg(debug_assertions)]
+        "test" => "x",
+        _ => return None,
+    })
 }
 
 /// The site of a social network that this address is on.
@@ -95,8 +129,10 @@ struct Server {
     at: String,
     /// The text, or a part of it, is on the page.
     typed: bool,
-    /// The picture is on the page.
-    pictured: bool,
+    /// The brand of a look, from the server.
+    brand: Option<Brand>,
+    /// The networks that were checked for the brand's account, and why one cannot be read.
+    checked: HashMap<&'static str, Result<(), String>>,
 }
 
 fn tool(name: &str, about: &str, params: Value, required: &[&str]) -> Value {
@@ -112,7 +148,7 @@ fn tools(job: &Job) -> Value {
         Job::Look { .. } => json!([
             tool(
                 "get_brief",
-                "What the person looks for, how they write, their accounts and every thread found before.",
+                "The brand, what to look for, how the person writes, the brand's accounts and every thread found before.",
                 json!({}),
                 &[]
             ),
@@ -124,22 +160,21 @@ fn tools(job: &Job) -> Value {
             ),
             tool(
                 "read_page",
-                "Reads a page of X, Reddit, Hacker News, LinkedIn, Bluesky, Instagram or Facebook in the person's browser, also a search page of these sites. You can only read.",
+                "Reads a page of a network where the brand has an account, also a search page. You can only read.",
                 json!({ "url": text, "find": find, "from": from }),
                 &["url"]
             ),
             tool(
                 "add_item",
-                "Adds a thread to answer (reply) or an idea for a post of their own (post). It waits until the person approves it.",
+                "Adds a thread to answer. It waits until the person approves it.",
                 json!({
-                    "kind": { "type": "string", "enum": ["reply", "post"] },
                     "network": { "type": "string", "enum": ["x", "reddit", "hackernews", "linkedin", "bluesky", "instagram", "facebook"] },
-                    "url": { "type": "string", "description": "The thread. Needed for a reply." },
-                    "title": { "type": "string", "description": "What the thread asks, or what the post is about." },
+                    "url": { "type": "string", "description": "The thread." },
+                    "title": { "type": "string", "description": "What the thread asks." },
                     "why": { "type": "string", "description": "Why it fits, in one sentence." },
                     "draft": { "type": "string", "description": "The text to post." },
                 }),
-                &["kind", "network", "title", "why", "draft"]
+                &["network", "url", "title", "why", "draft"]
             ),
             tool(
                 "finish",
@@ -158,15 +193,9 @@ fn tools(job: &Job) -> Value {
             tool("read_page", "Reads the page again, or more of it.", json!({ "find": find, "from": from }), &[]),
             tool(
                 "click",
-                "Clicks an element, like the one that opens the reply field. After type it clicks only a Next button.",
+                "Clicks an element, like the one that opens the reply field. It stops working after type.",
                 json!({ "element": element }),
                 &["element"]
-            ),
-            tool(
-                "add_picture",
-                "Adds the picture of this post to the page. First open the window that takes it. Call it once, before type.",
-                json!({ "element": { "type": "string", "description": "The field that takes pictures. Leave it out, unless the app picks the wrong one." } }),
-                &[]
             ),
             tool(
                 "type",
@@ -207,10 +236,6 @@ fn plain(text: impl Into<String>) -> Value {
     json!({ "type": "text", "text": text.into() })
 }
 
-fn is_next(page: &str, element: &str) -> bool {
-    NEXT.iter().any(|label| page.lines().any(|line| line == format!("[{element}] button \"{label}\"")))
-}
-
 fn same_text(s: &str) -> String {
     s.replace("\r\n", "\n").trim().to_string()
 }
@@ -233,9 +258,9 @@ impl Server {
 
     fn call(&mut self, name: &str, args: &Value) -> Result<Value, String> {
         match &self.job {
-            Job::Look { run } => {
-                let run = run.clone();
-                self.look(name, args, &run)
+            Job::Look { run, brand, .. } => {
+                let (run, brand) = (run.clone(), brand.clone());
+                self.look(name, args, &run, &brand)
             }
             Job::Fill(job) => {
                 let job = job.clone();
@@ -244,7 +269,33 @@ impl Server {
         }
     }
 
-    fn look(&mut self, name: &str, args: &Value, run: &str) -> Result<Value, String> {
+    /// Reading goes on only where the brand has an account and is signed in with it.
+    fn may_read(&mut self, url: &str, brand: &str) -> Result<(), String> {
+        let network = network(url).ok_or("Only pages of the brand's networks open here.")?;
+        if let Some(done) = self.checked.get(network) {
+            return done.clone();
+        }
+        if self.brand.is_none() {
+            let state = self.api.state(None).map_err(|e| e.to_string())?;
+            self.brand = state.brands.into_iter().find(|b| b.id == brand);
+        }
+        let handle = self.brand.as_ref().and_then(|b| b.account(network)).map(str::to_string);
+        let result = match handle {
+            None => Err(format!("The brand has no account on {}. Leave this network out.", network_name(network))),
+            Some(handle) => {
+                if self.rove.is_none() {
+                    self.rove = Some(Rove::connect(&self.rove_command)?);
+                }
+                let rove = self.rove.as_mut().ok_or("No Rove.")?;
+                identity::check(rove, network, &handle)
+                    .map_err(|e| format!("{e} Leave this network out and say it in log_step and in the summary."))
+            }
+        };
+        self.checked.insert(network, result.clone());
+        result
+    }
+
+    fn look(&mut self, name: &str, args: &Value, run: &str, brand: &str) -> Result<Value, String> {
         match name {
             "get_brief" => {
                 let s = self.api.state(None).map_err(|e| e.to_string())?;
@@ -252,19 +303,19 @@ impl Server {
                     .into_iter()
                     .flatten()
                     .map(|i| {
-                        json!({ "network": i.network, "url": i.url, "title": i.title, "status": i.status, "draft": i.draft, "approvedText": i.text })
+                        json!({ "brand": i.brand, "network": i.network, "url": i.url, "title": i.title, "status": i.status, "draft": i.draft, "approvedText": i.text })
                     })
                     .collect();
-                let accounts: Vec<Value> = s.accounts.iter().map(|(n, h)| json!({ "network": n, "name": h })).collect();
+                let brand = s.brands.iter().find(|b| b.id == brand).ok_or("The brand is gone. Call finish.")?;
+                let accounts: Vec<Value> =
+                    brand.accounts.iter().map(|(n, h)| json!({ "network": n, "name": h })).collect();
                 let today = chrono::Local::now().format("%Y-%m-%d").to_string();
-                Ok(plain(json!({ "today": today, "brief": s.brief, "accounts": accounts, "found": found }).to_string()))
+                Ok(plain(json!({ "today": today, "brand": brand.name, "brief": brand.brief, "accounts": accounts, "found": found }).to_string()))
             }
             "log_step" => self.send("step", json!({ "runId": run, "text": args["text"] })).map(|_| plain("Logged.")),
             "read_page" => {
                 let url = args["url"].as_str().unwrap_or_default();
-                site(url).ok_or(
-                    "Only pages of X, Reddit, Hacker News, LinkedIn, Bluesky, Instagram and Facebook open here.",
-                )?;
+                self.may_read(url, brand)?;
                 let mut page = self.rove("open_tab", json!({ "url": url, "find": args["find"] }))?;
                 let (Some(tab), _) = tab_and_url(page["text"].as_str().unwrap_or_default()) else { return Ok(page) };
                 if args["from"].is_u64() {
@@ -289,15 +340,8 @@ impl Server {
         }
     }
 
-    /// The element is a button that goes on to the next step, and not one that posts.
-    fn is_next(&mut self, tab: i64, element: &Value) -> bool {
-        let page = self.rove("snapshot", json!({ "tab": tab, "element": element }));
-        let page = page.ok().and_then(|p| p["text"].as_str().map(str::to_string)).unwrap_or_default();
-        is_next(&page, element.as_str().unwrap_or_default())
-    }
-
     fn fill(&mut self, name: &str, args: &Value, job: &Fill) -> Result<Value, String> {
-        let Fill { item, tab, open, text, handle, picture } = job;
+        let Fill { item, tab, open, text, handle, .. } = job;
         let tab = *tab;
         if name == "give_up" {
             let why = args["why"].as_str().filter(|w| !w.trim().is_empty()).unwrap_or("Claude could not fill it in.");
@@ -316,21 +360,12 @@ impl Server {
             "read_page" => ("snapshot", json!({ "find": args["find"], "from": args["from"] })),
             "scroll" => ("scroll", json!({ "to": args["to"] })),
             "screenshot" => ("screenshot", json!({})),
-            "press" if self.typed => return typed,
-            "click" if self.typed && !self.is_next(tab, element) => return typed,
+            "press" | "click" if self.typed => return typed,
             "click" => ("click", json!({ "element": element })),
             "press" if KEYS.contains(&args["key"].as_str().unwrap_or_default()) => {
                 ("press", json!({ "key": args["key"] }))
             }
             "press" => return Err(format!("Only these keys: {}.", KEYS.join(", "))),
-            "add_picture" => {
-                let Some(id) = picture else { return Err("This text has no picture.".into()) };
-                if self.pictured {
-                    return Err("The picture was added already. Look at the page.".into());
-                }
-                let data = base64::engine::general_purpose::STANDARD.encode(self.api.picture(id)?);
-                ("add_picture", json!({ "element": element, "data": data }))
-            }
             "type" => {
                 let part = same_text(args["text"].as_str().unwrap_or_default());
                 if part.is_empty() || !same_text(text).contains(&part) {
@@ -340,31 +375,30 @@ impl Server {
                 ("type", json!({ "element": element, "text": part }))
             }
             "ready" if !self.typed => return Err("The text is not on the page yet.".into()),
-            "ready" if picture.is_some() && !self.pictured => {
-                return Err(
-                    "The picture is not on the page yet. Call add_picture, or give_up when it cannot be added.".into(),
-                );
-            }
             // It also fails for an element that is not there.
             "ready" => ("snapshot", json!({ "element": element })),
             _ => return Err(format!("There is no tool {name}.")),
         };
         send["tab"] = json!(tab);
         let page = self.rove(rove_tool, send)?;
-        self.pictured |= name == "add_picture";
         let shown = page["text"].as_str().unwrap_or_default();
         if let (_, Some(url)) = tab_and_url(shown) {
             self.at = url.to_string();
         }
         match name {
-            "start" => {
-                let account = handle.as_ref().map(|h| format!("The account to post from: {h}\n\n")).unwrap_or_default();
-                let picture = if picture.is_some() { "It has a picture, see add_picture.\n\n" } else { "" };
-                Ok(plain(format!("{account}{picture}The text:\n{text}\n\nThe page:\n{shown}")))
-            }
+            "start" => Ok(plain(format!("The account: {handle}\n\nThe text:\n{text}\n\nThe page:\n{shown}"))),
             "ready" => {
                 let button = element.as_str().unwrap_or_default().to_string();
-                Ready { item: item.clone(), tab, url: self.at.clone(), button }.hand_over()?;
+                Ready {
+                    item: item.clone(),
+                    space: job.space.clone(),
+                    network: job.network.clone(),
+                    handle: handle.clone(),
+                    tab,
+                    url: self.at.clone(),
+                    button,
+                }
+                .hand_over()?;
                 Ok(plain("The person looks at it now. You are done."))
             }
             _ => Ok(page),
@@ -400,14 +434,16 @@ pub fn serve(job: &str) -> Result<(), String> {
     let job = Job::parse(job).ok_or("--mcp needs a job. The app starts it by itself.")?;
     let account = Account::load().ok_or("Connect to Soroi Posts in Settings first.")?;
     let login = crate::claude::pick(&Settings::load().login)?;
+    let rove_command = rove::of_brand(&login.rove.unwrap_or_default(), job.space())?;
     let mut server = Server {
         job,
         api: Api::new(&account),
-        rove_command: login.rove.unwrap_or_default(),
+        rove_command,
         rove: None,
         at: String::new(),
         typed: false,
-        pictured: false,
+        brand: None,
+        checked: HashMap::new(),
     };
     let mut out = std::io::stdout();
     for line in std::io::stdin().lock().lines() {
@@ -460,7 +496,8 @@ mod tests {
             rove: None,
             at: "https://x.com/a/status/1".into(),
             typed: false,
-            pictured: false,
+            brand: None,
+            checked: HashMap::new(),
         }
     }
 
@@ -490,22 +527,13 @@ mod tests {
     }
 
     #[test]
-    fn clicks_only_a_next_button_after_the_text() {
-        assert!(is_next("Tab 7: Page\nURL: https://www.facebook.com/p\n[e9] button \"Next\"", "e9"));
-        for page in ["[e9] button \"Post\"", "[e8] button \"Next\"", "[e9] button \"Next\" (disabled)", "Next"] {
-            assert!(!is_next(page, "e9"), "{page}");
-        }
-    }
-
-    #[test]
-    fn does_not_hand_over_a_post_without_its_picture() {
+    fn reads_only_where_the_brand_has_an_account() {
         let mut s = filler();
-        let Job::Fill(job) = &mut s.job else { unreachable!() };
-        job.picture = Some("p".into());
-        s.typed = true;
-        assert!(s.call("ready", &json!({ "element": "e2" })).unwrap_err().contains("picture is not on the page"));
-        s.pictured = true;
-        assert!(s.call("add_picture", &json!({})).unwrap_err().contains("added already"));
+        s.brand = Some(Brand { accounts: vec![("x".into(), "acme".into())], ..Brand::default() });
+        assert!(s.may_read("https://www.reddit.com/r/hyprland/", "b").unwrap_err().contains("no account on Reddit"));
+        assert!(s.may_read("https://mail.google.com/", "b").is_err());
+        // The brand has an X account, and without a Rove nobody can tell who is signed in.
+        assert!(s.may_read("https://x.com/search?q=a", "b").is_err());
     }
 
     #[test]

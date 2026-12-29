@@ -2,7 +2,7 @@
 name = "soroi-posts"
 version = "0.1.0"
 edition.workspace = true
-description = "Posts: go through your social posts and replies, and send each one with Enter from your Rove browser"
+description = "Posts: answer threads from the accounts of your brands, and send each reply with Enter from your Rove browser"
 license.workspace = true
 repository.workspace = true
 homepage = "https://posts.soroi.dev"
@@ -13,7 +13,6 @@ categories = ["gui"]
 [dependencies]
 soroi-desktop-report = { workspace = true, features = ["ui"] }
 soroi-desktop-theme.workspace = true
-base64 = "0.23.1"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 dirs.workspace = true
 eframe.workspace = true

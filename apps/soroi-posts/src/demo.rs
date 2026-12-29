@@ -4,7 +4,7 @@ use chrono::{Duration, Utc};
 use serde_json::Value;
 
 use crate::account::Account;
-use crate::model::{Item, Run, State, Step};
+use crate::model::{Brand, Item, Run, State, Step};
 
 pub fn account() -> Account {
     Account {
@@ -16,11 +16,12 @@ pub fn account() -> Account {
 }
 
 pub fn state() -> State {
-    let item = |id: &str, network: &str, url: &str, title: &str, why: &str, draft: &str| Item {
+    let item = |id: &str, brand: &str, network: &str, url: &str, title: &str, why: &str, draft: &str| Item {
         id: id.into(),
-        kind: if url.is_empty() { "post" } else { "reply" }.into(),
+        brand: brand.into(),
         network: network.into(),
-        url: (!url.is_empty()).then(|| url.into()),
+        handle: format!("{}_app", brand.to_lowercase()),
+        url: url.into(),
         title: title.into(),
         why: why.into(),
         draft: draft.into(),
@@ -28,9 +29,18 @@ pub fn state() -> State {
         ..Item::default()
     };
     let now = Utc::now();
+    let brand = |name: &str, networks: &[&str]| Brand {
+        id: name.into(),
+        name: name.into(),
+        brief: "What it is".into(),
+        accounts: networks.iter().map(|n| (n.to_string(), format!("{}_app", name.to_lowercase()))).collect(),
+        looked_at: Some(now),
+        ..Brand::default()
+    };
     let step = |minutes: i64, text: &str| Step { at: now - Duration::minutes(minutes), text: text.into() };
     let mut sent = item(
         "e",
+        "Time",
         "bluesky",
         "https://bsky.app/profile/tonu.example/post/3k",
         "Anyone know a time tracker without an account?",
@@ -39,17 +49,18 @@ pub fn state() -> State {
     );
     sent.status = "sent".into();
     sent.decided_at = Some(now - Duration::hours(26));
-    let mut skipped = item("f", "x", "https://x.com/marek/status/42", "What do you all use for invoices?", "", "");
+    let mut skipped =
+        item("f", "Time", "x", "https://x.com/marek/status/42", "What do you all use for invoices?", "", "");
     skipped.status = "skipped".into();
     skipped.decided_at = Some(now - Duration::hours(27));
     State {
         url: "https://posts.soroi.dev".into(),
-        brief: "Skyline and Time".into(),
-        accounts: vec![("reddit".into(), "pohjala_liis".into())],
+        brands: vec![brand("Skyline", &["reddit", "x"]), brand("Time", &["hackernews", "linkedin", "bluesky", "x"])],
         daily_at: Some("09:00".into()),
         waiting: vec![
             item(
                 "a",
+                "Skyline",
                 "reddit",
                 "https://www.reddit.com/r/hyprland/comments/abc/bar",
                 "Which status bar works well with three monitors?",
@@ -60,6 +71,7 @@ pub fn state() -> State {
             ),
             item(
                 "b",
+                "Time",
                 "hackernews",
                 "https://news.ycombinator.com/item?id=1",
                 "Ask HN: How do you track hours for clients?",
@@ -69,6 +81,7 @@ pub fn state() -> State {
             ),
             item(
                 "c",
+                "Time",
                 "linkedin",
                 "https://www.linkedin.com/feed/update/1",
                 "Small studios: how do you round billed time?",
@@ -79,13 +92,14 @@ pub fn state() -> State {
         decided: vec![sent, skipped],
         runs: vec![Run {
             id: "r".into(),
+            brand: "Time".into(),
             started_at: now - Duration::minutes(34),
             state: "done".into(),
-            summary: "Found 3 threads that fit. Skipped 5 where someone had already given the same answer.".into(),
-            items: 3,
+            summary: "Found 2 threads that fit. Skipped 5 where someone had already given the same answer.".into(),
+            items: 2,
             steps: vec![
-                step(33, "Read the brief: Skyline and Time."),
-                step(31, "Searched Reddit for status bars, 12 threads, 1 fits."),
+                step(33, "Read the brief of Time."),
+                step(31, "Searched Bluesky for timers, 12 posts, none fit."),
                 step(27, "Searched LinkedIn for billed time, 6 posts, 1 fits."),
                 step(22, "Searched Hacker News for time tracking, 9 threads, 1 fits."),
             ],

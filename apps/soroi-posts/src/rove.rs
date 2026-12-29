@@ -8,6 +8,9 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 const SHOW_TRIES: u32 = 60;
+const WAKE_TRIES: u32 = 50;
+const SPACE: &str = "--space=";
+const EMPTY: &str = "about:blank";
 
 pub struct Rove {
     child: Child,
@@ -72,24 +75,62 @@ impl Rove {
     }
 }
 
-/// Whether Rove is open and lets this login in.
-pub fn check(command: &[String]) -> Result<(), String> {
-    Rove::connect(command)?.call("tabs", json!({})).map(|_| ())
+/// The brand's own Rove. It shares no logins with the Rove the person uses, so a personal account is never in reach.
+pub fn of_brand(command: &[String], space: &str) -> Result<Vec<String>, String> {
+    // The name comes from the server and becomes a folder.
+    let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
+    if command.is_empty() || !(1..=40).contains(&space.len()) || !space.bytes().all(plain) {
+        return Err("This brand has no window in Rove.".into());
+    }
+    Ok(command.iter().cloned().chain([format!("{SPACE}{space}")]).collect())
 }
 
-/// Opens a page in front of the person and gives its tab. Rove's own tools open tabs only in the background.
-pub fn show(command: &[String], url: &str) -> Result<i64, String> {
-    let mut rove = Rove::connect(command)?;
+/// Opens a page in front of the person, only in the window of a brand.
+pub fn start(command: &[String], url: &str) -> Result<(), String> {
     let program = command.first().ok_or("No Rove command.")?;
-    let before = tabs(&mut rove)?;
+    let space = command.iter().find(|arg| arg.starts_with(SPACE)).ok_or("This brand has no window in Rove.")?;
     let mut opener = Command::new(program)
-        .arg(url)
+        .args([space, url])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| format!("Cannot open Rove: {e}"))?;
     std::thread::spawn(move || opener.wait());
+    Ok(())
+}
+
+/// Opens the window of a brand when it is closed. True: it was closed.
+pub fn wake(command: &[String]) -> Result<bool, String> {
+    let is_open = || Rove::connect(command)?.call("tabs", json!({})).map(|_| ());
+    if is_open().is_ok() {
+        return Ok(false);
+    }
+    start(command, EMPTY)?;
+    for _ in 0..WAKE_TRIES {
+        std::thread::sleep(Duration::from_millis(500));
+        if is_open().is_ok() {
+            return Ok(true);
+        }
+    }
+    Err("Rove did not open the window of this brand. Update Rove, and check rove://settings.".into())
+}
+
+/// Closes the window that `wake` opened, when nothing else was opened in it.
+pub fn sleep(command: &[String]) {
+    let Ok(mut rove) = Rove::connect(command) else { return };
+    if let Ok([(tab, url)]) = tabs(&mut rove).as_deref()
+        && url == EMPTY
+    {
+        let _ = rove.call("close_tab", json!({ "tab": tab }));
+    }
+}
+
+/// Opens a page in front of the person and gives its tab. Rove's own tools open tabs only in the background.
+pub fn show(command: &[String], url: &str) -> Result<i64, String> {
+    let mut rove = Rove::connect(command)?;
+    let before = tabs(&mut rove)?;
+    start(command, url)?;
     let site = crate::mcp::site(url);
     for _ in 0..SHOW_TRIES {
         std::thread::sleep(Duration::from_millis(250));
@@ -131,6 +172,16 @@ pub fn tab_and_url(page: &str) -> (Option<i64>, Option<&str>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn works_only_in_the_window_of_a_brand() {
+        let main = ["rove", "mcp", "--key", "k"].map(String::from);
+        assert_eq!(of_brand(&main, "kodu-kute").unwrap().join(" "), "rove mcp --key k --space=kodu-kute");
+        for space in ["", "../x", "A", "a b"] {
+            assert!(of_brand(&main, space).is_err(), "{space}");
+        }
+        assert!(start(&main, "https://x.com").is_err(), "never the window with the person's own logins");
+    }
 
     #[test]
     fn reads_the_tab_list() {

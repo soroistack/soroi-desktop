@@ -8,6 +8,10 @@ use serde_json::{Value, json};
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Ready {
     pub item: String,
+    /// The brand's own Rove, and the account the text has to go out from.
+    pub space: String,
+    pub network: String,
+    pub handle: String,
     pub tab: i64,
     /// The page's address when the text was filled in.
     pub url: String,
@@ -17,12 +21,23 @@ pub struct Ready {
 
 impl Ready {
     fn to_json(&self) -> Value {
-        json!({ "item": self.item, "tab": self.tab, "url": self.url, "button": self.button })
+        json!({
+            "item": self.item, "space": self.space, "network": self.network, "handle": self.handle,
+            "tab": self.tab, "url": self.url, "button": self.button,
+        })
     }
 
     fn parse(v: &Value) -> Option<Ready> {
         let s = |k: &str| v[k].as_str().map(str::to_string);
-        Some(Ready { item: s("item")?, tab: v["tab"].as_i64()?, url: s("url")?, button: s("button")? })
+        Some(Ready {
+            item: s("item")?,
+            space: s("space")?,
+            network: s("network")?,
+            handle: s("handle")?,
+            tab: v["tab"].as_i64()?,
+            url: s("url")?,
+            button: s("button")?,
+        })
     }
 
     /// Claude's tools hand it to the tray process.

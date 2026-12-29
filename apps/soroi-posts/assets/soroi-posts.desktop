@@ -2,7 +2,7 @@
 Type=Application
 Name=Posts
 GenericName=Social posts and replies
-Comment=Go through your social posts and replies, and send each one with Enter
+Comment=Answer threads from the accounts of your brands, and send each reply with Enter
 Exec=soroi-posts
 Icon=soroi-posts
 Terminal=false

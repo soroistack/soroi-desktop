@@ -65,20 +65,6 @@ impl Api {
         read(res)
     }
 
-    /// The PNG file of a post.
-    pub fn picture(&self, id: &str) -> Result<Vec<u8>, String> {
-        let res = self
-            .agent
-            .get(format!("{}/api/social/picture/{id}", self.base))
-            .header("Authorization", format!("Bearer {}", self.token))
-            .call();
-        let mut res = res.map_err(|e| ApiError::Network(e.to_string()).to_string())?;
-        if res.status().as_u16() != 200 {
-            return Err("The picture of this post is gone.".into());
-        }
-        res.body_mut().read_to_vec().map_err(|e| e.to_string())
-    }
-
     pub fn finish_run(&self, run: &str, summary: &str, failed: bool) -> Result<Value, ApiError> {
         self.post("finish-run", json!({ "runId": run, "summary": summary, "failed": failed }))
     }

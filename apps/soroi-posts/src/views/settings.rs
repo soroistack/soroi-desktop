@@ -5,11 +5,13 @@ use eframe::egui::{self, Id, Margin, RichText, Ui};
 use super::{card, field, note, row, section_head};
 use crate::app::App;
 use crate::claude;
+use crate::model::network_name;
 use crate::theme::parts::{self, Btn};
 use crate::theme::{Choice, Palette, Theme, W, font};
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     section(ui, t, "This computer", |ui| computer(ui, t, app));
+    brands(ui, t, app);
     section(ui, t, "Tray", |ui| crate::autostart::settings(ui, t, app.demo));
     section(ui, t, "Soroi Posts", |ui| soroi(ui, t, app));
     section(ui, t, "Appearance", |ui| {
@@ -37,6 +39,29 @@ fn section(ui: &mut Ui, t: &Theme, name: &str, body: impl FnOnce(&mut Ui)) {
     ui.add_space(6.0);
 }
 
+/// Each brand has its own Rove window with its own logins.
+fn brands(ui: &mut Ui, t: &Theme, app: &mut App) {
+    let brands = app.state.as_ref().map(|s| s.brands.clone()).unwrap_or_default();
+    if brands.is_empty() {
+        return;
+    }
+    section(ui, t, "Brands", |ui| {
+        for brand in &brands {
+            let names: Vec<&str> = brand.accounts.iter().map(|(network, _)| network_name(network)).collect();
+            let names = if names.is_empty() { "No accounts yet".to_string() } else { names.join(", ") };
+            row(ui, t, &brand.name, &names, |ui| {
+                if !brand.accounts.is_empty()
+                    && parts::button(ui, t, "Sign in", Btn::Secondary, None, None)
+                        .on_hover_text("Opens the brand's own Rove window. Your personal logins are not in it.")
+                        .clicked()
+                {
+                    app.sign_in(brand);
+                }
+            });
+        }
+    });
+}
+
 fn theme_picker(ui: &mut Ui, app: &mut App) {
     let current = match app.settings.theme {
         Choice::System => "System".to_string(),
@@ -55,7 +80,7 @@ fn theme_picker(ui: &mut Ui, app: &mut App) {
 }
 
 fn computer(ui: &mut Ui, t: &Theme, app: &mut App) {
-    row(ui, t, "Look and post", "Claude works with your Rove browser", |ui| {
+    row(ui, t, "Look and post", "Claude works in the Rove window of each brand", |ui| {
         if parts::switch(ui, t, app.settings.work) {
             app.set_work(!app.settings.work);
         }
@@ -113,7 +138,7 @@ fn soroi(ui: &mut Ui, t: &Theme, app: &mut App) {
             app.disconnect();
         }
     });
-    row(ui, t, "Accounts and brief", "You change them on the web", |ui| {
+    row(ui, t, "Brands and accounts", "You change them on the web", |ui| {
         if parts::button(ui, t, "Open", Btn::Secondary, None, None).clicked() {
             app.open_page(&format!("{}/settings", a.server));
         }

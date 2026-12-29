@@ -3,7 +3,6 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Event, Id, Key, Modifiers, Stroke, Ui};
@@ -11,12 +10,12 @@ use serde_json::{Value, json};
 
 use crate::account::Account;
 use crate::claude::Login;
-use crate::model::{Item, State, network_name};
+use crate::model::{Brand, Item, State, network_name};
 use crate::remote::Api;
 use crate::settings::Settings;
 use crate::status::{Ready, Status};
 use crate::theme::{Choice, Palette, Theme};
-use crate::{signin, worker};
+use crate::{identity, signin, worker};
 
 const REFRESH: Duration = Duration::from_secs(10);
 const BUSY_REFRESH: Duration = Duration::from_secs(3);
@@ -66,8 +65,6 @@ pub struct App {
     pub open_run: Option<String>,
     /// Texts the person changed, by item. Kept in a file, so a closed window loses nothing.
     texts: HashMap<String, String>,
-    /// The pictures of the posts, by id. None: it is on its way, or it cannot be shown.
-    pictures: Arc<Mutex<HashMap<String, Option<egui::TextureHandle>>>>,
     pub state: Option<State>,
     pub status: Status,
     pub account: Option<Account>,
@@ -157,7 +154,6 @@ impl App {
             asked: Vec::new(),
             open_run: None,
             texts: serde_json::from_str(&texts).unwrap_or_default(),
-            pictures: Arc::default(),
             state: opts.demo.then(crate::demo::state),
             status: Status::default(),
             account,
@@ -315,8 +311,7 @@ impl App {
 
     /// "Look now" was clicked, and the run has not started yet.
     pub fn look_asked(&self) -> bool {
-        self.status.problem.is_empty()
-            && self.state.as_ref().is_some_and(|s| s.running().is_none() && s.look_is_due(chrono::Local::now()))
+        self.status.problem.is_empty() && self.state.as_ref().is_some_and(|s| s.due(chrono::Local::now()).is_some())
     }
 
     pub fn set_daily(&mut self, daily: Option<String>) {
@@ -337,27 +332,20 @@ impl App {
         }
     }
 
-    /// The picture of a post. The first call loads it.
-    pub fn picture(&self, ctx: &egui::Context, id: &str) -> Option<egui::TextureHandle> {
-        let mut pictures = self.pictures.lock().ok()?;
-        if let Some(found) = pictures.get(id) {
-            return found.clone();
+    /// Opens the thread, or the sent text, in the brand's own Rove.
+    pub fn open_item(&self, item: &Item) {
+        let url = item.sent_url.as_ref().unwrap_or(&item.url);
+        if !self.demo && crate::mcp::site(url).is_some() {
+            worker::open_for_brand(item.space.clone(), vec![url.clone()]);
         }
-        pictures.insert(id.into(), None);
-        let api = Api::new(self.account.as_ref()?);
-        let (ctx, id, pictures) = (ctx.clone(), id.to_string(), self.pictures.clone());
-        std::thread::spawn(move || {
-            let Some(p) = api.picture(&id).ok().and_then(|file| crate::icon::decode(&file)) else { return };
-            let image = egui::ColorImage::from_rgba_unmultiplied([p.width as usize, p.height as usize], &p.rgba);
-            // It shows much smaller than it is.
-            let options = egui::TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear));
-            let texture = ctx.load_texture(&id, image, options);
-            if let Ok(mut pictures) = pictures.lock() {
-                pictures.insert(id, Some(texture));
-            }
-            ctx.request_repaint();
-        });
-        None
+    }
+
+    /// Opens the pages in the brand's own Rove where the person signs in to its accounts.
+    pub fn sign_in(&self, brand: &Brand) {
+        if !self.demo {
+            let urls = brand.accounts.iter().filter_map(|(network, _)| identity::page(network)).collect();
+            worker::open_for_brand(brand.space.clone(), urls);
+        }
     }
 
     pub fn open_page(&self, url: &str) {
@@ -373,7 +361,10 @@ impl App {
         let status = &self.status;
         let item = |id: Option<&String>| state.and_then(|s| s.outgoing.iter().find(|i| Some(&i.id) == id));
         if let Some(item) = item(status.ready.as_ref().map(|r| &r.item)) {
-            return ("Check it in Rove".into(), format!("Enter here posts it on {}", network_name(&item.network)));
+            return (
+                "Check it in Rove".into(),
+                format!("Enter posts it on {} as {}", network_name(&item.network), item.handle),
+            );
         }
         if let Some(item) = item(status.item.as_ref()) {
             return (format!("Filling in on {}", network_name(&item.network)), item.title.clone());
@@ -381,7 +372,8 @@ impl App {
         let running = state.and_then(State::running);
         if status.run.is_some() || running.is_some() {
             let step = running.and_then(|r| r.steps.last()).map(|s| s.text.clone());
-            return ("Looking for threads".into(), step.unwrap_or("Claude starts".into()));
+            let title = running.map_or("Looking for threads".into(), |r| format!("Looking for {}", r.brand));
+            return (title, step.unwrap_or("Claude starts".into()));
         }
         let next = match state.and_then(|s| s.daily_at.as_deref()) {
             Some(at) => format!("Looks every day at {at}"),
@@ -534,10 +526,8 @@ impl App {
             self.change_text(&item);
         } else if plain(Key::S, false) {
             self.decide("skip", &item.id);
-        } else if plain(Key::O, false)
-            && let Some(url) = &item.url
-        {
-            self.open_page(url);
+        } else if plain(Key::O, false) {
+            self.open_item(&item);
         }
     }
 

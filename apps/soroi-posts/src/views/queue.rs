@@ -1,14 +1,12 @@
 //! The queue: replies on their way out, then the ones that wait. One item is selected and shows its text.
 
-use eframe::egui::{CursorIcon, Frame, Id, Image, Margin, Response, RichText, Sense, TextEdit, Ui, vec2};
+use eframe::egui::{CursorIcon, Frame, Id, Margin, Response, RichText, Sense, TextEdit, Ui, vec2};
 
 use super::{card, note, problem, wrapped};
 use crate::app::{App, Phase, text_id};
 use crate::model::{Item, network_name};
 use crate::theme::parts::{self, Btn};
 use crate::theme::{Theme, W, font};
-
-const PICTURE: f32 = 180.0;
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let Some(state) = app.state.clone() else {
@@ -20,7 +18,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         wrapped(ui, "Nothing to go through", W::SemiBold, 15.0, t.text);
         let text = match state.missing() {
             Some(missing) => format!("{missing}."),
-            None => "Posts you publish on the web and threads Claude finds show here.".into(),
+            None => "Threads that Claude finds for your brands show here.".into(),
         };
         note(ui, t, &text);
         if state.missing().is_some() && parts::button(ui, t, "Open Soroi Posts", Btn::Secondary, None, None).clicked() {
@@ -37,14 +35,9 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     }
 }
 
-/// The network and the thread's place when the address shows it, like "Reddit  r/hyprland", then what happens now.
+/// The brand, the network and the account that answers, then what happens now.
 fn place(ui: &mut Ui, t: &Theme, item: &Item, phase: Phase) {
-    let sub = item.url.as_deref().and_then(|u| u.split("/r/").nth(1)).and_then(|r| r.split('/').next());
-    let detail = match sub {
-        Some(sub) => format!("r/{sub}"),
-        None if item.kind == "post" => item.handle.clone().unwrap_or("New post".into()),
-        None => String::new(),
-    };
+    let detail = format!("{}  {}", network_name(&item.network), item.handle);
     let (now, color) = match phase {
         Phase::Waiting if item.error.is_some() => ("Not posted", t.love),
         Phase::Waiting => ("", t.muted),
@@ -56,11 +49,7 @@ fn place(ui: &mut Ui, t: &Theme, item: &Item, phase: Phase) {
         Phase::Unclear => ("May not be posted", t.love),
     };
     ui.horizontal(|ui| {
-        ui.label(
-            RichText::new(network_name(&item.network))
-                .font(font(W::SemiBold, 12.0))
-                .color(t.readable(t.foam, t.surface)),
-        );
+        ui.label(RichText::new(&item.brand).font(font(W::SemiBold, 12.0)).color(t.readable(t.foam, t.surface)));
         ui.label(RichText::new(detail).font(font(W::Medium, 12.0)).color(t.muted));
         ui.label(RichText::new(now).font(font(W::SemiBold, 12.0)).color(t.readable(color, t.surface)));
     });
@@ -89,9 +78,6 @@ fn opened(ui: &mut Ui, t: &Theme, app: &mut App, item: &Item) -> Response {
         wrapped(ui, &item.title, W::SemiBold, 15.0, t.text);
         wrapped(ui, &item.why, W::Regular, 12.5, t.subtle);
         ui.add_space(2.0);
-        if let Some(picture) = item.picture.as_ref().and_then(|id| app.picture(ui.ctx(), id)) {
-            ui.add(Image::new(&picture).max_height(PICTURE).corner_radius(8));
-        }
         if phase == Phase::Waiting {
             Frame::NONE.fill(t.overlay).corner_radius(8).inner_margin(Margin::symmetric(12, 10)).show(ui, |ui| {
                 let edit = TextEdit::multiline(app.text_of(item))
@@ -151,10 +137,8 @@ fn buttons(ui: &mut Ui, t: &Theme, app: &mut App, item: &Item, phase: Phase) {
     if parts::button(ui, t, "Edit", Btn::Ghost, None, Some("E")).clicked() {
         app.change_text(item);
     }
-    if let Some(url) = &item.url
-        && parts::button(ui, t, "Open", Btn::Ghost, None, Some("O")).clicked()
-    {
-        app.open_page(url);
+    if parts::button(ui, t, "Open", Btn::Ghost, None, Some("O")).clicked() {
+        app.open_item(item);
     }
     if parts::button(ui, t, "Skip", Btn::Ghost, None, Some("S")).clicked() {
         app.decide("skip", &item.id);

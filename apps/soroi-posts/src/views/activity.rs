@@ -58,7 +58,7 @@ fn run(ui: &mut Ui, t: &Theme, app: &mut App, r: &Run, newest: bool) {
         let name =
             parts::text(p, rect.left_center(), eframe::egui::Align2::LEFT_CENTER, label, W::SemiBold, 13.0, color);
         let found = if r.items == 1 { "1 found".into() } else { format!("{} found", r.items) };
-        let detail = format!("{}, {found}", when(r.started_at));
+        let detail = format!("{}, {}, {found}", r.brand, when(r.started_at));
         parts::line(
             p,
             name.right_center() + vec2(9.0, 0.0),
@@ -98,19 +98,16 @@ fn run(ui: &mut Ui, t: &Theme, app: &mut App, r: &Run, newest: bool) {
 
 fn decided(ui: &mut Ui, t: &Theme, app: &mut App, item: &Item) {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::click());
-    let url = item.sent_url.as_ref().or(item.url.as_ref());
-    if resp.hovered() && url.is_some() {
+    if resp.hovered() {
         ui.painter().rect_filled(rect.expand2(vec2(8.0, 0.0)), 8.0, t.surface);
     }
     let p = ui.painter();
     let left = rect.left_center();
     parts::line(p, left - vec2(0.0, 9.0), &item.title, W::Medium, 13.0, t.text, rect.width());
     let at = item.decided_at.map(when).unwrap_or_default();
-    let detail = format!("{}, {} {at}", network_name(&item.network), item.status);
+    let detail = format!("{}, {}, {} {at}", item.brand, network_name(&item.network), item.status);
     parts::line(p, left + vec2(0.0, 9.0), &detail, W::Medium, 11.5, t.muted, rect.width());
-    if let Some(url) = url
-        && resp.on_hover_cursor(CursorIcon::PointingHand).clicked()
-    {
-        app.open_page(url);
+    if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
+        app.open_item(item);
     }
 }

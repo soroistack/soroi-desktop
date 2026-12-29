@@ -7,6 +7,7 @@ mod autostart;
 mod claude;
 mod demo;
 mod icon;
+mod identity;
 mod mcp;
 mod model;
 mod prompts;

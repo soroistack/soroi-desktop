@@ -132,8 +132,9 @@ fn connect(ui: &mut Ui, t: &Theme, app: &mut App) {
     wrapped(ui, "Connect your workspace", W::Bold, 20.0, t.text);
     wrapped(
         ui,
-        "Your posts and accounts come from Soroi Posts. Claude also finds threads where your product helps and drafts \
-         replies. You go through all of it here, look at each one in your browser, Rove, and press Enter to post it.",
+        "Your brands and their accounts come from Soroi Posts. Claude finds threads where a product of yours helps and \
+         drafts replies. You go through them here, look at each one in Rove, and press Enter to post it from the account \
+         of its brand.",
         W::Regular,
         13.5,
         t.subtle,
