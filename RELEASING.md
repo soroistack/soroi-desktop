@@ -23,7 +23,7 @@ The tag starts `.github/workflows/release.yml`, which checks that the tag names 
   `.deb` from the same files as the archive: the dependencies of the linked libraries come
   from `dpkg-shlibdeps`, the rest from `apps/<app>/packaging/deb/control`. Rove has no `.deb`,
   because it uses the `cef` package of Arch.
-- **macOS**, for apps with `packaging/homebrew/<app>.rb.tmpl` (every app but Rove): build
+- **macOS**, for apps with `packaging/homebrew/<app>.rb.tmpl` (every app but Ads and Rove): build
   Apple silicon and Intel in one job, add both archives to the same release, write
   `Formula/<app>.rb` and commit it to `main`.
 
@@ -73,6 +73,7 @@ one prefix: `soroi-setup`, `soroi-notes`.
 | Soroi Setup | `soroi-setup`, `soroi-setup-bin`           | `soroi-setup` |
 | Notes       | `soroi-notes`, `soroi-notes-bin`           | `soroi-notes` |
 | Chat        | `soroi-chat`, `soroi-chat-bin`             | `soroi-chat`  |
+| Ads         | `soroi-ads`, `soroi-ads-bin`               | none          |
 | Dispatch    | `soroi-dispatch`, `soroi-dispatch-bin`     | `soroi-dispatch` |
 | Soroi MCP   | `soroi-mcp`, `soroi-mcp-bin`               | `soroi-mcp`   |
 

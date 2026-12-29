@@ -7905,6 +7905,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "soroi-ads"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "dirs",
+ "eframe",
+ "libc",
+ "png",
+ "serde_json",
+ "soroi-desktop-report",
+ "soroi-desktop-theme",
+ "ureq",
+ "zbus",
+]
+
+[[package]]
 name = "soroi-chat"
 version = "0.1.0"
 dependencies = [

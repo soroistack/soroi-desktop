@@ -1,0 +1,4 @@
+Section: net
+Depends: ${gui:Depends}
+Recommends: xdg-utils, libnotify-bin
+Description: approve the replies that Claude finds and drafts, and it posts them from your browser
