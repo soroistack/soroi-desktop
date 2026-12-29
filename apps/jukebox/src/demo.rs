@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, ColorImage};
 
+use crate::fresh::Fresh;
 use crate::mixes::{Mixes, Seen};
 use crate::model::{Art, Cmd, Collection, Device, Event, LIKED, Now, Queue, Repeat, Shelf, Source, Start, Track};
 
@@ -285,6 +286,19 @@ pub fn mixes() -> Mixes {
     m
 }
 
+/// A made-up playlist of other people: every song of the records that go with the artist.
+fn people(artist: &str) -> Vec<Vec<Track>> {
+    let scene = SCENES.iter().find(|s| s.iter().any(|&r| RECORDS[r].0 == artist));
+    scene.map(|s| (0..50).map(song).filter(|t| s.contains(&record(t))).collect()).into_iter().collect()
+}
+
+/// What Jukebox knows about new songs when the demo opens.
+pub fn fresh() -> Fresh {
+    let mut f = Fresh::default();
+    RECORDS.iter().take(8).for_each(|r| f.looked(r.0, people(r.0)));
+    f
+}
+
 struct Demo {
     ctx: egui::Context,
     tx: Sender<Event>,
@@ -509,6 +523,11 @@ impl Demo {
                 let (mut songs, seen) = library(&self.liked);
                 songs.retain(|t| !known.contains(&t.title()));
                 return self.send(Event::Placed { songs: songs.into_iter().map(|t| (home(&t), t)).collect(), seen });
+            }
+            Cmd::Look(artists) => {
+                let looked = |artist: String| Event::Looked { lists: people(&artist), artist };
+                artists.into_iter().map(looked).for_each(|e| self.send(e));
+                return self.send(Event::LookEnded(None));
             }
             Cmd::Find { id, text } => {
                 let words: Vec<String> = text.to_lowercase().split_whitespace().map(str::to_string).collect();

@@ -2,6 +2,7 @@ use eframe::egui::{Align, Align2, CornerRadius, Id, Key, Layout, Pos2, Rect, Sen
 
 use super::{ROW_H, at, connect_hint, cover, field, hint, scroll_rows, track_row};
 use crate::app::{App, RENAME_ID};
+use crate::fresh;
 use crate::mixes::number;
 use crate::model::{Cmd, LIKED, Track, kind, songs};
 use crate::theme::parts::{self, Btn, Icon};
@@ -24,6 +25,10 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, key: &str) {
             }
             Some(e) => hint(ui, t, "Cannot load the songs", &format!("{e}. Ctrl R tries again")),
             None if loading => hint(ui, t, "Loading\u{2026}", ""),
+            None if key == fresh::KEY && app.looking.is_none() => {
+                hint(ui, t, "No new songs yet", "Look for more finds songs next to your artists")
+            }
+            None if key == fresh::KEY => hint(ui, t, "Looking for songs\u{2026}", ""),
             None => hint(ui, t, "No songs here", ""),
         };
     }
@@ -78,8 +83,9 @@ fn head(ui: &mut Ui, t: &Theme, app: &mut App, key: &str) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 104.0), Sense::hover());
     let art = Rect::from_min_size(r.min, vec2(104.0, 104.0));
     let mix = number(key);
-    if let Some(i) = mix {
-        super::mixes::covers(ui, t, app, i, art);
+    let new = key == fresh::KEY;
+    if mix.is_some() || new {
+        super::mixes::covers(ui, t, app, key, art);
     } else if key == LIKED {
         ui.painter().rect_filled(art, CornerRadius::same(4), Theme::tint(t.foam, 0.16));
         parts::icon(ui.painter(), art.center(), Icon::Saved, 40.0, t.foam);
@@ -91,7 +97,11 @@ fn head(ui: &mut Ui, t: &Theme, app: &mut App, key: &str) {
     let w = r.max.x - x;
     let (resting, mine) = mix.and_then(|i| app.mixes.list.get(i)).map_or((0, ""), |m| (m.resting(), m.name.as_str()));
     let mine = mine.to_string();
-    let name = if key == LIKED { "Liked songs" } else { mix.map_or(&c.name, |_| &mine) };
+    let name = match key {
+        LIKED => "Liked songs",
+        fresh::KEY => fresh::NAME,
+        _ => mix.map_or(&c.name, |_| &mine),
+    };
     if let Some(i) = mix.filter(|_| app.renaming.is_some()) {
         rename(ui, t, app, i, Rect::from_min_size(pos2(x, r.min.y), vec2(w.min(360.0), 34.0)));
     } else {
@@ -105,6 +115,13 @@ fn head(ui: &mut Ui, t: &Theme, app: &mut App, key: &str) {
         _ => songs(n),
     };
     let sub = match mix {
+        None if new => match (&app.looking, &app.look_error) {
+            (Some(text), _) => format!("{text}\u{2026}"),
+            (_, Some(e)) => format!("The look stopped: {e}"),
+            _ => {
+                "L keeps a song, X takes it away. From public playlists with your artists and radios you played".into()
+            }
+        },
         Some(_) if resting > 0 => format!("{count} \u{b7} {resting} resting"),
         Some(_) => count,
         None if c.by.is_empty() => count,
@@ -132,6 +149,12 @@ fn head(ui: &mut Ui, t: &Theme, app: &mut App, key: &str) {
         } else if parts::button(ui, t, "Shuffle", Btn::Secondary, Some(Icon::Shuffle), None).clicked() {
             app.send(Cmd::Shuffle(true));
             app.play_all(key);
+        }
+        if new && app.looking.is_none() {
+            let more = parts::button(ui, t, "Look for more", Btn::Secondary, None, wide.then_some("Ctrl R"));
+            if more.on_hover_text("Reads playlists that other people made with 10 more of your artists").clicked() {
+                app.look_more();
+            }
         }
         if app.can_keep(key) && w > 420.0 {
             let (label, ic) = if app.is_kept(key) { ("In the sidebar", Icon::Check) } else { ("Keep", Icon::List) };

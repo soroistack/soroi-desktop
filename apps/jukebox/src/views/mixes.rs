@@ -3,6 +3,7 @@ use eframe::egui::{Align, Layout, Rect, ScrollArea, Sense, Ui, pos2, vec2};
 use super::home::{PAD, TILE, columns, lines, place};
 use super::{at, connect_hint, cover, hint, title};
 use crate::app::{App, Spot};
+use crate::fresh;
 use crate::mixes::key;
 use crate::model::{Collection, songs};
 use crate::theme::parts::{self, Btn, Icon};
@@ -11,8 +12,8 @@ use crate::theme::{Theme, W, font};
 const HOW: &str = "Jukebox puts your liked songs and the songs of your own playlists into mixes that fit together. A song \
     you play to the end gets a higher score. A song you skip, or do not hear for months, gets a lower one, and at a low \
     score it leaves the mix. Nothing changes on Spotify.";
-const PRIVACY: &str = "Artists fit together when they share one of your playlists, or a radio that you played. Jukebox \
-    remembers that on this computer and sends it nowhere.";
+const PRIVACY: &str = "Artists fit together when they share a playlist, yours or a public one, or a radio that you played. \
+    Jukebox works that out on this computer, and talks only to Spotify.";
 
 /// All mixes. Before the first sort, what they are and the button that makes them.
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
@@ -24,6 +25,12 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let line = match (&app.sorting, &app.sort_error) {
         (Some(text), _) => format!("{text}\u{2026}"),
         (_, Some(e)) => format!("The sort stopped: {e}"),
+        _ if !first && app.fresh.picks.is_empty() && app.looking.is_some() => {
+            "Looking for new songs for you\u{2026}".into()
+        }
+        (_, _) if let Some(e) = app.look_error.as_ref().filter(|_| !first) => {
+            format!("The look for new songs stopped: {e}")
+        }
         _ if first => "Your liked songs and playlists, sorted by what fits together".into(),
         _ => "New songs you like or put in a playlist go to the right mix by themselves".into(),
     };
@@ -34,7 +41,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let r = Rect::from_min_size(ui.min_rect().min, vec2(ui.available_width() - 4.0, 34.0));
     if app.sorting.is_none() {
         let again = at(ui, r, "again", Layout::right_to_left(Align::Center), |ui| {
-            parts::button(ui, t, "Look for new songs", Btn::Secondary, None, Some("Ctrl R"))
+            parts::button(ui, t, "Sort new songs", Btn::Secondary, None, Some("Ctrl R"))
         });
         if again.on_hover_text("Finds the mix of new songs, and of the ones that fit no mix yet").clicked() {
             app.sort(false);
@@ -61,7 +68,7 @@ fn tile(ui: &mut Ui, t: &Theme, app: &mut App, i: usize, x: &Collection, rect: R
     let (resp, live) = place(ui, t, app, rect, Spot::Tile(x.clone()));
     let side = rect.width() - 2.0 * PAD;
     let c = Rect::from_min_size(rect.min + vec2(PAD, PAD), vec2(side, side));
-    covers(ui, t, app, i, c);
+    covers(ui, t, app, &x.uri, c);
     let room = if live { side - 32.0 } else { side };
     let cut = lines(ui.painter(), t, pos2(c.min.x, c.max.y + 21.0), room, &x.name, &x.by, false);
     if live {
@@ -97,7 +104,7 @@ fn start(ui: &mut Ui, t: &Theme, app: &mut App) {
     });
 }
 
-/// The mixes as things to open or play.
+/// The new songs and the mixes as things to open or play.
 pub fn tiles(app: &App) -> Vec<Collection> {
     let one = |(i, m): (usize, &crate::mixes::Mix)| {
         let resting = match m.resting() {
@@ -107,15 +114,23 @@ pub fn tiles(app: &App) -> Vec<Collection> {
         let by = format!("{}{resting}", songs(m.songs.len()));
         Collection { uri: key(i), name: m.name.clone(), by, count: m.songs.len(), ..Default::default() }
     };
-    app.mixes.list.iter().enumerate().map(one).collect()
+    let n = app.fresh.picks.len();
+    let new = (n > 0).then(|| Collection {
+        uri: fresh::KEY.into(),
+        name: fresh::NAME.into(),
+        by: songs(n),
+        count: n,
+        ..Default::default()
+    });
+    new.into_iter().chain(app.mixes.list.iter().enumerate().map(one)).collect()
 }
 
 /// The covers of 4 different records of a mix, or one when it has fewer.
-pub fn covers(ui: &mut Ui, t: &Theme, app: &mut App, i: usize, r: Rect) {
+pub fn covers(ui: &mut Ui, t: &Theme, app: &mut App, key: &str, r: Rect) {
     let mut art: Vec<crate::model::Art> = Vec::new();
-    for s in app.mixes.list.get(i).iter().flat_map(|m| &m.songs) {
-        if art.len() < 4 && !art.contains(&s.track.art) {
-            art.push(s.track.art.clone());
+    for s in app.lists.get(key).iter().flat_map(|l| &l.tracks) {
+        if art.len() < 4 && !art.contains(&s.art) {
+            art.push(s.art.clone());
         }
     }
     if art.len() < 4 {

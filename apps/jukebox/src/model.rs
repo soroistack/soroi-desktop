@@ -264,6 +264,8 @@ pub enum Cmd {
         /// Reads all songs, and makes the mixes new.
         all: bool,
     },
+    /// Looks for playlists that other people made with these artists.
+    Look(Vec<String>),
     /// `id` tells an old answer from the current one.
     Find {
         id: u64,
@@ -331,6 +333,13 @@ pub enum Event {
         seen: Seen,
     },
     SortFailed(String),
+    /// The songs of playlists that other people made with the artist.
+    Looked {
+        artist: String,
+        lists: Vec<Vec<Track>>,
+    },
+    /// The look is over. It carries why it stopped early.
+    LookEnded(Option<String>),
     Found {
         id: u64,
         tracks: Vec<Track>,

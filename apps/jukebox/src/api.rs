@@ -243,6 +243,14 @@ impl Api {
         }
     }
 
+    /// Public playlists that other people made with the artist, the best match first.
+    pub fn playlists_with(&self, artist: &str) -> Result<Vec<Collection>> {
+        let v = self.get(&format!("/search?type=playlist&limit=10&q={}", encode(artist)))?;
+        let all = v["playlists"]["items"].as_array().map_or(&[][..], |a| a).iter().map(collection);
+        // Spotify does not show the songs of its own playlists. A very long one says little about what fits.
+        Ok(all.filter(|c| !c.uri.is_empty() && c.by != "Spotify" && (10..=300).contains(&c.count)).collect())
+    }
+
     /// One page of a list: the liked songs, a playlist or an album. Returns the songs and the total.
     pub fn songs(&self, key: &str, offset: usize) -> Result<(Vec<Track>, usize)> {
         let id = key.rsplit(':').next().unwrap_or("");

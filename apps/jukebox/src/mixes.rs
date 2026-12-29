@@ -192,6 +192,16 @@ impl Mixes {
         self.list.iter().map(of).collect()
     }
 
+    /// How much the person likes each artist: more songs and higher scores count more, resting songs not at all.
+    pub fn taste(&self) -> HashMap<String, f32> {
+        let mut sum: HashMap<String, f32> = HashMap::new();
+        for s in self.list.iter().flat_map(|m| &m.songs).filter(|s| !s.rests() && !s.track.artist.is_empty()) {
+            *sum.entry(s.track.artist.clone()).or_default() += s.score() as f32 / START as f32;
+        }
+        sum.values_mut().for_each(|v| *v = v.sqrt());
+        sum
+    }
+
     /// Takes new groups. The songs keep their scores, and a mix that stays much the same keeps its name.
     pub fn regroup(&mut self, groups: Vec<Vec<Track>>, rest: Vec<Track>, seen: Seen) {
         let old = std::mem::take(&mut self.list);
@@ -307,14 +317,36 @@ impl Mixes {
     }
 }
 
+/// A song for a file.
+pub fn pack(t: &Track) -> Value {
+    json!({
+        "uri": t.uri, "name": t.name, "artists": t.artists, "artist": t.artist, "album": t.album, "ms": t.ms,
+        "art": [t.art.small, t.art.mid, t.art.large], "artist_uri": t.artist_uri, "album_uri": t.album_uri
+    })
+}
+
+pub fn unpack(v: &Value) -> Option<Track> {
+    let text = |v: &Value| v.as_str().unwrap_or("").to_string();
+    let art = &v["art"];
+    Some(Track {
+        uri: v["uri"].as_str()?.into(),
+        name: text(&v["name"]),
+        artists: text(&v["artists"]),
+        artist: text(&v["artist"]),
+        album: text(&v["album"]),
+        art: Art { small: text(&art[0]), mid: text(&art[1]), large: text(&art[2]) },
+        ms: v["ms"].as_u64().unwrap_or(0),
+        artist_uri: text(&v["artist_uri"]),
+        album_uri: text(&v["album_uri"]),
+    })
+}
+
 fn write(list: &[Mix], lists: &HashMap<String, String>) -> Value {
     let song = |s: &Song| {
-        let t = &s.track;
-        json!({
-            "uri": t.uri, "name": t.name, "artists": t.artists, "artist": t.artist, "album": t.album, "ms": t.ms,
-            "art": [t.art.small, t.art.mid, t.art.large], "artist_uri": t.artist_uri, "album_uri": t.album_uri, "score": s.score, "heard": s.heard,
-            "liked": s.liked, "listed": s.listed
-        })
+        let mut v = pack(&s.track);
+        (v["score"], v["heard"], v["liked"], v["listed"]) =
+            (json!(s.score), json!(s.heard), json!(s.liked), json!(s.listed));
+        v
     };
     let mix =
         |m: &Mix| json!({ "name": m.name, "loose": m.loose, "songs": m.songs.iter().map(song).collect::<Vec<_>>() });
@@ -322,22 +354,9 @@ fn write(list: &[Mix], lists: &HashMap<String, String>) -> Value {
 }
 
 fn read(v: &Value) -> Vec<Mix> {
-    let text = |v: &Value| v.as_str().unwrap_or("").to_string();
     let song = |v: &Value| {
-        let art = &v["art"];
-        let art = Art { small: text(&art[0]), mid: text(&art[1]), large: text(&art[2]) };
         Some(Song {
-            track: Track {
-                uri: v["uri"].as_str()?.into(),
-                name: text(&v["name"]),
-                artists: text(&v["artists"]),
-                artist: text(&v["artist"]),
-                album: text(&v["album"]),
-                art,
-                ms: v["ms"].as_u64().unwrap_or(0),
-                artist_uri: text(&v["artist_uri"]),
-                album_uri: text(&v["album_uri"]),
-            },
+            track: unpack(v)?,
             score: v["score"].as_i64().unwrap_or(START as i64) as i32,
             heard: v["heard"].as_u64().unwrap_or(0),
             // The first version had only liked songs, and did not write this down.
@@ -346,7 +365,7 @@ fn read(v: &Value) -> Vec<Mix> {
         })
     };
     let mix = |v: &Value| Mix {
-        name: text(&v["name"]),
+        name: v["name"].as_str().unwrap_or("").into(),
         loose: v["loose"] == true,
         songs: v["songs"].as_array().map_or(Vec::new(), |a| a.iter().filter_map(song).collect()),
     };

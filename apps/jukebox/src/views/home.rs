@@ -4,6 +4,7 @@ use eframe::egui::{
 
 use super::{at, connect_hint, cover, hint, menu, mixes};
 use crate::app::{App, PLAY_MAX, Spot};
+use crate::fresh;
 use crate::mixes::number;
 use crate::model::{Collection, LIKED, Track};
 use crate::theme::parts::{self, Icon};
@@ -39,7 +40,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         ui.spacing_mut().item_spacing.y = 0.0;
         tiles(ui, t, app, "Recently played", recent, wait, 1);
         let mut mixes = mixes::tiles(app);
-        mixes.retain(|c| number(&c.uri).and_then(|i| app.mixes.list.get(i)).is_some_and(|m| !m.loose));
+        mixes.retain(|c| number(&c.uri).and_then(|i| app.mixes.list.get(i)).is_none_or(|m| !m.loose));
         if !mixes.is_empty() {
             tiles(ui, t, app, "Your mixes", Some(mixes), false, 1);
         }
@@ -134,8 +135,8 @@ fn one(ui: &mut Ui, t: &Theme, app: &mut App, salt: (&str, usize, usize), x: &Co
     if x.uri == LIKED {
         ui.painter().rect_filled(c, CornerRadius::same(4), Theme::tint(t.foam, 0.16));
         parts::icon(ui.painter(), c.center(), Icon::Saved, side * 0.36, t.foam);
-    } else if let Some(i) = number(&x.uri) {
-        mixes::covers(ui, t, app, i, c);
+    } else if number(&x.uri).is_some() || x.uri == fresh::KEY {
+        mixes::covers(ui, t, app, &x.uri, c);
     } else {
         cover(ui, t, app, &x.art.mid, c);
     }

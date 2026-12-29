@@ -183,6 +183,7 @@ impl Player {
             | Cmd::Load { .. }
             | Cmd::Find { .. }
             | Cmd::Link { .. }
+            | Cmd::Look(_)
             | Cmd::Sort { .. } => {
                 if let Some(api) = self.api.clone() {
                     let out = self.out.clone();
@@ -296,6 +297,57 @@ fn page(api: &Api, key: &str, offset: usize) -> api::Result<(Vec<Track>, usize)>
     }
 }
 
+/// How many playlists of other people Jukebox takes for an artist, and how many it opens at most to find them.
+const TAKEN: usize = 3;
+const OPENED: usize = 5;
+/// A playlist with fewer artists is about one artist, and says nothing about what fits next to it.
+const VARIED: usize = 5;
+/// Between two requests of a look, so that Spotify does not block Jukebox.
+const REST: Duration = Duration::from_millis(400);
+
+/// The songs of a few public playlists that have the artist next to others.
+fn look(api: &Api, artist: &str) -> api::Result<Vec<Vec<Track>>> {
+    let mut out = Vec::new();
+    let mut hidden = 0;
+    let lists = api.playlists_with(artist)?;
+    let lists = &lists[..lists.len().min(OPENED)];
+    for p in lists {
+        std::thread::sleep(REST);
+        let songs = match api.songs(&p.uri, 0) {
+            Ok((songs, _)) => songs,
+            // Its owner may have hidden it. When Spotify opens none of them, the person has to know.
+            Err(Error::Other(_)) if hidden + 1 < lists.len() || hidden < 2 => {
+                hidden += 1;
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
+        let names = near::artists(songs.iter());
+        if names.len() >= VARIED && names.iter().any(|n| n == artist) {
+            out.push(songs);
+        }
+        if out.len() == TAKEN {
+            break;
+        }
+    }
+    std::thread::sleep(REST);
+    Ok(out)
+}
+
+/// Playlists of other people with the artists of most of the songs.
+fn others(api: &Api, songs: &[Track]) -> api::Result<near::Sets> {
+    let mut count: HashMap<&str, usize> = HashMap::new();
+    songs.iter().for_each(|t| *count.entry(&t.artist).or_default() += 1);
+    let mut names: Vec<(&str, usize)> = count.into_iter().filter(|(a, _)| !a.is_empty()).collect();
+    names.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+    let mut out = near::Sets::new();
+    for (artist, _) in names.into_iter().take(20) {
+        let lists = look(api, artist)?.into_iter().enumerate();
+        out.extend(lists.map(|(i, songs)| (format!("people:{artist}:{i}"), near::artists(songs.iter()))));
+    }
+    Ok(out)
+}
+
 /// What a sort has to do, from `Cmd::Sort`.
 struct Sort<'a> {
     known: &'a HashSet<String>,
@@ -363,11 +415,14 @@ fn sort(api: &Api, out: &Out, ask: Sort) -> api::Result<()> {
     found.retain(|t| titles.insert(t.title()) && (all || !is_known(t)));
     let near = near::near(&near::remember(sets));
     if all {
-        let (groups, rest) = near::group(found, &near);
+        let (mut groups, mut rest) = near::group(found, &near);
         if groups.is_empty() {
-            return Err(Error::Other(
-                "your playlists say too little about it. Play some radios, then try again".into(),
-            ));
+            tell("Your playlists say too little, so it looks at those of other people".into());
+            near::remember(others(api, &rest)?);
+            (groups, rest) = near::group(rest, &near::near(&near::load()));
+        }
+        if groups.is_empty() {
+            return Err(Error::Other("nobody puts these artists together. Try again with more liked songs".into()));
         }
         out.send(Event::Sorted { groups, rest, seen });
         return Ok(());
@@ -407,6 +462,16 @@ fn load(api: &Api, out: &Out, c: Cmd) {
                 Err(Error::SignedOut) => out.send(Event::SignedOut),
                 Err(e) => out.send(Event::SortFailed(e.to_string())),
             }
+        }
+        Cmd::Look(artists) => {
+            for artist in artists {
+                match look(api, &artist) {
+                    Ok(lists) => out.send(Event::Looked { artist, lists }),
+                    Err(Error::SignedOut) => return out.send(Event::SignedOut),
+                    Err(e) => return out.send(Event::LookEnded(Some(e.to_string()))),
+                }
+            }
+            out.send(Event::LookEnded(None));
         }
         Cmd::Find { id, text } => match api.find(&text) {
             Ok((tracks, lists)) => out.send(Event::Found { id, tracks, lists }),

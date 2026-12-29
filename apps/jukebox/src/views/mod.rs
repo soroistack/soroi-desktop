@@ -17,6 +17,7 @@ use eframe::egui::{
 };
 
 use crate::app::{App, Page, PickKind};
+use crate::fresh;
 use crate::mixes::number;
 use crate::model::{LIKED, Track, time};
 use crate::theme::parts::{self, Icon};
@@ -318,8 +319,10 @@ fn track_row(ui: &mut Ui, t: &Theme, app: &mut App, i: usize, x: &Track, compact
     }
     let mut cut = name != x.name || by != x.artists;
     if wide {
-        let album = parts::fit(&p, &x.album, W::Medium, 12.0, room * 0.42 - 16.0);
-        cut |= album != x.album;
+        let new = !compact && app.page == Page::List(fresh::KEY.into());
+        let full = if new { app.fresh.why(&x.uri) } else { &x.album };
+        let album = parts::fit(&p, full, W::Medium, 12.0, room * 0.42 - 16.0);
+        cut |= album != full;
         let ax = left + name_w + 16.0;
         parts::text(&p, pos2(ax, cy), Align2::LEFT_CENTER, &album, W::Medium, 12.0, t.subtle);
     }

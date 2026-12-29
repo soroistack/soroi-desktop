@@ -6,13 +6,14 @@ use eframe::egui::{self, Align2, Id, Key as K, Margin, Modifiers, Order, Sense, 
 
 use crate::api::Api;
 use crate::art::Covers;
+use crate::fresh::Fresh;
 use crate::mixes::{self, Mixes, Seen};
 use crate::model::{Cmd, Collection, Device, Event, LIKED, Now, Queue, Shelf, Source, Start, Track, kind, link};
 use crate::settings::Settings;
 use crate::sound::{Sound, State, Tune};
 use crate::theme::parts::{self, Icon};
 use crate::theme::{self, Choice, Palette, Theme, W};
-use crate::{auth, demo, kept, near, player, sound, views};
+use crate::{auth, demo, fresh, kept, near, player, sound, views};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -200,6 +201,11 @@ pub struct App {
     pub lists: HashMap<String, Songs>,
     pub home: Home,
     pub mixes: Mixes,
+    /// New songs, picked on this computer.
+    pub fresh: Fresh,
+    /// How far the look for new songs is, while it runs.
+    pub looking: Option<String>,
+    pub look_error: Option<String>,
     /// How far the sort of the liked songs is, while it runs.
     pub sorting: Option<String>,
     pub sort_error: Option<String>,
@@ -286,6 +292,9 @@ impl App {
             lists: HashMap::new(),
             home: Home::default(),
             mixes: if opts.demo { demo::mixes() } else { Mixes::load() },
+            fresh: if opts.demo { demo::fresh() } else { Fresh::load() },
+            looking: None,
+            look_error: None,
             sorting: None,
             sort_error: None,
             renaming: None,
@@ -307,6 +316,7 @@ impl App {
             show_keys: false,
         };
         app.show_mixes();
+        app.show_fresh();
         if connected {
             app.send(Cmd::LoadPlaylists);
             if !app.mixes.list.is_empty() {
@@ -470,8 +480,10 @@ impl App {
     /// Forgets the sign-in and everything that came with it, also the mixes.
     pub fn disconnect(&mut self, ctx: &egui::Context) {
         self.mixes.forget();
+        self.fresh.forget();
         if self.demo {
             (self.connected, self.name) = (false, String::new());
+            self.show_fresh();
             return self.show_mixes();
         }
         near::forget();
@@ -496,9 +508,11 @@ impl App {
         self.artists.clear();
         self.lists.clear();
         (self.sorting, self.sort_error) = (None, None);
+        (self.looking, self.look_error) = (None, None);
         self.home = Home::default();
         self.saved.clear();
         self.show_mixes();
+        self.show_fresh();
         self.search = Search::default();
         self.covers = Covers::new(ctx);
         let (tx, events) = mpsc::channel();
@@ -528,6 +542,10 @@ impl App {
             self.focus_query = true;
         }
         if page != self.page {
+            // Only here, so that the songs do not move while the person looks at them.
+            if page == Page::List(fresh::KEY.into()) {
+                self.show_fresh();
+            }
             self.pick = None;
             self.scroll.0 = 0.0;
             self.back.clear();
@@ -659,6 +677,7 @@ impl App {
         match self.page.clone() {
             Page::Mixes => self.sort(false),
             Page::List(key) if mixes::number(&key).is_some() => self.sort(false),
+            Page::List(key) if key == fresh::KEY => self.look_more(),
             Page::Artist(uri) => self.send(Cmd::LoadArtist(uri)),
             Page::List(key) => {
                 self.lists.remove(&key);
@@ -682,6 +701,53 @@ impl App {
         self.send(Cmd::Sort { known, mixes: self.mixes.artists(), loose: self.mixes.loose(), lists, all });
     }
 
+    /// Looks for new songs next to the artists the person likes, in playlists that other people made.
+    fn look(&mut self) {
+        if self.looking.is_some() || !self.connected {
+            return;
+        }
+        let loose = self.mixes.loose().into_iter().map(|t| t.artist).collect();
+        let artists = self.fresh.due(&self.mixes.taste(), &loose);
+        if artists.is_empty() {
+            return;
+        }
+        (self.looking, self.look_error) = (Some("Looking for playlists with your artists".into()), None);
+        self.send(Cmd::Look(artists));
+    }
+
+    fn look_today(&mut self) {
+        if !self.fresh.is_new() {
+            self.look();
+        }
+    }
+
+    pub fn look_more(&mut self) {
+        self.look();
+        if self.looking.is_none() {
+            self.toast(true, "Nothing more to look at", "all your artists had a look this month");
+        }
+    }
+
+    /// Picks the new songs again, and copies them to the lists.
+    fn show_fresh(&mut self) {
+        let known = self.mixes.known();
+        self.fresh.pick(&self.mixes.taste(), &known);
+        self.list_fresh();
+    }
+
+    fn list_fresh(&mut self) {
+        let tracks: Vec<Track> = self.fresh.picks.iter().map(|(t, _)| t.clone()).collect();
+        self.lists.insert(fresh::KEY.into(), Songs { total: tracks.len(), tracks, ..Default::default() });
+    }
+
+    /// Takes a new song away for good.
+    pub fn not_for_me(&mut self, t: &Track) {
+        self.fresh.drop(t);
+        self.list_fresh();
+        self.pick = self.pick.map(|i| i.min(self.fresh.picks.len().saturating_sub(1)));
+        self.toast(true, &format!("{} is gone", t.name), "less by this artist comes up now");
+    }
+
     /// Copies the mixes to the lists, where the pages find them.
     fn show_mixes(&mut self) {
         self.lists.retain(|k, _| mixes::number(k).is_none());
@@ -701,7 +767,9 @@ impl App {
     fn count_next(&mut self) {
         let Some(t) = self.now.track.clone().filter(|t| t.uri != self.left) else { return };
         self.left = t.uri.clone();
-        if self.heard() {
+        let heard = self.heard();
+        self.fresh.count(&t, (!heard).then(|| self.now.position()));
+        if heard {
             self.mixes.played(&t);
         } else if self.mixes.skipped(&t, self.now.position()) {
             self.toast(true, &format!("{} rests now", t.name), "you skipped it a lot. X on it brings it back");
@@ -716,6 +784,7 @@ impl App {
             return;
         }
         if std::mem::take(&mut self.left) != old.uri && self.heard() {
+            self.fresh.count(&old, None);
             self.mixes.played(&old);
             self.show_mixes();
         }
@@ -773,10 +842,10 @@ impl App {
         // Right after the start, the queue may still be the one from before.
         let Some(r) = self.radio.as_mut().filter(|r| !r.learned && r.since.elapsed() > SETTLED) else { return };
         let picked = self.queue.next.iter().zip(&self.queue.from).filter(|(_, f)| **f == Source::Radio);
-        let artists = near::artists(std::iter::once(&r.seed).chain(picked.map(|(t, _)| t)));
-        if artists.len() > 1 && !self.demo {
+        let songs: Vec<Track> = std::iter::once(&r.seed).chain(picked.map(|(t, _)| t)).cloned().collect();
+        if songs.len() > 1 {
             r.learned = true;
-            near::remember([(format!("radio:{}", r.seed.uri), artists)].into());
+            self.fresh.heard_radio(&r.seed, songs);
         }
     }
 
@@ -1100,6 +1169,7 @@ impl App {
                         "Your mixes are ready",
                         &if n == 1 { "1 mix".into() } else { format!("{n} mixes") },
                     );
+                    self.look_today();
                 }
                 Event::Placed { songs, seen } => {
                     self.sorting = None;
@@ -1113,6 +1183,19 @@ impl App {
                             1 => self.toast(true, &first, &format!("went to {mix}")),
                             _ => self.toast(true, &format!("{n} new songs"), "went to your mixes"),
                         }
+                    }
+                    self.look_today();
+                }
+                Event::Looked { artist, lists } => {
+                    self.looking = Some(format!("Looked at playlists with {artist}"));
+                    self.fresh.looked(&artist, lists);
+                }
+                Event::LookEnded(error) => {
+                    (self.looking, self.look_error) = (None, error);
+                    self.show_fresh();
+                    // The playlists may also show where a waiting song goes.
+                    if self.look_error.is_none() && !self.mixes.loose().is_empty() {
+                        self.sort(false);
                     }
                 }
                 Event::SortFailed(e) => (self.sorting, self.sort_error) = (None, Some(e)),
@@ -1395,6 +1478,9 @@ impl App {
         }
         if mix.is_some() && row.is_some() && plain(K::X) {
             return self.toggle_rest(&t);
+        }
+        if self.page == Page::List(fresh::KEY.into()) && row.is_some() && plain(K::X) {
+            return self.not_for_me(&t);
         }
         if plain(K::L) {
             self.toggle_saved(&t.uri);

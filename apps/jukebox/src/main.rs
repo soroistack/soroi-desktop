@@ -6,6 +6,7 @@ mod app;
 mod art;
 mod auth;
 mod demo;
+mod fresh;
 mod kept;
 mod local;
 mod mixes;

@@ -15,6 +15,7 @@ or on your other Spotify devices.
 - **Right click** on a song: radio, queue, save, artist, album and the link.
 - **Playlists and liked songs**: play from any song, save or remove one.
 - **Mixes**: your liked songs and playlists in groups that fit together, each song with a score. See below.
+- **New for you**: songs you do not have yet, picked on this computer. See below.
 - **Devices**: move the music to another computer, phone or speaker.
 - **Without a sign-in**, or without Premium, it controls the Spotify client on this computer
   (over MPRIS, Linux only): play, pause, skip, seek, volume, shuffle and repeat.
@@ -47,8 +48,8 @@ on another device that has Spotify open.
 Commands go straight to Soloist and not over the internet, and it tells Jukebox at once when the song changes. Soloist
 also makes the radio, so radio needs steps 4 and 5, and Autoplay turned on in the Spotify app.
 
-Spotify does not show other apps the songs of playlists that are not yours. Jukebox still plays them through Soloist,
-and the songs show in Up next. Settings has the loudness and an exclusive output.
+Spotify hides the songs of some playlists from other apps, like the ones it makes itself. Jukebox still plays them
+through Soloist, and the songs show in Up next. Settings has the loudness and an exclusive output.
 
 ## Mixes
 
@@ -67,8 +68,21 @@ early, and so do songs that waited long. Mixes and scores stay on this computer,
 
 **Radio** in a mix plays its best song and then new songs like it. L likes one and adds it to that mix.
 
-Artists fit together when they share one of your playlists, or a radio that you played. Jukebox remembers that on this
-computer and sends it nowhere. A song that fits no mix waits, and may find one after more playlists and radios.
+Artists fit together when they share a playlist, yours or a public one, or a radio that you played. Jukebox remembers
+that on this computer. A song that fits no mix waits, and may find one after more playlists and radios.
+
+## New for you
+
+Up to 40 songs that you do not have yet. Jukebox picks them itself and asks only Spotify:
+
+1. Your scores say which artists you like most.
+2. Once a day it searches Spotify for public playlists with 10 of them, and reads up to 3 playlists for each. The radios
+   that you played count too.
+3. A song that stands in many of these lists, next to artists you like a lot, comes first. Each song says which artists
+   it stands next to.
+
+L keeps a song, and it goes to a mix. X takes it away for good, and its artist comes up less. A song also goes after 2
+early skips, or 4 listens without a like. Ctrl R on the page looks at 10 more artists.
 
 ## Privacy
 
@@ -107,6 +121,7 @@ Debian and Ubuntu: see [desktop.soroi.dev/jukebox](https://desktop.soroi.dev/juk
 | F              | Radio: plays it, then songs like it              |
 | G, H           | Goes to its artist, its album                    |
 | X              | In a mix: takes the song out, or brings it back  |
+|                | In New for you: not for me                       |
 | A              | In a search: songs, albums, artists and more     |
 |                | On Now playing: up next, or played               |
 | Ctrl 1 to 3    | Home, Now playing, Search                        |
@@ -136,7 +151,7 @@ Debian and Ubuntu: see [desktop.soroi.dev/jukebox](https://desktop.soroi.dev/juk
   `~/.cache/jukebox`, up to 1 GB.
 
 - `~/.local/share/jukebox/mixes.json`: the mixes and scores. `together.json` next to it: which artists fit together.
-  Disconnect deletes both.
+  `new.json`: the songs of New for you. Disconnect deletes all three.
 - `~/.local/share/jukebox/kept.json`: the playlists, albums and podcasts you put in the sidebar.
 
 Everything else, like playlists and covers, stays in memory only.

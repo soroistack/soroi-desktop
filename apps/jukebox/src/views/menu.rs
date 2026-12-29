@@ -1,6 +1,7 @@
 use eframe::egui::{Align2, CornerRadius, CursorIcon, Response, Sense, Ui, pos2, vec2};
 
-use crate::app::App;
+use crate::app::{App, Page};
+use crate::fresh;
 use crate::model::Track;
 use crate::theme::parts::{self, Icon};
 use crate::theme::{Theme, W, motion};
@@ -28,6 +29,9 @@ pub fn song(resp: &Response, t: &Theme, app: &mut App, x: &Track) {
         }
         if !x.album_uri.is_empty() && item(ui, t, Icon::Open, "Go to the album", "H") {
             app.open_album(x);
+        }
+        if app.page == Page::List(fresh::KEY.into()) && item(ui, t, Icon::X, "Not for me", "X") {
+            app.not_for_me(x);
         }
         if item(ui, t, Icon::Copy, "Copy the Spotify link", "") {
             let path = x.uri.trim_start_matches("spotify:").replace(':', "/");
