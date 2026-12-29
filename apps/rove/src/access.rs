@@ -14,9 +14,6 @@ use crate::{apps, tools};
 
 const NOT_CONNECTED: &str = "This app is not connected to Rove. Ask the person to connect it in rove://settings.";
 
-const NO_PICTURES: &str =
-    "This app may not add pictures yet. Ask the person to allow it in rove://settings, next to the app.";
-
 pub struct Access {
     path: PathBuf,
     stopped: Arc<AtomicBool>,
@@ -72,7 +69,6 @@ fn answer(stream: UnixStream) {
             let result = match text("tool") {
                 _ if !apps::met(key, text("app")) => Err(NOT_CONNECTED.into()),
                 "" => Ok(String::new()),
-                "add_picture" if !apps::may_add_pictures(key) => Err(NO_PICTURES.into()),
                 tool => tools::call(tool, &call["args"]),
             };
             // The person can cut the app off while a tool works.

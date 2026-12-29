@@ -25,7 +25,7 @@ document.getElementById("more").addEventListener("click", () => ask("more"));
 
 let looking;
 function showApps(apps) {
-  const row = ({ key, name, connected, pictures }) => {
+  const row = ({ key, name, connected }) => {
     const button = make("button", { textContent: connected ? "Disconnect" : "Cancel" });
     button.addEventListener("click", async () => showApps((await ask(`disconnect/${key}`)).apps));
     const state = connected
@@ -33,13 +33,9 @@ function showApps(apps) {
       : name === "Claude Code"
         ? "Waiting. Run the copied command in a terminal, then start Claude Code."
         : "Waiting. Paste the copied text into the MCP settings of the app, then start the app.";
-    const app = make("div", { className: "row" }, make("div", {}, name, make("p", { textContent: state })), button);
-    if (!connected) return [app];
-    const about = make("p", { textContent: "For apps that post for you. They cannot open your files." });
-    const box = make("input", { type: "checkbox", name: `pictures/${key}`, id: `pictures-${key}`, checked: pictures });
-    return [app, make("div", { className: "row sub" }, make("label", { htmlFor: box.id }, "Add pictures to pages", about), box)];
+    return make("div", { className: "row" }, make("div", {}, name, make("p", { textContent: state })), button);
   };
-  document.getElementById("apps").replaceChildren(...apps.flatMap(row));
+  document.getElementById("apps").replaceChildren(...apps.map(row));
   clearTimeout(looking);
   if (apps.some((app) => !app.connected)) looking = setTimeout(async () => showApps((await ask("state")).apps), 1500);
 }

@@ -15,8 +15,6 @@ pub struct App {
     pub name: String,
     /// False until the app used its key for the first time.
     pub connected: bool,
-    /// The person lets it add pictures to pages.
-    pub pictures: bool,
 }
 
 struct Apps {
@@ -32,8 +30,8 @@ fn apps() -> MutexGuard<'static, Apps> {
 
 impl Apps {
     fn save(&self) {
-        let app = |a: &App| json!({ "key": a.key, "name": a.name, "connected": a.connected, "pictures": a.pictures });
-        let all: Vec<Value> = self.all.iter().map(app).collect();
+        let all: Vec<Value> =
+            self.all.iter().map(|a| json!({ "key": a.key, "name": a.name, "connected": a.connected })).collect();
         if let Err(e) = settings::save_secret(&self.path, &json!(all).to_string()) {
             eprintln!("rove: cannot save {}: {e}", self.path.display());
         }
@@ -45,8 +43,7 @@ pub fn load(path: &Path) {
     let all: Vec<Value> = serde_json::from_str(&text).unwrap_or_default();
     let read = |app: &Value| {
         let key = app["key"].as_str().filter(|key| !key.is_empty())?.to_string();
-        let name = clean(app["name"].as_str()?);
-        Some(App { key, name, connected: app["connected"] == true, pictures: app["pictures"] == true })
+        Some(App { key, name: clean(app["name"].as_str()?), connected: app["connected"] == true })
     };
     *apps() = Apps { path: path.to_path_buf(), all: all.iter().filter_map(read).collect() };
 }
@@ -58,7 +55,7 @@ pub fn list() -> Vec<App> {
 /// The app is in the list at once, and it is connected when it uses the key.
 pub fn add(name: &str, key: String) {
     let mut apps = apps();
-    apps.all.push(App { key, name: name.into(), connected: false, pictures: false });
+    apps.all.push(App { key, name: name.into(), connected: false });
     apps.save();
 }
 
@@ -66,18 +63,6 @@ pub fn remove(key: &str) {
     let mut apps = apps();
     apps.all.retain(|app| app.key != key);
     apps.save();
-}
-
-pub fn let_add_pictures(key: &str, on: bool) {
-    let mut apps = apps();
-    if let Some(app) = apps.all.iter_mut().find(|app| app.key == key) {
-        app.pictures = on;
-        apps.save();
-    }
-}
-
-pub fn may_add_pictures(key: &str) -> bool {
-    apps().all.iter().any(|app| app.key == key && app.pictures)
 }
 
 pub fn knows(key: &str) -> bool {
@@ -113,10 +98,7 @@ mod tests {
         add("Claude Code", "one".into());
         add("Other app", "two".into());
         assert!(met("two", "Codex"));
-        assert!(!may_add_pictures("two"));
-        let_add_pictures("two", true);
         load(&path);
-        assert!(may_add_pictures("two") && !may_add_pictures("one"));
         let shown: Vec<_> = list().into_iter().map(|app| (app.name, app.connected)).collect();
         assert_eq!(shown, [("Claude Code".into(), false), ("Codex".into(), true)]);
         remove("two");
