@@ -55,10 +55,19 @@ fn run(ui: &mut Ui, t: &Theme, app: &mut App, r: &Run, newest: bool) {
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::hover());
         let p = ui.painter();
         let color = t.readable(color, t.surface);
-        let name = parts::text(p, rect.left_center(), eframe::egui::Align2::LEFT_CENTER, label, W::SemiBold, 13.0, color);
+        let name =
+            parts::text(p, rect.left_center(), eframe::egui::Align2::LEFT_CENTER, label, W::SemiBold, 13.0, color);
         let found = if r.items == 1 { "1 found".into() } else { format!("{} found", r.items) };
         let detail = format!("{}, {found}", when(r.started_at));
-        parts::line(p, name.right_center() + vec2(9.0, 0.0), &detail, W::Medium, 12.0, t.muted, rect.max.x - name.max.x - 10.0);
+        parts::line(
+            p,
+            name.right_center() + vec2(9.0, 0.0),
+            &detail,
+            W::Medium,
+            12.0,
+            t.muted,
+            rect.max.x - name.max.x - 10.0,
+        );
         if !r.summary.is_empty() {
             wrapped(ui, &r.summary, W::Regular, 12.5, t.subtle);
         }
@@ -67,7 +76,15 @@ fn run(ui: &mut Ui, t: &Theme, app: &mut App, r: &Run, newest: bool) {
                 ui.horizontal_top(|ui| {
                     let time = s.at.with_timezone(&Local).format("%H:%M").to_string();
                     let (at, _) = ui.allocate_exact_size(vec2(40.0, 17.0), Sense::hover());
-                    parts::text(ui.painter(), at.left_center(), eframe::egui::Align2::LEFT_CENTER, &time, W::Mono, 11.0, t.muted);
+                    parts::text(
+                        ui.painter(),
+                        at.left_center(),
+                        eframe::egui::Align2::LEFT_CENTER,
+                        &time,
+                        W::Mono,
+                        11.0,
+                        t.muted,
+                    );
                     wrapped(ui, &s.text, W::Regular, 12.5, t.text);
                 });
             }

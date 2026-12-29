@@ -6,7 +6,10 @@ use crate::worker::Shared;
 pub enum Item {
     /// A line of text, not clickable.
     Info(String),
-    Action { id: &'static str, label: String },
+    Action {
+        id: &'static str,
+        label: String,
+    },
     Separator,
 }
 
@@ -15,14 +18,16 @@ pub fn line(shared: &Shared) -> String {
     let waiting = shared.state.as_ref().map_or(0, |s| s.waiting.len());
     if status.run.is_some() {
         "Looking for threads".into()
+    } else if status.ready.is_some() {
+        "Look in Rove, then press Enter in Ads".into()
     } else if status.item.is_some() {
-        "Posting".into()
+        "Filling in".into()
     } else if !status.problem.is_empty() {
         status.problem.clone()
     } else if waiting > 0 {
-        format!("{waiting} to approve")
+        format!("{waiting} to go through")
     } else {
-        "Nothing to approve".into()
+        "Nothing to go through".into()
     }
 }
 
@@ -30,7 +35,7 @@ pub fn items(shared: &Shared) -> Vec<Item> {
     let act = |id, label: &str| Item::Action { id, label: label.into() };
     vec![
         Item::Info(line(shared)),
-        if shared.status.busy() { act("stop", "Stop") } else { act("look", "Look for threads now") },
+        if shared.status.look.is_some() { act("stop", "Stop") } else { act("look", "Look for threads now") },
         Item::Separator,
         act("open", "Open Ads"),
         act("quit", "Quit"),

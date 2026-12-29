@@ -17,7 +17,6 @@ fn path() -> Option<PathBuf> {
     Some(dirs::config_dir()?.join("soroi-ads").join("account"))
 }
 
-
 impl Account {
     pub fn load() -> Option<Account> {
         let text = std::fs::read_to_string(path()?).ok()?;
@@ -65,9 +64,7 @@ impl Account {
             opts.mode(0o600);
         }
         use std::io::Write;
-        opts.open(&p)
-            .and_then(|mut f| f.write_all(self.serialize().as_bytes()))
-            .map_err(|e| e.to_string())
+        opts.open(&p).and_then(|mut f| f.write_all(self.serialize().as_bytes())).map_err(|e| e.to_string())
     }
 
     /// Forgets the token on this computer. The server keeps it until it expires or is revoked.

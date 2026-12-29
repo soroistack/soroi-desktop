@@ -19,7 +19,8 @@ pub fn text_size(p: &Painter, s: &str, w: W, size: f32) -> Vec2 {
 /// One line of text from its left center, cut with an ellipsis at `width`. Returns its rect.
 #[allow(clippy::too_many_arguments)]
 pub fn line(p: &Painter, left_center: Pos2, s: &str, w: W, size: f32, c: Color32, width: f32) -> Rect {
-    let mut job = LayoutJob::single_section(s.to_string(), TextFormat { font_id: font(w, size), color: c, ..Default::default() });
+    let mut job =
+        LayoutJob::single_section(s.to_string(), TextFormat { font_id: font(w, size), color: c, ..Default::default() });
     job.wrap = TextWrapping::truncate_at_width(width.max(20.0));
     let g = p.layout_job(job);
     let r = Rect::from_min_size(left_center - vec2(0.0, g.size().y / 2.0), g.size());
@@ -33,7 +34,6 @@ pub enum Icon {
     Stop,
     Gear,
     Back,
-    Check,
 }
 
 /// Paints an icon in a 16 px box scaled to `size`.
@@ -61,7 +61,6 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
             p.circle_stroke(pt(8.0, 8.0), 1.8 * k, st);
         }
         Icon::Back => line(&[(10.0, 3.0), (5.0, 8.0), (10.0, 13.0)]),
-        Icon::Check => line(&[(3.5, 8.5), (6.5, 11.5), (12.5, 4.5)]),
     }
 }
 
@@ -85,7 +84,15 @@ pub fn button(ui: &mut Ui, t: &Theme, label: &str, kind: Btn, ic: Option<Icon>, 
 }
 
 /// `button` with a minimum height, for the big Start and Stop.
-pub fn sized_button(ui: &mut Ui, t: &Theme, label: &str, kind: Btn, ic: Option<Icon>, hint: Option<&str>, min_h: f32) -> Response {
+pub fn sized_button(
+    ui: &mut Ui,
+    t: &Theme,
+    label: &str,
+    kind: Btn,
+    ic: Option<Icon>,
+    hint: Option<&str>,
+    min_h: f32,
+) -> Response {
     let p = ui.painter().clone();
     let size = if min_h > 30.0 { 13.0 } else { 12.0 };
     let ts = text_size(&p, label, W::SemiBold, size);

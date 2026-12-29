@@ -222,7 +222,7 @@ impl Menu {
         match *action {
             "open" => crate::window::open(),
             "quit" => self.quit.store(true, Ordering::Relaxed),
-            "stop" => crate::status::Status::load().stop(),
+            "stop" => crate::status::Status::load().stop_look(),
             _ => crate::worker::look_now(),
         }
     }
@@ -260,16 +260,23 @@ fn announce(conn: &Connection, revision: u32) {
 /// Registers with the watcher. Returns the watcher's owner, to register again when the bar restarts.
 fn register(conn: &Connection, name: &str) -> Option<String> {
     let owner = watcher_owner(conn)?;
-    conn.call_method(Some(WATCHER), "/StatusNotifierWatcher", Some(WATCHER), "RegisterStatusNotifierItem", &(name,)).ok()?;
+    conn.call_method(Some(WATCHER), "/StatusNotifierWatcher", Some(WATCHER), "RegisterStatusNotifierItem", &(name,))
+        .ok()?;
     Some(owner)
 }
 
 fn watcher_owner(conn: &Connection) -> Option<String> {
-    conn.call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "GetNameOwner", &(WATCHER,))
-        .ok()?
-        .body()
-        .deserialize()
-        .ok()
+    conn.call_method(
+        Some("org.freedesktop.DBus"),
+        "/org/freedesktop/DBus",
+        Some("org.freedesktop.DBus"),
+        "GetNameOwner",
+        &(WATCHER,),
+    )
+    .ok()?
+    .body()
+    .deserialize()
+    .ok()
 }
 
 pub fn run() -> Result<(), String> {

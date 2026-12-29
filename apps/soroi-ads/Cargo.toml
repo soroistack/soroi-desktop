@@ -2,7 +2,7 @@
 name = "soroi-ads"
 version = "0.1.0"
 edition.workspace = true
-description = "Ads: approve replies that Claude finds and drafts for you, and it posts them from your own Rove browser"
+description = "Ads: go through replies that Claude finds and drafts, and post each one with Enter from your Rove browser"
 license.workspace = true
 repository.workspace = true
 homepage = "https://campaigns.soroi.dev"

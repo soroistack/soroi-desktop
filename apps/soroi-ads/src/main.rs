@@ -26,9 +26,9 @@ use eframe::egui;
 
 const USAGE: &str = "usage: soroi-ads [--tray | --hyprland] [--demo] [--settings] [--theme <name>]
 
-  (none)    Opens the window: what to approve, what goes out and what Claude did.
+  (none)    Opens the window: the replies to go through and what Claude did.
   --tray    Works in the background with an icon in the tray: looks for threads at the time you set,
-            and posts what you approve. The window starts it by itself.
+            and fills in the ones you pick. The window starts it by itself.
   --hyprland Prints the Hyprland window rule that makes the window float at the top right.
   --demo    Shows made-up threads, for screenshots. Nothing is saved or posted.
   --settings Opens on Settings.

@@ -51,12 +51,21 @@ fn header(ui: &mut Ui, t: &Theme, app: &mut App) {
         if ui.put(back, |ui: &mut Ui| parts::icon_button(ui, t, Icon::Back)).on_hover_text("Back  Esc").clicked() {
             app.settings_open = false;
         }
-        parts::text(&p, pos2(back.max.x + 10.0, rect.center().y), Align2::LEFT_CENTER, "Settings", W::Bold, 17.0, t.text);
+        parts::text(
+            &p,
+            pos2(back.max.x + 10.0, rect.center().y),
+            Align2::LEFT_CENTER,
+            "Settings",
+            W::Bold,
+            17.0,
+            t.text,
+        );
         return;
     }
     let logo = Rect::from_min_size(pos2(rect.min.x, rect.center().y - 12.0), vec2(24.0, 24.0));
     crate::icon::paint_logo(&p, logo);
-    let name = parts::text(&p, pos2(logo.max.x + 10.0, rect.center().y), Align2::LEFT_CENTER, "Ads", W::Bold, 17.0, t.text);
+    let name =
+        parts::text(&p, pos2(logo.max.x + 10.0, rect.center().y), Align2::LEFT_CENTER, "Ads", W::Bold, 17.0, t.text);
     let gear = Rect::from_min_size(pos2(rect.max.x - 29.0, rect.center().y - 14.5), vec2(29.0, 29.0));
     let workspace = app.account.as_ref().map(|a| a.workspace.clone()).unwrap_or_default();
     let width = gear.min.x - name.max.x - 20.0;
@@ -69,14 +78,14 @@ fn header(ui: &mut Ui, t: &Theme, app: &mut App) {
 
 /// What this computer does now, with the button to start or stop it.
 fn work(ui: &mut Ui, t: &Theme, app: &mut App) {
-    let busy = app.status.busy();
+    let looks = app.status.look.is_some();
     let (title, detail) = app.work_line();
     card(t).inner_margin(Margin::symmetric(14, 10)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         row(ui, t, &title, "", |ui| {
-            if busy {
+            if looks {
                 if parts::button(ui, t, "Stop", Btn::Danger, Some(Icon::Stop), None).clicked() {
-                    app.status.stop();
+                    app.status.stop_look();
                 }
             } else if !app.settings.work {
                 if parts::button(ui, t, "Turn on", Btn::Secondary, None, None).clicked() {
@@ -93,8 +102,8 @@ fn work(ui: &mut Ui, t: &Theme, app: &mut App) {
 }
 
 fn tabs(ui: &mut Ui, t: &Theme, app: &mut App) {
-    let waiting = app.state.as_ref().map_or(0, |s| s.waiting.len());
-    let queue = if waiting > 0 { format!("To approve  {waiting}") } else { "To approve".to_string() };
+    let count = app.state.as_ref().map_or(0, |s| s.queue().count());
+    let queue = if count > 0 { format!("Queue  {count}") } else { "Queue".to_string() };
     ui.horizontal(|ui| {
         for (tab, label) in [(Tab::Queue, queue.as_str()), (Tab::Activity, "Activity")] {
             let size = parts::text_size(ui.painter(), label, W::SemiBold, 12.5) + vec2(22.0, 13.0);
@@ -110,6 +119,11 @@ fn tabs(ui: &mut Ui, t: &Theme, app: &mut App) {
                 app.tab = tab;
             }
         }
+        if app.tab == Tab::Queue && count > 1 {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.label(RichText::new("↑ ↓ to move").font(font(W::Medium, 12.0)).color(t.muted));
+            });
+        }
     });
 }
 
@@ -119,7 +133,7 @@ fn connect(ui: &mut Ui, t: &Theme, app: &mut App) {
     wrapped(
         ui,
         "Your accounts and the brief come from Soroi Ads. Claude finds threads where your product helps and drafts replies. \
-         You approve them here, and they go out from your own browser, Rove.",
+         You go through them here, look at each one in your browser, Rove, and press Enter to post it.",
         W::Regular,
         13.5,
         t.subtle,
@@ -135,10 +149,15 @@ pub fn wrapped(ui: &mut Ui, text: &str, w: W, size: f32, color: egui::Color32) {
 
 /// A problem in love on a tinted fill.
 pub fn problem(ui: &mut Ui, t: &Theme, text: &str) {
-    Frame::NONE.fill(Theme::tint(t.love, 0.12)).corner_radius(8).inner_margin(Margin::symmetric(12, 9)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.add(Label::new(RichText::new(text).font(font(W::Medium, 12.5)).color(t.readable(t.love, t.base))).wrap());
-    });
+    Frame::NONE.fill(Theme::tint(t.love, 0.12)).corner_radius(8).inner_margin(Margin::symmetric(12, 9)).show(
+        ui,
+        |ui| {
+            ui.set_width(ui.available_width());
+            ui.add(
+                Label::new(RichText::new(text).font(font(W::Medium, 12.5)).color(t.readable(t.love, t.base))).wrap(),
+            );
+        },
+    );
 }
 
 pub fn card(t: &Theme) -> Frame {

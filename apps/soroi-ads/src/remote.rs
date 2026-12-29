@@ -69,8 +69,9 @@ impl Api {
         self.post("finish-run", json!({ "runId": run, "summary": summary, "failed": failed }))
     }
 
-    pub fn posting_failed(&self, item: &str, error: &str) -> Result<Value, ApiError> {
-        self.post("finish-posting", json!({ "itemId": item, "error": error }))
+    /// The text did not get on the page, and nothing was sent.
+    pub fn give_back(&self, item: &str, why: &str) -> Result<Value, ApiError> {
+        self.post("return", json!({ "itemId": item, "error": why }))
     }
 }
 
@@ -81,7 +82,8 @@ fn read(res: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Va
     if status == 401 {
         return Err(ApiError::Unauthorized);
     }
-    let v: Value = serde_json::from_str(&body).map_err(|_| ApiError::Server(format!("Soroi Ads answered {status}.")))?;
+    let v: Value =
+        serde_json::from_str(&body).map_err(|_| ApiError::Server(format!("Soroi Ads answered {status}.")))?;
     if status != 200 {
         return Err(ApiError::Server(v["error"].as_str().unwrap_or("Soroi Ads refused it.").to_string()));
     }

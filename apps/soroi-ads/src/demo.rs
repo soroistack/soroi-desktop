@@ -25,12 +25,18 @@ pub fn state() -> State {
         why: why.into(),
         draft: draft.into(),
         status: "waiting".into(),
-        by_hand: network == "hackernews",
         ..Item::default()
     };
     let now = Utc::now();
     let step = |minutes: i64, text: &str| Step { at: now - Duration::minutes(minutes), text: text.into() };
-    let mut sent = item("e", "bluesky", "https://bsky.app/profile/tonu.example/post/3k", "Anyone know a time tracker without an account?", "", "");
+    let mut sent = item(
+        "e",
+        "bluesky",
+        "https://bsky.app/profile/tonu.example/post/3k",
+        "Anyone know a time tracker without an account?",
+        "",
+        "",
+    );
     sent.status = "sent".into();
     sent.decided_at = Some(now - Duration::hours(26));
     let mut skipped = item("f", "x", "https://x.com/marek/status/42", "What do you all use for invoices?", "", "");
@@ -58,7 +64,8 @@ pub fn state() -> State {
                 "https://news.ycombinator.com/item?id=1",
                 "Ask HN: How do you track hours for clients?",
                 "Several people ask for a timer that keeps its data on the computer.",
-                "",
+                "A timer in the bar, and a rule that no entry is shorter than 30 minutes. I wrote mine (Time, it is free) \
+                 because I kept forgetting to press stop. It asks what I did when I come back to the computer.",
             ),
             item(
                 "c",

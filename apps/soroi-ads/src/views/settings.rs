@@ -64,13 +64,16 @@ fn computer(ui: &mut Ui, t: &Theme, app: &mut App) {
     let mut daily = app.state.as_ref().and_then(|s| s.daily_at.clone());
     let before = daily.clone();
     row(ui, t, "Look every day at", "On this computer's clock", |ui| {
-        egui::ComboBox::from_id_salt("daily").selected_text(daily.clone().unwrap_or("Off".into())).width(90.0).show_ui(ui, |ui| {
-            ui.selectable_value(&mut daily, None, "Off");
-            for hour in 6..=22 {
-                let time = format!("{hour:02}:00");
-                ui.selectable_value(&mut daily, Some(time.clone()), time);
-            }
-        });
+        egui::ComboBox::from_id_salt("daily").selected_text(daily.clone().unwrap_or("Off".into())).width(90.0).show_ui(
+            ui,
+            |ui| {
+                ui.selectable_value(&mut daily, None, "Off");
+                for hour in 6..=22 {
+                    let time = format!("{hour:02}:00");
+                    ui.selectable_value(&mut daily, Some(time.clone()), time);
+                }
+            },
+        );
     });
     if daily != before {
         app.set_daily(daily);

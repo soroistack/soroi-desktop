@@ -72,6 +72,12 @@ pub fn toggle() {
     }
 }
 
+/// Brings the window to the front. Only a new window gets there on every desktop.
+pub fn raise() {
+    close();
+    open();
+}
+
 /// Opens the window, unless one is open already.
 pub fn open() {
     if is_open() {

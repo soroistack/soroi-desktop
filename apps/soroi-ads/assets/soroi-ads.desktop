@@ -2,7 +2,7 @@
 Type=Application
 Name=Ads
 GenericName=Social replies
-Comment=Approve the replies that Claude finds and drafts, and it posts them from your browser
+Comment=Go through replies that Claude finds and drafts, and post each one with Enter
 Exec=soroi-ads
 Icon=soroi-ads
 Terminal=false

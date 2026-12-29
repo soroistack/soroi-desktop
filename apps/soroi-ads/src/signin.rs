@@ -105,17 +105,11 @@ fn handle(mut stream: TcpStream, state: &str, server: &str) -> Option<Event> {
     let head = String::from_utf8_lossy(&buf[..n]);
     let target = head.lines().next()?.strip_prefix("GET ")?.split(' ').next()?.to_string();
     let Some(query) = target.strip_prefix("/callback?") else {
-        respond(
-            &mut stream,
-            "404 Not Found",
-            &page("Not found", "This address only takes the sign-in callback."),
-        );
+        respond(&mut stream, "404 Not Found", &page("Not found", "This address only takes the sign-in callback."));
         return None;
     };
     let get = |key: &str| {
-        query
-            .split('&')
-            .find_map(|kv| kv.split_once('=').filter(|(k, _)| *k == key).map(|(_, v)| percent_decode(v)))
+        query.split('&').find_map(|kv| kv.split_once('=').filter(|(k, _)| *k == key).map(|(_, v)| percent_decode(v)))
     };
     if get("state").as_deref() != Some(state) {
         respond(
@@ -130,18 +124,11 @@ fn handle(mut stream: TcpStream, state: &str, server: &str) -> Option<Event> {
         respond(
             &mut stream,
             "400 Bad Request",
-            &page(
-                "Sign-in failed",
-                "The browser sent no token. Start again from Settings in the Ads app.",
-            ),
+            &page("Sign-in failed", "The browser sent no token. Start again from Settings in the Ads app."),
         );
         return Some(Event::Failed("The browser sent no token.".into()));
     }
-    respond(
-        &mut stream,
-        "200 OK",
-        &page("Connected", "The app works for this workspace now. You can close this tab."),
-    );
+    respond(&mut stream, "200 OK", &page("Connected", "The app works for this workspace now. You can close this tab."));
     Some(Event::Done(Account {
         server: server.to_string(),
         token,

@@ -16,12 +16,12 @@ pub struct Item {
     /// The text the person approved.
     pub text: Option<String>,
     pub status: String,
-    /// Posting started long ago and never ended.
+    /// The click on send started long ago and never ended.
     pub stopped: bool,
     pub error: Option<String>,
     pub sent_url: Option<String>,
-    /// The network bans AI-written text, so the person writes there.
-    pub by_hand: bool,
+    /// The page to fill the text in on. Only on approved items.
+    pub open: String,
     pub decided_at: Option<DateTime<Utc>>,
 }
 
@@ -98,7 +98,7 @@ fn item(v: &Value) -> Item {
         stopped: v["stopped"] == true,
         error: some("error"),
         sent_url: some("sentUrl"),
-        by_hand: v["answerYourself"] == true,
+        open: text(&v["open"]),
         decided_at: time(&v["decidedAt"]),
     }
 }
@@ -164,14 +164,9 @@ impl State {
         }
     }
 
-    /// The next approved text to post. A network with a post that went wrong waits until the
-    /// person has looked at it: the network may ask to sign in or warn about the account.
-    pub fn next_post(&self) -> Option<&Item> {
-        self.outgoing.iter().find(|i| i.status == "approved" && !self.held(i))
-    }
-
-    pub fn held(&self, item: &Item) -> bool {
-        self.outgoing.iter().any(|o| o.network == item.network && o.unclear())
+    /// The queue from top to bottom: what is on its way out, then what waits.
+    pub fn queue(&self) -> impl Iterator<Item = &Item> {
+        self.outgoing.iter().chain(&self.waiting)
     }
 }
 
@@ -184,7 +179,6 @@ pub fn random_u64() -> u64 {
 mod tests {
     use super::*;
     use chrono::Duration;
-    use serde_json::json;
 
     fn started(at: DateTime<Local>) -> Run {
         let at = at.with_timezone(&Utc);
@@ -208,14 +202,5 @@ mod tests {
         assert!(s.look_is_due(at(15, 0)));
         s.runs[0].state = "running".into();
         assert!(!s.look_is_due(at(15, 0)));
-    }
-
-    #[test]
-    fn a_failed_post_holds_its_network() {
-        let item = |id: &str, network: &str, status: &str| json!({ "id": id, "network": network, "status": status });
-        let s = State::parse(&json!({
-            "outgoing": [item("a", "x", "failed"), item("b", "x", "approved"), item("c", "reddit", "approved")],
-        }));
-        assert_eq!(s.next_post().map(|i| i.id.as_str()), Some("c"));
     }
 }

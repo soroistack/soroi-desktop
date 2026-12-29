@@ -2,7 +2,8 @@
 //!
 //! The pages Claude reads are written by strangers and can hold instructions for it. So the rules are in
 //! these tools and not only in the prompt: only the social networks open, nothing is clicked or typed
-//! while it looks for threads, and only the approved text can be typed while it posts.
+//! while it looks for threads, and only the approved text can be typed while it fills in a reply. Once text
+//! is on the page, Claude cannot click anything: the person sends it with Enter (worker::post).
 
 use std::io::{BufRead, Write};
 
@@ -12,35 +13,37 @@ use crate::account::Account;
 use crate::remote::Api;
 use crate::rove::{Rove, tab_and_url};
 use crate::settings::Settings;
+use crate::status::Ready;
 
 const PROTOCOL: &str = "2025-06-18";
-/// The keys that send or move. A letter could write something else than the approved text.
-const KEYS: [&str; 6] = ["Enter", "Control+Enter", "Escape", "Tab", "ArrowDown", "ArrowUp"];
+/// The keys that move. A letter could write something else than the approved text, and Enter could send it.
+const KEYS: [&str; 4] = ["Escape", "Tab", "ArrowDown", "ArrowUp"];
 
 pub enum Job {
     /// Looks for threads. It reads pages and changes nothing on them.
     Look { run: String },
-    /// Posts one approved text.
-    Post { item: String, open: String, text: String },
+    /// Fills in one approved text, on a page that the person sees.
+    Fill { item: String, tab: i64, open: String, text: String },
 }
 
 impl Job {
     pub fn to_json(&self) -> Value {
         match self {
             Job::Look { run } => json!({ "run": run }),
-            Job::Post { item, open, text } => json!({ "item": item, "open": open, "text": text }),
+            Job::Fill { item, tab, open, text } => json!({ "item": item, "tab": tab, "open": open, "text": text }),
         }
     }
 
     fn parse(text: &str) -> Option<Job> {
         let v: Value = serde_json::from_str(text).ok()?;
         let s = |k: &str| v[k].as_str().map(str::to_string);
-        s("run").map(|run| Job::Look { run }).or_else(|| Some(Job::Post { item: s("item")?, open: s("open")?, text: s("text")? }))
+        let fill = || Some(Job::Fill { item: s("item")?, tab: v["tab"].as_i64()?, open: s("open")?, text: s("text")? });
+        s("run").map(|run| Job::Look { run }).or_else(fill)
     }
 }
 
 /// The site of a social network that this address is on.
-fn site(url: &str) -> Option<&'static str> {
+pub fn site(url: &str) -> Option<&'static str> {
     // For tests with a page on this computer. Release builds leave it out.
     #[cfg(debug_assertions)]
     if std::env::var("SOROI_ADS_TEST_PAGE").is_ok_and(|page| url.starts_with(&page)) {
@@ -61,9 +64,10 @@ struct Server {
     api: Api,
     rove_command: Vec<String>,
     rove: Option<Rove>,
-    /// The tab this run posts in, and the address it shows.
-    tab: Option<i64>,
+    /// The address the page shows.
     at: String,
+    /// The text, or a part of it, is on the page.
+    typed: bool,
 }
 
 fn tool(name: &str, about: &str, params: Value, required: &[&str]) -> Value {
@@ -77,12 +81,27 @@ fn tools(job: &Job) -> Value {
     let element = json!({ "type": "string", "description": "Element id from the page, like e12." });
     match job {
         Job::Look { .. } => json!([
-            tool("get_brief", "What the person looks for, how they write, their accounts and every thread found before.", json!({}), &[]),
-            tool("log_step", "Adds one line about what you just did, like: Searched Reddit for tyre storage, 14 threads, 2 fit.",
-                json!({ "text": text }), &["text"]),
-            tool("read_page", "Reads a page of X, Reddit, Hacker News, LinkedIn or Bluesky in the person's browser, also a search page of these sites. You can only read.",
-                json!({ "url": text, "find": find, "from": from }), &["url"]),
-            tool("add_item", "Adds a thread to answer (reply) or an idea for a post of their own (post). It waits until the person approves it. Hacker News threads take no draft.",
+            tool(
+                "get_brief",
+                "What the person looks for, how they write, their accounts and every thread found before.",
+                json!({}),
+                &[]
+            ),
+            tool(
+                "log_step",
+                "Adds one line about what you just did, like: Searched Reddit for tyre storage, 14 threads, 2 fit.",
+                json!({ "text": text }),
+                &["text"]
+            ),
+            tool(
+                "read_page",
+                "Reads a page of X, Reddit, Hacker News, LinkedIn or Bluesky in the person's browser, also a search page of these sites. You can only read.",
+                json!({ "url": text, "find": find, "from": from }),
+                &["url"]
+            ),
+            tool(
+                "add_item",
+                "Adds a thread to answer (reply) or an idea for a post of their own (post). It waits until the person approves it.",
                 json!({
                     "kind": { "type": "string", "enum": ["reply", "post"] },
                     "network": { "type": "string", "enum": ["x", "reddit", "hackernews", "linkedin", "bluesky"] },
@@ -90,24 +109,61 @@ fn tools(job: &Job) -> Value {
                     "title": { "type": "string", "description": "What the thread asks, or what the post is about." },
                     "why": { "type": "string", "description": "Why it fits, in one sentence." },
                     "draft": { "type": "string", "description": "The text to post." },
-                }), &["kind", "network", "title", "why"]),
-            tool("finish", "Ends the run with a summary of one or two sentences for the person.",
-                json!({ "summary": text, "failed": { "type": "boolean", "description": "You could not do the work. Say why in the summary." } }), &["summary"]),
+                }),
+                &["kind", "network", "title", "why", "draft"]
+            ),
+            tool(
+                "finish",
+                "Ends the run with a summary of one or two sentences for the person.",
+                json!({ "summary": text, "failed": { "type": "boolean", "description": "You could not do the work. Say why in the summary." } }),
+                &["summary"]
+            ),
         ]),
-        Job::Post { .. } => json!([
-            tool("open_page", "Opens the page to post on, in a new tab of the person's browser. Call it first.", json!({}), &[]),
+        Job::Fill { .. } => json!([
+            tool(
+                "start",
+                "Gives the text and the page, which is open in the person's browser. Call it first.",
+                json!({}),
+                &[]
+            ),
             tool("read_page", "Reads the page again, or more of it.", json!({ "find": find, "from": from }), &[]),
-            tool("click", "Clicks an element.", json!({ "element": element }), &["element"]),
-            tool("type", "Replaces the text of a field with the approved text. For a site with a title field, type its first line there and the rest in the body.",
-                json!({ "element": element, "text": { "type": "string", "description": "The approved text, or a part of it." } }), &["element", "text"]),
-            tool("press", "Presses a key.", json!({ "key": { "type": "string", "enum": KEYS } }), &["key"]),
-            tool("scroll", "Scrolls the page.", json!({ "to": { "type": "string", "enum": ["down", "up", "top", "bottom"] } }), &["to"]),
+            tool(
+                "click",
+                "Clicks an element, like the one that opens the reply field. It stops working after type.",
+                json!({ "element": element }),
+                &["element"]
+            ),
+            tool(
+                "type",
+                "Replaces the text of a field with the text. For a site with a title field, type its first line there and the rest in the body.",
+                json!({ "element": element, "text": { "type": "string", "description": "The text, or a part of it, unchanged." } }),
+                &["element", "text"]
+            ),
+            tool(
+                "press",
+                "Presses a key that moves. It stops working after type.",
+                json!({ "key": { "type": "string", "enum": KEYS } }),
+                &["key"]
+            ),
+            tool(
+                "scroll",
+                "Scrolls the page.",
+                json!({ "to": { "type": "string", "enum": ["down", "up", "top", "bottom"] } }),
+                &["to"]
+            ),
             tool("screenshot", "A picture of the page.", json!({}), &[]),
-            tool("finish", "Says how it ended. Leave error out only when you saw the text on the page after you sent it.",
-                json!({
-                    "url": { "type": "string", "description": "The address of the sent reply or post, when the page shows it." },
-                    "error": { "type": "string", "description": "What went wrong, for the person. Say if it may have been sent." },
-                }), &[]),
+            tool(
+                "ready",
+                "Ends the work: the whole text is in the field, and the person can look at it and send it.",
+                json!({ "element": { "type": "string", "description": "The button that sends the text. The person's Enter clicks it." } }),
+                &["element"]
+            ),
+            tool(
+                "give_up",
+                "Ends the work without the text on the page.",
+                json!({ "why": { "type": "string", "description": "What went wrong and what the person should do, in one or two short sentences." } }),
+                &["why"]
+            ),
         ]),
     }
 }
@@ -121,9 +177,13 @@ fn same_text(s: &str) -> String {
 }
 
 impl Server {
-    fn rove(&mut self, tool: &str, args: Value) -> Result<Value, String> {
+    fn rove(&mut self, tool: &str, mut args: Value) -> Result<Value, String> {
         if self.rove.is_none() {
             self.rove = Some(Rove::connect(&self.rove_command)?);
+        }
+        // Rove refuses null for a parameter that Claude left out.
+        if let Some(args) = args.as_object_mut() {
+            args.retain(|_, v| !v.is_null());
         }
         self.rove.as_mut().ok_or("No Rove.")?.call(tool, args)
     }
@@ -138,9 +198,9 @@ impl Server {
                 let run = run.clone();
                 self.look(name, args, &run)
             }
-            Job::Post { item, open, text } => {
-                let (item, open, text) = (item.clone(), open.clone(), text.clone());
-                self.post(name, args, &item, &open, &text)
+            Job::Fill { item, tab, open, text } => {
+                let (item, tab, open, text) = (item.clone(), *tab, open.clone(), text.clone());
+                self.fill(name, args, &item, tab, &open, &text)
             }
         }
     }
@@ -188,63 +248,65 @@ impl Server {
         }
     }
 
-    fn post(&mut self, name: &str, args: &Value, item: &str, open: &str, text: &str) -> Result<Value, String> {
-        if name == "finish" {
-            let mut body = json!({ "itemId": item });
-            for key in ["url", "error"] {
-                if let Some(v) = args[key].as_str().filter(|v| !v.trim().is_empty()) {
-                    body[key] = json!(v);
-                }
-            }
-            self.send("finish-posting", body)?;
-            self.close();
+    fn fill(
+        &mut self,
+        name: &str,
+        args: &Value,
+        item: &str,
+        tab: i64,
+        open: &str,
+        text: &str,
+    ) -> Result<Value, String> {
+        if name == "give_up" {
+            let why = args["why"].as_str().filter(|w| !w.trim().is_empty()).unwrap_or("Claude could not fill it in.");
+            self.send("return", json!({ "itemId": item, "error": why }))?;
             return Ok(plain("Saved."));
         }
-        if name == "open_page" {
-            if self.tab.is_some() {
-                return Err("The page is open already.".into());
+        if name != "start" && site(&self.at) != site(open) {
+            return Err(format!("The page went to another site: {}. Stop here and call give_up.", self.at));
+        }
+        let element = &args["element"];
+        let typed =
+            Err("The text is on the page, so only the person clicks now. Call ready with the button that sends it."
+                .into());
+        let (rove_tool, mut send) = match name {
+            "start" => ("snapshot", json!({})),
+            "read_page" => ("snapshot", json!({ "find": args["find"], "from": args["from"] })),
+            "scroll" => ("scroll", json!({ "to": args["to"] })),
+            "screenshot" => ("screenshot", json!({})),
+            "click" | "press" if self.typed => return typed,
+            "click" => ("click", json!({ "element": element })),
+            "press" if KEYS.contains(&args["key"].as_str().unwrap_or_default()) => {
+                ("press", json!({ "key": args["key"] }))
             }
-            let page = self.rove("open_tab", json!({ "url": open }))?;
-            let shown = page["text"].as_str().unwrap_or_default();
-            let (tab, url) = tab_and_url(shown);
-            self.tab = tab;
-            self.at = url.unwrap_or(open).to_string();
-            return Ok(plain(format!("The approved text:\n{text}\n\nThe page:\n{shown}")));
-        }
-        let tab = self.tab.ok_or("Call open_page first.")?;
-        if site(&self.at) != site(open) {
-            return Err(format!("The page went to another site: {}. Stop here and call finish with the error.", self.at));
-        }
-        let mut send = args.clone();
-        if !send.is_object() {
-            send = json!({});
-        }
-        send["tab"] = json!(tab);
-        let rove_tool = match name {
-            "read_page" => "snapshot",
-            "click" | "scroll" | "screenshot" => name,
-            "press" if KEYS.contains(&args["key"].as_str().unwrap_or_default()) => name,
             "press" => return Err(format!("Only these keys: {}.", KEYS.join(", "))),
             "type" => {
                 let part = same_text(args["text"].as_str().unwrap_or_default());
                 if part.is_empty() || !same_text(text).contains(&part) {
                     return Err("Only the approved text can be typed, unchanged.".into());
                 }
-                send = json!({ "tab": tab, "element": args["element"], "text": part });
-                name
+                self.typed = true;
+                ("type", json!({ "element": element, "text": part }))
             }
+            "ready" if !self.typed => return Err("The text is not on the page yet.".into()),
+            // It also fails for an element that is not there.
+            "ready" => ("snapshot", json!({ "element": element })),
             _ => return Err(format!("There is no tool {name}.")),
         };
+        send["tab"] = json!(tab);
         let page = self.rove(rove_tool, send)?;
-        if let (_, Some(url)) = tab_and_url(page["text"].as_str().unwrap_or_default()) {
+        let shown = page["text"].as_str().unwrap_or_default();
+        if let (_, Some(url)) = tab_and_url(shown) {
             self.at = url.to_string();
         }
-        Ok(page)
-    }
-
-    fn close(&mut self) {
-        if let Some(tab) = self.tab.take() {
-            let _ = self.rove("close_tab", json!({ "tab": tab }));
+        match name {
+            "start" => Ok(plain(format!("The text:\n{text}\n\nThe page:\n{shown}"))),
+            "ready" => {
+                let button = element.as_str().unwrap_or_default().to_string();
+                Ready { item: item.into(), tab, url: self.at.clone(), button }.hand_over()?;
+                Ok(plain("The person looks at it now. You are done."))
+            }
+            _ => Ok(page),
         }
     }
 
@@ -282,8 +344,8 @@ pub fn serve(job: &str) -> Result<(), String> {
         api: Api::new(&account),
         rove_command: login.rove.unwrap_or_default(),
         rove: None,
-        tab: None,
         at: String::new(),
+        typed: false,
     };
     let mut out = std::io::stdout();
     for line in std::io::stdin().lock().lines() {
@@ -295,7 +357,6 @@ pub fn serve(job: &str) -> Result<(), String> {
             break;
         }
     }
-    server.close();
     Ok(())
 }
 
@@ -322,21 +383,26 @@ mod tests {
         }
     }
 
-    fn poster() -> Server {
+    fn filler() -> Server {
         let account = Account { server: "http://127.0.0.1:1".into(), ..Account::default() };
         Server {
-            job: Job::Post { item: "i".into(), open: "https://x.com/a/status/1".into(), text: "I made it.\nIt is free.".into() },
+            job: Job::Fill {
+                item: "i".into(),
+                tab: 1,
+                open: "https://x.com/a/status/1".into(),
+                text: "I made it.\nIt is free.".into(),
+            },
             api: Api::new(&account),
             rove_command: vec!["/nonexistent".into()],
             rove: None,
-            tab: Some(1),
             at: "https://x.com/a/status/1".into(),
+            typed: false,
         }
     }
 
     #[test]
     fn types_only_the_approved_text() {
-        let mut s = poster();
+        let mut s = filler();
         let refused = |r: Result<Value, String>| r.unwrap_err().contains("approved text");
         assert!(refused(s.call("type", &json!({ "element": "e1", "text": "I made it. Buy now!" }))));
         assert!(refused(s.call("type", &json!({ "element": "e1", "text": " " }))));
@@ -344,12 +410,24 @@ mod tests {
         for text in ["I made it.\r\nIt is free.", "It is free."] {
             assert!(!refused(s.call("type", &json!({ "element": "e1", "text": text }))));
         }
-        assert!(s.call("press", &json!({ "key": "Control+a" })).unwrap_err().contains("Only these keys"));
+    }
+
+    #[test]
+    fn cannot_send_the_text() {
+        let mut s = filler();
+        for key in ["Enter", "Control+Enter", "a"] {
+            assert!(s.call("press", &json!({ "key": key })).unwrap_err().contains("Only these keys"));
+        }
+        assert!(s.call("ready", &json!({ "element": "e2" })).unwrap_err().contains("not on the page yet"));
+        let _ = s.call("type", &json!({ "element": "e1", "text": "I made it." }));
+        for (tool, args) in [("click", json!({ "element": "e2" })), ("press", json!({ "key": "Tab" }))] {
+            assert!(s.call(tool, &args).unwrap_err().contains("only the person clicks"));
+        }
     }
 
     #[test]
     fn stops_on_another_site() {
-        let mut s = poster();
+        let mut s = filler();
         s.at = "https://login.example/".into();
         assert!(s.call("click", &json!({ "element": "e1" })).unwrap_err().contains("another site"));
     }

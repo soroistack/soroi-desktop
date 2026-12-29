@@ -23,7 +23,7 @@ pub fn set(on: bool) -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     let body = format!(
-        "[Desktop Entry]\nType=Application\nName=Ads tray\nComment=Finds threads to answer and posts what you approve\nExec={} --tray\nIcon=soroi-ads\nTerminal=false\nX-GNOME-Autostart-enabled=true\n",
+        "[Desktop Entry]\nType=Application\nName=Ads tray\nComment=Finds threads to answer and fills in the replies you pick\nExec={} --tray\nIcon=soroi-ads\nTerminal=false\nX-GNOME-Autostart-enabled=true\n",
         exe.display()
     );
     std::fs::write(&p, body).map_err(|e| e.to_string())

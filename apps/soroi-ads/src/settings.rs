@@ -20,7 +20,13 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { theme: Choice::System, crash_reports: true, work: true, login: String::new(), server: DEFAULT_SERVER.to_string() }
+        Settings {
+            theme: Choice::System,
+            crash_reports: true,
+            work: true,
+            login: String::new(),
+            server: DEFAULT_SERVER.to_string(),
+        }
     }
 }
 
@@ -84,8 +90,7 @@ mod tests {
 
     #[test]
     fn settings_round_trip() {
-        let s =
-            Settings {
+        let s = Settings {
             theme: Choice::System,
             crash_reports: false,
             work: false,

@@ -44,7 +44,7 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Sheets](apps/soroi-sheets)     | Spreadsheets on this computer: tabs, formulas, CSV, Soroi sync    |
 | [Docs](apps/soroi-docs)         | Documents on real pages: .docx and PDF in and out, Soroi sync     |
 | [PDF](apps/soroi-pdf)           | PDFs: read, mark up, fill in forms, rearrange pages, Soroi sync   |
-| [Ads](apps/soroi-ads)           | Replies to social threads: Claude drafts, you approve (Linux)     |
+| [Ads](apps/soroi-ads)           | Replies to social threads: Claude drafts, Enter posts (Linux)     |
 | [Time](apps/soroi-time)         | A timer for your hours in the tray or menu bar, Soroi Time sync   |
 | [Photos](apps/soroi-photos)     | Backs up photo folders to Soroi Photos from the tray, upload only |
 | [Chat](apps/soroi-chat)         | Channels and direct messages of your Soroi workspace, live        |
