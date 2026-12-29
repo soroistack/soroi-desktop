@@ -6,7 +6,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 
 use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
 
-use crate::diff::{self, Difference};
+use crate::diff;
 
 pub enum Picture {
     Loading,
@@ -69,7 +69,7 @@ fn open(file: &Path) -> Result<image::DynamicImage, String> {
     reader.map_err(|e| e.to_string())?.decode().map_err(|e| e.to_string())
 }
 
-pub fn compare(before: &Path, after: &Path) -> Result<Difference, String> {
+pub fn compare(before: &Path, after: &Path) -> Result<Vec<[f32; 4]>, String> {
     let (a, b) = (open(before)?.into_rgba8(), open(after)?.into_rgba8());
     let size = |p: &image::RgbaImage| [p.width() as usize, p.height() as usize];
     Ok(diff::find((a.as_raw(), size(&a)), (b.as_raw(), size(&b))))

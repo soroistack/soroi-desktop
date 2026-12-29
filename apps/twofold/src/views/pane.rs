@@ -7,7 +7,6 @@ use eframe::egui::{
 use eframe::egui_glow::CallbackFn;
 
 use crate::app::{App, Placed, Status, side_color};
-use crate::diff::Difference;
 use crate::pages;
 use crate::pictures::Picture;
 use crate::review::{Login, Mark, Shows, Side, View};
@@ -161,13 +160,12 @@ fn window(ui: &mut Ui, t: &Theme, app: &mut App, side: Side, placed: Placed, mar
     let half = &app.halves[side as usize];
     let (desk, canvas, size) = (half.desk.clone(), half.canvas.clone(), placed.size);
     let covered = *status == Status::Loading;
-    let callback = CallbackFn::new(move |info, painter| {
+    let callback = CallbackFn::new(move |_, painter| {
         let quads = desk.quads();
         if let Ok(mut canvas) = canvas.lock() {
-            let view = info.viewport_in_pixels();
             // A page that still loads jumps around, so it stays under the spinner until its change is in view.
             let quads = if covered { Vec::new() } else { quads };
-            canvas.draw(painter.gl(), quads, (size.0 as f32, size.1 as f32), [view.width_px, view.height_px]);
+            canvas.draw(painter.gl(), quads, (size.0 as f32, size.1 as f32));
         }
         desk.drawn();
     });
@@ -215,7 +213,7 @@ fn picture(ui: &mut Ui, t: &Theme, app: &mut App, side: Side, body: Rect, file: 
     }
 }
 
-/// The marked places, and the ones that Twofold found itself.
+/// The marked places, and what differs between two pictures without one.
 fn boxes(p: &Painter, t: &Theme, app: &App, side: Side, whole: Rect, marks: &[Mark], place: impl Fn([f32; 4]) -> Rect) {
     let color = side_color(t, side);
     let named = marks.iter().any(|m| matches!(m, Mark::Area { label, .. } if !label.is_empty()));
@@ -233,7 +231,7 @@ fn boxes(p: &Painter, t: &Theme, app: &App, side: Side, whole: Rect, marks: &[Ma
         first = false;
         outline(p, t, color, place(*area), whole, label);
     }
-    if let Some(Difference::Parts(parts)) = app.found.get(&app.at) {
+    if let Some(parts) = app.found.get(&app.at) {
         for [x, y, w, h] in parts {
             let at = whole.min + vec2(*x, *y) * whole.size();
             outline(p, t, color, Rect::from_min_size(at, vec2(*w, *h) * whole.size()), whole, "");

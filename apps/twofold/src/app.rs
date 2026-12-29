@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -7,7 +8,6 @@ use eframe::egui::{self, Color32, Pos2, Rect, Ui, pos2, vec2};
 use eframe::glow;
 
 use crate::desk::Desk;
-use crate::diff::{self, Difference};
 use crate::gl::{Canvas, Gpu};
 use crate::notes::{self, Notes, Recent, Verdict};
 use crate::pages::{Event, Pages, Style, View as PageView};
@@ -122,9 +122,9 @@ pub struct App {
     pub list_open: bool,
     /// The text of an open note.
     pub note: Option<String>,
-    pub found: HashMap<usize, Difference>,
-    comparing: Option<(usize, Receiver<Result<Difference, String>>)>,
-    pub want_compare: bool,
+    /// What differs between two pictures without a marked place, as parts of the picture from 0 to 1.
+    pub found: HashMap<usize, Vec<[f32; 4]>>,
+    comparing: Option<(usize, Receiver<Vec<[f32; 4]>>)>,
     toast: Option<(String, Instant)>,
     /// Input for the focused pane that egui must not see.
     pub queue: Vec<egui::Event>,
@@ -179,7 +179,6 @@ impl App {
             note: None,
             found: HashMap::new(),
             comparing: None,
-            want_compare: false,
             toast: None,
             queue: Vec::new(),
             recent: notes::recent(),
@@ -227,7 +226,7 @@ impl App {
         self.at = change;
         self.came = Instant::now();
         self.zoom = Zoom::default();
-        (self.want_compare, self.note) = (false, None);
+        self.note = None;
         self.leave_pane();
     }
 
@@ -435,85 +434,40 @@ impl App {
             let quiet = half.shown.is_none_or(|p| half.desk.quiet(p.slot).is_some_and(|q| q >= QUIET));
             status != Status::Loading && (quiet || matches!(status, Status::Broken(_) | Status::Absent))
         });
-        quiet && self.comparing.is_none() && (self.found.contains_key(&self.at) || !self.compares_alone())
+        quiet && self.comparing.is_none() && (self.found.contains_key(&self.at) || self.unmarked_pictures().is_none())
     }
 
-    /// Without a marked place, Twofold looks for the difference itself.
-    fn compares_alone(&self) -> bool {
-        let views = Side::BOTH.map(|side| self.view_of(self.at, side));
-        let [Some(before), Some(after)] = views else { return false };
-        let same_kind = matches!(
-            (&before.shows, &after.shows),
-            (Shows::Picture(_), Shows::Picture(_))
-                | (Shows::Page(_) | Shows::Program(_), Shows::Page(_) | Shows::Program(_))
-        );
-        same_kind && before.marks.is_empty() && after.marks.is_empty()
+    fn unmarked_pictures(&self) -> Option<[PathBuf; 2]> {
+        let [Some(before), Some(after)] = Side::BOTH.map(|side| self.view_of(self.at, side)) else { return None };
+        match (&before.shows, &after.shows) {
+            (Shows::Picture(a), Shows::Picture(b)) if before.marks.is_empty() && after.marks.is_empty() => {
+                Some([a.clone(), b.clone()])
+            }
+            _ => None,
+        }
     }
 
+    /// Marks what differs between two pictures when the review does not say it.
     fn compare(&mut self, ctx: &egui::Context) {
         if let Some((change, receive)) = &self.comparing {
-            if let Ok(result) = receive.try_recv() {
-                let change = *change;
+            if let Ok(parts) = receive.try_recv() {
+                self.found.insert(*change, parts);
                 self.comparing = None;
-                match result {
-                    Ok(difference) => {
-                        if self.want_compare {
-                            self.say(match &difference {
-                                Difference::None => "Both sides look the same.",
-                                Difference::Parts(_) => "These parts differ.",
-                                Difference::Everything => "Almost everything differs.",
-                            });
-                        }
-                        self.found.insert(change, difference);
-                    }
-                    Err(e) => self.say(e),
-                }
-                self.want_compare = false;
             }
             return;
         }
-        if !self.want_compare && (self.found.contains_key(&self.at) || !self.compares_alone()) {
+        if self.found.contains_key(&self.at) {
             return;
         }
-        let views = Side::BOTH.map(|side| self.view_of(self.at, side).map(|v| v.shows.clone()));
+        let Some([before, after]) = self.unmarked_pictures() else { return };
         let (send, receive) = mpsc::channel();
         let ctx = ctx.clone();
-        if let [Some(Shows::Picture(before)), Some(Shows::Picture(after))] = views {
-            std::thread::spawn(move || {
-                let _ = send.send(pictures::compare(&before, &after));
-                ctx.request_repaint();
-            });
-            self.comparing = Some((self.at, receive));
-            return;
-        }
-        if self.flip.is_some() || self.halves.iter().any(|h| h.shown.is_none()) {
-            self.want_compare = false;
-            return;
-        }
-        if let [Some(a), Some(b)] = self.halves.each_ref().map(|h| h.canvas.lock().ok().and_then(|mut c| c.shot.take()))
-        {
-            std::thread::spawn(move || {
-                let _ = send.send(Ok(diff::find((&a.rgba, a.size), (&b.rgba, b.size))));
-                ctx.request_repaint();
-            });
-            self.comparing = Some((self.at, receive));
-            return;
-        }
-        let quiet = |h: &Half| h.shown.and_then(|p| h.desk.quiet(p.slot));
-        let wait =
-            self.halves.iter().map(|h| quiet(h).map_or(QUIET, |q| QUIET.saturating_sub(q))).max().unwrap_or_default();
-        let ready =
-            Side::BOTH.into_iter().all(|side| matches!(self.status(&ctx, side), Status::Ready | Status::Doubt(_)));
-        if ready && (self.want_compare || wait.is_zero()) {
-            for half in &self.halves {
-                if let Ok(mut canvas) = half.canvas.lock() {
-                    canvas.wants_shot = true;
-                }
-            }
+        std::thread::spawn(move || {
+            // The pane says what is wrong with a picture that does not open.
+            let _ = send.send(pictures::compare(&before, &after).unwrap_or_default());
             ctx.request_repaint();
-        } else {
-            ctx.request_repaint_after(wait.max(Duration::from_millis(50)));
-        }
+        });
+        self.comparing = Some((self.at, receive));
     }
 
     fn poll(&mut self, ctx: &egui::Context) {

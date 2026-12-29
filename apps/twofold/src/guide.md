@@ -69,7 +69,7 @@ A path starts at the folder of the review, or at `~`.
 | `note` | Only inside `before` or `after`: words on that pane |
 
 A side can hold any of these fields itself, and then it wins over the item. Without a selector or a region, Twofold marks
-the differences between two pictures by itself. In pages and programs the person presses X for that.
+the differences between two pictures by itself. On a page or in a program nothing is marked then.
 
 ## Pages behind a login
 

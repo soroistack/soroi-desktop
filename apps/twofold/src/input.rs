@@ -92,9 +92,6 @@ impl App {
         if press(Key::D) {
             self.design = !self.design;
         }
-        if press(Key::X) {
-            self.want_compare = true;
-        }
         if press(Key::W) {
             self.next_width();
         }
@@ -116,8 +113,6 @@ impl App {
         let at = WIDTHS.iter().position(|w| *w == self.settings.width).unwrap_or(0);
         self.settings.width = WIDTHS[(at + 1) % WIDTHS.len()];
         self.settings.save();
-        // Boxes that were found in the old size are in the wrong place now.
-        self.found.clear();
     }
 
     pub fn open_note(&mut self) {

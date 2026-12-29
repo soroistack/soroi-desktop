@@ -13,7 +13,6 @@ enum Act {
     Scroll,
     Both,
     Width,
-    Differences,
     Design,
     Reload,
     Copy,
@@ -24,7 +23,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, r: Rect) {
     let has = |wanted: fn(&Shows) -> bool| {
         Side::BOTH.into_iter().any(|s| app.view_of(app.at, s).is_some_and(|v| wanted(&v.shows)))
     };
-    let (page, picture) = (has(|s| matches!(s, Shows::Page(_))), has(|s| matches!(s, Shows::Picture(_))));
+    let page = has(|s| matches!(s, Shows::Page(_)));
     let live = page || has(|s| matches!(s, Shows::Program(_)));
     let one_width = app.change().and_then(|c| c.width);
     let width = one_width.or(app.settings.width).map_or("Pane width".into(), |w| format!("{w} px wide"));
@@ -39,7 +38,6 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, r: Rect) {
         (page, Act::Scroll, "S", "Scroll together".into(), app.settings.scroll_together),
         (live, Act::Both, "M", "Act on both".into(), app.on_both()),
         (page && one_width.is_none(), Act::Width, "W", width, false),
-        (live || picture, Act::Differences, "X", "Find differences".into(), false),
         (design, Act::Design, "D", "Design".into(), app.design),
         (true, Act::Reload, "R", "Reload".into(), false),
     ];
@@ -62,7 +60,6 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, r: Rect) {
         }
         Some(Act::Both) => app.both = Some(!app.on_both()),
         Some(Act::Width) => app.next_width(),
-        Some(Act::Differences) => app.want_compare = true,
         Some(Act::Design) => app.design = !app.design,
         Some(Act::Reload) => app.reload(),
         Some(Act::Copy) => app.copy_notes(&ui.ctx().clone()),

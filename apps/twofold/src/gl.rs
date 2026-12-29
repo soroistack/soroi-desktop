@@ -152,13 +152,6 @@ unsafe fn new_texture(gl: &glow::Context) -> Option<glow::Texture> {
     }
 }
 
-/// A picture of what a pane shows.
-#[derive(Clone)]
-pub struct Shot {
-    pub size: [usize; 2],
-    pub rgba: Vec<u8>,
-}
-
 /// Draws one pane.
 #[derive(Default)]
 pub struct Canvas {
@@ -168,9 +161,6 @@ pub struct Canvas {
     copied: HashMap<u32, (glow::Texture, u64)>,
     /// The apps get these pictures back when the next ones are on the screen.
     held: Vec<Quad>,
-    /// Set this to get a `shot` with the next frame.
-    pub wants_shot: bool,
-    pub shot: Option<Shot>,
 }
 
 const VERTEX: &str = "
@@ -199,14 +189,9 @@ impl Canvas {
     }
 
     /// Draws the quads of a window with this size over the whole viewport. egui calls it with its own OpenGL context.
-    pub fn draw(&mut self, gl: &glow::Context, quads: Vec<Quad>, size: (f32, f32), pixels: [i32; 2]) {
+    pub fn draw(&mut self, gl: &glow::Context, quads: Vec<Quad>, size: (f32, f32)) {
         // SAFETY: this runs on the thread of the window, while egui paints, and egui sets its state again after it.
-        unsafe {
-            self.draw_quads(gl, &quads, size);
-            if std::mem::take(&mut self.wants_shot) {
-                self.shot = self.take_shot(gl, &quads, size, pixels);
-            }
-        }
+        unsafe { self.draw_quads(gl, &quads, size) };
         self.held = quads;
         self.shared.retain(|buffer, texture| {
             let keep = !buffer.is_gone();
@@ -266,59 +251,20 @@ impl Canvas {
                     if *version != pixels.version {
                         *version = pixels.version;
                         gl.bind_texture(glow::TEXTURE_2D, Some(*texture));
-                        upload(gl, pixels.size.0, pixels.size.1, Some(&pixels.rgba));
+                        upload(gl, pixels.size.0, pixels.size.1, &pixels.rgba);
                     }
                     Some(*texture)
                 }
             }
         }
     }
-
-    unsafe fn take_shot(
-        &mut self,
-        gl: &glow::Context,
-        quads: &[Quad],
-        size: (f32, f32),
-        [w, h]: [i32; 2],
-    ) -> Option<Shot> {
-        // SAFETY: `draw` has the OpenGL context. The buffer has room for every pixel.
-        unsafe {
-            let texture = new_texture(gl)?;
-            upload(gl, w, h, None);
-            let frame = gl.create_framebuffer().ok()?;
-            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(frame));
-            gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(texture), 0);
-            gl.disable(glow::SCISSOR_TEST);
-            gl.viewport(0, 0, w, h);
-            gl.clear_color(0.0, 0.0, 0.0, 1.0);
-            gl.clear(glow::COLOR_BUFFER_BIT);
-            self.draw_quads(gl, quads, size);
-            let row = w as usize * 4;
-            let mut upside_down = vec![0; row * h as usize];
-            gl.pixel_store_i32(glow::PACK_ALIGNMENT, 1);
-            gl.read_pixels(
-                0,
-                0,
-                w,
-                h,
-                glow::RGBA,
-                glow::UNSIGNED_BYTE,
-                glow::PixelPackData::Slice(Some(&mut upside_down)),
-            );
-            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
-            gl.delete_framebuffer(frame);
-            gl.delete_texture(texture);
-            let rgba = upside_down.chunks_exact(row).rev().flatten().copied().collect();
-            Some(Shot { size: [w as usize, h as usize], rgba })
-        }
-    }
 }
 
-unsafe fn upload(gl: &glow::Context, w: i32, h: i32, rgba: Option<&[u8]>) {
+unsafe fn upload(gl: &glow::Context, w: i32, h: i32, rgba: &[u8]) {
     // SAFETY: the caller bound the texture, and a picture has four bytes for each pixel.
     unsafe {
         gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
-        let data = glow::PixelUnpackData::Slice(rgba);
+        let data = glow::PixelUnpackData::Slice(Some(rgba));
         gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::RGBA8 as i32, w, h, 0, glow::RGBA, glow::UNSIGNED_BYTE, data);
     }
 }

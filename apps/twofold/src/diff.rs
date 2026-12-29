@@ -8,17 +8,9 @@ const SAME: u8 = 20;
 const REACH: usize = 3;
 const MOST: usize = 24;
 
-#[derive(Debug, PartialEq)]
-pub enum Difference {
-    None,
-    /// Left, top, width and height, as parts of the picture from 0 to 1.
-    Parts(Vec<[f32; 4]>),
-    /// Boxes would only cover the picture.
-    Everything,
-}
-
-/// The pictures have four bytes for each pixel. With different sizes, only the part that both have is compared.
-pub fn find(a: (&[u8], [usize; 2]), b: (&[u8], [usize; 2])) -> Difference {
+/// Left, top, width and height of each part, from 0 to 1. Empty when almost everything differs, because boxes would only
+/// cover the picture. The pictures have four bytes for each pixel, and only the part that both have is compared.
+pub fn find(a: (&[u8], [usize; 2]), b: (&[u8], [usize; 2])) -> Vec<[f32; 4]> {
     let (width, height) = (a.1[0].min(b.1[0]), a.1[1].min(b.1[1]));
     let (columns, rows) = (width.div_ceil(CELL), height.div_ceil(CELL));
     let mut cells = vec![false; columns * rows];
@@ -33,11 +25,8 @@ pub fn find(a: (&[u8], [usize; 2]), b: (&[u8], [usize; 2])) -> Difference {
         }
     }
     let changed = cells.iter().filter(|c| **c).count();
-    if changed == 0 {
-        return Difference::None;
-    }
     if changed * 10 > cells.len() * 6 {
-        return Difference::Everything;
+        return Vec::new();
     }
     let mut parts = groups(&mut cells, columns, rows);
     parts.sort_by_key(|[x0, y0, x1, y1]| std::cmp::Reverse((x1 - x0) * (y1 - y0)));
@@ -48,7 +37,7 @@ pub fn find(a: (&[u8], [usize; 2]), b: (&[u8], [usize; 2])) -> Difference {
         let (w, h) = (width as f32, height as f32);
         [left / w, top / h, (right - left) / w, (bottom - top) / h]
     };
-    Difference::Parts(parts.into_iter().map(part).collect())
+    parts.into_iter().map(part).collect()
 }
 
 /// The frames around cells that are close to each other, in cells.
@@ -107,23 +96,22 @@ mod tests {
         rgba
     }
 
-    fn compare(a: &[[usize; 4]], b: &[[usize; 4]]) -> Difference {
+    fn compare(a: &[[usize; 4]], b: &[[usize; 4]]) -> Vec<[f32; 4]> {
         find((&picture(a), SIZE), (&picture(b), SIZE))
     }
 
     #[test]
     fn two_far_changes_are_two_parts_and_close_ones_are_one() {
-        assert_eq!(compare(&[[8, 8, 16, 16]], &[[8, 8, 16, 16]]), Difference::None);
-        let Difference::Parts(parts) = compare(&[], &[[8, 8, 16, 16], [304, 104, 40, 16]]) else { panic!() };
-        assert_eq!(parts, [[0.76, 0.52, 0.1, 0.08], [0.02, 0.04, 0.04, 0.08]]);
-        let Difference::Parts(parts) = compare(&[], &[[8, 8, 16, 16], [32, 8, 16, 16]]) else { panic!() };
-        assert_eq!(parts, [[0.02, 0.04, 0.1, 0.08]]);
-        assert_eq!(compare(&[], &[[0, 0, 400, 180]]), Difference::Everything);
+        assert!(compare(&[[8, 8, 16, 16]], &[[8, 8, 16, 16]]).is_empty());
+        let two = compare(&[], &[[8, 8, 16, 16], [304, 104, 40, 16]]);
+        assert_eq!(two, [[0.76, 0.52, 0.1, 0.08], [0.02, 0.04, 0.04, 0.08]]);
+        assert_eq!(compare(&[], &[[8, 8, 16, 16], [32, 8, 16, 16]]), [[0.02, 0.04, 0.1, 0.08]]);
+        assert!(compare(&[], &[[0, 0, 400, 180]]).is_empty());
     }
 
     #[test]
     fn pictures_with_other_sizes_are_compared_where_both_exist() {
         let small = vec![255; 100 * 50 * 4];
-        assert_eq!(find((&small, [100, 50]), (&picture(&[[200, 8, 16, 16]]), SIZE)), Difference::None);
+        assert!(find((&small, [100, 50]), (&picture(&[[200, 8, 16, 16]]), SIZE)).is_empty());
     }
 }

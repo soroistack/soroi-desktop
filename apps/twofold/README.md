@@ -9,8 +9,7 @@ the changes with the arrow keys, and say of each one if it is good.
   Click, type and play.
 - **Both at once**: a scroll moves both pages. "Act on both" sends each key and click to both sides, so two versions of a
   game play the same moves.
-- **What changed is marked**: the agent names the part. Without a name, Twofold finds the differences between two pictures
-  itself, and X does it for pages and programs.
+- **What changed is marked**: the agent names the part. Between two pictures, Twofold finds it when the agent does not.
 - **One place, two versions**: Space flips between them in one pane, so a small shift jumps out.
 - **Your answer goes back**: G is "looks good", C is a note on what needs work. The agent reads them, or Y copies them.
 - **Any width**: W lays the pages out as a phone, a tablet or a desktop.
@@ -52,7 +51,6 @@ pictures, and `--notes` prints your answers.
 | `H` | Highlights on and off |
 | `S` `M` | Scroll together, act on both |
 | `W` | Width of the pages |
-| `X` | Find the differences |
 | `D` | The design in place of the old version |
 | `R` `L` | Reload, list of changes |
 
