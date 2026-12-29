@@ -76,6 +76,7 @@ fn answer(path: &str) -> Value {
         ["ready"] => browser::open_pages(),
         ["connect", app] => browser::connect_app(if app == "claude" { "Claude Code" } else { "Other app" }),
         ["disconnect", key] => browser::disconnect_app(key),
+        ["set", "pictures", key, on] => apps::let_add_pictures(key, on == "true"),
         ["set", "vertical_tabs", on] => browser::set_preference("vertical_tabs.enabled", &json!(on == "true")),
         ["set", "search", name] => search::choose(name),
         ["settings"] => browser::open_tab("rove://settings", false),
@@ -84,7 +85,8 @@ fn answer(path: &str) -> Value {
         _ => {}
     }
     let apps = apps::list().into_iter();
-    let apps = apps.map(|app| json!({ "key": app.key, "name": app.name, "connected": app.connected }));
+    let apps = apps
+        .map(|app| json!({ "key": app.key, "name": app.name, "connected": app.connected, "pictures": app.pictures }));
     json!({
         "apps": apps.collect::<Vec<_>>(),
         "mcp": browser::mcp_command(),

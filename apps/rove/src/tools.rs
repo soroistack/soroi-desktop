@@ -32,6 +32,9 @@ const START_TIME: Duration = Duration::from_secs(5);
 /// AI models make bigger pictures smaller anyway.
 const PICTURE_WIDTH: f64 = 1280.0;
 
+/// About 9 MB as base64.
+const UPLOAD_SIZE: usize = 12_000_000;
+
 const NOT_FOR_AI: &str = "This tab shows a page of the browser or a local file. AI apps cannot use it.";
 
 type Answer = Result<String, String>;
@@ -107,6 +110,22 @@ pub fn list() -> Value {
                 "tab": tab,
             }),
             &["element", "text"]
+        ),
+        tool(
+            "add_picture",
+            "Adds a picture to the page, for a post or a profile. The person allows it per app in rove://settings. \
+             Gives what changed on the page.",
+            false,
+            json!({
+                "data": { "type": "string", "description": "The PNG or JPEG file as base64." },
+                "element": {
+                    "type": "string",
+                    "description": "A file field, or a text field that takes pasted pictures. Without it, the picture \
+                                    field of the open window or page.",
+                },
+                "tab": tab,
+            }),
+            &["data"]
         ),
         tool(
             "scroll",
@@ -244,6 +263,14 @@ pub fn call(name: &str, args: &Value) -> Answer {
             let hands = pick(args)?;
             act(&hands, || gesture(&hands, &format!("rove.type({element}, {text}, {submit})")))
         }
+        "add_picture" => {
+            let data = args["data"].as_str().unwrap_or_default();
+            let kind = picture_kind(data)?;
+            let hands = pick(args)?;
+            act(&hands, || {
+                gesture(&hands, &format!("rove.addPicture({}, {}, {})", args["element"], json!(data), json!(kind)))
+            })
+        }
         "scroll" => {
             let hands = pick(args)?;
             let _awake = Awake::on(hands.0)?;
@@ -308,6 +335,20 @@ pub fn call(name: &str, args: &Value) -> Answer {
             Ok(if shown.is_empty() { "No requests.".into() } else { shown.join("\n") })
         }
         _ => Err(format!("There is no tool {name}.")),
+    }
+}
+
+/// PNG and JPEG files start the same way, also as base64.
+fn picture_kind(data: &str) -> Result<&'static str, String> {
+    if data.len() > UPLOAD_SIZE {
+        return Err("The picture is too big.".into());
+    }
+    if data.starts_with("iVBORw0KGgo") {
+        Ok("image/png")
+    } else if data.starts_with("/9j/") {
+        Ok("image/jpeg")
+    } else {
+        Err("data has to be a PNG or JPEG file as base64.".into())
     }
 }
 

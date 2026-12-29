@@ -452,6 +452,18 @@
 
   const describe = (el) => `${role(el)} "${cut(name(el), 40)}"`;
 
+  // A site can keep one field per window, and the open window comes last.
+  function pictureField() {
+    const fields = [...elements(document)].filter(
+      (el) => el.tagName === "INPUT" && el.type === "file" && !el.disabled && (!el.accept || /image|\.(png|jpe?g)/i.test(el.accept)),
+    );
+    const field = fields.findLast((el) => el.closest("dialog,[role=dialog]")) ?? fields.at(-1);
+    if (field) return field;
+    const focused = document.activeElement;
+    if (focused?.isContentEditable || focused?.tagName === "TEXTAREA") return focused;
+    throw new Error("The page has no field for a picture now. First open the window or menu that adds one.");
+  }
+
   globalThis.rove = {
     scrub,
 
@@ -562,6 +574,26 @@
       el.dispatchEvent(new MouseEvent("mouseup", init));
       el.click();
       return `Clicked ${text}.${covered ? " Another element covers it, so a person could not click it." : ""}`;
+    },
+
+    async addPicture(ref, data, type) {
+      const el = ref ? find(ref) : pictureField();
+      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+      const files = new DataTransfer();
+      files.items.add(new File([bytes], type === "image/png" ? "picture.png" : "picture.jpg", { type }));
+      remember();
+      await show("Adding a picture");
+      if (el.type === "file") {
+        el.files = files.files;
+        el.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+        return "Added the picture.";
+      }
+      // Some editors have no file field and take a pasted picture.
+      el.focus();
+      const paste = new ClipboardEvent("paste", { clipboardData: files, bubbles: true, cancelable: true, composed: true });
+      if (el.dispatchEvent(paste)) throw new Error(`${describe(el)} takes no picture.`);
+      return "Pasted the picture.";
     },
 
     async type(ref, value, submit) {
