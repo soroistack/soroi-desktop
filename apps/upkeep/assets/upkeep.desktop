@@ -7,5 +7,5 @@ Exec=upkeep
 Icon=upkeep
 Terminal=false
 Categories=System;PackageManager;
-Keywords=pacman;aur;yay;paru;apt;dpkg;update;upgrade;arch;debian;ubuntu;
+Keywords=pacman;aur;yay;paru;apt;dpkg;install;uninstall;update;upgrade;arch;debian;ubuntu;
 StartupWMClass=upkeep
