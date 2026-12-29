@@ -1881,6 +1881,24 @@
   ],
   "nib": [
     {
+      "version": "0.2.2",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Speed up the file search in Nib, select all with Ctrl+a in search fields and make the sidebar text larger"
+        },
+        {
+          "kind": "fix",
+          "text": "Keep the block cursor in Nib while keys for a jump are typed"
+        },
+        {
+          "kind": "new",
+          "text": "Add a close project command to Nib"
+        }
+      ]
+    },
+    {
       "version": "0.2.1",
       "date": "2026-12-29",
       "changes": []
