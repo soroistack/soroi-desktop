@@ -739,6 +739,7 @@ dependencies = [
  "resvg",
  "serde_json",
  "soroi-desktop-mac",
+ "soroi-desktop-popover",
  "soroi-desktop-report",
  "soroi-desktop-terminal",
  "soroi-desktop-theme",
@@ -1916,6 +1917,7 @@ dependencies = [
  "png",
  "rrule",
  "serde_json",
+ "soroi-desktop-popover",
  "soroi-desktop-report",
  "soroi-desktop-theme",
  "tray-icon",
@@ -7942,6 +7944,17 @@ name = "soroi-desktop-mac"
 version = "0.1.0"
 
 [[package]]
+name = "soroi-desktop-popover"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "raw-window-handle",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-scanner",
+]
+
+[[package]]
 name = "soroi-desktop-report"
 version = "0.1.0"
 dependencies = [
@@ -8165,6 +8178,7 @@ dependencies = [
  "libc",
  "png",
  "serde_json",
+ "soroi-desktop-popover",
  "soroi-desktop-report",
  "soroi-desktop-theme",
  "tray-icon",

@@ -125,6 +125,7 @@ scripts/install.sh uplink      # binary in ~/.local/bin, desktop file and icons
 ```
 apps/<app>/        one app: its code, assets, README and AUR/Debian/Homebrew packaging
 crates/keys/       soroi-desktop-keys: key combos and the binds in a Hyprland Lua config
+crates/popover/    soroi-desktop-popover: closes a popover on a click outside it
 crates/theme/      soroi-desktop-theme: palettes, fonts, motion and the GTK theme lookup
 scripts/           install, release and packaging scripts for every app
 site/              the Soroi Desktop landing page (TanStack Start, pre-rendered)

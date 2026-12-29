@@ -1,0 +1,17 @@
+[package]
+name = "soroi-desktop-popover"
+version = "0.1.0"
+description = "Closes the popovers of the Soroi Desktop apps on a click outside"
+publish = false
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+eframe.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+raw-window-handle = "0.6.2"
+wayland-backend = "0.3.17"
+wayland-client = { version = "0.31.15", features = ["system"] }
+wayland-scanner = "0.31.11"
