@@ -25,6 +25,8 @@ pub struct CmdLine {
     pub label: String,
     pub text: String,
     pub at: usize,
+    /// The whole text is selected.
+    pub all: bool,
     /// The operator that waits for this search.
     pub op: Option<(Cmd, Option<char>)>,
     then: Option<Then>,
@@ -153,6 +155,7 @@ impl Editor {
             label: label.into(),
             text: text.into(),
             at: text.len(),
+            all: false,
             op: None,
             then: None,
             from: (self.mode, self.cur(), self.win().top),
@@ -227,6 +230,10 @@ impl Editor {
             Input::Key(k) => k,
             Input::Text(t) => {
                 let t = t.replace(['\n', '\r'], " ");
+                if std::mem::take(&mut l.all) {
+                    l.text.clear();
+                    l.at = 0;
+                }
                 l.text.insert_str(l.at, &t);
                 l.at += t.len();
                 return self.command_changed();
@@ -246,8 +253,15 @@ impl Editor {
             }
             return self.command_changed();
         }
+        if replace_all(&mut l.all, &mut l.text, &mut l.at, k) {
+            return self.command_changed();
+        }
         let kind = l.kind;
         match k {
+            k if k.is_ctrl('a') => {
+                (l.all, l.at) = (!l.text.is_empty(), l.text.len());
+                return;
+            }
             Key::ESC => return self.command_cancel(),
             k if k.is_ctrl('c') => return self.command_cancel(),
             Key { code: Code::Enter, .. } => return self.command_accept(),
@@ -1613,6 +1627,21 @@ fn reg_count(args: &str) -> (Option<char>, Option<usize>) {
         }
     }
     (reg, count)
+}
+
+/// The next key after Ctrl+A: typing and deleting take the selected text away. True when that is all the key does.
+pub fn replace_all(all: &mut bool, text: &mut String, at: &mut usize, k: Key) -> bool {
+    if !std::mem::take(all) {
+        return false;
+    }
+    let delete = matches!(k.code, Code::Backspace | Code::Delete) || k.is_ctrl('h') || k.is_ctrl('w');
+    if delete || k.char().is_some() {
+        text.clear();
+    }
+    if text.is_empty() || k.code == Code::Left {
+        *at = 0;
+    }
+    delete
 }
 
 fn raw_key(c: char) -> Key {

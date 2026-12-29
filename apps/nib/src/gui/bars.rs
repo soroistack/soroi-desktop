@@ -105,7 +105,7 @@ impl App {
             let sign = if c.kind == '/' { "Find" } else { "Find back" };
             let x = label(p, pos2(x, y), sign, small.clone(), th.muted) + 8.0;
             let own = Rect::from_min_max(pos2(x, r.min.y), pos2(end, r.max.y));
-            return super::boxes::field(p, own, &c.text, c.at, "", font(W::Mono, 13.0), &th);
+            return super::boxes::field(p, own, &c.text, (!c.all).then_some(c.at), "", font(W::Mono, 13.0), &th);
         }
         if let Some((s, level)) = &self.ed.message {
             let c = match level {
@@ -215,6 +215,14 @@ impl App {
             ("Another project".into(), "<leader>sp"),
             ("All commands".into(), ":"),
         ];
+        let project = self.ed.has_project();
+        if !project {
+            rows = vec![
+                ("Open project".into(), "<leader>sp"),
+                ("Recent files".into(), "<leader>s."),
+                ("All commands".into(), ":"),
+            ];
+        }
         match self.ed.changed {
             0 => {}
             1 => rows.insert(0, ("Review 1 changed file".into(), "<leader>gv")),
@@ -223,11 +231,13 @@ impl App {
         let (w, step) = (360.0f32.min(a.width() - 40.0), 34.0);
         let top = (a.center().y - (rows.len() as f32 * step + 70.0) / 2.0).max(a.min.y + 20.0);
         let x = a.center().x - w / 2.0;
-        let name = self.ed.cwd.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let folder = self.ed.cwd.file_name().unwrap_or_default().to_string_lossy();
+        let name = if project { folder.into_owned() } else { "Nib".into() };
         let g = layout::cut(p, &name, W::Bold, 24.0, th.text, w);
         p.galley(pos2(x, top), g, th.text);
         let sub = match &self.ed.repo {
             Some(r) => r.head.clone(),
+            None if !project => "No project is open".into(),
             None => crate::settings::tilde(&self.ed.cwd),
         };
         let g = layout::cut(p, &sub, W::Regular, 13.0, th.subtle, w);

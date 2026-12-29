@@ -1,5 +1,6 @@
 //! The search windows: files, text, open files, symbols and choices.
 
+use std::cmp::Reverse;
 use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -10,9 +11,10 @@ use nucleo_matcher::pattern::{CaseMatching, Normalization, Pattern};
 use nucleo_matcher::{Config, Matcher, Utf32Str};
 
 use crate::buffer::{BufId, Buffer, Role};
+use crate::command::replace_all;
 use crate::editor::{Editor, Job, ListItem, Mode, Msg};
 use crate::key::{Code, Input, Key};
-use crate::syntax::{self, Kind as Lang, Syntax};
+use crate::syntax::{self, Syntax};
 use crate::text::{Pos, Text, next_col, pos, prev_col, word_at};
 
 #[derive(Clone, Debug, Default)]
@@ -44,7 +46,6 @@ enum Kind {
 pub struct Preview {
     path: PathBuf,
     pub text: Text,
-    pub kind: &'static Lang,
     pub syntax: Option<Syntax>,
     /// The line to show.
     pub line: Option<usize>,
@@ -55,8 +56,11 @@ pub struct Picker {
     pub title: String,
     pub query: String,
     pub at: usize,
+    /// The whole query is selected.
+    pub all: bool,
     pub items: Vec<Item>,
     pub hits: Vec<u32>,
+    ranks: Vec<Rank>,
     pub sel: usize,
     /// The first row that shows.
     pub top: usize,
@@ -70,9 +74,14 @@ pub struct Picker {
     kind: Kind,
     token: u64,
     pub preview: Option<Preview>,
+    /// The file that the preview shows or a thread reads for it.
+    asked: Option<PathBuf>,
     matcher: Matcher,
     wait: bool,
 }
+
+/// The score, the length of the text and the row. The best one comes first.
+type Rank = (Reverse<u32>, usize, u32);
 
 /// The rg that runs now. A new query stops it.
 static RUNNING: Mutex<Option<Child>> = Mutex::new(None);
@@ -115,27 +124,57 @@ impl Picker {
         out
     }
 
-    fn sift(&mut self) {
+    /// Finds the rows that fit the query. The rows before `from` keep their score.
+    fn sift(&mut self, from: usize) {
+        if from == 0 {
+            self.hits.clear();
+            self.ranks.clear();
+        }
         if self.query.is_empty() || matches!(self.kind, Kind::Grep(_)) {
-            self.hits = (0..self.items.len() as u32).collect();
+            self.hits.extend(from as u32..self.items.len() as u32);
         } else {
-            let p = self.pattern();
-            let mut chars = Vec::new();
-            let mut v: Vec<(u32, usize, u32)> = Vec::new();
-            for (i, it) in self.items.iter().enumerate() {
-                chars.clear();
-                if let Some(s) = p.score(Utf32Str::new(&it.text, &mut chars), &mut self.matcher) {
-                    v.push((s, it.text.len(), i as u32));
-                }
-            }
-            v.sort_unstable_by_key(|x| (std::cmp::Reverse(x.0), x.1, x.2));
-            self.hits = v.into_iter().map(|x| x.2).collect();
+            self.ranks.extend(self.rank(from));
+            // The parts are in order already, so this only joins them.
+            self.ranks.sort();
+            self.hits = self.ranks.iter().map(|r| r.2).collect();
         }
         self.sel = self.sel.min(self.hits.len().saturating_sub(1));
     }
 
+    /// Scores the rows after `from` on all cores.
+    fn rank(&self, from: usize) -> Vec<Rank> {
+        let (pattern, config) = (&self.pattern(), &self.matcher.config);
+        let items = &self.items[from..];
+        let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+        let size = items.len().div_ceil(cores).max(2000);
+        let part = |start: usize, items: &[Item]| {
+            let (mut matcher, mut chars) = (Matcher::new(config.clone()), Vec::new());
+            let mut v: Vec<Rank> = Vec::new();
+            for (i, it) in items.iter().enumerate() {
+                if let Some(s) = pattern.score(Utf32Str::new(&it.text, &mut chars), &mut matcher) {
+                    v.push((Reverse(s), it.text.len(), (start + i) as u32));
+                }
+            }
+            v.sort_unstable();
+            v
+        };
+        std::thread::scope(|s| {
+            let parts = items.chunks(size).enumerate();
+            let parts: Vec<_> = parts.map(|(n, c)| s.spawn(move || part(from + n * size, c))).collect();
+            parts.into_iter().flat_map(|t| t.join().unwrap_or_default()).collect()
+        })
+    }
+
     pub fn current(&self) -> Option<&Item> {
         self.hits.get(self.sel).map(|i| &self.items[*i as usize])
+    }
+
+    /// Shows the line of the selected row in the preview.
+    fn aim_preview(&mut self) {
+        let (path, line) = self.current().map_or((None, None), |i| (i.path.clone(), i.at.map(|a| a.line)));
+        if let Some(v) = self.preview.as_mut().filter(|v| Some(&v.path) == path.as_ref() && v.line != line) {
+            (v.line, v.top) = (line, line.map_or(0, |l| l.saturating_sub(12)));
+        }
     }
 
     pub fn has_preview(&self) -> bool {
@@ -154,8 +193,10 @@ impl Editor {
             title: title.into(),
             query: String::new(),
             at: 0,
+            all: false,
             items,
             hits: Vec::new(),
+            ranks: Vec::new(),
             sel: 0,
             top: 0,
             marked: BTreeSet::new(),
@@ -166,10 +207,11 @@ impl Editor {
             kind,
             token: self.complete_token,
             preview: None,
+            asked: None,
             matcher: Matcher::new(config),
             wait: false,
         };
-        p.sift();
+        p.sift(0);
         self.picker = Some(p);
         self.mode = Mode::Pick;
         self.float = None;
@@ -236,7 +278,7 @@ impl Editor {
                 self.open_picker("Lines in this file", Kind::Files, items);
                 if let Some(p) = &mut self.picker {
                     p.small = true;
-                    p.preview = None;
+                    (p.preview, p.asked) = (None, None);
                     let here = self.wins[&self.tabs[self.tab].focus].cur.line;
                     p.sel = p.items.iter().rposition(|i| i.at.is_some_and(|a| a.line <= here)).unwrap_or(0);
                 }
@@ -273,9 +315,12 @@ impl Editor {
                 self.pick_places("Diagnostics", items);
             }
             "resume" => match self.last_picker.take() {
-                Some(p) => {
+                Some(mut p) => {
+                    // The search can have closed before its preview was there.
+                    p.asked = p.preview.as_ref().map(|v| v.path.clone());
                     self.picker = Some(p);
                     self.mode = Mode::Pick;
+                    self.load_preview();
                 }
                 None => self.say("No search yet"),
             },
@@ -419,9 +464,10 @@ impl Editor {
         if std::mem::take(&mut p.old) {
             p.items.clear();
         }
+        let from = p.items.len();
         p.items.extend(items);
         p.loading = !done;
-        p.sift();
+        p.sift(from);
         self.dirty = true;
         self.load_preview();
     }
@@ -440,7 +486,7 @@ impl Editor {
                 if p.query.is_empty() {
                     stop_running();
                     p.items.clear();
-                    p.sift();
+                    p.sift(0);
                     return self.load_preview();
                 }
                 let mut c = Command::new("rg");
@@ -490,13 +536,13 @@ impl Editor {
                                 ..Item::default()
                             })
                             .collect();
-                        p.sift();
+                        p.sift(0);
                         ed.load_preview();
                     }
                 });
             }
             _ => {
-                p.sift();
+                p.sift(0);
                 self.load_preview();
             }
         }
@@ -511,6 +557,10 @@ impl Editor {
             Input::Key(k) => k,
             Input::Text(t) => {
                 let t = t.replace(['\n', '\r'], " ");
+                if std::mem::take(&mut p.all) {
+                    p.query.clear();
+                    p.at = 0;
+                }
                 p.query.insert_str(p.at, &t);
                 p.at += t.len();
                 return self.picker_changed();
@@ -525,6 +575,9 @@ impl Editor {
                 self.picker_changed();
             }
             return;
+        }
+        if replace_all(&mut p.all, &mut p.query, &mut p.at, k) {
+            return self.picker_changed();
         }
         let half = 10;
         match k {
@@ -558,7 +611,7 @@ impl Editor {
             k if k.alt && k.code == Code::Char('d') => {
                 if let Some((i, b)) = p.hits.get(p.sel).copied().and_then(|i| Some((i, p.items[i as usize].buf?))) {
                     p.items.remove(i as usize);
-                    p.sift();
+                    p.sift(0);
                     self.close_buffer(b, false);
                     self.load_preview();
                 }
@@ -575,7 +628,8 @@ impl Editor {
             k if k.is_ctrl('r') => p.wait = true,
             k if k.code == Code::Left => p.at = prev_col(&p.query, p.at),
             k if k.code == Code::Right => p.at = next_col(&p.query, p.at),
-            k if k.is_ctrl('a') || k.code == Code::Home => p.at = 0,
+            k if k.is_ctrl('a') => (p.all, p.at) = (!p.query.is_empty(), p.query.len()),
+            k if k.code == Code::Home => p.at = 0,
             k if k.is_ctrl('e') || k.code == Code::End => p.at = p.query.len(),
             k if k.is_ctrl('w') || (k.code == Code::Backspace && (k.ctrl || k.alt)) => {
                 let cut = p.query[..p.at].trim_end();
@@ -695,51 +749,43 @@ impl Editor {
         self.show_list(&title, items);
     }
 
-    /// Reads the file of the selected row.
+    /// Reads the file of the selected row on a thread. The preview before it stays until then.
     fn load_preview(&mut self) {
         let Some(p) = &mut self.picker else { return };
         if !p.has_preview() {
             return;
         }
         let Some(item) = p.current() else {
-            p.preview = None;
+            (p.preview, p.asked) = (None, None);
             return;
         };
         let Some(path) = item.path.clone() else { return };
-        let line = item.at.map(|a| a.line);
-        let top = line.map_or(0, |l| l.saturating_sub(12));
-        if let Some(v) = p.preview.as_mut().filter(|v| v.path == path) {
-            if v.line != line {
-                (v.line, v.top) = (line, top);
-            }
-            return;
+        if p.asked.as_ref() == Some(&path) {
+            return p.aim_preview();
         }
+        p.asked = Some(path.clone());
         let open = self.bufs.values().find(|b| b.is_file() && b.path.as_deref() == Some(&path)).map(|b| b.text.clone());
-        let text = open.unwrap_or_else(|| read_some(&path));
-        let kind = syntax::detect(Some(&path), text.line(0));
-        let mut syntax = None;
-        if let Some(g) = kind.grammar {
-            if syntax::ready(g).is_some() {
-                syntax = Syntax::new(kind, &text);
-            } else {
-                let token = p.token;
-                self.spawn(move || {
+        self.spawn(move || {
+            let text = open.unwrap_or_else(|| read_some(&path));
+            let kind = syntax::detect(Some(&path), text.line(0));
+            let mut syntax = None;
+            if !text.has_long_lines() {
+                for g in syntax::needed(kind) {
                     syntax::load(g);
-                    Box::new(move |ed| {
-                        if let Some(v) =
-                            ed.picker.as_mut().filter(|p| p.token == token).and_then(|p| p.preview.as_mut())
-                            && v.kind.grammar == Some(g)
-                        {
-                            v.syntax = Syntax::new(v.kind, &v.text);
-                            ed.dirty = true;
-                        }
-                    })
-                });
+                }
+                syntax = Syntax::new(kind, &text);
+                // Code inside the file, as in Markdown, loads its own grammar here and not while Nib draws.
+                if let Some(s) = &mut syntax {
+                    s.rows(&text, 0, 0..text.len().min(100));
+                }
             }
-        }
-        if let Some(p) = &mut self.picker {
-            p.preview = Some(Preview { path, text, kind, syntax, line, top });
-        }
+            Box::new(move |ed| {
+                if let Some(p) = ed.picker.as_mut().filter(|p| p.asked.as_ref() == Some(&path)) {
+                    p.preview = Some(Preview { path, text, syntax, line: None, top: 0 });
+                    p.aim_preview();
+                }
+            })
+        });
     }
 }
 
@@ -781,3 +827,33 @@ const PICKERS: [&str; 15] = [
     "config",
     "dotfiles",
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::editor::Tx;
+    use crate::key::parse_keys;
+
+    #[test]
+    fn select_all_replaces_the_query_and_late_rows_take_their_place() {
+        let (to, _rx) = std::sync::mpsc::channel();
+        let tx = Tx { to, window: Default::default() };
+        let mut ed = Editor::new((60, 20), Default::default(), std::env::temp_dir(), tx);
+        let row = |s: &&str| Item { text: s.to_string(), ..Item::default() };
+        let shown = |ed: &Editor| {
+            let p = ed.picker.as_ref().unwrap();
+            p.hits.iter().map(|i| p.items[*i as usize].text.clone()).collect::<Vec<_>>().join(" ")
+        };
+        let press = |ed: &mut Editor, keys: &str| parse_keys(keys).into_iter().for_each(|k| ed.key(k));
+        ed.choose("Pick", ["beta", "a-l-p", "alpine"].iter().map(row).collect(), |_, _| {});
+        press(&mut ed, "beta<C-a>alp");
+        assert_eq!(shown(&ed), "alpine a-l-p");
+        let token = ed.picker.as_ref().unwrap().token;
+        ed.picker_add(token, ["gamma", "alp"].iter().map(row).collect(), true);
+        assert_eq!(shown(&ed), "alp alpine a-l-p");
+        press(&mut ed, "<C-a><BS>");
+        assert_eq!(shown(&ed), "beta a-l-p alpine gamma alp");
+        press(&mut ed, "<Esc>/one<C-a>two");
+        assert_eq!(ed.cmdline.as_ref().unwrap().text, "two");
+    }
+}

@@ -27,18 +27,24 @@ pub fn frame(p: &Painter, th: &UiTheme, r: Rect) {
     p.rect_filled(r, 10.0, fill(th));
 }
 
-/// A line of text with a cursor in it. A long one shows the part around the cursor.
-pub fn field(p: &Painter, r: Rect, s: &str, at: usize, hint: &str, f: FontId, th: &UiTheme) {
+/// A line of text with a cursor in it. A long one shows the part around the cursor. Without one all of it is selected.
+pub fn field(p: &Painter, r: Rect, s: &str, at: Option<usize>, hint: &str, f: FontId, th: &UiTheme) {
     let p = p.with_clip_rect(r.intersect(p.clip_rect()));
     let y = r.center().y;
-    let before = p.layout_no_wrap(s[..at].into(), f.clone(), th.text).size().x;
+    let before = p.layout_no_wrap(s[..at.unwrap_or(s.len())].into(), f.clone(), th.text).size().x;
     let left = (before - r.width() + 8.0).max(0.0);
     if s.is_empty() {
         label(&p, pos2(r.min.x + 5.0, y), hint, f.clone(), th.muted);
     }
-    label(&p, pos2(r.min.x - left, y), s, f.clone(), th.text);
     let x = r.min.x + before - left;
-    p.rect_filled(Rect::from_min_max(pos2(x, y - f.size * 0.7), pos2(x + 2.0, y + f.size * 0.7)), 0.0, th.iris);
+    let (top, bottom) = (y - f.size * 0.7, y + f.size * 0.7);
+    if at.is_none() {
+        p.rect_filled(Rect::from_min_max(pos2(r.min.x - left, top), pos2(x, bottom)), 2.0, th.hl_high);
+    }
+    label(&p, pos2(r.min.x - left, y), s, f, th.text);
+    if at.is_some() {
+        p.rect_filled(Rect::from_min_max(pos2(x, top), pos2(x + 2.0, bottom)), 0.0, th.iris);
+    }
 }
 
 /// Text whose marked characters have another colour. Bytes before `lead` are quiet.
@@ -52,16 +58,24 @@ fn marked(
     width: f32,
 ) -> std::sync::Arc<eframe::egui::Galley> {
     let mut job = LayoutJob { wrap: TextWrapping::truncate_at_width(width.max(10.0)), ..Default::default() };
-    for (n, (i, ch)) in s.char_indices().enumerate() {
+    let colour = |(n, (i, _)): (usize, (usize, char))| {
         let hot = marks.binary_search(&(n as u32)).is_ok();
-        let col = if hot {
+        if hot {
             c[2]
         } else if i < lead {
             c[1]
         } else {
             c[0]
-        };
-        job.append(ch.encode_utf8(&mut [0; 4]), 0.0, TextFormat::simple(f.clone(), col));
+        }
+    };
+    // Neighbours of one colour go in together, which is much less work to lay out.
+    let mut from = 0;
+    let colours: Vec<(usize, Color32)> = s.char_indices().enumerate().map(|x| (x.1.0, colour(x))).collect();
+    for part in colours.chunk_by(|a, b| a.1 == b.1) {
+        let to = from + part.len();
+        let end = colours.get(to).map_or(s.len(), |x| x.0);
+        job.append(&s[part[0].0..end], 0.0, TextFormat::simple(f.clone(), part[0].1));
+        from = to;
     }
     p.layout_job(job)
 }
@@ -93,7 +107,7 @@ impl App {
         frame(p, th, r);
         label(p, pos2(r.min.x + 16.0, r.min.y + 21.0), &c.label, font(W::Medium, 12.5), th.subtle);
         let own = Rect::from_min_max(pos2(r.min.x + 16.0, r.min.y + 34.0), pos2(r.max.x - 16.0, r.max.y - 8.0));
-        field(p, own, &c.text, c.at, "", font(W::Regular, 15.0), th);
+        field(p, own, &c.text, (!c.all).then_some(c.at), "", font(W::Regular, 15.0), th);
     }
 
     fn palette(&mut self, p: &Painter, c: &CmdLine) {
@@ -113,7 +127,7 @@ impl App {
         if !label_text.is_empty() {
             own.max.x = label_end(p, pos2(own.max.x, y), label_text, font(W::Regular, 12.5), th.subtle) - 12.0;
         }
-        field(p, own, &c.text, c.at, "What do you want to do?", font(W::Regular, 15.0), &th);
+        field(p, own, &c.text, (!c.all).then_some(c.at), "What do you want to do?", font(W::Regular, 15.0), &th);
         for (k, row) in c.rows.iter().enumerate().skip(top).take(n) {
             let y0 = r.min.y + INPUT + 4.0 + (k - top) as f32 * ROW;
             let own = Rect::from_min_size(pos2(r.min.x + 5.0, y0), vec2(r.width() - 10.0, ROW));
@@ -186,7 +200,7 @@ impl App {
         let count = if k.loading { format!("{}…", k.hits.len()) } else { k.hits.len().to_string() };
         let end = label_end(p, pos2(split - 16.0, y), &count, font(W::Regular, 12.5), th.muted) - 12.0;
         let own = Rect::from_min_max(pos2(r.min.x + 16.0, r.min.y), pos2(end, r.min.y + INPUT));
-        field(p, own, &k.query, k.at, &k.title, font(W::Regular, 15.0), &th);
+        field(p, own, &k.query, (!k.all).then_some(k.at), &k.title, font(W::Regular, 15.0), &th);
         // The rows, best first.
         let list = Rect::from_min_max(pos2(r.min.x + 5.0, r.min.y + INPUT + 4.0), pos2(split - 5.0, r.max.y - 4.0));
         let most = ((list.height() / ROW + 0.01) as usize).max(1);

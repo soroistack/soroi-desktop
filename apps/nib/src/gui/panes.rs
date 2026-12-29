@@ -162,7 +162,7 @@ impl App {
     }
 
     fn panel_row(&self, p: &Painter, th: &UiTheme, r: Rect, row: &crate::panel::Row, role: Role) {
-        let size = self.look.small();
+        let size = self.look.size + 1.0;
         let mid = r.center().y;
         let mut end = r.max.x;
         for (s, c) in row.right.iter().rev() {
