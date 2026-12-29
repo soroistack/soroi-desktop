@@ -45,6 +45,21 @@ async function showReopen() {
   reopen.replaceChildren(text, ...[...pages.values()].slice(0, 6).map(icon));
 }
 
+// With several windows, Chromium opens the tabs in the first one.
+async function bringHere(windowId, tabs) {
+  const groups = new Set();
+  for (const { id, groupId, pinned, windowId: from } of tabs) {
+    if (from === windowId || groups.has(groupId)) continue;
+    if (groupId === -1) {
+      await chrome.tabs.move(id, { windowId, index: -1 });
+      if (pinned) await chrome.tabs.update(id, { pinned });
+    } else {
+      groups.add(groupId);
+      await chrome.tabGroups.move(groupId, { windowId, index: -1 });
+    }
+  }
+}
+
 reopen.addEventListener("click", async () => {
   reopen.disabled = true;
   const { front } = await chrome.storage.session.get("front");
@@ -62,6 +77,9 @@ reopen.addEventListener("click", async () => {
   const known = new Set([...before, ...restored].map(({ id }) => id));
   const copies = (await chrome.tabs.query({})).filter(({ id, groupId }) => groups.has(groupId) && !known.has(id));
   await chrome.tabs.remove(copies.map(({ id }) => id));
+  await bringHere(own.windowId, restored);
+  // The other windows show the same tab as before.
+  await Promise.all(before.filter(({ active }) => active).map(({ id }) => chrome.tabs.update(id, { active: true })));
   if (shown) await chrome.tabs.update(shown, { active: true });
   await chrome.tabs.remove(own.id);
 });

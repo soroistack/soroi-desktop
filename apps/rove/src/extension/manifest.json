@@ -21,6 +21,7 @@
     "scripting",
     "sessions",
     "storage",
+    "tabGroups",
     "tabs",
     "topSites",
     "webNavigation",

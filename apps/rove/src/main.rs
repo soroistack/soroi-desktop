@@ -28,7 +28,7 @@ const USAGE: &str = "usage: rove [URL or file]
        rove --demo
        rove mcp --key KEY [--demo]
 
-  URL      opens the page in a new tab
+  URL      opens the page in a new tab. Without it, Rove opens a new window
   --demo   opens test pages with ads and cookie banners, with no saved data
   mcp      runs the MCP server for an AI app. It works while Rove is open.
 

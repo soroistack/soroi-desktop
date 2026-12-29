@@ -205,7 +205,10 @@ wrap_browser_process_handler! {
             }
             let dir = dir.map(CefString::to_string).unwrap_or_default();
             let url = inputs.into_iter().next().and_then(|input| crate::typed_address(Path::new(&dir), &input));
-            open_tab(url.as_deref().unwrap_or(NEW_TAB), false);
+            match url {
+                Some(url) => open_tab(&url, false),
+                None => tabs::send_to_any("Target.createTarget", json!({ "url": NEW_TAB, "newWindow": true })),
+            }
             1
         }
     }
