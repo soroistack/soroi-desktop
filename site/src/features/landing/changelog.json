@@ -1111,36 +1111,20 @@
       "date": "2026-12-29",
       "changes": [
         {
-          "kind": "new",
-          "text": "Play the radio of any song: press F, and songs like it that Spotify picks come next"
+          "kind": "fix",
+          "text": "Fit the skip switch note in narrow Jukebox windows"
         },
         {
           "kind": "new",
-          "text": "Get songs you do not have yet in New for you, with the reason for each one"
+          "text": "Drop skipped songs from chosen spotify playlists"
         },
         {
           "kind": "new",
-          "text": "Let a playlist drop the songs you keep skipping. It is off until you turn it on, and each song can go back"
+          "text": "Suggest new songs from public spotify playlists"
         },
         {
           "kind": "new",
-          "text": "Open an artist with their albums and singles"
-        },
-        {
-          "kind": "new",
-          "text": "Search albums, artists, playlists and podcasts too, or paste a Spotify link"
-        },
-        {
-          "kind": "new",
-          "text": "Right click a song for its radio, artist, album and link"
-        },
-        {
-          "kind": "new",
-          "text": "Choose the loudness and an exclusive output for the sound on this computer"
-        },
-        {
-          "kind": "new",
-          "text": "Sort the mixes with Spotify data only. ListenBrainz is gone"
+          "text": "Add song radio, artist pages and full search to Jukebox, and drop ListenBrainz"
         }
       ]
     },
@@ -1150,23 +1134,39 @@
       "changes": [
         {
           "kind": "new",
-          "text": "Play your Spotify playlists, liked songs and searches with the keyboard or the mouse"
+          "text": "Package Jukebox and add it to the site"
+        },
+        {
+          "kind": "fix",
+          "text": "Find a mix for songs with guests and make new song search clear"
         },
         {
           "kind": "new",
-          "text": "Hear the music on this computer without the Spotify app, or on any Spotify device"
+          "text": "Count playlist songs in the mixes"
         },
         {
           "kind": "new",
-          "text": "Sort liked and playlist songs into mixes with a score for each song"
+          "text": "Add mixes with scores, similar songs and direct sound controls"
         },
         {
           "kind": "new",
-          "text": "Find new songs that fit a mix"
+          "text": "Play on this computer without the spotify app"
+        },
+        {
+          "kind": "fix",
+          "text": "Show whole theme names in narrow Jukebox windows"
         },
         {
           "kind": "new",
-          "text": "Set up your own Spotify key with a guide at the first start"
+          "text": "Guide the first Jukebox start to a client id"
+        },
+        {
+          "kind": "new",
+          "text": "Add a home page to Jukebox"
+        },
+        {
+          "kind": "new",
+          "text": "Rename bandstand to Jukebox and color the now playing page"
         }
       ]
     }
@@ -1881,30 +1881,37 @@
   ],
   "nib": [
     {
+      "version": "0.2.3",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make the review in Nib one place to go into and back from, and show its files as a tree"
+        }
+      ]
+    },
+    {
       "version": "0.2.2",
       "date": "2026-12-29",
       "changes": [
         {
           "kind": "fix",
-          "text": "Type in the file search without lag, also in projects with very many files"
+          "text": "Speed up the file search in Nib, select all with Ctrl+a in search fields and make the sidebar text larger"
         },
         {
           "kind": "fix",
-          "text": "Select all text in a search, find or command field with Ctrl+A"
-        },
-        {
-          "kind": "fix",
-          "text": "Read the sidebar more easily: its text is larger"
-        },
-        {
-          "kind": "fix",
-          "text": "See no underscore flash at the old place when you jump"
+          "text": "Keep the block cursor in Nib while keys for a jump are typed"
         },
         {
           "kind": "new",
-          "text": "Close a project without closing Nib. Its files come back the next time you open it"
+          "text": "Add a close project command to Nib"
         }
       ]
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-29",
+      "changes": []
     },
     {
       "version": "0.2.0",
@@ -2071,7 +2078,7 @@
       "changes": [
         {
           "kind": "new",
-          "text": "Show larger tab titles and roomier side tabs in Rove, and ship it with its own Chromium"
+          "text": "Show larger tab titles and roomier side tabs in Rove, and ship it with its own chromium"
         }
       ]
     },
@@ -3442,15 +3449,11 @@
       "changes": [
         {
           "kind": "new",
-          "text": "Copy the document as a Word or PDF file, to paste in a folder, mail or chat"
+          "text": "Copy the document as a word or PDF file, show it in files and start saves in downloads"
         },
         {
           "kind": "new",
-          "text": "Save the document in Downloads and show it in the file manager"
-        },
-        {
-          "kind": "new",
-          "text": "Save dialogs start in Downloads"
+          "text": "Copy the PDF as a file, show it in files and start saves in downloads"
         }
       ]
     },
@@ -3738,15 +3741,7 @@
       "changes": [
         {
           "kind": "new",
-          "text": "Copy the PDF as a file, to paste in a folder, mail or chat"
-        },
-        {
-          "kind": "new",
-          "text": "Show the open PDF in the file manager"
-        },
-        {
-          "kind": "new",
-          "text": "Save dialogs start in Downloads"
+          "text": "Copy the PDF as a file, show it in files and start saves in downloads"
         }
       ]
     },
