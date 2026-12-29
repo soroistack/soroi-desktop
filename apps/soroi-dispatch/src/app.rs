@@ -297,6 +297,8 @@ pub struct App {
     /// The selected card, its column and the cards next to it there, nearest below first.
     /// When the card moves to another column, Left and Right go back to its neighbor.
     sel_at: Option<(u64, Column, Vec<u64>)>,
+    /// The column Up or Down left past its end, while no card is selected. The next one goes to its other end.
+    left: Option<Column>,
     /// Background wait commands per card. Claude goes on by itself when they end.
     waits: HashMap<u64, std::collections::HashSet<String>>,
     /// The status of a turn that ended to wait, until Claude goes on.
@@ -482,6 +484,7 @@ impl App {
             history_at: None,
             last_in: HashMap::new(),
             sel_at: None,
+            left: None,
             waits: HashMap::new(),
             waited: HashMap::new(),
             queued: HashMap::new(),
@@ -765,23 +768,32 @@ impl App {
 
     fn move_selection(&mut self, dc: isize, dr: isize) {
         let columns = self.card_columns();
-        let Some((ci, row)) = self.selected.and_then(|id| self.place(id)) else {
+        let at = self.selected.and_then(|id| self.place(id));
+        let left = self.left.filter(|c| !self.column(*c).is_empty());
+        let left = left.and_then(|c| columns.iter().position(|x| *x == c)).map(|ci| (ci, 0));
+        let Some((ci, row)) = at.or(left) else {
             self.selected = columns.iter().find_map(|c| self.column(*c).first().map(|t| t.id));
             return;
         };
         // A done card picked in the graph has no row, so any arrow goes back to the cards.
         let (dc, dr) = if ci < columns.len() { (dc, dr) } else { (-1, 0) };
-        if dr != 0 {
+        let narrow = self.per_row < Column::ALL.len();
+        if dr != 0 && at.is_none() {
+            // A narrow board has columns under each other, so its other end is the first or last card of all.
+            let round = if narrow { columns } else { &columns[ci..=ci] };
+            let cards: Vec<u64> = round.iter().flat_map(|c| self.column(*c)).map(|t| t.id).collect();
+            self.selected = if dr > 0 { cards.first() } else { cards.last() }.copied();
+        } else if dr != 0 {
             let col = self.column(Column::ALL[ci]);
             let r = row as isize + dr;
             if (0..col.len() as isize).contains(&r) {
                 self.selected = Some(col[r as usize].id);
-            } else if self.per_row < Column::ALL.len() {
+            } else {
                 // A narrow board has columns under each other: go on to the next one down or up.
                 let step = self.per_row.max(1) as isize * dr.signum();
                 let mut c = ci as isize + step;
                 let mut found = None;
-                while (0..columns.len() as isize).contains(&c) {
+                while narrow && (0..columns.len() as isize).contains(&c) {
                     let next = self.column(Column::ALL[c as usize]);
                     found = if dr > 0 { next.first() } else { next.last() }.map(|t| t.id);
                     if found.is_some() {
@@ -789,14 +801,12 @@ impl App {
                     }
                     c += step;
                 }
-                // Past the last card: wrap to the first one, and back.
-                let all: Vec<u64> = columns.iter().flat_map(|c| self.column(*c)).map(|t| t.id).collect();
-                let wrap = if dr > 0 { all.first() } else { all.last() };
-                self.selected = found.or(wrap.copied());
-            } else {
-                // Past the end of a column: wrap to its other end.
-                let wrap = if dr > 0 { col.first() } else { col.last() };
-                self.selected = wrap.map(|t| t.id);
+                // Past the end: select no card first, so you notice the end before you jump to the other one.
+                self.selected = found;
+                if found.is_none() {
+                    self.left = Some(Column::ALL[ci]);
+                    return;
+                }
             }
         } else {
             if let Some(id) = self.selected {
@@ -823,6 +833,7 @@ impl App {
             self.sel_at = None;
             return;
         };
+        self.left = None;
         let now = Column::ALL[ci];
         if let Some((was_id, was, near)) = self.sel_at.take()
             && was_id == id
