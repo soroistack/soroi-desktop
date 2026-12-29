@@ -228,10 +228,6 @@ impl Editor {
                 }
                 self.pick_files("Files", cwd, &args);
             }
-            "dotfiles" => {
-                let dir = crate::settings::home(&self.settings.dotfiles);
-                self.pick_files("Dotfiles", dir, &["--files", "--hidden", "--glob=!.git"]);
-            }
             "config" => {
                 let f = crate::settings::config_file();
                 let dir = f.parent().unwrap_or(&f).to_path_buf();
@@ -335,7 +331,7 @@ impl Editor {
                     let note = crate::key::pretty(&crate::key::parse_keys(e.text));
                     Item { text: format!("{}{when}", e.desc), note, ..Item::default() }
                 };
-                let items = crate::keymap::KEYS.iter().map(item).collect();
+                let items = self.keys().map(item).collect();
                 self.open_picker("Keys", Kind::Keymaps, items);
             }
             "commands" => self.start_command(':', ""),
@@ -689,7 +685,8 @@ impl Editor {
             }
             Kind::Keymaps => {
                 self.close_picker();
-                let keys: Vec<Input> = crate::keymap::KEYS[i as usize].keys.iter().map(|k| Input::Key(*k)).collect();
+                let hit = self.keys().nth(i as usize);
+                let keys: Vec<Input> = hit.into_iter().flat_map(|e| &e.keys).map(|k| Input::Key(*k)).collect();
                 return self.feed(&keys);
             }
             Kind::Pickers => {
@@ -810,7 +807,7 @@ fn read_some(path: &Path) -> Text {
     Text::new(&String::from_utf8_lossy(&b).replace("\r\n", "\n"))
 }
 
-const PICKERS: [&str; 15] = [
+const PICKERS: [&str; 14] = [
     "files",
     "all files",
     "grep",
@@ -825,7 +822,6 @@ const PICKERS: [&str; 15] = [
     "keymaps",
     "commands",
     "config",
-    "dotfiles",
 ];
 
 #[cfg(test)]

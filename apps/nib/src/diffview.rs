@@ -93,7 +93,17 @@ enum Entry {
     Commit(usize),
     /// The commit and the file in it.
     File(Option<usize>, usize),
-    Dir,
+    /// A folder: a file in it and how many names its path has.
+    Dir(usize, usize),
+}
+
+/// Where the last review stopped.
+pub struct Left {
+    what: What,
+    /// The file that was open outside of the review.
+    here: Option<PathBuf>,
+    path: PathBuf,
+    line: usize,
 }
 
 /// The buffers, their versions, the notes and the width that the rows were made from.
@@ -125,6 +135,55 @@ pub struct DiffView {
     open: HashSet<usize>,
     pub all: bool,
     folds: usize,
+    /// Closed folders of the panel.
+    shut: HashSet<PathBuf>,
+}
+
+fn folders(p: &Path) -> Vec<String> {
+    p.parent().into_iter().flat_map(Path::components).map(|c| c.as_os_str().to_string_lossy().into_owned()).collect()
+}
+
+/// The order of the file tree: folders first, names without case.
+fn tree_order(a: &DiffFile, b: &DiffFile) -> std::cmp::Ordering {
+    let key = |f: &DiffFile| {
+        let up = folders(&f.path).into_iter().map(|n| (false, n.to_lowercase(), n));
+        let name = f.path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        up.chain([(true, name.to_lowercase(), name.clone())]).collect::<Vec<_>>()
+    };
+    key(a).cmp(&key(b))
+}
+
+/// The files as a tree: each row with its depth, and the name of a folder. Folders that hold only one folder share a row.
+fn tree_rows(files: &[(usize, &DiffFile)], shut: &HashSet<PathBuf>) -> Vec<(usize, Entry, String)> {
+    fn walk(
+        files: &[(usize, Vec<String>)],
+        up: usize,
+        depth: usize,
+        shut: &HashSet<PathBuf>,
+        out: &mut Vec<(usize, Entry, String)>,
+    ) {
+        let mut i = 0;
+        while let Some((id, dirs)) = files.get(i) {
+            if dirs.len() == up {
+                out.push((depth, Entry::File(None, *id), String::new()));
+                i += 1;
+                continue;
+            }
+            let n = files[i..].iter().take_while(|f| f.1.get(up) == Some(&dirs[up])).count();
+            let own = &files[i..i + n];
+            let same = |f: &(usize, Vec<String>)| f.1.iter().zip(dirs).take_while(|(a, b)| a == b).count();
+            let end = own.iter().map(same).min().unwrap_or(up + 1);
+            out.push((depth, Entry::Dir(*id, end), dirs[up..end].join("/")));
+            if !shut.contains(&dirs[..end].iter().collect::<PathBuf>()) {
+                walk(own, end, depth + 1, shut, out);
+            }
+            i += n;
+        }
+    }
+    let files: Vec<_> = files.iter().map(|(i, f)| (*i, folders(&f.path))).collect();
+    let mut out = Vec::new();
+    walk(&files, 0, 0, shut, &mut out);
+    out
 }
 
 /// Reads `--name-status -z` and `--numstat -z` output.
@@ -150,6 +209,7 @@ fn read_files(root: &Path, args: &[&str], staged: bool) -> Vec<DiffFile> {
         }
         i += 1;
     }
+    v.sort_by(tree_order);
     v
 }
 
@@ -182,7 +242,7 @@ fn work_files(root: &Path, base: &Option<String>) -> Vec<DiffFile> {
         let lines = if text.len() < 2_000_000 { text.iter().filter(|b| **b == b'\n').count() } else { 0 };
         DiffFile { path: p.into(), from: None, status: '?', staged: false, counts: (lines, 0) }
     }));
-    v.sort_by(|a, b| a.path.cmp(&b.path));
+    v.sort_by(tree_order);
     if base.is_none() {
         v.extend(read_files(root, &["--cached", "--"], true));
     }
@@ -443,8 +503,10 @@ impl Editor {
         files: Vec<DiffFile>,
         commits: Vec<Commit>,
         here: Option<PathBuf>,
-        line: usize,
+        mut line: usize,
     ) {
+        let left = self.review_left.take().filter(|l| l.what == what);
+        self.leave_diff();
         self.load_why();
         self.load_review(&root);
         let history = matches!(what, What::History(..));
@@ -480,8 +542,13 @@ impl Editor {
         };
         let mut tab = Tab::new(root_node, if history { panel } else { wins[1] });
         tab.prev = wins[1];
-        let full = here.as_deref().and_then(|p| p.strip_prefix(&root).ok()).map(Path::to_path_buf);
-        let first = files.iter().position(|f| Some(&f.path) == full.as_ref());
+        let find = |p: &Path| files.iter().position(|f| p.strip_prefix(&root).is_ok_and(|p| f.path == p));
+        let mut first = here.as_deref().and_then(find);
+        // The review goes on where it stopped, unless another changed file was opened since.
+        let back = left.filter(|l| first.is_none() || l.here == here).and_then(|l| Some((find(&l.path)?, l.line)));
+        if let Some((i, l)) = back {
+            (first, line) = (Some(i), l);
+        }
         let at = if history { Some((Some(0), 0)) } else { Some((None, first.unwrap_or(0))) };
         tab.diff = Some(DiffView {
             root,
@@ -490,7 +557,7 @@ impl Editor {
             commits,
             entries: vec![],
             at,
-            tree: false,
+            tree: true,
             panel_buf,
             shown: vec![],
             tip,
@@ -505,6 +572,7 @@ impl Editor {
             open: HashSet::new(),
             all: false,
             folds: 0,
+            shut: HashSet::new(),
         });
         let i = self.tab + 1;
         self.tabs.insert(i, tab);
@@ -515,7 +583,7 @@ impl Editor {
             // The same line as in the file, when it is part of the diff.
             let w = self.tabs[self.tab].diff.as_ref().map(|d| d.wins[1]);
             let near = self.diff().is_some_and(|d| d.hunks.iter().any(|h| h.new.contains(&line)));
-            if let Some(w) = w.filter(|_| near) {
+            if let Some(w) = w.filter(|_| near || back.is_some()) {
                 self.go_line(w, line);
                 self.scroll_diff();
                 self.put_diff_line('z');
@@ -609,26 +677,19 @@ impl Editor {
                     let name = if staged { "Staged" } else { "Not staged" };
                     add(panel::Row { colour: th.subtle, ..title(name.into()) }, Entry::Text);
                 }
-                let mut dirs: Vec<String> = Vec::new();
-                for (i, f) in d.files.iter().enumerate().filter(|(_, f)| f.staged == staged) {
-                    if !d.tree {
-                        add(file_row(f, (None, i), 0, true), Entry::File(None, i));
+                let own: Vec<_> = d.files.iter().enumerate().filter(|(_, f)| f.staged == staged).collect();
+                if !d.tree {
+                    own.into_iter().for_each(|(i, f)| add(file_row(f, (None, i), 0, true), Entry::File(None, i)));
+                    continue;
+                }
+                let tree = tree_rows(&own, &d.shut);
+                for (n, (depth, e, name)) in tree.iter().cloned().enumerate() {
+                    if let Entry::File(_, i) = e {
+                        add(file_row(&d.files[i], (None, i), depth, false), e);
                         continue;
                     }
-                    let up: Vec<String> = f
-                        .path
-                        .parent()
-                        .into_iter()
-                        .flat_map(|p| p.components())
-                        .map(|c| c.as_os_str().to_string_lossy().into_owned())
-                        .collect();
-                    let same = up.iter().zip(&dirs).take_while(|(a, b)| a == b).count();
-                    for (k, u) in up.iter().enumerate().skip(same) {
-                        let row = panel::Row { depth: k, name: u.clone(), colour: th.subtle, ..Default::default() };
-                        add(row, Entry::Dir);
-                    }
-                    add(file_row(f, (None, i), up.len(), false), Entry::File(None, i));
-                    dirs = up;
+                    let open = tree.get(n + 1).is_some_and(|r| r.0 > depth);
+                    add(panel::Row { depth, open: Some(open), name, colour: th.subtle, ..Default::default() }, e);
                 }
             }
         }
@@ -705,8 +766,9 @@ impl Editor {
 
     /// Loads both sides of the current file.
     fn show_diff_file(&mut self) {
-        let Some(d) = self.diff() else { return };
+        let Some(d) = self.diff_mut() else { return };
         let Some(f) = d.file().cloned() else { return };
+        d.shut.retain(|s| !f.path.starts_with(s));
         let (root, wins, what, at) = (d.root.clone(), d.wins, d.what.clone(), d.at);
         let full = root.join(&f.path);
         let before = root.join(f.from.as_ref().unwrap_or(&f.path));
@@ -1189,7 +1251,7 @@ impl Editor {
                 d.at = (!d.files.is_empty()).then_some((None, same.unwrap_or(near)));
                 if ed.diff().is_some_and(|d| d.files.is_empty()) {
                     ed.say("No changes left");
-                    return ed.close_tab(ed.tab);
+                    return ed.leave_diff();
                 }
                 if same.is_some() {
                     ed.fill_files();
@@ -1296,7 +1358,30 @@ impl Editor {
         (self.size.0 / 5).clamp(24, 40)
     }
 
-    /// Opens the file of the diff in the tab before.
+    /// Goes to the review, or back to the files.
+    pub fn toggle_diff(&mut self) {
+        if self.diff().is_some() { self.leave_diff() } else { self.open_diff("") }
+    }
+
+    /// Goes back to the files and keeps the place in the review for the next time.
+    pub fn leave_diff(&mut self) {
+        let Some(d) = self.diff() else { return };
+        let path = d.file().map(|f| d.root.join(&f.path));
+        let what = d.what.clone();
+        let line = self.wins.get(&d.wins[1]).map_or(0, |w| w.cur.line);
+        self.autosave(self.buf_id());
+        if self.tabs.len() == 1 {
+            let b = self.add_buffer(|id| Buffer::new(id, Role::File, "", ""));
+            let w = self.add_window(b);
+            self.tabs.push(Tab::new(Node::Leaf(w), w));
+        }
+        self.close_tab(self.tab);
+        let here = self.buf().path.clone().filter(|_| self.buf().is_file());
+        self.review_left = path.map(|path| Left { what, here, path, line });
+        self.refresh_repo();
+    }
+
+    /// Opens the file of the diff outside of it.
     pub fn open_diff_file(&mut self) {
         let Some(d) = self.diff() else { return };
         let Some(path) = d.file().map(|f| d.root.join(&f.path)) else { return };
@@ -1304,20 +1389,7 @@ impl Editor {
         if !path.is_file() {
             return self.error("The file is not there any more".into());
         }
-        let from = self.tab;
-        let to = if self.last_tab < self.tabs.len() && self.last_tab != from && self.tabs[self.last_tab].diff.is_none()
-        {
-            Some(self.last_tab)
-        } else {
-            self.tabs.iter().position(|t| t.diff.is_none())
-        };
-        match to {
-            Some(t) => self.go_tab(t),
-            None => {
-                let b = self.add_buffer(|id| Buffer::new(id, Role::File, "", ""));
-                self.new_tab(b);
-            }
-        }
+        self.leave_diff();
         if self.open(&path) {
             let b = self.buf_id();
             self.go(b, pos(line, 0));
@@ -1373,6 +1445,15 @@ impl Editor {
                 if c.is_none() || !k.char().is_some_and(|c| c == 'o') {
                     to.into_iter().for_each(|w| self.focus(w));
                 }
+            }
+            ('\n' | 'o' | 'l', Entry::Dir(i, n)) => {
+                let Some(d) = self.diff_mut() else { return true };
+                let dir: PathBuf = d.files[i].path.components().take(n).collect();
+                if !d.shut.remove(&dir) {
+                    d.shut.insert(dir);
+                }
+                self.fill_files();
+                self.win_mut().cur = pos(line, 0);
             }
             ('\n' | 'o' | 'l', Entry::Commit(c)) => {
                 let Some(d) = self.diff_mut() else { return true };
@@ -1450,7 +1531,7 @@ impl Editor {
                 self.fill_files();
             }
             ('R', _) => self.refresh_diff(),
-            ('q', _) => self.close_tab(self.tab),
+            ('q', _) => self.leave_diff(),
             _ => return false,
         }
         true
@@ -1511,21 +1592,31 @@ impl Editor {
 
 /// The notes of a hunk as lines of text.
 pub fn note_rows(notes: &[Note], width: usize) -> Vec<String> {
-    let line = |n: &Note| {
-        let mut v = crate::why::wrap(&n.text, width.saturating_sub(12));
-        if n.link.is_some()
-            && let Some(l) = v.last_mut()
-        {
-            l.push_str("  ↗");
-        }
-        v
-    };
-    notes.iter().flat_map(line).collect()
+    notes.iter().flat_map(|n| crate::why::wrap(&n.text, width.saturating_sub(12))).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changed_files_make_a_tree() {
+        let mut files =
+            name_status("M\0b.rs\0M\0src/z.rs\0M\0src/a/deep/x.rs\0M\0src/a/deep/Y.rs\0M\0docs/in/n.md\0", false);
+        files.sort_by(tree_order);
+        let rows = |shut: &[&str]| {
+            let all: Vec<_> = files.iter().enumerate().collect();
+            let name = |e: Entry, dir: String| match e {
+                Entry::File(_, i) => files[i].path.file_name().unwrap().to_string_lossy().into_owned(),
+                _ => dir + "/",
+            };
+            let shut = shut.iter().map(PathBuf::from).collect();
+            let rows = tree_rows(&all, &shut).into_iter().map(|(d, e, n)| "  ".repeat(d) + &name(e, n));
+            rows.collect::<Vec<_>>().join("\n")
+        };
+        assert_eq!(rows(&[]), "docs/in/\n  n.md\nsrc/\n  a/deep/\n    x.rs\n    Y.rs\n  z.rs\nb.rs");
+        assert_eq!(rows(&["docs/in", "src/a/deep"]), "docs/in/\nsrc/\n  a/deep/\n  z.rs\nb.rs");
+    }
 
     #[test]
     fn rows_pair_lines_and_fold_the_rest() {

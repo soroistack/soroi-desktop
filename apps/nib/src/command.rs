@@ -975,7 +975,7 @@ impl Editor {
                 self.show_text("Messages", &rows);
             }
             "help" => {
-                let text = help();
+                let text = help(self.keys());
                 self.show_text("Help", &text);
                 self.window_even();
             }
@@ -1004,11 +1004,7 @@ impl Editor {
                 };
                 self.open_history(path, range.map(|_| (a, b + 1)));
             }
-            "DiffviewClose" => {
-                if self.diff().is_some() {
-                    self.close_tab(self.tab);
-                }
-            }
+            "DiffviewClose" => self.leave_diff(),
             "GitGraph" => self.open_graph(),
             "MarkdownPreview" => self.open_preview(),
             "MarkdownPreviewStop" => self.stop_preview(),
@@ -1655,11 +1651,11 @@ fn raw_key(c: char) -> Key {
 }
 
 /// All keys and commands as text.
-fn help() -> String {
+fn help(keys: impl Iterator<Item = &'static crate::keymap::Entry>) -> String {
     let mut s = String::from(
         "You need none of these by heart. Space shows the tools and their keys, : finds a command by its name.\nFiles save themselves. To quit, close the window.\n\nKeys. n is normal mode, v is with a selection, o is after an operator like d.\n\n",
     );
-    for e in crate::keymap::KEYS.iter() {
+    for e in keys {
         s += &format!("  {:<4} {:<16} {}\n", e.modes, e.text.replace("<gt>", ">"), e.desc);
     }
     s += "\nVim commands that work after :\n\n";

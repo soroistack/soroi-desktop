@@ -292,6 +292,9 @@ impl Editor {
     /// Closes a window. The last window of a tab closes the tab, the last tab quits.
     pub fn close_window(&mut self, id: WinId) {
         let Some(ti) = self.tabs.iter().position(|t| t.windows().contains(&id)) else { return };
+        if self.wins[&id].side.is_some() && self.tabs[ti].diff.is_some() {
+            return self.leave_diff();
+        }
         let left = self.tabs[ti].windows();
         // The tree alone keeps nothing open.
         let others = left.iter().filter(|w| **w != id && self.wins[w].fixed.is_none()).count();
@@ -339,7 +342,7 @@ impl Editor {
         }
         let back = if self.last_tab > i { self.last_tab - 1 } else { self.last_tab };
         self.tab = if self.tab == i { back.min(self.tabs.len() - 1) } else { self.tab - (self.tab > i) as usize };
-        self.last_tab = self.last_tab.min(self.tabs.len() - 1);
+        self.last_tab = back.min(self.tabs.len() - 1);
         self.layout();
         self.fix_cursors();
     }
@@ -355,6 +358,10 @@ impl Editor {
         if i < self.tabs.len() && i != self.tab {
             let id = self.buf_id();
             self.autosave(id);
+            if self.diff().is_some() {
+                self.last_tab = i;
+                return self.leave_diff();
+            }
             self.last_tab = self.tab;
             self.tab = i;
             self.layout();
@@ -396,6 +403,7 @@ impl Editor {
             'p' => self.focus(self.tabs[self.tab].prev),
             's' | 'v' => drop(self.split(k == 'v')),
             'c' | 'q' => self.command("quit"),
+            'o' if self.win().side.is_some() => self.open_diff_file(),
             // A panel does not stay alone.
             'o' if self.win().fixed.is_none() => {
                 for w in self.tabs[self.tab].windows() {
@@ -411,7 +419,7 @@ impl Editor {
                 let other = if i + 1 < v.len() { v[i + 1] } else { v[i.saturating_sub(1)] };
                 self.swap(me, other);
             }
-            'T' if self.tabs[self.tab].windows().len() > 1 => {
+            'T' if self.tabs[self.tab].windows().len() > 1 && self.diff().is_none() => {
                 let (buf, cur, top) = (self.buf_id(), self.cur(), self.win().top);
                 let from = self.tab;
                 let new = self.new_tab(buf);
@@ -479,6 +487,10 @@ impl Editor {
         if text(self, me) {
             return;
         }
+        if self.diff().is_some() {
+            self.leave_diff();
+            return self.focus_file_window();
+        }
         let t = &self.tabs[self.tab];
         let prev = t.prev;
         let hit = Some(prev)
@@ -488,14 +500,10 @@ impl Editor {
             Some(w) => self.focus(w),
             None => {
                 let b = self.add_buffer(|id| Buffer::new(id, Role::File, "", ""));
-                if self.diff().is_some() {
-                    self.new_tab(b);
-                } else {
-                    let w = self.add_window(b);
-                    self.tabs[self.tab].root.insert(me, Node::Leaf(w), true, false);
-                    self.layout();
-                    self.focus(w);
-                }
+                let w = self.add_window(b);
+                self.tabs[self.tab].root.insert(me, Node::Leaf(w), true, false);
+                self.layout();
+                self.focus(w);
             }
         }
     }

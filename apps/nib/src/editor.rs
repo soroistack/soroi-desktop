@@ -147,6 +147,7 @@ pub struct Editor {
     pub tree: Tree,
     pub why: crate::why::Why,
     pub review: crate::review::Review,
+    pub review_left: Option<crate::diffview::Left>,
     /// How many files git sees as changed.
     pub changed: usize,
     /// Blame text after the cursor line: the place it belongs to and the text.
@@ -244,6 +245,7 @@ impl Editor {
             tree: Tree::default(),
             why: Default::default(),
             review: Default::default(),
+            review_left: None,
             changed: 0,
             blame: None,
             blame_asked: None,
@@ -627,6 +629,7 @@ impl Editor {
                 if let Some(root) = ed.repo.as_ref().map(|r| r.root.clone()) {
                     ed.load_review(&root);
                 }
+                ed.load_why();
                 ed.tree_status();
             })
         });
@@ -665,7 +668,7 @@ impl Editor {
             Ok(()) => {
                 self.lsp_saved(id);
                 self.refresh_base(id);
-                self.tree_status();
+                self.refresh_repo();
                 self.refresh_diff();
                 if self.buf().path.as_deref() == Some(&crate::settings::config_file()) {
                     self.reload_settings();

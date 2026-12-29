@@ -10,6 +10,7 @@ use crate::buffer::Stamp;
 use crate::color::Style;
 use crate::editor::{Editor, Float, ListItem};
 use crate::git::Hunk;
+use crate::keymap::{Entry, KEYS};
 use crate::text::pos;
 
 #[derive(Default)]
@@ -25,7 +26,6 @@ pub struct Why {
 pub struct Note {
     pub text: String,
     pub title: String,
-    pub link: Option<String>,
 }
 
 /// The fingerprints of changed lines, as the diffwhy CLI writes them.
@@ -101,6 +101,16 @@ impl Editor {
             std::fs::read_to_string(&f).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null);
     }
 
+    pub fn has_notes(&self) -> bool {
+        self.why.review["files"].as_object().is_some_and(|f| !f.is_empty())
+    }
+
+    /// The keys that do something in this project.
+    pub fn keys(&self) -> impl Iterator<Item = &'static Entry> {
+        let notes = self.has_notes();
+        KEYS.iter().filter(move |e| notes || !e.wants_notes())
+    }
+
     fn intent(&self, id: &Value) -> Option<&Value> {
         self.why.review["intents"].as_array()?.iter().find(|i| i["id"] == *id)
     }
@@ -120,9 +130,8 @@ impl Editor {
             for v in matching(&saved, h, &sig) {
                 let intent = self.intent(&v["intent"]);
                 let text = v["note"].as_str().unwrap_or("").to_string();
-                let link = v["ba"].as_str().or(intent.and_then(|i| i["ba"].as_str())).map(String::from);
                 let title = intent.and_then(|i| i["title"].as_str()).unwrap_or("").to_string();
-                let n = Note { text, title, link };
+                let n = Note { text, title };
                 if !n.text.is_empty() && !notes.contains(&n) {
                     notes.push(n);
                 }
@@ -150,10 +159,6 @@ impl Editor {
         let th = self.theme;
         let mut lines = vec![(n.title, Style::fg(th.foam).with(crate::color::BOLD)), (String::new(), Style::default())];
         lines.extend(wrap(&n.text, 70).into_iter().map(|l| (l, Style::fg(th.text))));
-        if let Some(l) = n.link {
-            lines.push((String::new(), Style::default()));
-            lines.push((l, Style::fg(th.iris)));
-        }
         self.float = Some(Float { title: "Why".into(), lines, markdown: false, top: 0 });
     }
 
@@ -171,15 +176,6 @@ impl Editor {
             }
         }
         self.show_list("Diff notes", items);
-    }
-
-    /// Opens the before and after page of the hunk.
-    pub fn why_page(&mut self) {
-        let link = self.note_here().and_then(|n| n.link).or(self.why.review["link"].as_str().map(String::from));
-        match link {
-            Some(l) => crate::normal::open_outside(&l),
-            None => self.say("This hunk has no before and after page"),
-        }
     }
 }
 

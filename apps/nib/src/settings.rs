@@ -33,7 +33,6 @@ pub struct Settings {
     pub inlay_hints: bool,
     pub sessions: bool,
     pub tree_width: usize,
-    pub dotfiles: String,
     /// Own keys: what is typed and what it stands for.
     pub maps: Vec<(char, Vec<Key>, Vec<Key>)>,
     /// Language servers and formatters by name. An empty command turns one off.
@@ -55,7 +54,6 @@ impl Default for Settings {
             inlay_hints: false,
             sessions: true,
             tree_width: 34,
-            dotfiles: "~/dotfiles".into(),
             maps: Vec::new(),
             servers: HashMap::new(),
             formatters: HashMap::new(),
@@ -80,7 +78,6 @@ pub const SAMPLE: &str = "\
 # inlay_hints = off
 # sessions = on           # opens the files of last time in this folder
 # tree_width = 34
-# dotfiles = ~/dotfiles   # the folder of <leader>sd
 
 # Own keys: map (normal), vmap (visual) or imap (insert)
 # map <leader>w = <C-w>w
@@ -155,7 +152,6 @@ impl Settings {
             "inlay_hints" => self.inlay_hints = flag()?,
             "sessions" => self.sessions = flag()?,
             "tree_width" => self.tree_width = v.parse::<usize>().ok()?.clamp(10, 200),
-            "dotfiles" => self.dotfiles = v.into(),
             _ => return None,
         }
         Some(())

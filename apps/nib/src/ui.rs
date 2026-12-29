@@ -6,7 +6,7 @@ use crate::color::{BOLD, Rgb, Style, UNDERLINE};
 use crate::editor::{Editor, Mode};
 use crate::grid::{fit, width};
 use crate::key::{Key, parse_keys, show_keys};
-use crate::keymap::{self, GROUPS, KEYS, Parsed};
+use crate::keymap::{self, GROUPS, Parsed};
 use crate::paint::Span;
 use crate::syntax::{self, Syntax};
 use crate::text::{Pos, Text};
@@ -91,7 +91,7 @@ impl Editor {
             .iter()
             .filter(|x| x.0 == mode && !waits)
             .map(|x| (&x.1, format!("{} (yours)", show_keys(&x.2))));
-        let all = KEYS.iter().filter(|e| e.modes.contains(m)).map(|e| (&e.keys, e.desc.to_string()));
+        let all = self.keys().filter(|e| e.modes.contains(m)).map(|e| (&e.keys, e.desc.to_string()));
         for (keys, desc) in own.chain(all) {
             if keys.len() <= rest.len() || !keys.starts_with(rest) {
                 continue;
@@ -104,7 +104,7 @@ impl Editor {
                 None if more => {
                     let path = &keys[..rest.len() + 1];
                     let name = GROUPS.iter().find(|g| parse_keys(g.0) == path).map(|g| g.1.to_string());
-                    let count = KEYS.iter().filter(|e| e.modes.contains(m) && e.keys.starts_with(path)).count();
+                    let count = self.keys().filter(|e| e.modes.contains(m) && e.keys.starts_with(path)).count();
                     v.push((k, name.unwrap_or_else(|| format!("{count} more")), true));
                 }
                 None => v.push((k, desc, false)),

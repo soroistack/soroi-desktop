@@ -45,7 +45,7 @@ Nib opens its own window and gives the shell back. As `$EDITOR` it waits for fil
 
 | Keys                    | What they do                                      |
 | ----------------------- | ------------------------------------------------- |
-| `Space g v`             | Review the changes                                |
+| `Space g v`             | Review the changes, and back to the files         |
 | `Tab` `Shift Tab`       | Next and last file of the review                  |
 | `]c` `[c`               | Next and last change                              |
 | `Space r`               | The file is reviewed, go to the next one          |

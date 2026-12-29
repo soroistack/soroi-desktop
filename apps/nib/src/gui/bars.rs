@@ -22,11 +22,7 @@ impl App {
         let mut x = r.min.x + 6.0;
         for (i, t) in self.ed.tabs.iter().enumerate() {
             let b = &self.ed.bufs[&self.ed.wins[&t.focus].buf];
-            let name = match &t.diff {
-                Some(d) => d.name(),
-                None if b.is_blank() => "Start".into(),
-                None => b.name(),
-            };
+            let name = if b.is_blank() { "Start".into() } else { b.name() };
             let on = i == self.ed.tab;
             let f = font(if on { W::Medium } else { W::Regular }, 13.0);
             let g = p.layout_no_wrap(name, f, if on { th.text } else { th.subtle });
@@ -98,8 +94,33 @@ impl App {
         }
 
         // The left side.
+        let mut x = r.min.x + 12.0;
+        let go = match (self.ed.diff().is_some(), self.ed.changed) {
+            (true, _) => "Back to files".into(),
+            (_, n) if n == 0 || fresh || r.width() < 640.0 => String::new(),
+            (_, 1) => "Review 1 file".into(),
+            (_, n) => format!("Review {n} files"),
+        };
+        if !go.is_empty() {
+            let g = p.layout_no_wrap(go, font(W::Medium, 13.0), th.text);
+            let keys = p.layout_no_wrap(pretty(&crate::key::parse_keys("<leader>gv")), mono.clone(), th.subtle);
+            let own = Rect::from_min_size(
+                pos2(r.min.x + 4.0, r.min.y + 3.0),
+                vec2(g.size().x + keys.size().x + 26.0, r.height() - 6.0),
+            );
+            let over = self.pointer.is_some_and(|m| own.contains(m));
+            p.rect_filled(own, 6.0, if over { th.hl_high } else { th.hl_med });
+            let at = own.min.x + 9.0;
+            let wide = g.size().x;
+            p.galley(pos2(at, y - g.size().y / 2.0), g, th.text);
+            p.galley(pos2(at + wide + 8.0, y - keys.size().y / 2.0), keys, th.subtle);
+            if self.ed.picker.is_none() && self.ed.cmdline.is_none() && self.ed.confirm.is_none() {
+                self.hits.push((own, Hit::Review));
+            }
+            x = own.max.x + 12.0;
+        }
         let (mode, col) = self.ed.mode_name();
-        let x = label(p, pos2(r.min.x + 12.0, y), mode, font(W::SemiBold, 13.0), ink(col)) + 14.0;
+        let x = label(p, pos2(x, y), mode, font(W::SemiBold, 13.0), ink(col)) + 14.0;
         let room = (end - x).max(10.0);
         if let Some(c) = self.ed.cmdline.as_ref().filter(|c| matches!(c.kind, '/' | '?')) {
             let sign = if c.kind == '/' { "Find" } else { "Find back" };

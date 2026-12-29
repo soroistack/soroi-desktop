@@ -172,9 +172,7 @@ pub enum Act {
     Graph,
     Why,
     WhyList,
-    WhyPage,
     WhyToggle,
-    Database,
     Terminal,
     Projects,
     /// Review of changes: the file is done, a comment on lines, all comments.
@@ -463,7 +461,6 @@ const TABLE: &[(&str, &str, &str, Bind)] = &[
     ("n", "<leader>sh", "Search commands", Do(A::Pick("commands"))),
     ("n", "<leader>ss", "Search the searches", Do(A::Pick("pickers"))),
     ("n", "<leader>sn", "Search Nib's config files", Do(A::Pick("config"))),
-    ("n", "<leader>sd", "Search dotfiles", Do(A::Pick("dotfiles"))),
     ("nv", "<leader>f", "Format the file", Do(A::FormatBuffer)),
     ("n", "<leader>e", "Errors on this line", Do(A::LineDiagnostics)),
     ("n", "<leader>b", "Files of the diff on or off", Do(A::DiffFiles)),
@@ -474,7 +471,6 @@ const TABLE: &[(&str, &str, &str, Bind)] = &[
     ("n", "<leader>th", "Inlay hints on or off", Do(A::InlayHints)),
     ("n", "<leader>tt", "Terminal", Do(A::Terminal)),
     ("n", "<leader>tm", "Markdown preview", Do(A::Ex("MarkdownPreviewToggle"))),
-    ("n", "<leader>S", "Database (sqlit)", Do(A::Database)),
     ("n", "gd", "Definition", Do(A::Definition)),
     ("n", "gD", "Declaration", Do(A::Declaration)),
     ("n", "gI", "Implementation", Do(A::Implementation)),
@@ -486,7 +482,7 @@ const TABLE: &[(&str, &str, &str, Bind)] = &[
     ("n", "gO", "Symbols in this file", Do(A::Symbols)),
     ("n", "K", "Documentation", Do(A::Hover)),
 
-    ("n", "<leader>gv", "View the diff", Do(A::DiffOpen)),
+    ("n", "<leader>gv", "Review changes, or back to the files", Do(A::DiffOpen)),
     ("n", "<leader>gc", "Commit history", Do(A::History)),
     ("n", "<leader>gf", "History of this file", Do(A::FileHistory)),
     ("v", "<leader>gh", "History of these lines", Do(A::LineHistory)),
@@ -503,7 +499,6 @@ const TABLE: &[(&str, &str, &str, Bind)] = &[
     ("n", "<leader>cn", "Take nothing", Do(A::Take('n'))),
     ("n", "<leader>gw", "Why this hunk", Do(A::Why)),
     ("n", "<leader>go", "All notes of the diff", Do(A::WhyList)),
-    ("n", "<leader>ga", "Before and after page", Do(A::WhyPage)),
     ("n", "<leader>gn", "Diff notes on or off", Do(A::WhyToggle)),
 ];
 
@@ -517,6 +512,13 @@ pub const GROUPS: &[(&str, &str)] = &[
     ("<leader>t", "Toggle"),
     ("gr", "Language server"),
 ];
+
+impl Entry {
+    /// The keys for the notes of a diff do nothing without notes.
+    pub fn wants_notes(&self) -> bool {
+        matches!(self.bind, Do(A::Why | A::WhyList | A::WhyToggle))
+    }
+}
 
 pub static KEYS: LazyLock<Vec<Entry>> = LazyLock::new(|| {
     TABLE

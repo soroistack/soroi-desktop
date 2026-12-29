@@ -2,7 +2,6 @@
 
 use std::path::PathBuf;
 
-use crate::buffer::{Buffer, Role};
 use crate::editor::{Editor, Mode};
 use crate::key::{Input, Key};
 use crate::keymap::{Act, Cmd, Move, Op, Target, What};
@@ -973,7 +972,7 @@ impl Editor {
                 if a == Act::StageHunk { self.stage_hunk(lines) } else { self.reset_hunk(lines) }
             }
             Act::DiffFiles => self.toggle_files(),
-            Act::DiffOpen => self.open_diff(""),
+            Act::DiffOpen => self.toggle_diff(),
             Act::History => self.open_history(None, None),
             Act::FileHistory => {
                 let path = self.buf().path.clone();
@@ -988,13 +987,7 @@ impl Editor {
             Act::Graph => self.open_graph(),
             Act::Why => self.why_popup(),
             Act::WhyList => self.why_list(),
-            Act::WhyPage => self.why_page(),
             Act::WhyToggle => self.why.hidden = !self.why.hidden,
-            Act::Database => {
-                let b = self.add_buffer(|id| Buffer::new(id, Role::File, "", ""));
-                self.new_tab(b);
-                self.open_terminal(Some("sqlit".into()), false);
-            }
             Act::Projects => self.pick_project(),
             Act::Reviewed => self.toggle_reviewed(),
             Act::Remark => {

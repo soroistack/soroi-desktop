@@ -19,9 +19,12 @@ pub enum Run {
 
 use Run::{Do, Keys, Line};
 
+/// Shows only in a project with such notes.
+const NOTES: &str = "Notes of the diff";
+
 #[rustfmt::skip]
 pub const COMMANDS: &[(&str, Run)] = &[
-    ("Review changes", Keys("<leader>gv")),
+    ("Review changes, or back to the files", Keys("<leader>gv")),
     ("Open file…", Keys("<leader>sf")),
     ("Open project…", Keys("<leader>sp")),
     ("Close project", Do("", Editor::close_project)),
@@ -71,7 +74,7 @@ pub const COMMANDS: &[(&str, Run)] = &[
     ("Commit history", Keys("<leader>gc")),
     ("History of this file", Keys("<leader>gf")),
     ("Git graph", Keys("<leader>gl")),
-    ("Notes of the diff", Keys("<leader>go")),
+    (NOTES, Keys("<leader>go")),
     ("Split right", Keys("<C-w>v")),
     ("Split down", Keys("<C-w>s")),
     ("Close window", Keys("<C-w>q")),
@@ -89,7 +92,6 @@ pub const COMMANDS: &[(&str, Run)] = &[
     ("Format on save on or off", Do("", |ed| ed.toggle("format_on_save"))),
     ("Inlay hints on or off", Keys("<leader>th")),
     ("Markdown preview", Keys("<leader>tm")),
-    ("Database", Keys("<leader>S")),
     ("Language servers", Line("LspInfo", "")),
     ("Restart language servers", Line("LspRestart", "")),
     ("Settings", Line("Settings", "")),
@@ -171,11 +173,20 @@ impl Editor {
             marks,
             what: What::Command(i),
         };
+        let shown = |i: usize| NOTES != COMMANDS[i].0 || self.has_notes();
         if text.is_empty() {
             // The last used ones come first.
-            let used = self.history.get(&':').into_iter().flatten().rev().filter_map(|h| find(h)).take(4);
+            let used = self
+                .history
+                .get(&':')
+                .into_iter()
+                .flatten()
+                .rev()
+                .filter_map(|h| find(h))
+                .filter(|i| shown(*i))
+                .take(4);
             let mut order: Vec<usize> = used.collect();
-            order.extend((0..COMMANDS.len()).filter(|i| !order.contains(i)).collect::<Vec<_>>());
+            order.extend((0..COMMANDS.len()).filter(|i| shown(*i) && !order.contains(i)).collect::<Vec<_>>());
             return order.into_iter().map(|i| row(i, vec![])).collect();
         }
         let mut out = Vec::new();
@@ -193,7 +204,7 @@ impl Editor {
         let mut chars = Vec::new();
         let start = text.to_lowercase();
         let mut hits = Vec::new();
-        for (i, c) in COMMANDS.iter().enumerate() {
+        for (i, c) in COMMANDS.iter().enumerate().filter(|c| shown(c.0)) {
             let mut marks = Vec::new();
             if let Some(s) = p.indices(Utf32Str::new(c.0, &mut chars), &mut m, &mut marks) {
                 marks.sort_unstable();

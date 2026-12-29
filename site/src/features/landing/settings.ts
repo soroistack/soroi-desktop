@@ -185,7 +185,6 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       { key: "inlay_hints", default: "off", meaning: "`on` shows types and parameter names between the code." },
       { key: "sessions", default: "on", meaning: "`on` opens the files of last time in the same folder." },
       { key: "tree_width", default: "34", meaning: "Columns of the file tree." },
-      { key: "dotfiles", default: "~/dotfiles", meaning: "The folder that `Space s d` searches." },
       { key: "map <keys>", default: "", meaning: "Your own key: `map` in normal mode, `vmap` with a selection, `imap` while you type." },
       { key: "server.<name>", default: "", meaning: "Another command for a language server. `off` turns it off." },
       { key: "formatter.<language>", default: "", meaning: "Another formatter, like `ruff format -`. `off` turns it off." },

@@ -32,6 +32,7 @@ pub static STOP: AtomicBool = AtomicBool::new(false);
 #[derive(Clone, Copy)]
 enum Hit {
     Tab(usize),
+    Review,
     Row(usize),
     Answer(char),
     Keys(&'static str),
@@ -300,6 +301,14 @@ impl App {
         match hit {
             Some(Hit::Tab(i)) if b == Button::Middle => self.ed.close_tab(i),
             Some(Hit::Tab(i)) => self.ed.go_tab(i),
+            Some(Hit::Review) => {
+                match self.ed.mode {
+                    Mode::Normal => {}
+                    Mode::Terminal => self.ed.mode = Mode::Normal,
+                    _ => self.ed.key(Key::ESC),
+                }
+                self.ed.toggle_diff();
+            }
             Some(Hit::Answer(c)) => self.ed.key(Key::ch(c)),
             Some(Hit::Keys(k)) => parse_keys(k).into_iter().for_each(|k| self.ed.key(k)),
             Some(Hit::Row(i)) => {
@@ -378,7 +387,9 @@ impl App {
         p.rect_filled(all, 0.0, t.base);
         self.hits.clear();
 
-        let (tabs, rest) = all.split_top_bottom_at_y(all.min.y + if self.ed.tabs.len() > 1 { bars::TABS } else { 0.0 });
+        // The review is a place of its own, not a tab.
+        let many = self.ed.tabs.len() > 1 && self.ed.diff().is_none();
+        let (tabs, rest) = all.split_top_bottom_at_y(all.min.y + if many { bars::TABS } else { 0.0 });
         let (area, bar) = rest.split_top_bottom_at_y(rest.max.y - bars::STATUS);
         self.area = area;
         let c = self.look.cell;
@@ -395,7 +406,7 @@ impl App {
         } else {
             self.windows(ui);
         }
-        if self.ed.tabs.len() > 1 {
+        if many {
             self.tabs(&p, tabs);
         }
         self.status(&p, bar);
