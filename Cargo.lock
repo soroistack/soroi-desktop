@@ -7903,7 +7903,7 @@ dependencies = [
 
 [[package]]
 name = "soroi-pdf"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "dirs",
  "eframe",
