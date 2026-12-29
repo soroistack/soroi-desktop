@@ -1097,28 +1097,66 @@
   ],
   "jukebox": [
     {
+      "version": "0.2.0",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Fit the skip switch note in narrow Jukebox windows"
+        },
+        {
+          "kind": "new",
+          "text": "Drop skipped songs from chosen spotify playlists"
+        },
+        {
+          "kind": "new",
+          "text": "Suggest new songs from public spotify playlists"
+        },
+        {
+          "kind": "new",
+          "text": "Add song radio, artist pages and full search to Jukebox, and drop ListenBrainz"
+        }
+      ]
+    },
+    {
       "version": "0.1.0",
       "date": "2026-12-28",
       "changes": [
         {
           "kind": "new",
-          "text": "Play your Spotify playlists, liked songs and searches with the keyboard or the mouse"
+          "text": "Package Jukebox and add it to the site"
+        },
+        {
+          "kind": "fix",
+          "text": "Find a mix for songs with guests and make new song search clear"
         },
         {
           "kind": "new",
-          "text": "Hear the music on this computer without the Spotify app, or on any Spotify device"
+          "text": "Count playlist songs in the mixes"
         },
         {
           "kind": "new",
-          "text": "Sort liked and playlist songs into mixes with a score for each song"
+          "text": "Add mixes with scores, similar songs and direct sound controls"
         },
         {
           "kind": "new",
-          "text": "Find new songs that fit a mix"
+          "text": "Play on this computer without the spotify app"
+        },
+        {
+          "kind": "fix",
+          "text": "Show whole theme names in narrow Jukebox windows"
         },
         {
           "kind": "new",
-          "text": "Set up your own Spotify key with a guide at the first start"
+          "text": "Guide the first Jukebox start to a client id"
+        },
+        {
+          "kind": "new",
+          "text": "Add a home page to Jukebox"
+        },
+        {
+          "kind": "new",
+          "text": "Rename bandstand to Jukebox and color the now playing page"
         }
       ]
     }
@@ -1997,7 +2035,7 @@
       "changes": [
         {
           "kind": "new",
-          "text": "Show larger tab titles and roomier side tabs in Rove, and ship it with its own Chromium"
+          "text": "Show larger tab titles and roomier side tabs in Rove, and ship it with its own chromium"
         }
       ]
     },
