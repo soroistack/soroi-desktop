@@ -28,6 +28,7 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Lineup](apps/lineup)           | Display manager: arrange screens, modes, scale and brightness     |
 | [Tailor](apps/tailor)           | Settings: themes, fonts, cursor, keyboard, touchpad, night light  |
 | [Nib](apps/nib)                 | Minimal code editor with Vim keys to review what AI agents write  |
+| [Twofold](apps/twofold)         | Visual review: pages, pictures and games before and after (Arch)  |
 | [Bough](apps/bough)             | Git graph: branches, diffs, staging and the everyday git actions  |
 | [Roundtrip](apps/roundtrip)     | API client: endpoints, cases and flows that your AI agent writes  |
 | [Moorings](apps/moorings)       | Dev servers: what runs on which port, from which worktree         |
@@ -49,7 +50,7 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Secrets](apps/soroi-secrets)   | Passwords and API keys, end-to-end encrypted, fill on request     |
 | [soroi-setup](apps/soroi-setup) | First-run setup: apps, desktop shortcuts and autostart, a theme   |
 
-Every app but Rove runs on Linux and macOS. On macOS the system tools drive the macOS parts: Core Audio,
+Every app but Rove and Twofold runs on Linux and macOS. On macOS the system tools drive the macOS parts: Core Audio,
 CoreGraphics, pmset, networksetup, system_profiler and `defaults`. Dayglass lives in the menu
 bar, Skyline is a bar window under it, Tidings keeps the history of Notification Center, and
 Latch locks every screen with a kiosk window and the account password. The apps come as packages

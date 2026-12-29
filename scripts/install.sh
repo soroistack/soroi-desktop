@@ -7,13 +7,15 @@ app="${1:?usage: scripts/install.sh <app>, for example beacon}"
 dir="apps/$app"
 [ -d "$dir" ] || { echo "No app named $app in apps/." >&2; exit 1; }
 
-# Rove links its Chromium library in ../lib/rove next to its binary.
+# Rove and Twofold link the Chromium library in ../lib/<app> next to the binary.
 if [ -x "$dir/scripts/fetch-cef.sh" ]; then
   export CEF_PATH="$HOME/.local/lib/$app"
   "$dir/scripts/fetch-cef.sh" "$CEF_PATH"
 fi
 cargo build --release -p "$app"
 install -Dm755 "target/release/$app" "$HOME/.local/bin/$app"
+# Twofold shows web pages in a program of its own.
+if [ -f "target/release/$app-web" ]; then install -Dm755 "target/release/$app-web" "$HOME/.local/bin/$app-web"; fi
 # PDF loads PDFium from ../lib/soroi-pdf next to its binary.
 if [ -x "$dir/scripts/fetch-pdfium.sh" ]; then
   host=$(rustc -vV | sed -n 's/host: //p')

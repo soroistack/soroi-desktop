@@ -19,6 +19,7 @@ import mcpIcon from "~/assets/icons/mcp.svg";
 import manifestIcon from "~/assets/icons/manifest.svg";
 import mooringsIcon from "~/assets/icons/moorings.svg";
 import nibIcon from "~/assets/icons/nib.svg";
+import twofoldIcon from "~/assets/icons/twofold.svg";
 import notesIcon from "~/assets/icons/notes.svg";
 import pdfIcon from "~/assets/icons/pdf.svg";
 import photosIcon from "~/assets/icons/photos.svg";
@@ -56,6 +57,7 @@ import mailroomShot from "~/assets/screenshots/mailroom.png";
 import manifestShot from "~/assets/screenshots/manifest.png";
 import mooringsShot from "~/assets/screenshots/moorings.png";
 import nibShot from "~/assets/screenshots/nib.png";
+import twofoldShot from "~/assets/screenshots/twofold.png";
 import notesShot from "~/assets/screenshots/notes.png";
 import pdfShot from "~/assets/screenshots/pdf.png";
 import photosShot from "~/assets/screenshots/photos.png";
@@ -360,6 +362,30 @@ export const APPS: DesktopApp[] = [
       height: 1000,
     },
     systems: "Linux and macOS. Text search needs ripgrep.",
+  },
+  {
+    id: "twofold",
+    name: "Twofold",
+    job: "Visual review",
+    group: "system",
+    summary:
+      "See what your AI agent changed. The old and the new version run next to each other, with the changed part marked: web pages, pictures, even two builds of a game. Go through the changes with the arrow keys and answer each one.",
+    facts: [
+      ["Live", "Both sides run for real. Click, type and scroll, and open menus in each of them."],
+      ["Games", "Any Wayland program runs in the panes. Act on both sends your keys and mouse to both sides, so two builds play the same moves."],
+      ["Marked", "The agent names what changed and Twofold draws a box around it. In two pictures it finds the differences itself."],
+      ["Flip", "Space puts both versions in one place, one after the other. A shift of a few pixels jumps out."],
+      ["Answer", "G is looks good, C is a note on what needs work. The agent reads your notes, or one key copies them."],
+      ["For the agent", "twofold --guide teaches it to write a review. --check opens every change without a window and says what is wrong before you see it."],
+    ],
+    icon: twofoldIcon,
+    shot: {
+      src: twofoldShot,
+      alt: "Twofold: the page of a café before and after a change, with a box around the order link on the left and around the new order button on the right",
+      width: 1600,
+      height: 1000,
+    },
+    systems: "Arch Linux. It uses the Chromium of Rove, which installs with it.",
   },
   {
     id: "roundtrip",

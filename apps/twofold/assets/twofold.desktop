@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Twofold
+GenericName=Visual Review
+Comment=See what a change did, before and after next to each other
+Exec=twofold %f
+Icon=twofold
+Terminal=false
+Categories=Development;
+Keywords=review;before;after;compare;diff;visual;screenshot;ai;
+StartupWMClass=twofold

@@ -171,6 +171,20 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       },
     ],
   },
+  twofold: {
+    file: "~/.config/twofold/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      { key: "boxes", default: "true", meaning: "`false` hides the boxes around what changed." },
+      { key: "scroll_together", default: "true", meaning: "`false` lets each page scroll alone." },
+      { key: "width", default: "1280", meaning: "How wide a page is laid out, in pixels. `pane` is the width of the pane." },
+    ],
+    files: [
+      { paths: ["~/.local/share/twofold/reviews/"], holds: "Your answers for each review." },
+      { paths: ["~/.local/share/twofold/web/"], holds: "The cookies and logins of the pages, for each side." },
+    ],
+  },
   nib: {
     file: "~/.config/nib/settings",
     keys: [

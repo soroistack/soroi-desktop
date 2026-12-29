@@ -22,6 +22,8 @@ import roundtripEndpoint from "~/assets/screenshots/more/roundtrip-endpoint.webp
 import roundtripFlowDawn from "~/assets/screenshots/more/roundtrip-flow-dawn.webp";
 import rovePage from "~/assets/screenshots/more/rove-page.webp";
 import roveSettings from "~/assets/screenshots/more/rove-settings.webp";
+import twofoldGame from "~/assets/screenshots/more/twofold-game.webp";
+import twofoldPoster from "~/assets/screenshots/more/twofold-poster.webp";
 import upkeepConfirm from "~/assets/screenshots/more/upkeep-confirm.webp";
 import upkeepPackage from "~/assets/screenshots/more/upkeep-package.webp";
 import viewfinderRecord from "~/assets/screenshots/more/viewfinder-record.webp";
@@ -73,6 +75,10 @@ export const MORE_SHOTS: Record<string, Screenshot[]> = {
   rove: [
     { src: rovePage, alt: "Rove: a news page with its cookie banner rejected, its ads hidden and the number of blocked files on the toolbar", width: 1280, height: 800 },
     { src: roveSettings, alt: "Rove: the settings with ad blocking, tabs, search engine, password managers and AI apps", width: 1280, height: 800 },
+  ],
+  twofold: [
+    { src: twofoldGame, alt: "Twofold: two builds of a small game running next to each other, with the star to reach marked in both", width: 1600, height: 1000 },
+    { src: twofoldPoster, alt: "Twofold: two versions of a poster with boxes around the date and the sun, which it found by itself", width: 1600, height: 1000 },
   ],
   upkeep: [
     { src: upkeepPackage, alt: "Upkeep: the details of one package with its notes", width: 1360, height: 860 },
