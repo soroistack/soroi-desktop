@@ -32,7 +32,7 @@ impl Editor {
         }
     }
 
-    fn operator_waits(&self) -> bool {
+    pub fn operator_waits(&self) -> bool {
         matches!(keymap::parse(&self.pending, 'n'), Parsed::More(n) if n > lead(&self.pending))
     }
 

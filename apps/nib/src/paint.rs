@@ -261,7 +261,13 @@ impl Editor {
             Mode::Insert => Shape::Bar,
             Mode::Replace => Shape::Underline,
             Mode::Terminal => self.terms.get(&self.buf_id()).map_or(Shape::Block, |t| t.cursor_shape()),
-            _ if !self.pending.is_empty() => Shape::Underline,
+            // Only after a pause, else it flashes at the old place when the keys come fast.
+            _ if !self.pending.is_empty()
+                && self.operator_waits()
+                && self.pending_since.elapsed().as_millis() as u64 >= crate::ui::KEY_HELP_MS =>
+            {
+                Shape::Underline
+            }
             _ => Shape::Block,
         }
     }

@@ -109,6 +109,19 @@ const CASES: &[(&str, &str, &str)] = &[
 ];
 
 #[test]
+fn the_cursor_changes_only_when_an_operator_waits_for_a_while() {
+    use crate::grid::Shape;
+    let later = |keys: &str| {
+        let mut ed = editor();
+        parse_keys(keys).into_iter().for_each(|k| ed.key(k));
+        assert_eq!(ed.cursor_shape(), Shape::Block, "{keys}");
+        ed.pending_since -= std::time::Duration::from_secs(1);
+        ed.cursor_shape()
+    };
+    assert_eq!((later("g"), later("2"), later("d")), (Shape::Block, Shape::Block, Shape::Underline));
+}
+
+#[test]
 fn a_new_tag_name_goes_to_the_other_tag_too() {
     let run = |keys: &str| {
         let mut ed = editor();
