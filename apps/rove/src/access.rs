@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::{Value, json};
 
+use crate::settings::Run;
 use crate::{apps, tools};
 
 const NOT_CONNECTED: &str = "This app is not connected to Rove. Ask the person to connect it in rove://settings.";
@@ -19,9 +20,14 @@ pub struct Access {
     stopped: Arc<AtomicBool>,
 }
 
-pub fn socket_path(demo: bool) -> Result<PathBuf> {
+pub fn socket_path(run: &Run) -> Result<PathBuf> {
     let base = std::env::var_os("XDG_RUNTIME_DIR").ok_or_else(|| Error::other("XDG_RUNTIME_DIR is not set"))?;
-    Ok(Path::new(&base).join(if demo { "rove-demo" } else { "rove" }).join("mcp.sock"))
+    let dir = match run {
+        Run::Main => "rove".into(),
+        Run::Space(name) => format!("rove/{name}"),
+        Run::Demo => "rove-demo".into(),
+    };
+    Ok(Path::new(&base).join(dir).join("mcp.sock"))
 }
 
 impl Access {

@@ -23,6 +23,9 @@ A Chromium browser that keeps ads, trackers and cookie banners out. AI apps can 
 - **One browser for you and your AI apps**: they work in the same tabs, with the same logins. The site icon of a
   tab an AI app uses has a purple ring. In the tab on the screen, a cursor shows where the app reads, clicks and
   types.
+- **A second Rove with its own logins**: `rove --space=work` opens another window that shares no cookies with the first
+  one, for example one for each brand you post for. Its window has another color, and the new tab shows its name. The AI
+  apps you connected work there with `--space=work` after `rove mcp`.
 - **Its own pages**: `rove://settings`, `rove://extensions`, `rove://history` and `rove://downloads`. Tabs are on top or on
   the side. The number on the Rove button is how many files were blocked on the page.
 - **Developer tools** open at the right side of the page.
@@ -87,6 +90,7 @@ To develop without an installed Rove, run `apps/rove/scripts/fetch-cef.sh <folde
 
 ```
 cargo run -p rove               # your own data
+cargo run -p rove -- --space=x  # its own logins, in ~/.local/share/rove/spaces/x
 cargo run -p rove -- --demo     # test pages with ads and banners, no saved data
 cargo run -p rove -- mcp --demo --key KEY # the MCP server for the demo
 cargo test -p rove              # needs no CEF
