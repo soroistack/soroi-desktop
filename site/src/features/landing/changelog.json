@@ -3442,11 +3442,15 @@
       "changes": [
         {
           "kind": "new",
-          "text": "Copy the document as a word or PDF file, show it in files and start saves in downloads"
+          "text": "Copy the document as a Word or PDF file, to paste in a folder, mail or chat"
         },
         {
           "kind": "new",
-          "text": "Copy the PDF as a file, show it in files and start saves in downloads"
+          "text": "Save the document in Downloads and show it in the file manager"
+        },
+        {
+          "kind": "new",
+          "text": "Save dialogs start in Downloads"
         }
       ]
     },
@@ -3734,7 +3738,15 @@
       "changes": [
         {
           "kind": "new",
-          "text": "Copy the PDF as a file, show it in files and start saves in downloads"
+          "text": "Copy the PDF as a file, to paste in a folder, mail or chat"
+        },
+        {
+          "kind": "new",
+          "text": "Show the open PDF in the file manager"
+        },
+        {
+          "kind": "new",
+          "text": "Save dialogs start in Downloads"
         }
       ]
     },
