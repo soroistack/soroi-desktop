@@ -1,0 +1,213 @@
+// Runs in each page before its own scripts. It draws the boxes on the changed parts, plays the steps of the
+// change, and tells Twofold about scrolling. SETUP comes from `pages.rs`.
+((SETUP) => {
+  if (window.top !== window || window.__twofold) return;
+
+  // Twofold reads these lines and keeps them out of the console.
+  const log = console.debug.bind(console);
+  const tell = (event) => log('twofold:' + JSON.stringify(event));
+
+  // A change with its own storage starts clean, once for each time it opens.
+  try {
+    if (SETUP.storage && sessionStorage.getItem('twofold') !== SETUP.visit) {
+      localStorage.clear();
+      sessionStorage.clear();
+      for (const [key, value] of Object.entries(SETUP.storage)) {
+        const store = key.startsWith('session:') ? sessionStorage : localStorage;
+        store.setItem(key.replace(/^session:/, ''), typeof value === 'string' ? value : JSON.stringify(value));
+      }
+      sessionStorage.setItem('twofold', SETUP.visit);
+    }
+  } catch {}
+
+  let show = SETUP.show;
+  // The page is drawn smaller than its layout, and the labels stay readable.
+  let zoom = SETUP.zoom;
+  let layer;
+  let lastBoxes = '';
+  let lastFound = '';
+  let ready = false;
+  let quietUntil = 0;
+  // Until the person does something, the changed part stays in view while the page still grows.
+  let touched = false;
+  let readyAt = 0;
+  for (const type of ['wheel', 'pointerdown', 'keydown']) {
+    addEventListener(type, () => (touched = true), { capture: true, passive: true });
+  }
+
+  const all = (css) => {
+    try {
+      return [...document.querySelectorAll(css)];
+    } catch {
+      return null;
+    }
+  };
+
+  // The layer is as large as the page, so a scroll does not move the boxes.
+  function draw() {
+    if (!document.body || !ready) return;
+    const boxes = [];
+    const named = SETUP.boxes.some((b) => b.label);
+    const found = SETUP.boxes.map(({ css, label }) => {
+      const elements = all(css);
+      if (!elements) return -1;
+      elements.forEach((element, i) => {
+        const r = element.getBoundingClientRect();
+        if (!r.width && !r.height) return;
+        const text = named ? (i === 0 && label) || '' : boxes.length ? '' : SETUP.title;
+        boxes.push([r.left + scrollX, r.top + scrollY, r.width, r.height].map(Math.round).concat(text));
+      });
+      return elements.length;
+    });
+    if (!layer?.isConnected) {
+      layer = document.createElement('div');
+      layer.style.cssText = 'all:initial;position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;user-select:none;z-index:2147483647';
+      document.documentElement.append(layer);
+      lastBoxes = '';
+    }
+    // Pages with a script that watches every change would start a loop here, so nothing is drawn twice.
+    const next = JSON.stringify([show, zoom, boxes]);
+    if (next !== lastBoxes) {
+      lastBoxes = next;
+      layer.replaceChildren(...(show ? boxes.map(box) : []));
+    }
+    if (!touched && Date.now() - readyAt < 5000) toFirst();
+    if (found.join() !== lastFound) {
+      lastFound = found.join();
+      tell({ found });
+    }
+  }
+
+  function box([x, y, w, h, text]) {
+    const element = document.createElement('div');
+    const left = Math.max(1, x - 4);
+    const px = (n) => `${n / zoom}px`;
+    element.style.cssText =
+      `all:initial;pointer-events:none;position:absolute;left:${left}px;top:${y - 4}px;width:${w + x - left + 4}px;height:${h + 8}px;box-sizing:border-box;` +
+      `border:${px(2)} solid ${SETUP.color};border-radius:6px;box-shadow:0 0 0 ${px(3)} ${SETUP.color}33;`;
+    if (text) {
+      const label = document.createElement('div');
+      label.textContent = text;
+      label.style.cssText =
+        `all:initial;pointer-events:none;user-select:none;position:absolute;${(innerWidth + scrollX - x) * zoom < 260 ? 'right' : 'left'}:0;${y < 34 / zoom ? 'top' : 'bottom'}:calc(100% + ${px(6)});max-width:${px(360)};` +
+        `padding:${px(3)} ${px(9)};border-radius:${px(6)};background:${SETUP.color};color:${SETUP.ink};font:600 ${px(12)}/${px(18)} Geist,system-ui,sans-serif;` +
+        'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+      element.append(label);
+    }
+    return element;
+  }
+
+  const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+  async function find(css, text, time) {
+    const start = Date.now();
+    for (;;) {
+      const visible = (e) => e.getBoundingClientRect().width || e.getBoundingClientRect().height;
+      const element = all(css)?.find((e) => visible(e) && (!text || e.textContent.includes(text)));
+      if (element || Date.now() - start > time) return element;
+      await sleep(100);
+    }
+  }
+
+  async function play(steps) {
+    for (const step of steps) {
+      if (step.wait) {
+        await sleep(step.wait);
+        continue;
+      }
+      const css = step.click || step.fill || step.blur || step.waitFor;
+      const element = await find(css, step.text, step.optional ? 2000 : 10000);
+      if (!element && step.optional) continue;
+      if (!element) return tell({ missing: css + (step.text ? ` "${step.text}"` : '') });
+      if (step.click) element.click();
+      if (step.fill) {
+        element.focus();
+        // React does not see a plain change of the value.
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), 'value').set.call(element, step.value ?? '');
+        for (const type of ['input', 'change']) element.dispatchEvent(new Event(type, { bubbles: true }));
+      }
+      if (step.blur) {
+        element.focus();
+        element.blur();
+      }
+      if (!step.waitFor) await sleep(300);
+    }
+  }
+
+  // Many apps scroll a part of the page and not the page itself.
+  const range = (e) => e.scrollHeight - e.clientHeight;
+  function path(element) {
+    const parts = [];
+    for (let e = element; e.parentElement; e = e.parentElement) {
+      parts.unshift(`:nth-child(${[...e.parentElement.children].indexOf(e) + 1})`);
+    }
+    return parts.join('>');
+  }
+  let last = '';
+  document.addEventListener(
+    'scroll',
+    (event) => {
+      if (Date.now() < quietUntil) return;
+      const page = event.target === document;
+      const element = page ? document.scrollingElement : event.target;
+      if (!element || range(element) <= 0) return;
+      const next = { at: element.scrollTop / range(element), in: page ? '' : path(element) };
+      if (JSON.stringify(next) !== last) tell({ scroll: next });
+      last = JSON.stringify(next);
+    },
+    { capture: true, passive: true },
+  );
+
+  function toFirst() {
+    for (const { css } of SETUP.boxes) {
+      const element = all(css)?.[0];
+      if (!element) continue;
+      const r = element.getBoundingClientRect();
+      const visible = r.width && r.top >= 0 && r.bottom <= innerHeight;
+      quietUntil = Date.now() + 500;
+      element.scrollIntoView({ block: visible ? 'nearest' : 'center', inline: 'nearest', behavior: 'instant' });
+      return;
+    }
+  }
+
+  window.__twofold = {
+    show(on) {
+      show = on;
+      draw();
+    },
+    zoom(to) {
+      zoom = to;
+      draw();
+    },
+    scroll(at, css) {
+      const element = css ? all(':root>' + css)?.[0] : document.scrollingElement;
+      if (!element) return;
+      touched = true;
+      quietUntil = Date.now() + 200;
+      element.scrollTo({ top: at * range(element), behavior: 'instant' });
+    },
+  };
+
+  const loaded = () => new Promise((done) => (document.readyState === 'complete' ? done() : addEventListener('load', done, { once: true })));
+
+  async function start() {
+    if (SETUP.loggedOut && new RegExp(SETUP.loggedOut).test(location.pathname) && location.pathname !== SETUP.path) {
+      tell({ loggedOut: true });
+    }
+    // A click on a page that is not ready yet does nothing, so the steps wait.
+    if (SETUP.steps.length) {
+      await loaded();
+      await sleep(1000);
+      await play(SETUP.steps);
+    }
+    ready = true;
+    readyAt = Date.now();
+    draw();
+    tell({ ready: true });
+    setInterval(draw, 400);
+    addEventListener('resize', draw);
+  }
+
+
+  document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start) : start();
+})(/*SETUP*/);

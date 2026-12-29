@@ -1,0 +1,163 @@
+//! Twofold without a window: `twofold --check` draws every change into a picture and says what is wrong with it.
+
+use std::path::Path;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use eframe::egui::{self, Rect, pos2, vec2};
+use eframe::egui_glow::{Painter, glow};
+use khronos_egl as egl;
+
+use crate::app::{App, Start, Status};
+use crate::gl::{Egl, load_egl};
+use crate::review::{Review, Side};
+
+const SIZE: [u32; 2] = [1600, 1000];
+const FRAME: Duration = Duration::from_millis(16);
+const MOVING: Duration = Duration::from_secs(6);
+const PATIENCE: Duration = Duration::from_secs(25);
+const SURFACELESS: egl::Enum = 0x31DD;
+
+type GetDisplay = unsafe extern "system" fn(egl::Enum, *mut std::ffi::c_void, *const egl::Int) -> egl::EGLDisplay;
+
+/// A window that nobody sees, on the real graphics card.
+pub struct Stage {
+    ctx: egui::Context,
+    painter: Painter,
+    pub app: App,
+    began: Instant,
+}
+
+/// The first graphics card, without a desktop.
+fn gl_context(egl: &Egl) -> Option<glow::Context> {
+    // SAFETY: the name has this type, and `load_egl` keeps the library loaded.
+    let display = unsafe {
+        let get: GetDisplay = std::mem::transmute(egl.get_proc_address("eglGetPlatformDisplayEXT")?);
+        egl::Display::from_ptr(get(SURFACELESS, std::ptr::null_mut(), std::ptr::null()))
+    };
+    egl.initialize(display).ok()?;
+    egl.bind_api(egl::OPENGL_ES_API).ok()?;
+    let want = [
+        egl::SURFACE_TYPE,
+        egl::PBUFFER_BIT,
+        egl::RENDERABLE_TYPE,
+        0x40,
+        egl::RED_SIZE,
+        8,
+        egl::GREEN_SIZE,
+        8,
+        egl::BLUE_SIZE,
+        8,
+        egl::NONE,
+    ];
+    let config = egl.choose_first_config(display, &want).ok()??;
+    let context = egl.create_context(display, config, None, &[egl::CONTEXT_CLIENT_VERSION, 3, egl::NONE]).ok()?;
+    let size = [egl::WIDTH, SIZE[0] as i32, egl::HEIGHT, SIZE[1] as i32, egl::NONE];
+    let surface = egl.create_pbuffer_surface(display, config, &size).ok()?;
+    egl.make_current(display, Some(surface), Some(surface), Some(context)).ok()?;
+    let find = |name: &str| egl.get_proc_address(name).map_or(std::ptr::null(), |f| f as *const _);
+    // SAFETY: the context is current on this thread, and it stays so until the program ends.
+    Some(unsafe { glow::Context::from_loader_function(find) })
+}
+
+impl Stage {
+    pub fn new(start: Start) -> Result<Stage, String> {
+        let gl = load_egl().and_then(|egl| {
+            let gl = gl_context(&egl);
+            // The functions of the context live as long as the library.
+            std::mem::forget(egl);
+            gl
+        });
+        let gl = Arc::new(gl.ok_or("the graphics driver gives no context without a window")?);
+        let painter = Painter::new(gl, "", None, false).map_err(|e| e.to_string())?;
+        let ctx = egui::Context::default();
+        let app = App::new(&ctx, start)?;
+        Ok(Stage { ctx, painter, app, began: Instant::now() })
+    }
+
+    pub fn frame(&mut self) {
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(SIZE[0] as f32, SIZE[1] as f32));
+        let mut input = egui::RawInput {
+            screen_rect: Some(screen),
+            time: Some(self.began.elapsed().as_secs_f64()),
+            focused: true,
+            max_texture_side: Some(self.painter.max_texture_side()),
+            ..Default::default()
+        };
+        self.app.take_input(&self.ctx, &mut input);
+        let mut output = self.ctx.run_ui(input, |ui| self.app.frame(ui));
+        let shapes = self.ctx.tessellate(std::mem::take(&mut output.shapes), output.pixels_per_point);
+        self.painter.clear(SIZE, [0.0, 0.0, 0.0, 1.0]);
+        self.painter.paint_and_update_textures(SIZE, output.pixels_per_point, &shapes, &mut output.textures_delta);
+        std::thread::sleep(FRAME);
+    }
+
+    /// Draws until the change is on the screen. False when it took too long.
+    pub fn settle(&mut self) -> bool {
+        let since = Instant::now();
+        // The first frames place the panes.
+        (0..20).for_each(|_| self.frame());
+        while since.elapsed() < PATIENCE {
+            if self.app.is_settled(&self.ctx) {
+                self.frame();
+                return true;
+            }
+            // A game never stops moving.
+            if since.elapsed() > MOVING && Side::BOTH.iter().all(|s| self.app.status(&self.ctx, *s) != Status::Loading)
+            {
+                return false;
+            }
+            self.frame();
+        }
+        false
+    }
+
+    pub fn save(&self, file: &Path) -> Result<(), String> {
+        let shot = self.painter.read_screen_rgba(SIZE);
+        let rgba: Vec<u8> = shot.pixels.iter().flat_map(|p| p.to_array()).collect();
+        image::save_buffer(file, &rgba, SIZE[0], SIZE[1], image::ColorType::Rgba8)
+            .map_err(|e| format!("cannot save {}: {e}", file.display()))
+    }
+
+    fn problems(&mut self) -> Vec<String> {
+        let mut out = Vec::new();
+        for side in Side::BOTH {
+            let words = match self.app.status(&self.ctx, side) {
+                Status::Doubt(words) | Status::Broken(words) => words.replace("\n\n", " ").replace('\n', "\n      "),
+                Status::Loading => format!("nothing showed up in {} seconds", PATIENCE.as_secs()),
+                Status::Ready | Status::Absent => continue,
+            };
+            out.push(format!("{}: {words}", side.key()));
+        }
+        out
+    }
+}
+
+/// Returns true when every change shows what it should.
+pub fn run(review: Review, theme: Option<crate::theme::Choice>, folder: Option<&Path>) -> Result<bool, String> {
+    if let Some(folder) = folder {
+        std::fs::create_dir_all(folder).map_err(|e| format!("cannot make {}: {e}", folder.display()))?;
+    }
+    let mut stage = Stage::new(Start { review: Some(review), is_check: true, change: 0, theme })?;
+    let mut all_good = true;
+    for at in 0..stage.app.count() {
+        stage.app.go(at);
+        let settled = stage.settle();
+        let title = stage.app.change().map(|c| c.title.clone()).unwrap_or_default();
+        let problems = stage.problems();
+        let word = if problems.is_empty() { "OK " } else { "BAD" };
+        all_good &= problems.is_empty();
+        println!("{word} {} {title}", at + 1);
+        problems.iter().for_each(|p| println!("      {p}"));
+        if !settled && problems.is_empty() {
+            println!("      It still moves, so the picture is one moment of it.");
+        }
+        if let Some(folder) = folder {
+            let file = folder.join(format!("{:02}.png", at + 1));
+            stage.save(&file)?;
+            println!("      {}", file.display());
+        }
+    }
+    stage.app.end();
+    Ok(all_good)
+}

@@ -107,7 +107,8 @@ How Chromium becomes Rove:
 
 For a new Chromium: set `branch` and `commit` of CEF in `cef/prepare.sh` and run the workflow by hand (about 10 hours).
 Put its `rove-cef` file in a GitHub release named like `rove-cef-158.0.7-1`, and set the new name in
-`scripts/fetch-cef.sh` (with the checksum) and in both `packaging/*/PKGBUILD`. The `cef` crate in `Cargo.toml` needs
+`scripts/fetch-cef.sh` (with the checksum) and in both `packaging/*/PKGBUILD`, and in `packaging/aur/PKGBUILD` of Twofold,
+which uses this library too. The `cef` crate in `Cargo.toml` needs
 the same main version.
 
 ## Why CEF

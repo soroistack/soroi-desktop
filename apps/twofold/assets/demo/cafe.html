@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width" />
+  <title>Café Tamm</title>
+  <script>
+    // The address says which version of the page this is: cafe.html?new
+    const isNew = location.search === '?new';
+    document.documentElement.className = isNew ? 'new' : 'old';
+  </script>
+  <style>
+    :root { --ink: #26332c; --leaf: #2f6b4f; --cream: #f4f1e6; --soft: #6c776f; }
+    * { box-sizing: border-box; margin: 0; }
+    body { background: var(--cream); color: var(--ink); font: 17px/1.55 Geist, system-ui, sans-serif; }
+    header, section, footer { max-width: 1120px; margin: auto; padding: 0 32px; }
+    header { display: flex; align-items: center; gap: 28px; height: 84px; }
+    header b { font-size: 21px; margin-right: auto; }
+    .hero { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; padding-top: 40px; padding-bottom: 72px; }
+    h1 { font-size: 58px; line-height: 1.05; letter-spacing: -0.03em; }
+    .hero p { margin: 20px 0 60px; color: var(--soft); font-size: 19px; max-width: 26em; }
+    button { font: 600 17px Geist, system-ui, sans-serif; border: 0; cursor: pointer; }
+    .old #order { background: none; color: var(--leaf); text-decoration: underline; padding: 4px 0; }
+    .new #order { background: var(--leaf); color: #fff; padding: 16px 30px; border-radius: 14px; }
+    .cup { aspect-ratio: 5 / 4; border-radius: 28px; background: #dfe7d3; display: grid; place-items: center; }
+    .cup svg { width: 58%; }
+    #menu { padding-bottom: 64px; }
+    #menu div { display: grid; grid-template-columns: 16em 1fr auto; gap: 24px; align-items: baseline; padding: 13px 0; }
+    #menu span { color: var(--leaf); font-weight: 600; }
+    #menu p { color: var(--soft); }
+    #hours { display: none; background: #dfe7d3; border-radius: 28px; padding: 36px 40px; max-width: 1056px; margin-bottom: 64px; }
+    .new #hours { display: grid; grid-template-columns: 1fr 2fr; gap: 32px; }
+    #hours dl { display: grid; grid-template-columns: auto auto; gap: 6px 24px; }
+    #hours dd { text-align: right; font-weight: 600; }
+    footer { color: var(--soft); padding-bottom: 48px; }
+    @media (max-width: 600px) {
+      header, section, footer { padding: 0 20px; }
+      .hero { grid-template-columns: 1fr; gap: 28px; padding: 16px 20px 40px; }
+      h1 { font-size: 40px; }
+      body { overflow-x: hidden; }
+      .old #menu { width: 640px; }
+      .new #menu div { grid-template-columns: 1fr auto; gap: 0 16px; }
+      .new #menu p { grid-row: 2; }
+      .new #hours { grid-template-columns: 1fr; margin: 0 20px 40px; padding: 28px 24px; }
+    }
+  </style>
+  <header><b>Café Tamm</b><span>Menu</span><span>Visit us</span></header>
+  <section class="hero">
+    <div>
+      <h1>Slow coffee, right by the park</h1>
+      <p>We roast on Mondays and bake every morning. Order ahead, and your cup waits for you at the window.</p>
+      <button id="order" onclick="this.textContent = 'See you in 10 minutes'">Order ahead</button>
+    </div>
+    <div class="cup">
+      <svg viewBox="0 0 200 160"><path d="M30 50h110v50a40 40 0 0 1-40 40H70a40 40 0 0 1-40-40z" fill="#2f6b4f"/><path d="M140 62h12a20 20 0 0 1 0 44h-14" fill="none" stroke="#2f6b4f" stroke-width="11"/><path d="M62 34q-9-11 0-22M88 34q-9-11 0-22M114 34q-9-11 0-22" fill="none" stroke="#7d9c74" stroke-width="7" stroke-linecap="round"/></svg>
+    </div>
+  </section>
+  <section id="menu">
+    <div><h3>Flat white</h3><p>Two shots, silky milk.</p><span>€3.20</span></div>
+    <div><h3>Filter</h3><p>Changes with every roast.</p><span>€2.80</span></div>
+    <div><h3>Cardamom bun</h3><p>Warm until eleven.</p><span>€3.60</span></div>
+  </section>
+  <section id="hours">
+    <h2>Open every day</h2>
+    <dl><dt>Monday to Friday</dt><dd>7:30 to 18:00</dd><dt>Saturday</dt><dd>9:00 to 17:00</dd><dt>Sunday</dt><dd>10:00 to 16:00</dd></dl>
+  </section>
+  <footer>Pargi 12, Tallinn</footer>
+</html>

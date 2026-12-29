@@ -7,11 +7,11 @@ export type InstallMethod = { id: string; label: string; note: string; command: 
 const PER_LINE = 2;
 
 // install.sh cannot install these to ~/.local: they need files that only root can write, or the
-// package manager. Its --deb mode installs them as packages. Rove is packaged for Arch only.
-const ROOT_OR_ARCH = ["latch", "rove", "standby", "upkeep"];
+// package manager. Its --deb mode installs them as packages. Rove and Twofold are packaged for Arch only.
+const ROOT_OR_ARCH = ["latch", "rove", "standby", "twofold", "upkeep"];
 
-// soroi-setup does not know Rove.
-const inSetup = (app: DesktopApp) => appVersion(app) !== undefined && app.id !== "rove";
+// soroi-setup does not know the apps that are for Arch only.
+const inSetup = (app: DesktopApp) => appVersion(app) !== undefined && app.id !== "rove" && app.id !== "twofold";
 
 // Long package lists span lines with a trailing backslash.
 function wrap(start: string, words: string[]) {
