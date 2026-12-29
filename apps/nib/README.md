@@ -14,6 +14,7 @@ side, comment on lines, and paste the comments back to the agent.
 - **Vim keys**: motions, operators, counts, registers, macros, marks, text objects, block selection, `:s` with a
   live preview and `:g`. They are compared with Neovim key by key.
 - **Projects**: `Space s p` goes to another repository or worktree in the same window, newest change first.
+  `:` and "Close project" leaves the project and keeps its files for the next time.
 - **Language servers**: completion, errors, definitions, references, rename, code actions and symbols. Nib finds
   the servers in the project, in Mason's folder and in `PATH`, and never downloads one.
 - **Git**: change marks, blame after the line, staging by hunk, merge conflicts, file history and a commit graph.

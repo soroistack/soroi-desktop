@@ -83,6 +83,15 @@ impl Editor {
         self.choose("Open a project", rows, move |ed, i| ed.go_project(all[i].root.clone()));
     }
 
+    /// Goes to the home folder, which stands for no project, and shows the list to choose the next one.
+    pub fn close_project(&mut self) {
+        self.go_project(dirs::home_dir().unwrap_or_else(|| "/".into()));
+    }
+
+    pub fn has_project(&self) -> bool {
+        dirs::home_dir().is_none_or(|h| self.cwd != h)
+    }
+
     pub fn go_project(&mut self, root: PathBuf) {
         match self.busy_terminal() {
             Some(name) => self.ask(
@@ -127,6 +136,9 @@ impl Editor {
         self.take_rescued();
         self.refresh_repo();
         self.scroll_to_cursor();
+        if !self.has_project() {
+            self.pick_project();
+        }
     }
 }
 

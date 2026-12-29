@@ -24,6 +24,7 @@ pub const COMMANDS: &[(&str, Run)] = &[
     ("Review changes", Keys("<leader>gv")),
     ("Open file…", Keys("<leader>sf")),
     ("Open project…", Keys("<leader>sp")),
+    ("Close project", Do("", Editor::close_project)),
     ("Search text in the project…", Keys("<leader>sg")),
     ("File tree", Keys("\\")),
     ("Terminal", Keys("<leader>tt")),
@@ -144,7 +145,8 @@ fn typed(text: &str) -> Option<&'static str> {
         return Some(known.map_or(if text.contains('!') { "Run a shell command" } else { "Go to the line" }, |c| c.2));
     }
     let (name, _, args) = split_name(text);
-    let full = resolve(name).filter(|n| !args.is_empty() || !WANTS.contains(n))?;
+    // `:close` takes no text, so "close project" is a name of the table.
+    let full = resolve(name).filter(|n| if args.is_empty() { !WANTS.contains(n) } else { *n != "close" })?;
     CMDS.iter().find(|c| c.1 == full).map(|c| c.2)
 }
 
@@ -291,5 +293,6 @@ mod tests {
         assert!(typed("w").is_some() && typed("e main.rs").is_some());
         assert_eq!(typed("split r"), Some("Split the window"));
         assert_eq!((typed("theme"), typed("bigger")), (None, None));
+        assert_eq!((typed("close"), typed("close pro")), (Some("Close the window"), None));
     }
 }
