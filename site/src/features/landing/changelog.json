@@ -1095,6 +1095,34 @@
       ]
     }
   ],
+  "jukebox": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Play your Spotify playlists, liked songs and searches with the keyboard or the mouse"
+        },
+        {
+          "kind": "new",
+          "text": "Hear the music on this computer without the Spotify app, or on any Spotify device"
+        },
+        {
+          "kind": "new",
+          "text": "Sort liked and playlist songs into mixes with a score for each song"
+        },
+        {
+          "kind": "new",
+          "text": "Find new songs that fit a mix"
+        },
+        {
+          "kind": "new",
+          "text": "Set up your own Spotify key with a guide at the first start"
+        }
+      ]
+    }
+  ],
   "latch": [
     {
       "version": "0.3.1",
@@ -1963,6 +1991,16 @@
     }
   ],
   "rove": [
+    {
+      "version": "0.8.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show larger tab titles and roomier side tabs in Rove, and ship it with its own Chromium"
+        }
+      ]
+    },
     {
       "version": "0.7.0",
       "date": "2026-12-28",

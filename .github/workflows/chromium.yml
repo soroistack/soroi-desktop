@@ -1,0 +1,135 @@
+name: chromium
+
+# Builds the Chromium library (CEF) with the changes of Rove. A free runner stops a job after 6 hours, so the build
+# goes on in the next job, which gets the whole folder from the job before it.
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chromium
+  cancel-in-progress: true
+
+jobs:
+  part1:
+    runs-on: ubuntu-24.04
+    outputs:
+      status: ${{ steps.build.outputs.status }}
+    steps:
+      - &space
+        name: Make space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/local/.ghcup /usr/share/dotnet /usr/lib/dotnet /usr/share/swift \
+            /usr/lib/jvm /usr/lib/google-cloud-sdk /opt/hostedtoolcache /opt/ghc /opt/az /opt/microsoft /opt/google
+          sudo docker image prune -af >/dev/null
+          sudo fallocate -l 16G /swap && sudo chmod 600 /swap && sudo mkswap /swap && sudo swapon /swap
+          sudo mkdir /build && sudo chown "$USER" /build
+          df -h /
+          free -h
+      - uses: actions/checkout@v7
+      - name: Get the source
+        run: apps/rove/cef/prepare.sh /build
+      - &build
+        name: Build
+        id: build
+        working-directory: /build/chromium/src
+        # The changed files come first, so that a mistake in them shows early.
+        run: |
+          export PATH="/build/depot_tools:$PATH" DEPOT_TOOLS_UPDATE=0
+          changed=$(cd cef && {
+            sed -n 's|^+++ \(chrome/.*\.cc\)$|../../\1^|p' patch/patches/rove.patch
+            git diff --name-only -- 'libcef/*.cc' | sed 's|.*|../../cef/&^|'
+          })
+          code=0
+          timeout -k 5m -s INT 300m bash -ec '
+            third_party/ninja/ninja -C out/Release_GN_x64 "$@"
+            third_party/ninja/ninja -C out/Release_GN_x64 libcef chrome_sandbox
+          ' build $changed || code=$?
+          df -h /
+          case $code in
+            0) echo status=done >>"$GITHUB_OUTPUT" ;;
+            124 | 137) echo status=running >>"$GITHUB_OUTPUT" ;;
+            *) exit $code ;;
+          esac
+      - &pack
+        name: Pack the folder
+        run: tar -C /build --format=posix -I 'zstd -T0 -3' -cf /build/tree.tar.zst chromium depot_tools
+      - &save
+        uses: actions/upload-artifact@v7
+        with:
+          name: tree
+          path: /build/tree.tar.zst
+          compression-level: 0
+          retention-days: 2
+          overwrite: true
+      - &package
+        name: Package
+        if: steps.build.outputs.status == 'done'
+        working-directory: /build/chromium/src
+        run: |
+          mkdir /build/rove-cef
+          cp cef/LICENSE.txt /build/rove-cef/
+          cd out/Release_GN_x64
+          cp chrome_sandbox /build/rove-cef/chrome-sandbox
+          cp -r libcef.so libvk_swiftshader.so libvulkan.so.1 vk_swiftshader_icd.json v8_context_snapshot.bin \
+            icudtl.dat resources.pak chrome_100_percent.pak chrome_200_percent.pak locales /build/rove-cef/
+          cd /build
+          rm -f rove-cef/locales/*.info
+          strip rove-cef/*.so* rove-cef/chrome-sandbox
+          ls -l rove-cef
+          tar -I 'xz -T0' -cf rove-cef-x86_64.tar.xz rove-cef
+          sha256sum rove-cef-x86_64.tar.xz
+      - &upload
+        uses: actions/upload-artifact@v7
+        if: steps.build.outputs.status == 'done'
+        with:
+          name: rove-cef
+          path: /build/rove-cef-x86_64.tar.xz
+          compression-level: 0
+
+  part2:
+    needs: part1
+    if: needs.part1.outputs.status == 'running'
+    runs-on: ubuntu-24.04
+    outputs:
+      status: ${{ steps.build.outputs.status }}
+    steps: &next
+      - *space
+      - uses: actions/download-artifact@v8
+        with:
+          name: tree
+          path: /build
+      - name: Unpack
+        run: |
+          tar -C /build -I zstd -xf /build/tree.tar.zst
+          rm /build/tree.tar.zst
+      - *build
+      - *pack
+      - *save
+      - *package
+      - *upload
+
+  part3:
+    needs: part2
+    if: needs.part2.outputs.status == 'running'
+    runs-on: ubuntu-24.04
+    outputs:
+      status: ${{ steps.build.outputs.status }}
+    steps: *next
+
+  part4:
+    needs: part3
+    if: needs.part3.outputs.status == 'running'
+    runs-on: ubuntu-24.04
+    outputs:
+      status: ${{ steps.build.outputs.status }}
+    steps: *next
+
+  part5:
+    needs: part4
+    if: needs.part4.outputs.status == 'running'
+    runs-on: ubuntu-24.04
+    outputs:
+      status: ${{ steps.build.outputs.status }}
+    steps: *next

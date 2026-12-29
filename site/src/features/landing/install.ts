@@ -7,7 +7,7 @@ export type InstallMethod = { id: string; label: string; note: string; command: 
 const PER_LINE = 2;
 
 // install.sh cannot install these to ~/.local: they need files that only root can write, or the
-// package manager. Its --deb mode installs them as packages. Rove needs the cef package of Arch.
+// package manager. Its --deb mode installs them as packages. Rove is packaged for Arch only.
 const ROOT_OR_ARCH = ["latch", "rove", "standby", "upkeep"];
 
 // soroi-setup does not know Rove.
