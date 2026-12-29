@@ -2093,8 +2093,18 @@
   ],
   "rove": [
     {
-      "version": "0.9.0",
+      "version": "0.10.0",
       "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Collapse and expand the side tabs of Rove with Ctrl+q"
+        }
+      ]
+    },
+    {
+      "version": "0.9.0",
+      "date": "2026-12-30",
       "changes": [
         {
           "kind": "new",
