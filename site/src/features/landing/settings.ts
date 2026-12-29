@@ -503,6 +503,10 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
         holds: "The sync state: synced PDFs you deleted here, and the server they synced with. Empty until you connect Soroi.",
       },
       {
+        paths: ["~/.cache/soroi-pdf/copied/"],
+        holds: "The last PDF you copied as a file, until you copy another one.",
+      },
+      {
         paths: ["~/.config/soroi-pdf/account"],
         holds: "The Soroi server and API token, after you connect. Only you can read it.",
       },
@@ -532,6 +536,10 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       {
         paths: ["~/.cache/soroi-docs/files/"],
         holds: "Images from the server, kept so documents show them offline.",
+      },
+      {
+        paths: ["~/.cache/soroi-docs/copied/"],
+        holds: "The last document you copied as a file, until you copy another one.",
       },
       {
         paths: ["~/.config/soroi-docs/account"],

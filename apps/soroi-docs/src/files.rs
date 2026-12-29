@@ -24,7 +24,7 @@ fn run(cmd: &mut Command) -> Result<Option<PathBuf>, String> {
 fn dialog(save: Option<(&str, &str)>) -> Result<Option<PathBuf>, String> {
     if cfg!(target_os = "macos") {
         let script = match save {
-            Some((name, _)) => format!("POSIX path of (choose file name default name \"{}\")", name.replace('"', "")),
+            Some((name, _)) => format!("POSIX path of (choose file name default name \"{}\" default location (path to downloads folder))", name.replace('"', "")),
             None => "POSIX path of (choose file of type {\"docx\", \"md\", \"org.openxmlformats.wordprocessingml.document\", \"net.daringfireball.markdown\"})".into(),
         };
         return run(Command::new("osascript").args(["-e", &script]));
@@ -35,7 +35,7 @@ fn dialog(save: Option<(&str, &str)>) -> Result<Option<PathBuf>, String> {
         Some((name, ext)) => {
             let label = if ext == "pdf" { "PDF files" } else { "Word files" };
             cmd.arg(format!("--file-filter={label} | *.{ext}"));
-            cmd.args(["--save", "--confirm-overwrite"]).arg(format!("--title=Save as .{ext}")).arg(format!("--filename={name}"));
+            cmd.args(["--save", "--confirm-overwrite"]).arg(format!("--title=Save as .{ext}")).arg(format!("--filename={}", soroi_desktop_files::downloads().join(name).display()));
         }
         None => {
             cmd.args(["--file-filter=Documents | *.docx *.md *.markdown", "--file-filter=All files | *", "--title=Open a document"]);
@@ -98,10 +98,9 @@ pub fn open(tx: Sender<Picked>, ctx: eframe::egui::Context) {
     });
 }
 
-/// Asks where to save `bytes` as `<name>.<ext>`, then writes them there.
-pub fn save(name: String, ext: &'static str, bytes: Vec<u8>, tx: Sender<Picked>, ctx: eframe::egui::Context) {
+/// Asks where to save `bytes`, then writes them there.
+pub fn save(file: String, ext: &'static str, bytes: Vec<u8>, tx: Sender<Picked>, ctx: eframe::egui::Context) {
     std::thread::spawn(move || {
-        let file = format!("{}.{ext}", name.replace(['/', '\\'], "-"));
         match dialog(Some((&file, ext))) {
             Ok(Some(mut p)) => {
                 if p.extension().is_none() {

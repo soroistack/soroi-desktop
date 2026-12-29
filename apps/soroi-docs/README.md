@@ -21,6 +21,8 @@ and on your other computers.
   links. Docs becomes the app for .md files, unless you already chose one (Tailor, Default apps).
 - **PDF**: Ctrl+P saves a PDF with the same pages and line breaks you see. The text stays text,
   so you can search and copy it.
+- **Copy and show**: the download menu also copies the document as a Word or PDF file, to paste in a
+  folder, mail or chat, or saves it in Downloads and shows it in the file manager.
 - **Share**: when connected, Share copies a public read-only link to the document.
 - **Sync**: off until you connect. Docs syncs whole documents every minute and a few seconds after
   you type. A document changed here and on the web keeps both: the copy from this computer gets
@@ -67,6 +69,7 @@ files embed the fonts used, so they look the same on every computer.
 - `~/.local/share/soroi-docs/documents/<id>.json`: one file per document.
 - `~/.local/share/soroi-docs/deleted`: synced documents deleted here, for the next sync.
 - `~/.cache/soroi-docs/files/`: images from the server, kept for offline use.
+- `~/.cache/soroi-docs/copied/`: the last document you copied as a file.
 - `~/.config/soroi-docs/settings`: `theme` and `server`.
 - `~/.config/soroi-docs/account`: the Soroi server and API token, readable only by you.
 
