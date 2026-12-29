@@ -2,7 +2,7 @@
 # Builds jukebox from the Soroi Desktop monorepo. Updated by .github/workflows/release.yml.
 pkgname=soroi-jukebox
 _app=jukebox
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc="A small player for Spotify: search, playlists, mixes that sort your songs, the queue and devices, with Rosé Pine themes"
 arch=('x86_64' 'aarch64')
