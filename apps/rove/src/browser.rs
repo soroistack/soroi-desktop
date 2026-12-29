@@ -65,6 +65,8 @@ pub fn run(start: Start) -> Result<(), String> {
         .map_err(|e| format!("cannot start: {e}"))?;
     // Chromium takes the icon and the name of its windows from here.
     unsafe { std::env::set_var("CHROME_DESKTOP", "rove.desktop") };
+    // Chromium hides "Translate" when it has no key for the services of Google. The translation itself needs none.
+    unsafe { std::env::set_var("GOOGLE_API_KEY", "none") };
     let first_run = !start.dirs.data.exists();
     let files = library_dir();
     let languages = files.join("locales");
@@ -139,6 +141,11 @@ wrap_app! {
             line.append_switch_with_value(Some(&"propagate-iph-for-testing".into()), Some(&"".into()));
             // Chromium keeps no page with an `unload` script for the back button. New versions ignore these scripts.
             line.append_switch_with_value(Some(&"enable-features".into()), Some(&"DeprecateUnload".into()));
+            // With the key for "Translate", Chromium also asks Google for models of its AI helpers. Nothing answers here.
+            line.append_switch_with_value(
+                Some(&"optimization-guide-service-get-models-url".into()),
+                Some(&"https://localhost:1/".into()),
+            );
             if app().start.demo {
                 // The demo must not ask for the passwords of the desktop.
                 line.append_switch_with_value(Some(&"password-store".into()), Some(&"basic".into()));
