@@ -18,11 +18,12 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, key: &str) {
         ui.add_space(8.0);
         let mut on = app.drops.is_on(key);
         let note = match on {
-            true => "On. A song you skip early 3 times leaves this playlist, on Spotify too",
-            false => "Off. When on, a song you skip early 3 times leaves this playlist, on Spotify too",
+            true => "On. 3 early skips, and a song leaves it on Spotify too",
+            false => "Off. When on, 3 early skips take a song out on Spotify too",
         };
         let w = ui.available_width() - 4.0;
-        if soroi_desktop_report::switch_row(ui, t, &mut on, "Drop the songs I skip", note, w) {
+        let note = parts::fit(ui.painter(), note, W::Medium, 11.0, w - 60.0);
+        if soroi_desktop_report::switch_row(ui, t, &mut on, "Drop the songs I skip", &note, w) {
             app.toggle_drops(ui.ctx(), key);
         }
     }
