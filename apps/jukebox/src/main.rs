@@ -62,7 +62,7 @@ fn main() -> Result<(), String> {
         .with_inner_size([1120.0, 740.0])
         .with_min_inner_size([480.0, 460.0]);
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
-    if let Some(icon) = icon() {
+    if let Some(icon) = picture(include_bytes!("../assets/icons/jukebox-256.png")) {
         viewport = viewport.with_icon(icon);
     }
     let viewport = crate::theme::window::viewport(viewport);
@@ -71,8 +71,8 @@ fn main() -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-fn icon() -> Option<egui::IconData> {
-    let decoder = png::Decoder::new(std::io::Cursor::new(include_bytes!("../assets/icons/jukebox-256.png")));
+fn picture(png: &[u8]) -> Option<egui::IconData> {
+    let decoder = png::Decoder::new(std::io::Cursor::new(png));
     let mut reader = decoder.read_info().ok()?;
     let mut buf = vec![0; reader.output_buffer_size()?];
     let info = reader.next_frame(&mut buf).ok()?;

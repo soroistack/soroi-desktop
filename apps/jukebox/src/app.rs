@@ -14,7 +14,7 @@ use crate::settings::Settings;
 use crate::sound::{Sound, State, Tune};
 use crate::theme::parts::{self, Icon};
 use crate::theme::{self, Choice, Palette, Theme, W};
-use crate::{auth, demo, drops, fresh, kept, near, player, sound, views};
+use crate::{art, auth, demo, drops, fresh, kept, near, player, sound, views};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -233,6 +233,8 @@ pub struct App {
     /// The volume to go back to after a mute.
     unmute: u8,
     pub covers: Covers,
+    /// Spotify's full logo, and its icon for the narrow rail.
+    pub logo: [egui::TextureHandle; 2],
     system_palette: Option<Palette>,
     applied: Option<Theme>,
     pub bug: soroi_desktop_report::BugDialog,
@@ -315,6 +317,7 @@ impl App {
             waiting: None,
             unmute: 50,
             covers: Covers::new(ctx),
+            logo: art::spotify(ctx),
             system_palette: theme::detect_system(),
             applied: None,
             bug: Default::default(),

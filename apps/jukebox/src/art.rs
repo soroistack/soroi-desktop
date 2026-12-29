@@ -48,6 +48,15 @@ fn main_color(img: &ColorImage) -> Hsva {
     Color32::from_rgb(r, g, b).into()
 }
 
+/// The official logo and icon files, in white and twice the size on screen.
+pub fn spotify(ctx: &Context) -> [TextureHandle; 2] {
+    [&include_bytes!("../assets/spotify/logo.png")[..], &include_bytes!("../assets/spotify/icon.png")[..]].map(|png| {
+        let i = crate::picture(png).expect("the logo is a good PNG");
+        let img = ColorImage::from_rgba_unmultiplied([i.width as usize, i.height as usize], &i.rgba);
+        ctx.load_texture("spotify", img, TextureOptions::LINEAR)
+    })
+}
+
 impl Covers {
     pub fn new(ctx: &Context) -> Covers {
         let (jobs, rx) = channel::<String>();

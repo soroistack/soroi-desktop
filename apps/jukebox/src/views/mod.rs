@@ -27,6 +27,8 @@ const RAIL_W: f32 = 212.0;
 /// The rail shows only icons in a narrow window.
 const RAIL_NARROW: f32 = 60.0;
 const BAR_H: f32 = 72.0;
+/// The foot of the rail: Spotify's logo and the free space above it.
+const LOGO_H: f32 = 33.0;
 const ROW_H: f32 = 52.0;
 const ROW_GAP: f32 = 2.0;
 
@@ -100,7 +102,8 @@ fn rail_ui(ui: &mut Ui, t: &Theme, app: &mut App, narrow: bool) {
         }
     }
     let area = ui.available_rect_before_wrap();
-    let foot = Rect::from_min_max(pos2(area.min.x, area.max.y - 32.0), area.max);
+    spotify(ui, t, app, area, narrow);
+    let foot = Rect::from_min_size(pos2(area.min.x, area.max.y - LOGO_H - 32.0), vec2(area.width(), 32.0));
     if narrow {
         let r = Rect::from_min_size(area.min, vec2(area.width(), 36.0));
         let lists = at(ui, r, "lists", Layout::top_down(Align::Min), |ui| nav(ui, t, Icon::List, "", false, true));
@@ -109,7 +112,13 @@ fn rail_ui(ui: &mut Ui, t: &Theme, app: &mut App, narrow: bool) {
         }
     } else {
         let mid = Rect::from_min_max(area.min + vec2(0.0, 14.0), pos2(area.max.x, foot.min.y - 8.0));
-        at(ui, mid, "playlists", Layout::top_down(Align::Min), |ui| playlists(ui, t, app));
+        if mid.height() > 60.0 {
+            at(ui, mid, "playlists", Layout::top_down(Align::Min), |ui| playlists(ui, t, app));
+        }
+    }
+    // The logo has to stay in a low window. The ? key still works there.
+    if foot.min.y < area.min.y + if narrow { 36.0 } else { 0.0 } {
+        return;
     }
     let resp = ui.interact(foot, ui.scope_id().with("keys"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
     parts::focus_ring(&p, t, foot, 8, &resp);
@@ -124,6 +133,17 @@ fn rail_ui(ui: &mut Ui, t: &Theme, app: &mut App, narrow: bool) {
     if resp.on_hover_text("All keyboard shortcuts").clicked() {
         app.show_keys = true;
     }
+}
+
+/// Spotify's rules: its logo stands with its songs and covers, in white on dark and black on light colors,
+/// at least 70 px wide, or 21 px for the icon.
+fn spotify(ui: &Ui, t: &Theme, app: &App, area: Rect, narrow: bool) {
+    let logo = &app.logo[narrow as usize];
+    let size = logo.size_vec2() / 2.0;
+    let x = if narrow { area.center().x - size.x / 2.0 } else { area.min.x + 8.0 };
+    let tint = if t.dark { Color32::WHITE } else { Color32::BLACK };
+    let rect = Rect::from_min_size(pos2(x, area.max.y - size.y), size);
+    Image::new((logo.id(), size)).tint(tint).paint_at(ui, rect);
 }
 
 fn playlists(ui: &mut Ui, t: &Theme, app: &mut App) {

@@ -171,6 +171,9 @@ Debian and Ubuntu: see [desktop.soroi.dev/jukebox](https://desktop.soroi.dev/juk
 
 Everything else, like playlists and covers, stays in memory only.
 
+The Spotify logo and icon in `assets/spotify` belong to Spotify and follow its
+[design rules](https://developer.spotify.com/documentation/design). The MIT license does not cover them.
+
 ## Develop
 
 ```
