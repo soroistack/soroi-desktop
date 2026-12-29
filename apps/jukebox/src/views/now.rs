@@ -1,11 +1,11 @@
 use eframe::egui::ecolor::Hsva;
 use eframe::egui::{
-    Align, Align2, Color32, CornerRadius, CursorIcon, Id, Layout, Mesh, Rect, Sense, Ui, Vec2, pos2, vec2,
+    Align, Align2, Color32, CornerRadius, CursorIcon, Id, Layout, Mesh, Rect, ScrollArea, Sense, Ui, Vec2, pos2, vec2,
 };
 
-use super::{ROW_H, at, connect_hint, cover, hint, scroll_rows, track_row};
+use super::{ROW_H, at, connect_hint, cover, hint, menu, segmented, track_row};
 use crate::app::{App, PickKind};
-use crate::model::{Cmd, Repeat, Track, time};
+use crate::model::{Cmd, Repeat, Source, Track, time};
 use crate::theme::parts::{self, Icon};
 use crate::theme::{Theme, W, motion};
 
@@ -94,13 +94,38 @@ fn names(ui: &mut Ui, t: &Theme, app: &mut App, track: &Track, r: Rect) {
     let name = parts::fit(&p, &track.name, W::Bold, 22.0, w);
     parts::text(&p, r.min, Align2::LEFT_TOP, &name, W::Bold, 22.0, t.text);
     let by = parts::fit(&p, &track.artists, W::SemiBold, 14.0, w);
-    parts::text(&p, r.min + vec2(0.0, 32.0), Align2::LEFT_TOP, &by, W::SemiBold, 14.0, t.subtle);
     let album = parts::fit(&p, &track.album, W::Medium, 12.5, w);
-    parts::text(&p, r.min + vec2(0.0, 54.0), Align2::LEFT_TOP, &album, W::Medium, 12.5, t.muted);
-    if name != track.name || by != track.artists || album != track.album {
-        let all = Rect::from_min_size(r.min, vec2(w, 72.0));
-        let full = format!("{}\n{}\n{}", track.name, track.artists, track.album);
-        ui.interact(all, Id::unique("now-names"), Sense::hover()).on_hover_text(full);
+    let cut = name != track.name || by != track.artists || album != track.album;
+    let full = format!("{}\n{}\n{}", track.name, track.artists, track.album);
+    let all = ui.interact(Rect::from_min_size(r.min, vec2(w, 72.0)), Id::unique("now-names"), Sense::click());
+    menu::song(&all, t, app, track);
+    if cut {
+        all.on_hover_text(&full);
+    }
+    // A click on the artist or the album opens it.
+    let link = |y: f32, h: f32, text: &str, (weight, size, color), tip: &str, there: bool| {
+        let area = Rect::from_min_size(r.min + vec2(0.0, y), vec2(parts::text_size(&p, text, weight, size).x, h));
+        let resp =
+            ui.interact(area, Id::unique(("now-link", tip)), if there { Sense::click() } else { Sense::hover() });
+        let hover = motion::toggle(ui.ctx(), resp.id.with("hover"), there && resp.hovered());
+        if hover > 0.0 {
+            let c = t.text.gamma_multiply(hover);
+            parts::text(&p, area.min, Align2::LEFT_TOP, text, weight, size, c);
+        } else {
+            parts::text(&p, area.min, Align2::LEFT_TOP, text, weight, size, color);
+        }
+        let resp = if there { resp.on_hover_cursor(CursorIcon::PointingHand) } else { resp };
+        resp.on_hover_text(if cut { format!("{full}\n\n{tip}") } else { tip.to_string() }).clicked()
+    };
+    let artist =
+        link(32.0, 20.0, &by, (W::SemiBold, 14.0, t.subtle), "Go to the artist  G", !track.artist_uri.is_empty());
+    let record =
+        link(54.0, 18.0, &album, (W::Medium, 12.5, t.muted), "Go to the album  H", !track.album_uri.is_empty());
+    if artist {
+        return app.open_artist(track);
+    }
+    if record {
+        return app.open_album(track);
     }
     let b = Rect::from_min_size(pos2(r.max.x - 23.0, r.min.y), vec2(30.0, 30.0));
     at(ui, b, "now-actions", Layout::right_to_left(Align::Center), |ui| {
@@ -109,8 +134,9 @@ fn names(ui: &mut Ui, t: &Theme, app: &mut App, track: &Track, r: Rect) {
         if parts::icon_button(ui, t, ic, saved.then_some(t.foam)).on_hover_text(tip).clicked() {
             app.toggle_saved(&track.uri);
         }
-        if parts::icon_button(ui, t, Icon::Alike, None).on_hover_text("Songs like this one  F").clicked() {
-            app.similar(&track.name, vec![track.clone()]);
+        let on = app.radio.is_some().then_some(t.foam);
+        if parts::icon_button(ui, t, Icon::Alike, on).on_hover_text("Radio: songs like this one  F").clicked() {
+            app.play_radio(track);
         }
     });
 }
@@ -123,6 +149,7 @@ fn player(ui: &mut Ui, t: &Theme, app: &mut App, track: &Track, r: Rect) {
     let y = line.max.y + 9.0;
     parts::text(&p, pos2(r.min.x, y), Align2::LEFT_CENTER, &time(pos), W::MonoMedium, 11.5, t.muted);
     parts::text(&p, pos2(r.max.x, y), Align2::RIGHT_CENTER, &time(track.ms), W::MonoMedium, 11.5, t.muted);
+    parts::text(&p, pos2(r.center().x, y), Align2::CENTER_CENTER, &app.now.quality, W::Medium, 11.5, t.muted);
 
     let row = Rect::from_min_size(pos2(r.min.x, y + 14.0), vec2(r.width(), 48.0));
     // The play button sits in the middle: two buttons of 30 on each side with gaps of 8.
@@ -234,17 +261,75 @@ pub fn device_button(ui: &mut Ui, t: &Theme, app: &mut App, r: Rect) {
 fn queue(ui: &mut Ui, t: &Theme, app: &mut App, r: Rect) {
     ui.painter().rect_filled(r, CornerRadius::same(14), t.surface);
     let head = Rect::from_min_size(r.min + vec2(18.0, 12.0), vec2(r.width() - 36.0, 26.0));
-    let p = ui.painter().clone();
-    parts::text(&p, head.left_center(), Align2::LEFT_CENTER, "Up next", W::Bold, 14.0, t.text);
-    let list = Rect::from_min_max(pos2(r.min.x + 10.0, head.max.y + 6.0), r.max - vec2(6.0, 10.0));
+    if app.queue.before.is_empty() {
+        app.show_played = false;
+        parts::text(ui.painter(), head.left_center(), Align2::LEFT_CENTER, "Up next", W::Bold, 14.0, t.text);
+    } else {
+        let tabs = head.translate(vec2(-8.0, -1.0));
+        let on = app.show_played as usize;
+        let layout = Layout::left_to_right(Align::Center);
+        let picked = at(ui, tabs, "queue-tabs", layout, |ui| segmented(ui, t, &["Up next", "Played"], on, t.surface));
+        if let Some(i) = picked {
+            (app.show_played, app.pick) = (i == 1, None);
+        }
+    }
+    let list = Rect::from_min_max(pos2(r.min.x + 10.0, head.max.y + 8.0), r.max - vec2(6.0, 10.0));
     at(ui, list, "queue", Layout::top_down(Align::Min), |ui| {
         if !app.connected {
             return connect_hint(ui, t, app, "Connect Spotify to see the queue");
         }
-        if app.queue.is_empty() {
+        let rows = app.tracks().to_vec();
+        let from = if app.show_played { Vec::new() } else { app.queue.from.clone() };
+        if rows.is_empty() && app.radio.is_none() {
             return hint(ui, t, "The queue is empty", "Q on a song in a list adds it here");
         }
-        let rows = app.queue.clone();
-        scroll_rows(ui, app, "queue", ROW_H, rows.len(), |ui, app, i| track_row(ui, t, app, i, &rows[i], true));
+        let reveal = std::mem::take(&mut app.reveal);
+        ScrollArea::vertical().id_salt(("queue", app.show_played)).auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 2.0;
+            for (i, x) in rows.iter().enumerate() {
+                if let Some(f) = from.get(i).filter(|f| i == 0 || **f != from[i - 1]) {
+                    heading(ui, t, &why(app, *f));
+                }
+                if reveal && app.pick == Some(i) {
+                    let row = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), ROW_H));
+                    ui.scroll_to_rect(row.expand2(vec2(0.0, 30.0)), None);
+                }
+                track_row(ui, t, app, i, x, true);
+            }
+            if !app.show_played && !from.contains(&Source::Radio) {
+                waiting(ui, t, app);
+            }
+        });
     });
+}
+
+fn heading(ui: &mut Ui, t: &Theme, text: &str) {
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
+    let text = parts::fit(ui.painter(), text, W::SemiBold, 11.5, r.width() - 16.0);
+    let at = pos2(r.min.x + 8.0, r.center().y);
+    parts::text(ui.painter(), at, Align2::LEFT_CENTER, &text, W::SemiBold, 11.5, t.muted);
+}
+
+/// Why the next songs are in the queue.
+fn why(app: &App, from: Source) -> String {
+    let list = app.now.from.as_ref().or_else(|| app.collection(&app.now.context)).map(|c| &c.name);
+    match (from, &app.radio, list) {
+        (Source::Added, _, _) => "You added".into(),
+        (Source::Radio, Some(r), _) => format!("Like {}, picked by Spotify", r.seed.name),
+        (Source::Radio, None, _) => "Picked by Spotify".into(),
+        (Source::List, _, Some(name)) => format!("From {name}"),
+        (Source::List, _, None) => "Next songs".into(),
+    }
+}
+
+/// How long the songs of a radio may take. After that something is wrong.
+const PATIENCE: f32 = 15.0;
+
+fn waiting(ui: &mut Ui, t: &Theme, app: &App) {
+    let Some(r) = &app.radio else { return };
+    if r.since.elapsed().as_secs_f32() < PATIENCE {
+        hint(ui, t, "Spotify picks songs like it\u{2026}", "");
+    } else {
+        hint(ui, t, "Spotify sent no songs", "Turn on Autoplay in the Spotify app");
+    }
 }

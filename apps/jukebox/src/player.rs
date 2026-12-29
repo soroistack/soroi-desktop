@@ -10,7 +10,7 @@ use eframe::egui;
 use crate::api::{self, Api, Error};
 use crate::local::Local;
 use crate::mixes::Seen;
-use crate::model::{Cmd, Event, LIKED, Now, Shelf, Start, Track};
+use crate::model::{Cmd, Collection, Event, LIKED, Now, Queue, Shelf, Source, Start, Track, kind};
 use crate::{near, sound};
 
 /// Spotify needs a moment before the player state shows a command.
@@ -19,7 +19,8 @@ const SETTLE: Duration = Duration::from_millis(600);
 pub fn spawn(ctx: egui::Context, api: Option<Api>, tx: Sender<Event>) -> Sender<Cmd> {
     let (cmd, rx) = channel();
     std::thread::spawn(move || {
-        Player { api, local: None, here: None, uri: String::new(), out: Out { ctx, tx } }.run(rx)
+        Player { api, local: None, here: None, queue: Queue::default(), uri: String::new(), out: Out { ctx, tx } }
+            .run(rx)
     });
     cmd
 }
@@ -50,6 +51,8 @@ struct Player {
     local: Option<Local>,
     /// What this computer's own player plays. While it plays, nobody has to ask the Web API.
     here: Option<Now>,
+    /// The queue of that player.
+    queue: Queue,
     /// The song the queue belongs to.
     uri: String,
     out: Out,
@@ -89,8 +92,18 @@ impl Player {
                     let batch = std::iter::once(first).chain(rx.try_iter()).collect();
                     for c in thin(batch) {
                         if let Cmd::Heard(now) = c {
+                            let began = self.here.is_none() && now.is_some();
                             self.here = now.map(|n| *n);
                             next = Instant::now();
+                            if began {
+                                self.out.send(Event::Queue(self.queue.clone()));
+                            }
+                        } else if let Cmd::HeardQueue(q) = c {
+                            self.queue = q;
+                            // The queue of another device comes from the Web API.
+                            if self.here.is_some() {
+                                self.out.send(Event::Queue(self.queue.clone()));
+                            }
                         } else if self.command(c) {
                             next = Instant::now() + SETTLE;
                         }
@@ -136,8 +149,11 @@ impl Player {
         if uri != self.uri {
             self.uri = uri.clone();
             if let Some(api) = self.api.clone().filter(|_| web) {
-                if let Ok(q) = api.queue() {
-                    self.out.send(Event::Queue(q));
+                if self.here.is_none()
+                    && let Ok(next) = api.queue()
+                {
+                    let from = vec![Source::List; next.len()];
+                    self.out.send(Event::Queue(Queue { next, from, before: Vec::new() }));
                 }
                 if !uri.is_empty()
                     && let Ok(on) = api.saved(&uri)
@@ -163,21 +179,37 @@ impl Player {
             Cmd::LoadDevices
             | Cmd::LoadPlaylists
             | Cmd::LoadHome
+            | Cmd::LoadArtist(_)
             | Cmd::Load { .. }
             | Cmd::Find { .. }
-            | Cmd::Sort { .. }
-            | Cmd::Similar { .. } => {
+            | Cmd::Link { .. }
+            | Cmd::Sort { .. } => {
                 if let Some(api) = self.api.clone() {
                     let out = self.out.clone();
                     std::thread::spawn(move || load(&api, &out, c));
                 }
                 return false;
             }
+            Cmd::Radio { ms, .. } => {
+                if !sound::control(&c) {
+                    let detail = "the player on this computer did not take the song. Try it once more".into();
+                    self.out.send(Event::Failed { title: "No radio".into(), detail });
+                } else if ms > 0 {
+                    // It cannot seek in a song that has not started.
+                    std::thread::sleep(SETTLE);
+                    sound::control(&Cmd::Seek(ms));
+                }
+                return true;
+            }
             _ => {}
         }
         let result = match &self.api {
             _ if self.here.is_some() && sound::control(&c) => Ok(()),
-            Some(api) => api.run(&c).or_else(|e| if e == Error::NoDevice { play_here(api, &c) } else { Err(e) }),
+            Some(api) => api.run(&c).or_else(|e| match e {
+                Error::NoDevice if sound::wake(&c) => Ok(()),
+                Error::NoDevice => play_here(api, &c),
+                e => Err(e),
+            }),
             None => Err(Error::NoDevice),
         };
         let signed_in = self.api.is_some();
@@ -238,8 +270,21 @@ fn home(api: &Api, out: &Out) -> api::Result<()> {
     send(Shelf::Artists(artists.clone()));
     send(Shelf::New(api.new_albums()?));
     send(Shelf::Latest(api.latest(&artists[..artists.len().min(FOLLOW)])?));
+    send(Shelf::Spotify(EDITED.map(|id| api::about(&format!("spotify:playlist:{id}"))).to_vec()));
     Ok(())
 }
+
+/// Playlists that Spotify's own people keep fresh. The Web API does not list them, but Soloist plays them.
+const EDITED: [&str; 8] = [
+    "37i9dQZF1DXcBWIGoYBM5M", // Today's Top Hits
+    "37i9dQZF1DX4JAvHpjipBk", // New Music Friday
+    "37i9dQZF1DWWQRwui0ExPn", // lofi beats
+    "37i9dQZF1DWZeKCadgRdKQ", // Deep Focus
+    "37i9dQZF1DWXRqgorJj26U", // Rock Classics
+    "37i9dQZF1DX4dyzvuaRJ0n", // mint
+    "37i9dQZF1DXbITWG1ZJKYt", // Jazz Classics
+    "37i9dQZF1DX5Ejj0EkURtP", // All Out 2010s
+];
 
 /// One page of a list. A sort asks for many, so it waits when Spotify wants a short break.
 fn page(api: &Api, key: &str, offset: usize) -> api::Result<(Vec<Track>, usize)> {
@@ -255,6 +300,7 @@ fn page(api: &Api, key: &str, offset: usize) -> api::Result<(Vec<Track>, usize)>
 struct Sort<'a> {
     known: &'a HashSet<String>,
     mixes: &'a [Vec<String>],
+    loose: Vec<Track>,
     lists: &'a HashMap<String, String>,
     all: bool,
 }
@@ -282,14 +328,17 @@ fn sort(api: &Api, out: &Out, ask: Sort) -> api::Result<()> {
             break;
         }
     }
-    let mut mates: Vec<HashSet<String>> = Vec::new();
     let mut lists = api.own_playlists()?;
-    let same = |uri: &String, version: &String| !all && !version.is_empty() && ask.lists.get(uri) == Some(version);
+    let read = near::load();
+    let same = |uri: &String, version: &String| {
+        !all && !version.is_empty() && ask.lists.get(uri) == Some(version) && read.contains_key(uri)
+    };
+    let mut sets = near::Sets::new();
     seen.lists = lists.extract_if(.., |(uri, version)| same(uri, version)).collect();
     let count = lists.len();
     for (i, (uri, version)) in lists.into_iter().enumerate() {
         tell(format!("Reading your playlists: {} of {count}", i + 1));
-        let (mut offset, mut titles) = (0, HashSet::new());
+        let (mut offset, mut songs) = (0, Vec::new());
         loop {
             let (page, total) = match page(api, &uri, offset) {
                 Ok(p) => p,
@@ -299,61 +348,37 @@ fn sort(api: &Api, out: &Out, ask: Sort) -> api::Result<()> {
             };
             offset += page.len();
             let done = page.is_empty() || offset >= total;
-            let songs: Vec<Track> = page.into_iter().filter(real).collect();
-            titles.extend(songs.iter().map(Track::title));
-            found.extend(songs);
+            songs.extend(page.into_iter().filter(real));
             if done {
+                sets.insert(uri.clone(), near::artists(songs.iter()));
                 seen.lists.insert(uri, version);
                 break;
             }
         }
-        seen.listed.extend(titles.iter().cloned());
-        mates.push(titles);
+        seen.listed.extend(songs.iter().map(Track::title));
+        found.extend(songs);
     }
     // A song can be liked and in 3 playlists, also as different releases. The first one stays: the liked one.
     let mut titles = HashSet::new();
     found.retain(|t| titles.insert(t.title()) && (all || !is_known(t)));
-    let step = |done, count| tell(format!("Looking up your artists: {done} of {count}"));
-    let near = near::learn(&found, all, step).map_err(Error::Other)?;
-    out.send(if all {
-        let (mut groups, rest) = near::group(found, &near);
-        let rest = near::settle(&mut groups, rest, &mates);
-        Event::Sorted { groups, rest, seen }
-    } else {
-        let to = near::place(&found, ask.mixes, &near);
-        Event::Placed { songs: to.into_iter().zip(found).collect(), seen }
-    });
-    Ok(())
-}
-
-/// How many songs a list of similar songs has at most.
-const SIMILAR: usize = 25;
-
-fn similar(api: &Api, seeds: &[Track], known: &HashSet<String>) -> api::Result<Vec<Track>> {
-    let found = near::similar(seeds).map_err(Error::Other)?;
-    // ListenBrainz knows several releases of a song, and some do not play here. Two tries fit in one request.
-    let tries: Vec<Vec<String>> = found.into_iter().map(|ids| ids.into_iter().take(2).collect()).collect();
-    let mut out: Vec<Track> = Vec::new();
-    for part in tries.chunks(25) {
-        // The answer has the order of the ids.
-        let mut tracks = api.tracks(&part.concat())?.into_iter();
-        for ids in part {
-            let mut releases: Vec<Track> = tracks.by_ref().take(ids.len()).flatten().collect();
-            if releases.is_empty() {
-                continue;
-            }
-            let t = releases.swap_remove(0);
-            let same = |o: &Track| o.artist == t.artist && o.name == t.name;
-            if !known.contains(&t.uri) && !known.contains(&t.title()) && !out.iter().chain(seeds).any(same) {
-                out.push(t);
-            }
+    let near = near::near(&near::remember(sets));
+    if all {
+        let (groups, rest) = near::group(found, &near);
+        if groups.is_empty() {
+            return Err(Error::Other(
+                "your playlists say too little about it. Play some radios, then try again".into(),
+            ));
         }
-        if out.len() >= SIMILAR {
-            break;
-        }
+        out.send(Event::Sorted { groups, rest, seen });
+        return Ok(());
     }
-    out.truncate(SIMILAR);
-    Ok(out)
+    // A radio since the last time may show where a waiting song goes.
+    let new = found.len();
+    found.extend(ask.loose);
+    let to = near::place(&found, ask.mixes, &near).into_iter().zip(found).enumerate();
+    let songs = to.filter(|(i, (mix, _))| *i < new || mix.is_some()).map(|(_, s)| s).collect();
+    out.send(Event::Placed { songs, seen });
+    Ok(())
 }
 
 fn load(api: &Api, out: &Out, c: Cmd) {
@@ -376,22 +401,28 @@ fn load(api: &Api, out: &Out, c: Cmd) {
             Err(Error::SignedOut) => out.send(Event::SignedOut),
             Err(e) => out.send(Event::SongsFailed { key, error: e.to_string() }),
         },
-        Cmd::Sort { known, mixes, lists, all } => {
-            match sort(api, out, Sort { known: &known, mixes: &mixes, lists: &lists, all }) {
+        Cmd::Sort { known, mixes, loose, lists, all } => {
+            match sort(api, out, Sort { known: &known, mixes: &mixes, loose, lists: &lists, all }) {
                 Ok(()) => {}
                 Err(Error::SignedOut) => out.send(Event::SignedOut),
                 Err(e) => out.send(Event::SortFailed(e.to_string())),
             }
         }
-        Cmd::Similar { key, seeds, known } => match similar(api, &seeds, &known) {
-            Ok(tracks) => out.send(Event::Songs { key, offset: 0, total: tracks.len(), tracks }),
-            Err(Error::SignedOut) => out.send(Event::SignedOut),
-            Err(e) => out.send(Event::SongsFailed { key, error: e.to_string() }),
-        },
         Cmd::Find { id, text } => match api.find(&text) {
-            Ok((tracks, albums)) => out.send(Event::Found { id, tracks, albums }),
+            Ok((tracks, lists)) => out.send(Event::Found { id, tracks, lists }),
             Err(Error::SignedOut) => out.send(Event::SignedOut),
             Err(e) => out.send(Event::FindFailed { id, error: e.to_string() }),
+        },
+        Cmd::Link { id, uri } if matches!(kind(&uri), "track" | "episode") => match api.track(&uri) {
+            Ok(tracks) => out.send(Event::Found { id, tracks, lists: Default::default() }),
+            Err(Error::SignedOut) => out.send(Event::SignedOut),
+            Err(e) => out.send(Event::FindFailed { id, error: e.to_string() }),
+        },
+        Cmd::Link { id, uri } => out.send(Event::Linked { id, to: api::about(&uri) }),
+        Cmd::LoadArtist(uri) => match api.artist(&uri) {
+            Ok((who, albums, singles)) => out.send(Event::Artist { who: Collection { uri, ..who }, albums, singles }),
+            Err(Error::SignedOut) => out.send(Event::SignedOut),
+            Err(e) => out.send(Event::ArtistFailed { uri, error: e.to_string() }),
         },
         _ => {}
     }

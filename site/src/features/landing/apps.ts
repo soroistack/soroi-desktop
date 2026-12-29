@@ -892,10 +892,10 @@ export const APPS: DesktopApp[] = [
     facts: [
       ["Play", "Pick a playlist, an album or a song and press Enter. Q puts a song in the queue, D moves the music to another device."],
       ["Mixes", "Your liked songs and playlists, sorted into mixes that fit together. Every song has a score. Play it to the end and it rises, skip it and it falls, and a song with a low score leaves the mix until you want it back."],
-      ["New songs", "Press F on a song or in a mix to see songs that fit it and that you do not have yet."],
+      ["Radio", "Press F on a song. It plays, and then come songs like it that Spotify picks. L on a new one keeps it in your liked songs."],
       ["No Spotify app", "The sound comes from Soloist, Spotify's own player without a window. Jukebox gets it from Spotify, starts it and stops it."],
       ["Your key", "You need Spotify Premium and your own free Spotify key. The first start shows how to make it, step by step."],
-      ["Private", "The sign-in, the mixes and the scores stay on your computer. To find what fits, it sends artist and song names to ListenBrainz, never who you are."],
+      ["Private", "The sign-in, the mixes and the scores stay on your computer. Jukebox talks only to Spotify, with your own key."],
       ["Not Spotify", "Jukebox is not made or approved by Spotify. Music, names and covers come from Spotify, under its terms."],
     ],
     icon: jukeboxIcon,

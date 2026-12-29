@@ -2,8 +2,9 @@ use eframe::egui::{
     Align, Align2, CornerRadius, CursorIcon, Layout, Rect, RichText, ScrollArea, Sense, Ui, pos2, vec2,
 };
 
-use super::{at, heading, title};
+use super::{at, heading, segmented, title};
 use crate::app::{App, Page};
+use crate::settings::LOUDNESS;
 use crate::sound::{self, State};
 use crate::theme::parts::{self, Btn};
 use crate::theme::{Choice, Palette, Theme, W, font, motion};
@@ -87,6 +88,33 @@ fn connected(ui: &mut Ui, t: &Theme, app: &mut App) {
         app.stop_sound();
     } else if press.clicked() {
         app.open(Page::Connect);
+    }
+    if ready {
+        tuning(ui, t, app);
+    }
+}
+
+/// How the player on this computer sounds. Each change starts it again.
+fn tuning(ui: &mut Ui, t: &Theme, app: &mut App) {
+    let row = |ui: &mut Ui, name: &str, note: &str, labels: &[&str], on: usize| {
+        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::hover());
+        let p = ui.painter().clone();
+        parts::text(&p, pos2(r.min.x, r.center().y - 8.0), Align2::LEFT_CENTER, name, W::SemiBold, 13.0, t.text);
+        let short = parts::fit(&p, note, W::Medium, 11.5, r.width() - 60.0 * labels.len() as f32 - 20.0);
+        parts::text(&p, pos2(r.min.x, r.center().y + 9.0), Align2::LEFT_CENTER, &short, W::Medium, 11.5, t.muted);
+        at(ui, r, name, Layout::right_to_left(Align::Center), |ui| segmented(ui, t, labels, on, t.surface))
+    };
+    let on = LOUDNESS.iter().position(|l| *l == app.settings.loudness).unwrap_or(0);
+    let labels = ["Auto", "Quiet", "Normal", "Loud", "Off"];
+    if let Some(i) = row(ui, "Same loudness", "Evens out loud and quiet songs. A change stops the music", &labels, on) {
+        app.settings.loudness = LOUDNESS[i].into();
+        app.retune(ui.ctx());
+    }
+    let on = app.settings.exclusive as usize;
+    let note = "Takes the sound card for itself. Other apps stay silent";
+    if let Some(i) = row(ui, "Exclusive output", note, &["Off", "On"], on) {
+        app.settings.exclusive = i == 1;
+        app.retune(ui.ctx());
     }
 }
 

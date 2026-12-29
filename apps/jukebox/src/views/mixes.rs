@@ -11,8 +11,8 @@ use crate::theme::{Theme, W, font};
 const HOW: &str = "Jukebox puts your liked songs and the songs of your own playlists into mixes that fit together. A song \
     you play to the end gets a higher score. A song you skip, or do not hear for months, gets a lower one, and at a low \
     score it leaves the mix. Nothing changes on Spotify.";
-const PRIVACY: &str = "To find what fits, Jukebox sends the names of your artists, with up to 3 songs each, to ListenBrainz, \
-    a free and open music database. It does not send who you are. Your scores stay on this computer.";
+const PRIVACY: &str = "Artists fit together when they share one of your playlists, or a radio that you played. Jukebox \
+    remembers that on this computer and sends it nowhere.";
 
 /// All mixes. Before the first sort, what they are and the button that makes them.
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
@@ -34,10 +34,10 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let r = Rect::from_min_size(ui.min_rect().min, vec2(ui.available_width() - 4.0, 34.0));
     if app.sorting.is_none() {
         let again = at(ui, r, "again", Layout::right_to_left(Align::Center), |ui| {
-            parts::button(ui, t, "Sort all again", Btn::Secondary, None, None)
+            parts::button(ui, t, "Look for new songs", Btn::Secondary, None, Some("Ctrl R"))
         });
-        if again.on_hover_text("Makes the mixes new from all liked songs and playlists. Scores stay").clicked() {
-            app.sort(true);
+        if again.on_hover_text("Finds the mix of new songs, and of the ones that fit no mix yet").clicked() {
+            app.sort(false);
         }
     }
     ui.add_space(8.0);
@@ -81,7 +81,7 @@ fn tile(ui: &mut Ui, t: &Theme, app: &mut App, i: usize, x: &Collection, rect: R
 
 fn start(ui: &mut Ui, t: &Theme, app: &mut App) {
     if app.sorting.is_some() {
-        return hint(ui, t, "Sorting your songs", "The first time takes about half a second per artist");
+        return hint(ui, t, "Sorting your songs", "The first time reads all your playlists");
     }
     ui.add_space(14.0);
     ui.scope(|ui| {

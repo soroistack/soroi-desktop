@@ -6,17 +6,20 @@ or on your other Spotify devices.
 ![The home page with made-up music](docs/home.png)
 
 - **Home**: what played lately, your top songs and artists, their latest records, and new albums on Spotify.
-  Spotify keeps Discover Weekly and Daily Mix for its own apps, so they are not here.
-- **Now playing**: the cover, the controls, the volume and the queue. Enter skips to a song in the queue.
-- **Search**: songs and albums, as you type.
+  Some playlists by Spotify's editors too. Spotify keeps Discover Weekly and Daily Mix for its own apps, but you can
+  paste their link in Search and keep them in the sidebar.
+- **Radio**: F on a song plays it, and then songs like it that Spotify picks. A mix has a radio too.
+- **Now playing**: the cover, the controls, the volume, what comes next and what played. Enter skips to a song.
+- **Search**: songs, albums, artists, playlists and podcasts, as you type. A pasted Spotify link opens too.
+- **Artists**: their albums and singles, and their songs in your mixes.
+- **Right click** on a song: radio, queue, save, artist, album and the link.
 - **Playlists and liked songs**: play from any song, save or remove one.
 - **Mixes**: your liked songs and playlists in groups that fit together, each song with a score. See below.
-- **Songs like this one**: F finds new songs that people play next to a song or a mix.
 - **Devices**: move the music to another computer, phone or speaker.
 - **Without a sign-in**, or without Premium, it controls the Spotify client on this computer
   (over MPRIS, Linux only): play, pause, skip, seek, volume, shuffle and repeat.
 
-Jukebox uses only the official Spotify Web API. It is not made or approved by Spotify. The music, the names and the
+Jukebox uses only official ways: Spotify's Web API and its Soloist player. It is not made or approved by Spotify. The music, the names and the
 covers come from Spotify, and [its terms](https://www.spotify.com/legal/end-user-agreement/) apply to them. A click on
 the cover in Now playing opens the song in Spotify.
 
@@ -41,7 +44,11 @@ without a window. Jukebox downloads it from Spotify, starts it, and stops it whe
 90 days, so Jukebox gets a new one after 30. It runs on Linux and on Macs with Apple silicon. Without it, the music plays
 on another device that has Spotify open.
 
-Commands go straight to Soloist and not over the internet, and it tells Jukebox at once when the song changes.
+Commands go straight to Soloist and not over the internet, and it tells Jukebox at once when the song changes. Soloist
+also makes the radio, so radio needs steps 4 and 5, and Autoplay turned on in the Spotify app.
+
+Spotify does not show other apps the songs of playlists that are not yours. Jukebox still plays them through Soloist,
+and the songs show in Up next. Settings has the loudness and an exclusive output.
 
 ## Mixes
 
@@ -58,16 +65,14 @@ At each start it looks for new songs and puts them in the right mix. A song star
 Below 20 points a song rests: the mix does not play it. It stays on Spotify, and X brings it back. High scores play
 early, and so do songs that waited long. Mixes and scores stay on this computer, and nothing changes on Spotify.
 
-**Find new songs** in a mix shows songs that you do not have yet and that fit it. L likes one and adds it to that mix.
+**Radio** in a mix plays its best song and then new songs like it. L likes one and adds it to that mix.
 
-What fits together comes from [ListenBrainz](https://listenbrainz.org), open data about what people play in one sitting.
-It gets the names of your artists with up to 3 songs each, and the names of the songs you want similar ones for. It does
-not get your name or your scores. Without a sort or F, Jukebox sends it nothing.
-A song it does not know goes to the mix that most songs of the same playlist are in.
+Artists fit together when they share one of your playlists, or a radio that you played. Jukebox remembers that on this
+computer and sends it nowhere. A song that fits no mix waits, and may find one after more playlists and radios.
 
 ## Privacy
 
-- Jukebox has no server of its own. It talks to Spotify with your key, and to ListenBrainz as written above.
+- Jukebox has no server of its own. It talks only to Spotify, with your key.
 - The sign-in, the mixes and the scores stay on this computer. Disconnect in Settings deletes them.
 - After a crash it sends a report to Soroi. You can turn that off in Settings.
 
@@ -99,9 +104,11 @@ Debian and Ubuntu: see [desktop.soroi.dev/jukebox](https://desktop.soroi.dev/juk
 | Shift Enter    | On Home and Mixes: plays it at once              |
 | Q              | Adds it to the queue                             |
 | L              | Saves it to the liked songs, or removes it       |
-| F              | Finds songs like it                              |
+| F              | Radio: plays it, then songs like it              |
+| G, H           | Goes to its artist, its album                    |
 | X              | In a mix: takes the song out, or brings it back  |
-| A              | In a search: songs or albums                     |
+| A              | In a search: songs, albums, artists and more     |
+|                | On Now playing: up next, or played               |
 | Ctrl 1 to 3    | Home, Now playing, Search                        |
 | Ctrl 4 to 6    | Liked songs, Mixes, Settings                     |
 | /, Ctrl F      | Search                                           |
@@ -119,14 +126,18 @@ Debian and Ubuntu: see [desktop.soroi.dev/jukebox](https://desktop.soroi.dev/juk
   | `client_id`     |          | Your client ID from the Spotify dashboard     |
   | `skip_guide`    | `false`  | `true` after Not now in the guide             |
   | `sound`         | `false`  | Runs Soloist while Jukebox is open            |
+  | `loudness`      | `auto`   | `auto`, `quiet`, `normal`, `loud` or `off`  |
+  | `exclusive`     | `false`  | Soloist takes the sound card for itself       |
+  | `volume`        | `40`     | Soloist's volume at the next start            |
   | `crash_reports` | `true`   | Sends a report to Soroi Errors after a crash  |
 
 - `~/.local/share/jukebox/token`: the sign-in, readable only by you. Disconnect deletes it.
 - `~/.local/share/jukebox/soloist`: Soloist with its key and sign-in, readable only by you. Its cache is
   `~/.cache/jukebox`, up to 1 GB.
 
-- `~/.local/share/jukebox/mixes.json`: the mixes and scores. `near.json` next to it: which artists fit together.
+- `~/.local/share/jukebox/mixes.json`: the mixes and scores. `together.json` next to it: which artists fit together.
   Disconnect deletes both.
+- `~/.local/share/jukebox/kept.json`: the playlists, albums and podcasts you put in the sidebar.
 
 Everything else, like playlists and covers, stays in memory only.
 

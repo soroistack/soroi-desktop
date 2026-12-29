@@ -217,22 +217,41 @@ impl Mixes {
         self.save();
     }
 
-    /// Adds new songs, each to its mix. Returns the name of the mix the last one went to.
+    /// The songs that wait for a mix.
+    pub fn loose(&self) -> Vec<Track> {
+        self.list.iter().filter(|m| m.loose).flat_map(|m| &m.songs).map(|s| s.track.clone()).collect()
+    }
+
+    /// Adds new songs, each to its mix. A song that waited for a mix moves there with its score.
+    /// Returns the name of the mix the last one went to.
     pub fn add(&mut self, songs: Vec<(Option<usize>, Track)>, seen: Seen) -> String {
         self.list.iter_mut().flat_map(|m| &mut m.songs).for_each(|s| s.mark(&seen));
         let known = self.known();
         let mut to = 0;
-        for (i, t) in songs.into_iter().filter(|(_, t)| !known.contains(&t.title())) {
+        for (i, t) in songs {
             let loose = self.list.iter().position(|m| m.loose);
+            if known.contains(&t.title()) {
+                if let Some((i, l)) = i.filter(|i| *i < self.list.len()).zip(loose).filter(|(i, l)| i != l)
+                    && let Some(at) = self.list[l].songs.iter().position(|s| s.track.title() == t.title())
+                {
+                    let song = self.list[l].songs.remove(at);
+                    self.list[i].songs.push(song);
+                    to = i;
+                }
+                continue;
+            }
             to = i.filter(|i| *i < self.list.len()).or(loose).unwrap_or_else(|| {
                 self.list.push(Mix { name: "Fits no mix yet".into(), songs: Vec::new(), loose: true });
                 self.list.len() - 1
             });
             self.list[to].songs.push(Song::new(t, &seen));
         }
+        let name = self.list.get(to).map_or(String::new(), |m| m.name.clone());
+        // The loose songs are always the last mix, so the numbers of the others stay.
+        self.list.retain(|m| !m.loose || !m.songs.is_empty());
         self.lists = seen.lists;
         self.save();
-        self.list.get(to).map_or(String::new(), |m| m.name.clone())
+        name
     }
 
     /// The song is liked now, or no longer. Without a like it stays only when a playlist has it.
@@ -293,7 +312,7 @@ fn write(list: &[Mix], lists: &HashMap<String, String>) -> Value {
         let t = &s.track;
         json!({
             "uri": t.uri, "name": t.name, "artists": t.artists, "artist": t.artist, "album": t.album, "ms": t.ms,
-            "art": [t.art.small, t.art.mid, t.art.large], "score": s.score, "heard": s.heard,
+            "art": [t.art.small, t.art.mid, t.art.large], "artist_uri": t.artist_uri, "album_uri": t.album_uri, "score": s.score, "heard": s.heard,
             "liked": s.liked, "listed": s.listed
         })
     };
@@ -316,6 +335,8 @@ fn read(v: &Value) -> Vec<Mix> {
                 album: text(&v["album"]),
                 art,
                 ms: v["ms"].as_u64().unwrap_or(0),
+                artist_uri: text(&v["artist_uri"]),
+                album_uri: text(&v["album_uri"]),
             },
             score: v["score"].as_i64().unwrap_or(START as i64) as i32,
             heard: v["heard"].as_u64().unwrap_or(0),
@@ -392,6 +413,10 @@ mod tests {
         let new = vec![(Some(0), song("e", "Kiln")), (None, song("f", "New")), (Some(0), song("a", "Kiln"))];
         assert_eq!(m.add(new, Seen::default()), "Fits no mix yet");
         assert_eq!(m.list[0].songs.len(), 4);
+        // Later it is clear where the waiting song goes. Then nothing waits any more.
+        m.played(&song("f", "New"));
+        assert_eq!(m.add(vec![(Some(0), song("f", "New"))], Seen::default()), "Evenings");
+        assert_eq!((m.list.len(), m.list[0].songs.len(), m.list[0].songs[1].score()), (1, 5, 60));
         assert_eq!(read(&write(&m.list, &m.lists)), m.list);
     }
 

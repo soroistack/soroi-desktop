@@ -26,6 +26,9 @@ pub struct Track {
     pub album: String,
     pub art: Art,
     pub ms: u64,
+    /// The URIs of the first artist and of the album. Empty when the source does not say.
+    pub artist_uri: String,
+    pub album_uri: String,
 }
 
 impl Track {
@@ -44,6 +47,45 @@ pub struct Collection {
     pub by: String,
     pub count: usize,
     pub art: Art,
+}
+
+/// The kind of a Spotify URI, like "track" or "album".
+pub fn kind(uri: &str) -> &str {
+    uri.split(':').nth(1).unwrap_or("")
+}
+
+/// The URI of a pasted Spotify link, like https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=1.
+pub fn link(text: &str) -> Option<String> {
+    let text = text.trim().split(['?', '#']).next()?;
+    let path = match text.split_once("open.spotify.com/") {
+        Some((_, path)) => path.replace('/', ":"),
+        None => text.strip_prefix("spotify:")?.to_string(),
+    };
+    let mut parts = path.split(':').filter(|p| !p.starts_with("intl-"));
+    let (kind, id) = (parts.next()?, parts.next()?);
+    let known = ["track", "album", "artist", "playlist", "show", "episode"].contains(&kind);
+    (known && id.len() == 22 && id.bytes().all(|b| b.is_ascii_alphanumeric())).then(|| format!("spotify:{kind}:{id}"))
+}
+
+/// Why a song is in the queue.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Source {
+    /// The person added it.
+    Added,
+    /// It comes from the playlist or album that plays.
+    #[default]
+    List,
+    /// Spotify picked it, because it is like what played.
+    Radio,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Queue {
+    pub next: Vec<Track>,
+    /// Why each song of `next` is there.
+    pub from: Vec<Source>,
+    /// What played before, the last one first.
+    pub before: Vec<Track>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -112,6 +154,10 @@ pub struct Now {
     pub device: Option<Device>,
     /// The URI of the playlist or album it plays from.
     pub context: String,
+    /// The same playlist or album with its name, when the player tells it.
+    pub from: Option<Collection>,
+    /// The quality of the sound, like "Lossless 24 bit". Only the player on this computer tells it.
+    pub quality: String,
 }
 
 impl Default for Now {
@@ -126,6 +172,8 @@ impl Default for Now {
             volume: None,
             device: None,
             context: String::new(),
+            from: None,
+            quality: String::new(),
         }
     }
 }
@@ -179,6 +227,11 @@ pub enum Cmd {
     Device(String),
     Start(Start),
     Enqueue(Track),
+    /// Plays a song on this computer, and then the songs Spotify picks to go with it. `ms` is where the song starts.
+    Radio {
+        uri: String,
+        ms: u64,
+    },
     /// Skips this many songs, to reach one in the queue.
     Skip(usize),
     Save {
@@ -187,9 +240,13 @@ pub enum Cmd {
     },
     /// What the player on this computer plays, from the player itself. None when it does not play.
     Heard(Option<Box<Now>>),
+    /// The queue of that player.
+    HeardQueue(Queue),
     LoadDevices,
     LoadPlaylists,
     LoadHome,
+    /// Loads an artist's records.
+    LoadArtist(String),
     /// Loads the songs of a list from `offset` on.
     Load {
         key: String,
@@ -200,21 +257,22 @@ pub enum Cmd {
         /// The URIs and titles of the songs that have a mix.
         known: HashSet<String>,
         mixes: Vec<Vec<String>>,
+        /// The songs that wait for a mix.
+        loose: Vec<Track>,
         /// The version of each playlist at the last sort.
         lists: HashMap<String, String>,
         /// Reads all songs, and makes the mixes new.
         all: bool,
     },
-    /// Loads songs that go with `seeds` as the list `key`, without the ones whose URI or title is in `known`.
-    Similar {
-        key: String,
-        seeds: Vec<Track>,
-        known: HashSet<String>,
-    },
     /// `id` tells an old answer from the current one.
     Find {
         id: u64,
         text: String,
+    },
+    /// Finds out what the URI of a pasted link is.
+    Link {
+        id: u64,
+        uri: String,
     },
 }
 
@@ -227,12 +285,14 @@ pub enum Shelf {
     Artists(Vec<Collection>),
     Latest(Vec<Collection>),
     New(Vec<Collection>),
+    /// Playlists that Spotify's own people make.
+    Spotify(Vec<Collection>),
 }
 
 #[derive(Clone, Debug)]
 pub enum Event {
     Now(Box<Now>),
-    Queue(Vec<Track>),
+    Queue(Queue),
     Devices(Vec<Device>),
     Playlists(Vec<Collection>),
     Home(Shelf),
@@ -246,6 +306,15 @@ pub enum Event {
     },
     SongsFailed {
         key: String,
+        error: String,
+    },
+    Artist {
+        who: Collection,
+        albums: Vec<Collection>,
+        singles: Vec<Collection>,
+    },
+    ArtistFailed {
+        uri: String,
         error: String,
     },
     /// How far the sort of the songs is.
@@ -265,7 +334,13 @@ pub enum Event {
     Found {
         id: u64,
         tracks: Vec<Track>,
-        albums: Vec<Collection>,
+        /// The albums, the artists, the playlists and the podcasts.
+        lists: [Vec<Collection>; 4],
+    },
+    /// What a pasted link is.
+    Linked {
+        id: u64,
+        to: Collection,
     },
     FindFailed {
         id: u64,
@@ -304,4 +379,19 @@ pub fn time(ms: u64) -> String {
 
 pub fn songs(n: usize) -> String {
     format!("{n} song{}", if n == 1 { "" } else { "s" })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_links_that_spotify_shares() {
+        let id = "37i9dQZF1DXcBWIGoYBM5M";
+        let uri = Some(format!("spotify:playlist:{id}"));
+        assert_eq!(link(&format!(" https://open.spotify.com/intl-de/playlist/{id}?si=a1b2 ")), uri);
+        assert_eq!(link(&format!("spotify:playlist:{id}")), uri);
+        assert_eq!(link("https://open.spotify.com/user/somebody"), None);
+        assert_eq!(link("spotify:track:short"), None);
+    }
 }

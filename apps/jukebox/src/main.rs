@@ -6,6 +6,7 @@ mod app;
 mod art;
 mod auth;
 mod demo;
+mod kept;
 mod local;
 mod mixes;
 mod model;
@@ -27,7 +28,7 @@ const USAGE: &str = "usage: jukebox [--theme <name>] [--page <page>]
            catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
 
 Keys: Space play or pause, N next, B previous, arrows seek and select, Enter play, Q queue,
-L save, F similar songs, / search, P playlists, D devices, - and + volume, M mute, S shuffle, R repeat, ? all keys.
+L save, F radio, / search, P playlists, D devices, - and + volume, M mute, S shuffle, R repeat, ? all keys.
 
 Settings: ~/.config/jukebox/settings. Sign-in and mixes: ~/.local/share/jukebox";
 

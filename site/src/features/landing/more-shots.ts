@@ -56,7 +56,7 @@ export const MORE_SHOTS: Record<string, Screenshot[]> = {
     { src: lookoutTree, alt: "Lookout: processes as a tree in the light theme, with one selected", width: 1360, height: 860 },
   ],
   jukebox: [
-    { src: jukeboxNow, alt: "Jukebox: Now playing with a big cover, the controls and the queue", width: 1600, height: 1058 },
+    { src: jukeboxNow, alt: "Jukebox: Now playing with a big cover, the controls and a radio of songs like it", width: 1600, height: 1058 },
     { src: jukeboxMix, alt: "Jukebox: a mix with a score beside each song", width: 1600, height: 1058 },
   ],
   matinee: [

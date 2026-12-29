@@ -13,7 +13,15 @@ pub struct Settings {
     pub skip_guide: bool,
     /// Runs Spotify's player on this computer while Jukebox is open.
     pub sound: bool,
+    /// How that player evens out loud and quiet songs: auto, quiet, normal, loud or off.
+    pub loudness: String,
+    /// That player takes the sound card for itself.
+    pub exclusive: bool,
+    /// Its volume at the next start.
+    pub volume: u8,
 }
+
+pub const LOUDNESS: [&str; 5] = ["auto", "quiet", "normal", "loud", "off"];
 
 impl Default for Settings {
     fn default() -> Self {
@@ -23,6 +31,9 @@ impl Default for Settings {
             client_id: String::new(),
             skip_guide: false,
             sound: false,
+            loudness: "auto".into(),
+            exclusive: false,
+            volume: 40,
         }
     }
 }
@@ -51,6 +62,9 @@ impl Settings {
                 "client_id" => s.client_id = v.into(),
                 "skip_guide" => s.skip_guide = v == "true",
                 "sound" => s.sound = v == "true",
+                "loudness" if LOUDNESS.contains(&v) => s.loudness = v.into(),
+                "exclusive" => s.exclusive = v == "true",
+                "volume" => s.volume = v.parse().unwrap_or(s.volume).min(100),
                 _ => {}
             }
         }
@@ -59,12 +73,16 @@ impl Settings {
 
     fn serialize(&self) -> String {
         format!(
-            "theme={}\ncrash_reports={}\nclient_id={}\nskip_guide={}\nsound={}\n",
+            "theme={}\ncrash_reports={}\nclient_id={}\nskip_guide={}\nsound={}\nloudness={}\n\
+             exclusive={}\nvolume={}\n",
             self.theme.key(),
             self.crash_reports,
             self.client_id,
             self.skip_guide,
-            self.sound
+            self.sound,
+            self.loudness,
+            self.exclusive,
+            self.volume
         )
     }
 
@@ -96,6 +114,9 @@ mod tests {
             client_id: "abc123".into(),
             skip_guide: true,
             sound: true,
+            loudness: "quiet".into(),
+            exclusive: true,
+            volume: 72,
         };
         assert_eq!(Settings::parse(&s.serialize()), s);
         assert_eq!(Settings::parse("theme=neon\nfoo=bar"), Settings::default());

@@ -1,114 +1,30 @@
-//! What fits together, from ListenBrainz: open data about which artists and songs people play in one sitting.
-//! It gets the names of artists and songs, and nothing about the person.
+//! What fits together. Artists are near each other when they share a playlist of the person, or a radio: the songs that
+//! Spotify's player picks after a song. Jukebox remembers those names on this computer and sends them nowhere.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::time::Duration;
+use std::sync::Mutex;
 
-use serde_json::{Value, json};
+use serde_json::json;
 
-use crate::api::agent;
 use crate::model::Track;
 
-const BASE: &str = "https://labs.api.listenbrainz.org";
-const ARTISTS: &str = "session_based_days_7500_session_300_contribution_5_threshold_10_limit_100_filter_True_skip_30";
-const SONGS: &str = "session_based_days_7500_session_300_contribution_5_threshold_15_limit_50_skip_30";
 /// Groups join while their artists are at least this alike on average.
 const ALIKE: f32 = 0.25;
 /// A small group, or a new song, joins the best mix from here on.
 const FITS: f32 = 0.05;
-/// A playlist says something about its songs when at least this part of it is in one mix.
-const SHARE: f32 = 0.3;
 /// A group with fewer songs is no mix of its own.
 const SMALL: usize = 8;
+/// A playlist with more artists is a pile of everything, and says nothing about them.
+const WIDE: usize = 150;
 
-/// The artists people play next to an artist, with how often. The artist itself comes first.
+/// The artists of each playlist and radio, by its URI. The URI of a radio starts with "radio:".
+pub type Sets = HashMap<String, Vec<String>>;
+/// The artists near an artist, with how much. The artist itself comes first.
 pub type Near = Vec<(String, u32)>;
 
-fn ask(path: &str, body: Value) -> Result<Vec<Value>, String> {
-    for _ in 0..3 {
-        let sent = agent().post(format!("{BASE}/{path}/json")).content_type("application/json").send(body.to_string());
-        let mut resp = sent.map_err(|e| format!("no connection to ListenBrainz: {e}"))?;
-        let status = resp.status().as_u16();
-        if status == 429 {
-            let wait = resp.headers().get("x-ratelimit-reset-in").and_then(|v| v.to_str().ok()?.parse::<u64>().ok());
-            std::thread::sleep(Duration::from_secs(wait.unwrap_or(5).clamp(1, 30)));
-            continue;
-        }
-        if status >= 300 {
-            return Err(format!("ListenBrainz answered {status}"));
-        }
-        let text = resp.body_mut().read_to_string().map_err(|e| e.to_string())?;
-        return serde_json::from_str(&text).map_err(|_| "ListenBrainz sent something else".into());
-    }
-    Err("ListenBrainz is busy".into())
-}
-
-/// The title without what Spotify adds to it, like " - Remastered 2011" and " (feat. Somebody)".
-fn plain(title: &str) -> &str {
-    let end = [" - ", " (feat.", " (with ", " [feat."].iter().filter_map(|s| title.find(s)).min();
-    title[..end.unwrap_or(title.len())].trim()
-}
-
-/// The ways ListenBrainz may write the artists of a song. It needs the exact words, and Spotify has only a list of names.
-fn credits(t: &Track) -> Vec<String> {
-    let guests: Vec<&str> =
-        t.artists.strip_prefix(&t.artist).unwrap_or("").split(", ").filter(|g| !g.is_empty()).collect();
-    let mut out = vec![t.artist.clone()];
-    if let Some(first) = guests.first() {
-        // The last names are often of the people who made a remix, and they are not in the credit there.
-        for with in [guests.join(" & "), first.to_string()] {
-            out.push(format!("{} & {with}", t.artist));
-            out.push(format!("{} feat. {with}", t.artist));
-        }
-    }
-    out.dedup();
-    out
-}
-
-/// The ids of the songs and of their artists. None for a song ListenBrainz does not know.
-fn ids(songs: &[&Track]) -> Result<Vec<Option<(String, String)>>, String> {
-    let mut out = vec![None; songs.len()];
-    let tries: Vec<(usize, String)> =
-        songs.iter().enumerate().flat_map(|(i, t)| credits(t).into_iter().map(move |c| (i, c))).collect();
-    for part in tries.chunks(50) {
-        let name =
-            |(i, c): &(usize, String)| json!({ "artist_credit_name": c, "recording_name": plain(&songs[*i].name) });
-        for v in ask("acr-lookup", part.iter().map(name).collect())? {
-            let id = |v: &Value| v.as_str().map(str::to_string);
-            if let Some((i, _)) = v["index"].as_u64().and_then(|n| part.get(n as usize))
-                && out[*i].is_none()
-            {
-                out[*i] = id(&v["recording_mbid"]).zip(id(&v["artist_mbids"][0]));
-            }
-        }
-    }
-    Ok(out)
-}
-
-/// Whether the artist comes first in a credit, like "Kiln" in "Kiln feat. Marta" but not in "Kilnwood".
-fn leads(credit: &str, artist: &str) -> bool {
-    let (credit, artist) = (credit.to_lowercase(), artist.to_lowercase());
-    credit.strip_prefix(&artist).is_some_and(|r| !r.starts_with(char::is_alphanumeric))
-}
-
-/// Finds a song whose title is written in another way there. It takes two requests, so only the misses use it.
-fn search(t: &Track) -> Result<Option<(String, String)>, String> {
-    let rows = ask("recording-search", json!([{ "query": format!("{} {}", t.artist, plain(&t.name)) }]))?;
-    let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
-    let found = rows.iter().map(|r| Track {
-        artist: text(&r["artist_credit_name"]),
-        name: text(&r["recording_name"]),
-        ..Default::default()
-    });
-    match found.into_iter().find(|f| leads(&f.artist, &t.artist)) {
-        Some(known) => Ok(ids(&[&known])?.remove(0)),
-        None => Ok(None),
-    }
-}
-
 fn path() -> Option<PathBuf> {
-    Some(dirs::data_local_dir()?.join("jukebox").join("near.json"))
+    Some(dirs::data_local_dir()?.join("jukebox").join("together.json"))
 }
 
 pub fn forget() {
@@ -117,86 +33,58 @@ pub fn forget() {
     }
 }
 
-fn load() -> HashMap<String, Near> {
+pub fn load() -> Sets {
     let text = path().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
-    let v: Value = serde_json::from_str(&text).unwrap_or_default();
-    let near = |v: &Value| -> Near {
-        let pairs = v.as_array().map_or(&[][..], |a| a).iter();
-        pairs.filter_map(|p| Some((p[0].as_str()?.to_string(), p[1].as_u64()? as u32))).collect()
-    };
-    v.as_object().map_or(HashMap::new(), |o| o.iter().map(|(k, v)| (k.clone(), near(v))).collect())
+    serde_json::from_str::<serde_json::Value>(&text)
+        .ok()
+        .and_then(|v| {
+            let names = |v: &serde_json::Value| {
+                v.as_array().map_or(Vec::new(), |a| a.iter().filter_map(|n| Some(n.as_str()?.to_string())).collect())
+            };
+            Some(v.as_object()?.iter().map(|(k, v)| (k.clone(), names(v))).collect())
+        })
+        .unwrap_or_default()
 }
 
-fn save(all: &HashMap<String, Near>) {
-    if let Some(p) = path()
-        && let Err(e) = std::fs::write(&p, json!(all).to_string())
-    {
-        eprintln!("jukebox: cannot save {}: {e}", p.display());
-    }
+/// The artists of these songs, each once.
+pub fn artists<'a>(songs: impl Iterator<Item = &'a Track>) -> Vec<String> {
+    let mut seen = HashSet::new();
+    songs.filter(|t| !t.artist.is_empty() && seen.insert(&t.artist)).map(|t| t.artist.clone()).collect()
 }
 
-/// The artist and the ones people play next to it. Empty when ListenBrainz knows none of the songs.
-fn look_up(id: Option<String>, songs: &[&Track]) -> Result<Near, String> {
-    let mut id = id;
-    for t in songs {
-        if id.is_none() {
-            id = search(t)?.map(|i| i.1);
-        }
-    }
-    let Some(id) = id else { return Ok(Near::new()) };
-    // One artist per request: for several, the answer names each neighbour only once.
-    let rows = ask("similar-artists", json!([{ "artist_mbids": [&id], "algorithm": ARTISTS }]))?;
-    let pair = |v: &Value| Some((v["artist_mbid"].as_str()?.to_string(), v["score"].as_u64()? as u32));
-    let mut near: Near = rows.iter().filter_map(pair).collect();
-    let top = near.iter().map(|n| n.1).max().unwrap_or(1);
-    near.insert(0, (id, top));
-    Ok(near)
-}
-
-/// How many artists it asks for at the same time.
-const TOGETHER: usize = 4;
-
-/// Learns the artists of the songs. It asks once per artist, and keeps the answers on this computer. With `again` it
-/// also asks for the artists it did not find before. `tell` gets the count of artists that are done, and of all.
-pub fn learn(songs: &[Track], again: bool, tell: impl Fn(usize, usize)) -> Result<HashMap<String, Near>, String> {
+/// Adds playlists and radios to the file, and returns all of them.
+pub fn remember(new: Sets) -> Sets {
+    // The window adds radios while a sort adds playlists.
+    static FILE: Mutex<()> = Mutex::new(());
+    let _one = FILE.lock().unwrap_or_else(|e| e.into_inner());
     let mut all = load();
-    let mut new: Vec<&Track> = Vec::new();
-    let mut seen: HashMap<&str, usize> = HashMap::new();
-    let known = |t: &Track| all.get(&t.artist).is_some_and(|n| !again || !n.is_empty());
-    for t in songs.iter().filter(|t| !t.artist.is_empty() && !known(t)) {
-        let n = seen.entry(&t.artist).or_default();
-        *n += 1;
-        // Another song helps when the first one is not known.
-        if *n <= 3 {
-            new.push(t);
+    all.extend(new);
+    if let Some(p) = path() {
+        if let Err(e) = std::fs::write(&p, json!(all).to_string()) {
+            eprintln!("jukebox: cannot save {}: {e}", p.display());
+        }
+        // Version 0.1 kept answers from ListenBrainz here.
+        let _ = std::fs::remove_file(p.with_file_name("near.json"));
+    }
+    all
+}
+
+/// How near the artists are to each other. A short list says more than a long one.
+pub fn near(sets: &Sets) -> HashMap<String, Near> {
+    let mut by: HashMap<&str, HashMap<&str, u32>> = HashMap::new();
+    for names in sets.values().filter(|n| n.len() > 1 && n.len() <= WIDE) {
+        let weight = (1000 / names.len()) as u32;
+        for a in names {
+            let row = by.entry(a).or_default();
+            names.iter().filter(|b| *b != a).for_each(|b| *row.entry(b).or_default() += weight);
         }
     }
-    let count = seen.len();
-    let mut found: HashMap<String, Option<String>> = HashMap::new();
-    for (t, id) in new.iter().zip(ids(&new)?) {
-        let slot = found.entry(t.artist.clone()).or_default();
-        *slot = slot.take().or(id.map(|i| i.1));
-    }
-    let found: Vec<(String, Option<String>)> = found.into_iter().collect();
-    for (i, part) in found.chunks(TOGETHER).enumerate() {
-        tell(i * TOGETHER, count);
-        let one = |(name, id): &(String, Option<String>)| {
-            let mine: Vec<&Track> = new.iter().filter(|t| t.artist == *name).copied().collect();
-            look_up(id.clone(), &mine)
-        };
-        let answers: Vec<Result<Near, String>> = std::thread::scope(|scope| {
-            let asked: Vec<_> = part.iter().map(|a| scope.spawn(move || one(a))).collect();
-            asked.into_iter().map(|t| t.join().unwrap_or(Err("the lookup stopped".into()))).collect()
-        });
-        for ((name, _), near) in part.iter().zip(answers) {
-            all.insert(name.clone(), near?);
-        }
-        if i % 5 == 4 {
-            save(&all);
-        }
-    }
-    save(&all);
-    Ok(all)
+    let one = |(name, row): (&str, HashMap<&str, u32>)| {
+        let top = row.values().max().copied().unwrap_or(1);
+        let near = std::iter::once((name, top)).chain(row).map(|(n, w)| (n.to_string(), w));
+        (name.to_string(), near.collect())
+    };
+    by.into_iter().map(one).collect()
 }
 
 /// How alike each two artists are, from 0 to 1, as rows of one table. Artists are alike when the same others play
@@ -279,39 +167,6 @@ pub fn group(songs: Vec<Track>, near: &HashMap<String, Near>) -> (Vec<Vec<Track>
     (out, rest)
 }
 
-/// Finds a group for the songs that ListenBrainz does not know: the one most songs of the same playlists are in.
-/// `lists` has the titles of the songs in each playlist. Returns the songs that still have no group.
-pub fn settle(groups: &mut [Vec<Track>], rest: Vec<Track>, lists: &[HashSet<String>]) -> Vec<Track> {
-    let titles: Vec<HashSet<String>> = groups.iter().map(|g| g.iter().map(Track::title).collect()).collect();
-    // The share of each playlist that is in each group.
-    let shares: Vec<Vec<f32>> = lists
-        .iter()
-        .map(|l| {
-            let count: Vec<usize> = titles.iter().map(|g| g.intersection(l).count()).collect();
-            let all = count.iter().sum::<usize>().max(1) as f32;
-            count.into_iter().map(|c| c as f32 / all).collect()
-        })
-        .collect();
-    // The songs of one artist stay together.
-    let mut by: HashMap<String, (Vec<usize>, Vec<Track>)> = HashMap::new();
-    for t in rest {
-        let title = t.title();
-        let (on, songs) = by.entry(t.artist.clone()).or_default();
-        on.extend((0..lists.len()).filter(|&l| lists[l].contains(&title)));
-        songs.push(t);
-    }
-    let mut left = Vec::new();
-    for (on, songs) in by.into_values() {
-        let share = |g: usize| on.iter().map(|&l| shares[l][g]).sum::<f32>() / on.len().max(1) as f32;
-        let best = (0..groups.len()).map(|g| (g, share(g))).max_by(|a, b| a.1.total_cmp(&b.1));
-        match best.filter(|b| b.1 >= SHARE) {
-            Some((g, _)) => groups[g].extend(songs),
-            None => left.extend(songs),
-        }
-    }
-    left
-}
-
 fn best_big(like: &[Vec<f32>], count: &[usize], i: usize) -> Option<usize> {
     let big = (0..count.len()).filter(|&g| g != i && count[g] >= SMALL && like[i][g] > FITS);
     big.max_by(|&a, &b| like[i][a].total_cmp(&like[i][b]))
@@ -357,46 +212,6 @@ pub fn place(songs: &[Track], mixes: &[Vec<String>], near: &HashMap<String, Near
         fits.max_by(|a, b| a.1.total_cmp(&b.1)).map(|(i, _)| i)
     };
     songs.iter().map(best).collect()
-}
-
-/// Songs people play next to these ones, the best first. Each comes as the Spotify ids it may have.
-pub fn similar(seeds: &[Track]) -> Result<Vec<Vec<String>>, String> {
-    let mut found = ids(&seeds.iter().collect::<Vec<_>>())?;
-    if found.iter().all(Option::is_none)
-        && let Some(t) = seeds.first()
-    {
-        found = vec![search(t)?];
-    }
-    let seeds: Vec<String> = found.into_iter().flatten().map(|i| i.0).collect();
-    let next_to = |s: &String| ask("similar-recordings", json!([{ "recording_mbids": [s], "algorithm": SONGS }]));
-    let answers: Vec<Result<Vec<Value>, String>> = std::thread::scope(|scope| {
-        let all: Vec<_> = seeds.iter().map(|s| scope.spawn(move || next_to(s))).collect();
-        all.into_iter().map(|t| t.join().unwrap_or(Err("the search stopped".into()))).collect()
-    });
-    let mut score: HashMap<String, f64> = HashMap::new();
-    for rows in answers {
-        let rows = rows?;
-        let top = rows.iter().filter_map(|r| r["score"].as_f64()).fold(1.0, f64::max);
-        for r in &rows {
-            if let Some(id) = r["recording_mbid"].as_str() {
-                *score.entry(id.into()).or_default() += r["score"].as_f64().unwrap_or(0.0) / top;
-            }
-        }
-    }
-    let used: HashSet<String> = seeds.into_iter().collect();
-    let mut all: Vec<(String, f64)> = score.into_iter().filter(|(id, _)| !used.contains(id)).collect();
-    all.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
-    all.truncate(50);
-    if all.is_empty() {
-        return Ok(Vec::new());
-    }
-    let rows = ask("spotify-id-from-mbid", all.iter().map(|(id, _)| json!({ "recording_mbid": id })).collect())?;
-    let ids = |mbid: &String| -> Vec<String> {
-        let row = rows.iter().find(|r| r["recording_mbid"] == **mbid);
-        let ids = row.and_then(|r| r["spotify_track_ids"].as_array()).map_or(&[][..], |a| a);
-        ids.iter().filter_map(|i| i.as_str().map(str::to_string)).collect()
-    };
-    Ok(all.iter().map(|(id, _)| ids(id)).filter(|i| !i.is_empty()).collect())
 }
 
 #[cfg(test)]
@@ -448,28 +263,17 @@ mod tests {
     }
 
     #[test]
-    fn a_song_nobody_knows_goes_where_its_playlist_is() {
-        let titles = |s: &[Track]| s.iter().map(Track::title).collect::<HashSet<String>>();
-        let named = |artist: &str| Track { name: "x".into(), artist: artist.into(), ..Default::default() };
-        let mut groups = vec![vec![named("Kiln"), named("Orbit")], vec![named("Marta"), named("Fern"), named("Juno")]];
-        let night = titles(&[named("Nobody"), named("Kiln"), named("Orbit"), named("Fern")]);
-        let left = settle(&mut groups, vec![named("Nobody"), named("Alone")], &[night]);
-        assert_eq!((groups[0].len(), groups[1].len()), (3, 3));
-        assert_eq!(left, [named("Alone")]);
-    }
-
-    #[test]
-    fn guests_do_not_hide_an_artist() {
-        let t = Track { artist: "Kiln".into(), artists: "Kiln, Marta, Fern".into(), ..Default::default() };
-        let all = ["Kiln", "Kiln & Marta & Fern", "Kiln feat. Marta & Fern", "Kiln & Marta", "Kiln feat. Marta"];
-        assert_eq!(credits(&t), all);
-        assert!(leads("KILN feat. Marta", "Kiln") && leads("Kiln", "Kiln") && !leads("Kilnwood", "Kiln"));
-    }
-
-    #[test]
-    fn a_title_loses_what_spotify_adds() {
-        assert_eq!(plain("Bohemian Rhapsody - Remastered 2011"), "Bohemian Rhapsody");
-        assert_eq!(plain("Get Lucky (feat. Pharrell Williams)"), "Get Lucky");
-        assert_eq!(plain("(I Can't Get No) Satisfaction"), "(I Can't Get No) Satisfaction");
+    fn artists_of_one_playlist_or_radio_are_near() {
+        let list = |a: &[&str]| a.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+        let sets = Sets::from([
+            ("spotify:playlist:night".into(), list(&["Kiln", "Orbit"])),
+            ("radio:spotify:track:1".into(), list(&["Kiln", "Orbit", "Fern"])),
+            // Everything the person ever liked says nothing about what fits together.
+            ("spotify:playlist:all".into(), (0..WIDE + 1).map(|i| i.to_string()).collect()),
+        ]);
+        let near = near(&sets);
+        let score = |a: &str, b: &str| near[a].iter().find(|n| n.0 == b).map_or(0, |n| n.1);
+        assert!(score("Kiln", "Orbit") > score("Kiln", "Fern") && score("Kiln", "Fern") > 0);
+        assert_eq!((near["Kiln"][0].0.as_str(), near.contains_key("7")), ("Kiln", false));
     }
 }

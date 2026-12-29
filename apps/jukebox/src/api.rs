@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use crate::auth;
-use crate::model::{Art, Cmd, Collection, Device, LIKED, Now, Repeat, Track};
+use crate::model::{Art, Cmd, Collection, Device, LIKED, Now, Repeat, Track, kind};
 
 const BASE: &str = "https://api.spotify.com/v1";
 const TOKEN_URL: &str = "https://accounts.spotify.com/api/token";
@@ -246,7 +246,9 @@ impl Api {
     /// One page of a list: the liked songs, a playlist or an album. Returns the songs and the total.
     pub fn songs(&self, key: &str, offset: usize) -> Result<(Vec<Track>, usize)> {
         let id = key.rsplit(':').next().unwrap_or("");
-        let v = if key == LIKED {
+        let v = if kind(key) == "show" {
+            self.get(&format!("/shows/{id}/episodes?limit={PAGE}&offset={offset}"))?
+        } else if key == LIKED {
             self.get(&format!("/me/tracks?limit={PAGE}&offset={offset}"))?
         } else if key.starts_with("spotify:album:") {
             self.get(&format!("/albums/{id}/tracks?limit={PAGE}&offset={offset}"))?
@@ -263,10 +265,41 @@ impl Api {
         Ok((tracks.collect(), v["total"].as_u64().unwrap_or(0) as usize))
     }
 
-    pub fn find(&self, text: &str) -> Result<(Vec<Track>, Vec<Collection>)> {
-        let v = self.get(&format!("/search?type=track,album&limit=10&q={}", encode(text)))?;
+    /// The songs, and the albums, artists, playlists and podcasts.
+    pub fn find(&self, text: &str) -> Result<(Vec<Track>, [Vec<Collection>; 4])> {
+        let v = self.get(&format!("/search?type=track,album,artist,playlist,show&limit=10&q={}", encode(text)))?;
         let list = |k: &str| v[k]["items"].as_array().cloned().unwrap_or_default();
-        Ok((list("tracks").iter().filter_map(track).collect(), list("albums").iter().map(collection).collect()))
+        // Spotify sends null for the playlists it does not show to other apps.
+        let lists = ["albums", "artists", "playlists", "shows"]
+            .map(|k| list(k).iter().map(collection).filter(|c| !c.uri.is_empty()).collect());
+        Ok((list("tracks").iter().filter_map(track).collect(), lists))
+    }
+
+    pub fn track(&self, uri: &str) -> Result<Vec<Track>> {
+        let (kind, id) = (kind(uri), uri.rsplit(':').next().unwrap_or(""));
+        Ok(track(&self.get(&format!("/{kind}s/{id}"))?).into_iter().collect())
+    }
+
+    /// An artist, with their albums and their singles.
+    pub fn artist(&self, uri: &str) -> Result<(Collection, Vec<Collection>, Vec<Collection>)> {
+        let id = uri.rsplit(':').next().unwrap_or("");
+        let who = collection(&self.get(&format!("/artists/{id}"))?);
+        let (mut albums, mut singles, mut offset) = (Vec::new(), Vec::new(), 0);
+        // A page has at most 10 records. 50 are enough for a start, and do not look like a burst to Spotify.
+        while offset < 50 {
+            let v = self.get(&format!("/artists/{id}/albums?include_groups=album,single&limit=10&offset={offset}"))?;
+            let page = v["items"].as_array().map_or(&[][..], |a| a);
+            for x in page {
+                let to = if x["album_type"] == "single" { &mut singles } else { &mut albums };
+                let year = text(&x["release_date"]).split('-').next().unwrap_or("").to_string();
+                to.push(Collection { by: year, ..collection(x) });
+            }
+            offset += page.len();
+            if page.is_empty() || v["next"].is_null() {
+                break;
+            }
+        }
+        Ok((who, albums, singles))
     }
 
     /// What played last: each song's album, and the URI it played from.
@@ -311,13 +344,6 @@ impl Api {
     pub fn new_albums(&self) -> Result<Vec<Collection>> {
         let v = self.get("/search?type=album&limit=10&q=tag%3Anew")?;
         Ok(v["albums"]["items"].as_array().map_or(Vec::new(), |a| a.iter().map(collection).collect()))
-    }
-
-    /// The details of up to 50 songs, in the order of the ids. None for a song that cannot play here.
-    pub fn tracks(&self, ids: &[String]) -> Result<Vec<Option<Track>>> {
-        let v = self.get(&format!("/tracks?ids={}", ids.join(",")))?;
-        let one = |v: &Value| track(v).filter(|_| v["is_playable"] != false);
-        Ok(v["tracks"].as_array().map_or(Vec::new(), |a| a.iter().map(one).collect()))
     }
 
     pub fn saved(&self, uri: &str) -> Result<bool> {
@@ -366,6 +392,19 @@ impl Api {
     }
 }
 
+/// The name and the cover of anything on Spotify, from the page that other sites embed. It needs no sign-in, and also
+/// knows the playlists that the Web API keeps back. Without an answer the name is made up.
+pub fn about(uri: &str) -> Collection {
+    let page = format!("https://open.spotify.com/{}", uri.trim_start_matches("spotify:").replace(':', "/"));
+    let answer = agent().get(format!("https://open.spotify.com/oembed?url={}", encode(&page))).call();
+    let text_of = |mut r: ureq::http::Response<ureq::Body>| r.body_mut().read_to_string().ok();
+    let v: Value = answer.ok().and_then(text_of).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let name = v["title"].as_str().map_or(format!("A {} from Spotify", kind(uri)), str::to_string);
+    let art = text(&v["thumbnail_url"]);
+    let art = Art { small: art.clone(), mid: art.clone(), large: art };
+    Collection { uri: uri.into(), name, art, ..Default::default() }
+}
+
 fn text(v: &Value) -> String {
     v.as_str().unwrap_or("").to_string()
 }
@@ -402,17 +441,19 @@ fn track(v: &Value) -> Option<Track> {
         album,
         art: images.into_iter().find(|i| i.is_array()).map_or(Art::default(), art),
         ms: v["duration_ms"].as_u64().unwrap_or(0),
+        artist_uri: text(&v["artists"][0]["uri"]),
+        album_uri: text(if show.is_object() { &show["uri"] } else { &v["album"]["uri"] }),
     })
 }
 
 /// A playlist, an album or an artist.
 fn collection(v: &Value) -> Collection {
-    let owner = &v["owner"]["display_name"];
-    let count = [&v["total_tracks"], &v["items"]["total"], &v["tracks"]["total"]];
+    let owner = [&v["owner"]["display_name"], &v["publisher"]].into_iter().find(|o| o.is_string());
+    let count = [&v["total_tracks"], &v["items"]["total"], &v["tracks"]["total"], &v["total_episodes"]];
     Collection {
         uri: text(&v["uri"]),
         name: text(&v["name"]),
-        by: if owner.is_string() { text(owner) } else { names(&v["artists"]) },
+        by: owner.map_or_else(|| names(&v["artists"]), text),
         count: count.into_iter().find_map(Value::as_u64).unwrap_or(0) as usize,
         art: art(&v["images"]),
     }
@@ -441,6 +482,7 @@ fn now(v: &Value) -> Option<Now> {
         volume: d["volume_percent"].as_u64().filter(|_| d["supports_volume"] != false).map(|v| v as u8),
         device: Some(Device { id: text(&d["id"]), name: text(&d["name"]), kind: text(&d["type"]), active: true }),
         context: text(&v["context"]["uri"]),
+        ..Default::default()
     })
 }
 

@@ -7,12 +7,12 @@ use eframe::egui::{self, Align2, Id, Key as K, Margin, Modifiers, Order, Sense, 
 use crate::api::Api;
 use crate::art::Covers;
 use crate::mixes::{self, Mixes, Seen};
-use crate::model::{Cmd, Collection, Device, Event, LIKED, Now, Shelf, Start, Track};
+use crate::model::{Cmd, Collection, Device, Event, LIKED, Now, Queue, Shelf, Source, Start, Track, kind, link};
 use crate::settings::Settings;
-use crate::sound::{Sound, State};
+use crate::sound::{Sound, State, Tune};
 use crate::theme::parts::{self, Icon};
 use crate::theme::{self, Choice, Palette, Theme, W};
-use crate::{auth, demo, near, player, views};
+use crate::{auth, demo, kept, near, player, sound, views};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -21,6 +21,8 @@ pub enum Page {
     Search,
     /// The liked songs, a playlist or an album, by its key.
     List(String),
+    /// An artist, by the URI.
+    Artist(String),
     Mixes,
     Settings,
     /// The guide to the sign-in.
@@ -87,6 +89,7 @@ pub struct Home {
     pub artists: Option<Vec<Collection>>,
     pub latest: Option<Vec<Collection>>,
     pub new: Option<Vec<Collection>>,
+    pub spotify: Option<Vec<Collection>>,
     pub error: Option<String>,
     /// What the last frame showed, row by row, each with the middle of its x range.
     pub grid: Vec<Vec<(f32, Spot)>>,
@@ -95,9 +98,28 @@ pub struct Home {
 /// A thing on the home page to open or play.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Spot {
-    /// The number of a top song.
-    Song(usize),
+    /// A song, and the ones that play after it.
+    Song(Track, Vec<String>),
     Tile(Collection),
+}
+
+/// The records of an artist. None until they load.
+#[derive(Default)]
+pub struct Artist {
+    pub who: Collection,
+    pub albums: Option<Vec<Collection>>,
+    pub singles: Option<Vec<Collection>>,
+    pub error: Option<String>,
+}
+
+/// A running radio: a song, and what Spotify picks to go with it.
+pub struct Radio {
+    pub seed: Track,
+    /// The mix that gets the songs the person likes.
+    mix: Option<usize>,
+    pub since: Instant,
+    /// Jukebox has the artists of this radio.
+    learned: bool,
 }
 
 /// The number of the spot to the right (`dx`), or the closest one in a row below (`dy`).
@@ -120,8 +142,10 @@ pub struct Search {
     /// The query the results belong to.
     pub ran: String,
     pub tracks: Vec<Track>,
-    pub albums: Vec<Collection>,
-    pub show_albums: bool,
+    /// The albums, the artists, the playlists and the podcasts.
+    pub lists: [Vec<Collection>; 4],
+    /// 0 for the songs, then the lists.
+    pub tab: usize,
     pub waiting: bool,
     pub error: Option<String>,
     /// When the typed query runs. Each key press moves it.
@@ -147,8 +171,8 @@ pub struct App {
     pub settings: Settings,
     pub client_id: String,
     pub page: Page,
-    /// The page an album was opened from.
-    pub back: Option<Page>,
+    /// The pages an album or an artist was opened from, the last one at the end.
+    pub back: Vec<Page>,
     cmd: Sender<Cmd>,
     events: Receiver<Event>,
     pub connected: bool,
@@ -162,10 +186,17 @@ pub struct App {
     pub sound_key: String,
     signed: (Sender<auth::Outcome>, Receiver<auth::Outcome>),
     pub now: Now,
-    pub queue: Vec<Track>,
+    pub queue: Queue,
+    /// The queue shows what played before.
+    pub show_played: bool,
+    pub radio: Option<Radio>,
     pub devices: Vec<Device>,
     pub playlists: Vec<Collection>,
-    pub album: Option<Collection>,
+    /// The playlists the person keeps in the sidebar that Spotify does not list as theirs.
+    pub kept: Vec<Collection>,
+    /// What the person opened so far, by URI.
+    pub opened: HashMap<String, Collection>,
+    pub artists: HashMap<String, Artist>,
     pub lists: HashMap<String, Songs>,
     pub home: Home,
     pub mixes: Mixes,
@@ -204,17 +235,11 @@ pub const CLIENT_ID: &str = "jukebox-client";
 pub const SOUND_ID: &str = "jukebox-sound";
 pub const FILTER_ID: &str = "jukebox-filter";
 pub const RENAME_ID: &str = "jukebox-rename";
-/// Starts the key of a list of similar songs. After it comes the URI of a song, or the key of a mix.
-const LIKE: &str = "like:";
-
-/// The number of the mix that a list has new songs for.
-pub fn found_for(key: &str) -> Option<usize> {
-    mixes::number(key.strip_prefix(LIKE)?)
-}
-
+/// How long after its start a radio surely has its own queue.
+const SETTLED: Duration = Duration::from_secs(2);
 const SEARCH_DELAY: Duration = Duration::from_millis(400);
 /// The most songs one play request names. Playlists and albums have no limit, because Spotify gets their URI.
-const PLAY_MAX: usize = 100;
+pub const PLAY_MAX: usize = 100;
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, opts: Options) -> App {
@@ -238,7 +263,7 @@ impl App {
             client_id: settings.client_id.clone(),
             settings,
             page: Page::Now,
-            back: None,
+            back: Vec::new(),
             cmd,
             events,
             connected,
@@ -250,10 +275,14 @@ impl App {
             sound_key: String::new(),
             signed: mpsc::channel(),
             now: Now::default(),
-            queue: Vec::new(),
+            queue: Queue::default(),
+            show_played: false,
+            radio: None,
             devices: Vec::new(),
             playlists: Vec::new(),
-            album: None,
+            kept: if opts.demo { Vec::new() } else { kept::load() },
+            opened: HashMap::new(),
+            artists: HashMap::new(),
             lists: HashMap::new(),
             home: Home::default(),
             mixes: if opts.demo { demo::mixes() } else { Mixes::load() },
@@ -291,15 +320,34 @@ impl App {
             false => Page::Connect,
         }));
         if app.settings.sound && connected {
-            app.sound = Sound::start(ctx.clone(), None, app.cmd.clone());
+            app.start_sound(ctx, None);
         }
         app
+    }
+
+    fn start_sound(&mut self, ctx: &egui::Context, key: Option<String>) {
+        let s = &self.settings;
+        let tune = Tune { loudness: s.loudness.clone(), exclusive: s.exclusive, volume: s.volume };
+        // The old player has to stop first, because both use one folder.
+        self.sound = Sound::still(State::Off);
+        self.sound = Sound::start(ctx.clone(), key, tune, self.cmd.clone());
+    }
+
+    /// Saves how the player on this computer sounds, and starts it again.
+    pub fn retune(&mut self, ctx: &egui::Context) {
+        self.save();
+        if !self.demo && self.sound.state() == State::Ready {
+            self.start_sound(ctx, None);
+        }
     }
 
     /// Sends a command, and shows its effect at once.
     pub fn send(&mut self, c: Cmd) {
         if c == Cmd::Next {
             self.count_next();
+        }
+        if matches!(c, Cmd::Start(_) | Cmd::Device(_)) {
+            self.radio = None;
         }
         self.now.apply(&c);
         let _ = self.cmd.send(c);
@@ -387,9 +435,7 @@ impl App {
         } else {
             self.settings.sound = true;
             self.save();
-            // The old player has to stop first, because both use one folder.
-            self.sound = Sound::still(State::Off);
-            self.sound = Sound::start(ctx.clone(), Some(key), self.cmd.clone());
+            self.start_sound(ctx, Some(key));
         }
     }
 
@@ -411,7 +457,7 @@ impl App {
                 // The home page loads behind the guide.
                 self.open(Page::Home);
                 if self.settings.sound {
-                    self.sound = Sound::start(ctx.clone(), None, self.cmd.clone());
+                    self.start_sound(ctx, None);
                 } else {
                     self.open(Page::Connect);
                 }
@@ -442,10 +488,12 @@ impl App {
         self.connected = refresh.is_some();
         self.name.clear();
         self.now = Now::default();
-        self.queue.clear();
+        self.queue = Queue::default();
+        self.radio = None;
         self.devices.clear();
         self.playlists.clear();
-        self.album = None;
+        self.opened.clear();
+        self.artists.clear();
         self.lists.clear();
         (self.sorting, self.sort_error) = (None, None);
         self.home = Home::default();
@@ -467,6 +515,11 @@ impl App {
                 self.load(&key, 0);
             }
         }
+        if let Page::Artist(uri) = &page
+            && !self.artists.get(uri).is_some_and(|a| a.albums.is_some())
+        {
+            self.send(Cmd::LoadArtist(uri.clone()));
+        }
         if page == Page::Home && self.connected && !self.home.asked {
             self.home.asked = true;
             self.send(Cmd::LoadHome);
@@ -477,18 +530,81 @@ impl App {
         if page != self.page {
             self.pick = None;
             self.scroll.0 = 0.0;
-            self.back = None;
+            self.back.clear();
             self.renaming = None;
         }
         self.page = page;
     }
 
-    pub fn open_album(&mut self, album: Collection) {
-        let from = self.page.clone();
-        let key = album.uri.clone();
-        self.album = Some(album);
-        self.open(Page::List(key));
-        self.back = Some(from);
+    /// Opens an album, a playlist, a podcast or an artist, with a way back to this page.
+    pub fn open_inside(&mut self, c: Collection) {
+        let uri = c.uri.clone();
+        let empty = uri.is_empty();
+        let page = if kind(&uri) == "artist" { Page::Artist(uri) } else { Page::List(uri) };
+        if empty || page == self.page {
+            return;
+        }
+        match &page {
+            Page::Artist(uri) => {
+                self.artists.entry(uri.clone()).or_insert_with(|| Artist { who: c, ..Default::default() });
+            }
+            _ => {
+                self.opened.insert(c.uri.clone(), c);
+            }
+        }
+        let mut back = std::mem::take(&mut self.back);
+        back.push(self.page.clone());
+        self.open(page);
+        self.back = back;
+    }
+
+    pub fn open_artist(&mut self, t: &Track) {
+        self.open_inside(Collection { uri: t.artist_uri.clone(), name: t.artist.clone(), ..Default::default() });
+    }
+
+    /// The album of a song, or the podcast of an episode.
+    pub fn open_album(&mut self, t: &Track) {
+        let (uri, by, art) = (t.album_uri.clone(), t.artists.clone(), t.art.clone());
+        let name = if kind(&uri) == "show" { t.artists.clone() } else { t.album.clone() };
+        self.open_inside(Collection { uri, name, by, art, ..Default::default() });
+    }
+
+    /// Goes back to the page before. False when there is none.
+    pub fn go_back(&mut self) -> bool {
+        let mut back = std::mem::take(&mut self.back);
+        let Some(page) = back.pop() else { return false };
+        self.open(page);
+        (self.back, self.focus_query) = (back, false);
+        true
+    }
+
+    /// The lists of the sidebar: the kept ones, then the person's playlists.
+    pub fn sidebar(&self) -> Vec<Collection> {
+        self.kept.iter().chain(&self.playlists).cloned().collect()
+    }
+
+    /// Whether the person can keep the list in the sidebar. The playlists on Spotify are there already.
+    pub fn can_keep(&self, key: &str) -> bool {
+        matches!(kind(key), "playlist" | "album" | "show") && self.playlists.iter().all(|p| p.uri != key)
+    }
+
+    pub fn is_kept(&self, key: &str) -> bool {
+        self.kept.iter().any(|k| k.uri == key)
+    }
+
+    pub fn toggle_kept(&mut self, key: &str) {
+        if self.is_kept(key) {
+            // The open page still needs the name.
+            self.kept.iter().filter(|k| k.uri == key).for_each(|k| {
+                self.opened.entry(key.into()).or_insert_with(|| k.clone());
+            });
+            self.kept.retain(|k| k.uri != key);
+        } else if let Some(c) = self.collection(key).cloned() {
+            self.kept.push(c);
+        }
+        if !self.demo {
+            kept::save(&self.kept);
+        }
     }
 
     /// The playlists and albums that played last, each once. An album stands in for a list that is not the person's.
@@ -510,24 +626,9 @@ impl App {
     /// Opens a thing on the home page, or plays it.
     pub fn take(&mut self, spot: Spot, play: bool) {
         match spot {
-            Spot::Song(i) => {
-                let songs = self.home.songs.iter().flatten().skip(i);
-                let uris = songs.map(|t| t.uri.clone()).collect();
-                self.send(Cmd::Start(Start { uris, ..Default::default() }));
-            }
+            Spot::Song(_, uris) => self.send(Cmd::Start(Start { uris, ..Default::default() })),
             Spot::Tile(c) if play && c.uri != LIKED => self.play_all(&c.uri),
-            Spot::Tile(c) if c.uri.starts_with("spotify:artist:") => {
-                self.open(Page::Search);
-                (self.back, self.focus_query) = (Some(Page::Home), false);
-                (self.search.query, self.search.show_albums) = (c.name, false);
-                self.run_search();
-            }
-            Spot::Tile(c) if c.uri.starts_with("spotify:album:") => self.open_album(c),
-            Spot::Tile(c) => {
-                let from = self.page.clone();
-                self.open(Page::List(c.uri));
-                self.back = Some(from);
-            }
+            Spot::Tile(c) => self.open_inside(c),
         }
     }
 
@@ -558,7 +659,8 @@ impl App {
         match self.page.clone() {
             Page::Mixes => self.sort(false),
             Page::List(key) if mixes::number(&key).is_some() => self.sort(false),
-            Page::List(key) if !key.starts_with(LIKE) => {
+            Page::Artist(uri) => self.send(Cmd::LoadArtist(uri)),
+            Page::List(key) => {
                 self.lists.remove(&key);
                 self.load(&key, 0);
             }
@@ -577,7 +679,7 @@ impl App {
         let all = all || self.mixes.list.iter().all(|m| m.loose);
         (self.sorting, self.sort_error) = (Some("Looking for new songs".into()), None);
         let (known, lists) = (self.mixes.known(), self.mixes.lists.clone());
-        self.send(Cmd::Sort { known, mixes: self.mixes.artists(), lists, all });
+        self.send(Cmd::Sort { known, mixes: self.mixes.artists(), loose: self.mixes.loose(), lists, all });
     }
 
     /// Copies the mixes to the lists, where the pages find them.
@@ -637,18 +739,52 @@ impl App {
         }
     }
 
-    /// Opens songs that go with a mix.
-    pub fn similar_to_mix(&mut self, i: usize) {
-        let Some(m) = self.mixes.list.get(i) else { return };
-        let (name, seeds) = (m.name.clone(), m.order().into_iter().take(5).collect());
-        self.find_similar(format!("{LIKE}{}", mixes::key(i)), format!("New songs for {name}"), seeds);
+    // Radio
+
+    /// Plays a song, and then what Spotify picks to go with it.
+    pub fn play_radio(&mut self, t: &Track) {
+        self.start_radio(t.clone(), None);
     }
 
-    /// Puts a song that was found for a mix into that mix. Returns whether the page shows such songs.
+    /// Plays a song of a mix, and then new songs like it.
+    pub fn play_mix_radio(&mut self, i: usize) {
+        if let Some(t) = self.mixes.list.get(i).and_then(|m| m.order().into_iter().next()) {
+            self.start_radio(t, Some(i));
+        }
+    }
+
+    fn start_radio(&mut self, seed: Track, mix: Option<usize>) {
+        if kind(&seed.uri) != "track" {
+            return self.toast(false, "No radio", "only songs have one");
+        }
+        if self.sound.state() != State::Ready {
+            return self.toast(false, "Radio needs the sound on this computer", "set it up in Settings");
+        }
+        let same = self.now.track.as_ref().is_some_and(|t| t.uri == seed.uri);
+        let ms = if same { self.now.position() } else { 0 };
+        (self.queue, self.show_played) = (Queue::default(), false);
+        self.send(Cmd::Radio { uri: seed.uri.clone(), ms });
+        self.radio = Some(Radio { seed, mix, since: Instant::now(), learned: false });
+        self.open(Page::Now);
+    }
+
+    /// Remembers which artists Spotify puts together, so that the mixes know where a new song goes.
+    fn learn_radio(&mut self) {
+        // Right after the start, the queue may still be the one from before.
+        let Some(r) = self.radio.as_mut().filter(|r| !r.learned && r.since.elapsed() > SETTLED) else { return };
+        let picked = self.queue.next.iter().zip(&self.queue.from).filter(|(_, f)| **f == Source::Radio);
+        let artists = near::artists(std::iter::once(&r.seed).chain(picked.map(|(t, _)| t)));
+        if artists.len() > 1 && !self.demo {
+            r.learned = true;
+            near::remember([(format!("radio:{}", r.seed.uri), artists)].into());
+        }
+    }
+
+    /// Puts a song that the person liked in the radio of a mix into that mix.
     fn keep(&mut self, uri: &str) -> bool {
-        let Page::List(key) = &self.page else { return false };
-        let song = self.tracks().iter().find(|t| t.uri == uri).cloned();
-        let Some((i, t)) = found_for(key).zip(song) else { return false };
+        let Some(i) = self.radio.as_ref().and_then(|r| r.mix) else { return false };
+        let mut near = self.now.track.iter().chain(&self.queue.next).chain(&self.queue.before);
+        let Some(t) = near.find(|t| t.uri == uri).cloned() else { return false };
         let seen = Seen { liked: [t.title()].into(), lists: self.mixes.lists.clone(), ..Default::default() };
         let name = t.name.clone();
         let mix = self.mixes.add(vec![(Some(i), t)], seen);
@@ -657,62 +793,43 @@ impl App {
         true
     }
 
-    /// Opens songs that go with these ones and are not in a mix yet.
-    pub fn similar(&mut self, name: &str, seeds: Vec<Track>) {
-        let Some(first) = seeds.first() else { return };
-        self.find_similar(format!("{LIKE}{}", first.uri), format!("Songs like {name}"), seeds);
-    }
-
-    fn find_similar(&mut self, key: String, name: String, seeds: Vec<Track>) {
-        let Some(first) = seeds.first() else { return };
-        if !self.connected {
-            return self.toast(false, "Not connected", "connect Spotify in Settings first");
-        }
-        let list = Collection { uri: key.clone(), name, art: first.art.clone(), ..Default::default() };
-        self.lists.insert(key.clone(), Songs { loading: true, ..Default::default() });
-        // From one list of similar songs to the next, Esc still goes to the page before the first one.
-        let back = self.back.clone().filter(|_| matches!(&self.page, Page::List(k) if k.starts_with(LIKE)));
-        self.open_album(list);
-        self.back = back.or(self.back.take());
-        self.send(Cmd::Similar { key, seeds, known: self.mixes.known() });
-    }
-
     pub fn collection(&self, key: &str) -> Option<&Collection> {
-        self.album.as_ref().filter(|a| a.uri == key).or(self.playlists.iter().find(|p| p.uri == key))
+        let listed = self.playlists.iter().chain(&self.kept).find(|p| p.uri == key);
+        listed.or_else(|| self.opened.get(key))
     }
 
     /// The songs the page lists.
     pub fn tracks(&self) -> &[Track] {
         match &self.page {
-            Page::Now => &self.queue,
-            Page::Search if !self.search.show_albums => &self.search.tracks,
+            Page::Now if self.show_played => &self.queue.before,
+            Page::Now => &self.queue.next,
+            Page::Search if self.search.tab == 0 => &self.search.tracks,
             Page::List(key) => self.lists.get(key).map_or(&[], |l| &l.tracks),
             _ => &[],
         }
     }
 
     fn rows(&self) -> usize {
-        if self.page == Page::Search && self.search.show_albums {
-            self.search.albums.len()
-        } else {
-            self.tracks().len()
+        match self.search.tab.checked_sub(1).filter(|_| self.page == Page::Search) {
+            Some(i) => self.search.lists[i].len(),
+            None => self.tracks().len(),
         }
     }
 
     /// Plays a row, or opens it when it is an album.
     pub fn activate(&mut self, row: usize) {
         if self.page == Page::Search
-            && self.search.show_albums
-            && let Some(a) = self.search.albums.get(row)
+            && let Some(i) = self.search.tab.checked_sub(1)
+            && let Some(c) = self.search.lists[i].get(row)
         {
-            return self.open_album(a.clone());
+            return self.open_inside(c.clone());
         }
         let Some(t) = self.tracks().get(row).cloned() else { return };
         if t.uri.is_empty() {
             return self.toast(false, "Not available", "Spotify removed this song");
         }
         match self.page.clone() {
-            Page::Now => self.send(Cmd::Skip(row + 1)),
+            Page::Now if !self.show_played => self.send(Cmd::Skip(row + 1)),
             Page::List(key) if key.starts_with("spotify:") => {
                 self.send(Cmd::Start(Start { context: Some(key), at: Some(t.uri), ..Default::default() }))
             }
@@ -813,7 +930,7 @@ impl App {
     /// The playlists the picker shows, after its filter.
     pub fn picked_playlists(&self) -> Vec<Collection> {
         let f = self.picker.as_ref().map(|p| p.filter.trim().to_lowercase()).unwrap_or_default();
-        self.playlists.iter().filter(|p| p.name.to_lowercase().contains(&f)).cloned().collect()
+        self.sidebar().into_iter().filter(|p| p.name.to_lowercase().contains(&f)).collect()
     }
 
     /// Takes the row of the picker, and closes it.
@@ -868,10 +985,13 @@ impl App {
         self.pick = None;
         if text.is_empty() {
             s.tracks.clear();
-            s.albums.clear();
+            s.lists = Default::default();
         } else {
             let id = s.id;
-            self.send(Cmd::Find { id, text });
+            self.send(match link(&text) {
+                Some(uri) => Cmd::Link { id, uri },
+                None => Cmd::Find { id, text },
+            });
         }
     }
 
@@ -884,8 +1004,13 @@ impl App {
                 Event::Now(n) => {
                     self.count_end(&n);
                     self.now = *n;
+                    self.keep_volume();
+                    self.name_kept();
                 }
-                Event::Queue(q) => self.queue = q,
+                Event::Queue(q) => {
+                    self.queue = q;
+                    self.learn_radio();
+                }
                 Event::Devices(d) => self.devices = d,
                 Event::Playlists(p) => self.playlists = p,
                 Event::Home(s) => match s {
@@ -894,13 +1019,17 @@ impl App {
                     Shelf::Artists(a) => self.home.artists = Some(a),
                     Shelf::Latest(a) => self.home.latest = Some(a),
                     Shelf::New(a) => self.home.new = Some(a),
+                    Shelf::Spotify(a) => self.home.spotify = Some(a),
                 },
                 Event::HomeFailed(e) => self.home.error = Some(e),
                 Event::Songs { key, offset, mut tracks, total } => {
-                    // The songs of an album come without the album.
-                    if let Some(a) = self.album.as_ref().filter(|a| a.uri == key && !key.starts_with(LIKE)) {
-                        for t in &mut tracks {
-                            (t.album, t.art) = (a.name.clone(), a.art.clone());
+                    // The songs of an album come without the album, and episodes without the podcast.
+                    if let Some(a) = self.collection(&key).filter(|_| matches!(kind(&key), "album" | "show")).cloned() {
+                        for t in tracks.iter_mut().filter(|t| !t.uri.is_empty()) {
+                            (t.album, t.album_uri, t.art) = (a.name.clone(), key.clone(), a.art.clone());
+                            if t.artists.is_empty() {
+                                t.artists = a.name.clone();
+                            }
                         }
                     }
                     if key == LIKED {
@@ -918,14 +1047,26 @@ impl App {
                     let l = self.lists.entry(key).or_default();
                     (l.loading, l.error) = (false, Some(error));
                 }
-                Event::Found { id, tracks, albums } if id == self.search.id => {
+                Event::Found { id, tracks, lists } if id == self.search.id => {
                     let s = &mut self.search;
-                    (s.tracks, s.albums, s.waiting) = (tracks, albums, false);
+                    (s.tracks, s.lists, s.waiting) = (tracks, lists, false);
                 }
+                Event::Linked { id, to } if id == self.search.id => {
+                    // Without the link in the field, Esc comes back to an empty search.
+                    self.search = Search { id, ..Default::default() };
+                    if self.page == Page::Search {
+                        self.open_inside(to);
+                    }
+                }
+                Event::Artist { who, albums, singles } => {
+                    let uri = who.uri.clone();
+                    self.artists.insert(uri, Artist { who, albums: Some(albums), singles: Some(singles), error: None });
+                }
+                Event::ArtistFailed { uri, error } => self.artists.entry(uri).or_default().error = Some(error),
                 Event::FindFailed { id, error } if id == self.search.id => {
                     (self.search.waiting, self.search.error) = (false, Some(error));
                 }
-                Event::Found { .. } | Event::FindFailed { .. } => {}
+                Event::Found { .. } | Event::Linked { .. } | Event::FindFailed { .. } => {}
                 Event::Saved { uri, on } => {
                     let changed = self.saved.contains(&uri) != on;
                     self.set_saved(&uri, on);
@@ -949,10 +1090,8 @@ impl App {
                     self.sorting = None;
                     self.mixes.regroup(groups, rest, seen);
                     self.show_mixes();
-                    // The numbers of the mixes are new, also in the lists of new songs for them.
-                    self.lists.retain(|k, _| found_for(k).is_none());
-                    if matches!(&self.page, Page::List(k) if mixes::number(k).or(found_for(k)).is_some()) {
-                        self.back = None;
+                    // The numbers of the mixes are new.
+                    if matches!(&self.page, Page::List(k) if mixes::number(k).is_some()) {
                         self.open(Page::Mixes);
                     }
                     let n = self.mixes.list.iter().filter(|m| !m.loose).count();
@@ -995,6 +1134,26 @@ impl App {
         }
     }
 
+    /// The player on this computer starts with the volume it had last.
+    fn keep_volume(&mut self) {
+        let here = self.now.device.as_ref().is_some_and(|d| d.name == sound::device_name());
+        if let Some(v) = self.now.volume.filter(|v| here && *v != self.settings.volume) {
+            self.settings.volume = v;
+            self.save();
+        }
+    }
+
+    /// Takes the name and the cover of a kept list from the player. For Discover Weekly and others only it knows them.
+    fn name_kept(&mut self) {
+        let Some(from) = self.now.from.as_ref().filter(|_| !self.demo) else { return };
+        let old = self.kept.iter_mut().find(|k| k.uri == from.uri);
+        if let Some(k) = old.filter(|k| k.name != from.name) {
+            let art = if from.art.mid.is_empty() { k.art.clone() } else { from.art.clone() };
+            (k.name, k.art) = (from.name.clone(), art);
+            kept::save(&self.kept);
+        }
+    }
+
     pub fn toast(&mut self, ok: bool, title: &str, detail: &str) {
         self.toast = Some(Toast { ok, title: title.into(), detail: detail.into(), at: Instant::now() });
     }
@@ -1002,7 +1161,7 @@ impl App {
     // Keys
 
     fn keys(&mut self, ctx: &egui::Context) {
-        if self.bug.is_open() {
+        if self.bug.is_open() || egui::Popup::is_any_open(ctx) {
             return;
         }
         let press = |k: K, m: Modifiers| ctx.input_mut(|i| i.consume_key(m, k));
@@ -1074,7 +1233,7 @@ impl App {
         if plain(K::D) {
             self.open_picker(PickKind::Devices);
         }
-        if matches!(self.page, Page::Home | Page::Mixes) {
+        if matches!(self.page, Page::Home | Page::Mixes | Page::Artist(_)) {
             self.home_keys(ctx);
         }
         self.player_keys(ctx);
@@ -1201,17 +1360,15 @@ impl App {
             self.reveal = true;
         }
         if self.page == Page::Search && plain(K::A) {
-            self.search.show_albums = !self.search.show_albums;
+            self.search.tab = (self.search.tab + 1) % (self.search.lists.len() + 1);
             self.pick = (self.rows() > 0).then_some(0);
         }
+        if self.page == Page::Now && plain(K::A) {
+            (self.show_played, self.pick) = (!self.show_played, None);
+        }
         if plain(K::Escape) || plain(K::Backspace) {
-            match self.back.take() {
-                Some(page) => {
-                    self.open(page);
-                    self.focus_query = false;
-                }
-                None if self.page == Page::Search && self.pick.is_some() => self.focus_query = true,
-                None => {}
+            if !self.go_back() && self.page == Page::Search && self.pick.is_some() {
+                self.focus_query = true;
             }
             self.pick = None;
             return;
@@ -1223,24 +1380,30 @@ impl App {
         }
         // Without a selected row, these work on the song that plays.
         let row = self.pick.and_then(|i| match self.home.grid.iter().flatten().nth(i) {
-            Some((_, Spot::Song(n))) if self.page == Page::Home => self.home.songs.as_ref()?.get(*n).cloned(),
+            Some((_, Spot::Song(t, _))) if matches!(self.page, Page::Home | Page::Artist(_)) => Some(t.clone()),
             _ => self.tracks().get(i).cloned(),
         });
         let mix = if let Page::List(key) = &self.page { mixes::number(key) } else { None };
         if let Some(i) = mix.filter(|_| row.is_none())
             && plain(K::F)
         {
-            return self.similar_to_mix(i);
+            return self.play_mix_radio(i);
         }
         let Some(t) = row.clone().or(self.now.track.clone()) else { return };
         if plain(K::F) {
-            return self.similar(&t.name.clone(), vec![t]);
+            return self.play_radio(&t);
         }
         if mix.is_some() && row.is_some() && plain(K::X) {
             return self.toggle_rest(&t);
         }
         if plain(K::L) {
             self.toggle_saved(&t.uri);
+        }
+        if plain(K::G) {
+            return self.open_artist(&t);
+        }
+        if plain(K::H) {
+            return self.open_album(&t);
         }
         if plain(K::Q) && row.is_some() {
             self.enqueue(t);

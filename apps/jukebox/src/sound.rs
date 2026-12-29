@@ -14,7 +14,7 @@ use std::time::{Duration, Instant, SystemTime};
 use eframe::egui;
 use serde_json::Value;
 
-use crate::model::{Art, Cmd, Device, Now, Repeat, Track};
+use crate::model::{Art, Cmd, Collection, Device, Now, Queue, Repeat, Source, Start, Track};
 
 const DOWNLOAD: &str = "https://soloist-builds.spotifycdn.com";
 /// Where the person makes the key for Soloist.
@@ -34,6 +34,19 @@ pub enum State {
     Ready,
     Failed(String),
 }
+
+/// How Soloist plays. A change needs a new start.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tune {
+    /// Soloist's word for how it evens out loud and quiet songs.
+    pub loudness: String,
+    /// Takes the sound card for itself, so nothing changes the sound on its way.
+    pub exclusive: bool,
+    pub volume: u8,
+}
+
+/// How many songs of the queue Jukebox shows. The events have only 10.
+const QUEUE: &str = "50";
 
 pub struct Sound {
     state: Arc<Mutex<State>>,
@@ -57,12 +70,12 @@ impl Sound {
 
     /// Starts Soloist in the background, and downloads it first when it is missing or old. `key` replaces the saved key.
     /// `player` hears what it plays.
-    pub fn start(ctx: egui::Context, key: Option<String>, player: Sender<Cmd>) -> Sound {
+    pub fn start(ctx: egui::Context, key: Option<String>, tune: Tune, player: Sender<Cmd>) -> Sound {
         let (state, stop) = (Arc::new(Mutex::new(State::Starting)), Arc::new(AtomicBool::new(false)));
         let status = Status { state: state.clone(), ctx, player: Some(player) };
         let done = stop.clone();
         let worker = std::thread::spawn(move || {
-            if let Err(e) = run(&status, &done, key) {
+            if let Err(e) = run(&status, &done, key, &tune) {
                 status.set(State::Failed(e));
             }
         });
@@ -95,9 +108,9 @@ struct Status {
 }
 
 impl Status {
-    fn heard(&self, now: Option<Now>) {
+    fn heard(&self, c: Cmd) {
         if let Some(p) = &self.player {
-            let _ = p.send(Cmd::Heard(now.map(Box::new)));
+            let _ = p.send(c);
         }
     }
 
@@ -207,7 +220,7 @@ fn stop_leftover(home: &Path) {
     }
 }
 
-fn run(status: &Status, stop: &AtomicBool, key: Option<String>) -> Result<(), String> {
+fn run(status: &Status, stop: &AtomicBool, key: Option<String>, tune: &Tune) -> Result<(), String> {
     let home = home()?;
     let program = home.join("soloist");
     stop_leftover(&home);
@@ -230,6 +243,8 @@ fn run(status: &Status, stop: &AtomicBool, key: Option<String>) -> Result<(), St
         let cache = dirs::cache_dir().ok_or("No cache folder")?.join("jukebox");
         let mut child = Command::new(&program)
             .args(["--device-name", device_name(), "--integrator-name", "jukebox", "--ws", "127.0.0.1:0"])
+            .args(["--volume-normalization", &tune.loudness, "--initial-volume", &tune.volume.to_string()])
+            .args(tune.exclusive.then_some("--exclusive"))
             .arg("--data-dir")
             .arg(home.join("data"))
             // In MB. Without it the cache has no limit.
@@ -284,7 +299,7 @@ fn watch(status: &Status, stop: &AtomicBool, home: &Path, child: &mut Child) -> 
         let _ = t.kill();
         let _ = t.wait();
     }
-    status.heard(None);
+    status.heard(Cmd::Heard(None));
     end
 }
 
@@ -294,7 +309,7 @@ fn follow(status: &Status, home: &Path) -> Option<Child> {
     cmd.args(["ctl", "trace", "--data-dir"]).arg(home.join("data"));
     let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
     let out = child.stdout.take()?;
-    let status = status.clone();
+    let (status, home) = (status.clone(), home.to_path_buf());
     std::thread::spawn(move || {
         let mut here = Here::default();
         for line in BufReader::new(out).lines().map_while(Result::ok) {
@@ -302,11 +317,14 @@ fn follow(status: &Status, home: &Path) -> Option<Child> {
             if v["type"] == "auth_state" {
                 status.set(if v["logged_in"] == true { State::Ready } else { State::Pairing });
             }
-            if here.take(&v) {
-                status.heard((here.active && here.now.track.is_some()).then(|| here.now.clone()));
+            if v["type"] == "queue_changed" {
+                status.heard(Cmd::HeardQueue(queue(&longer(&home).unwrap_or(v))));
+            } else if here.take(&v) {
+                let plays = here.active && here.now.track.is_some();
+                status.heard(Cmd::Heard(plays.then(|| Box::new(here.now.clone()))));
             }
         }
-        status.heard(None);
+        status.heard(Cmd::Heard(None));
     });
     Some(child)
 }
@@ -314,6 +332,30 @@ fn follow(status: &Status, home: &Path) -> Option<Child> {
 /// The event of a trace line like `1747654321000 {"type":"auth_state","logged_in":true}`.
 fn event(line: &str) -> Option<Value> {
     serde_json::from_str(line.split_once(' ')?.1).ok()
+}
+
+/// The queue with more than the 10 songs of an event.
+fn longer(home: &Path) -> Option<Value> {
+    let mut cmd = Command::new(home.join("soloist"));
+    cmd.args(["ctl", "queue", QUEUE, "--json", "--data-dir"]).arg(home.join("data"));
+    let out = cmd.stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+    serde_json::from_slice(&out.stdout).ok()
+}
+
+fn queue(v: &Value) -> Queue {
+    let songs = |k: &str| {
+        let all = v[k].as_array().map_or(&[][..], |a| a).iter();
+        let one = all.map(|q| Some((q["source"].as_str()?, track(&q["item"]).filter(|t| !t.name.is_empty())?)));
+        // It stops at a song without a name, because a skip counts the songs before it.
+        one.map_while(|q| q).collect::<Vec<_>>()
+    };
+    let from = |s: &str| match s {
+        "queue" => Source::Added,
+        "autoplay" => Source::Radio,
+        _ => Source::List,
+    };
+    let (from, next) = songs("upcoming").into_iter().map(|(s, t)| (from(s), t)).unzip();
+    Queue { next, from, before: songs("previous").into_iter().map(|(_, t)| t).collect() }
 }
 
 /// What this computer plays, kept up to date from the events.
@@ -333,7 +375,8 @@ impl Here {
                 self.active = v["is_active"] == true;
                 self.now.track = track(&v["item"]);
                 self.now.playing = matches!(v["status"].as_str(), Some("playing" | "buffering"));
-                self.now.context = text(&v["context"]["uri"]);
+                self.context(&v["context"]);
+                self.now.quality = quality(&v["audio_quality"]);
                 self.now.volume = v["volume"].as_u64().map(|v| v.min(100) as u8);
                 self.now.device = Some(Device {
                     name: device_name().into(),
@@ -349,12 +392,24 @@ impl Here {
                 self.now.at = Instant::now();
                 self.now.playing = matches!(v["status"].as_str(), Some("playing" | "buffering"));
             }
+            "context_changed" => self.context(&v["context"]),
             "position_sync" => self.position(&v["position"]),
             "volume_changed" => self.now.volume = v["volume"].as_u64().map(|v| v.min(100) as u8),
             "options_changed" => self.options(&v["options"]),
             _ => return false,
         }
         true
+    }
+
+    fn context(&mut self, v: &Value) {
+        self.now.context = text(&v["uri"]);
+        self.now.from = track(v).filter(|c| !c.name.is_empty()).map(|c| Collection {
+            uri: c.uri,
+            name: c.name,
+            by: c.artists,
+            art: c.art,
+            ..Default::default()
+        });
     }
 
     fn options(&mut self, v: &Value) {
@@ -367,6 +422,18 @@ impl Here {
         let age = v["timestamp_ms"].as_u64().map_or(0, |t| unix.saturating_sub(t));
         let moved = if self.now.playing { age } else { 0 };
         (self.now.ms, self.now.at) = (v["position_ms"].as_f64().unwrap_or(0.0) as u64 + moved, Instant::now());
+    }
+}
+
+fn quality(v: &Value) -> String {
+    match (v["tier"].as_str().unwrap_or(""), v["source_bit_depth"].as_u64()) {
+        ("lossless", Some(bits)) => format!("Lossless {bits} bit"),
+        ("lossless", None) => "Lossless".into(),
+        ("very_high", _) => "Very high quality".into(),
+        ("high", _) => "High quality".into(),
+        ("normal", _) => "Normal quality".into(),
+        ("low", _) => "Low quality".into(),
+        _ => String::new(),
     }
 }
 
@@ -400,19 +467,27 @@ fn track(v: &Value) -> Option<Track> {
             large: cover(["xlarge", "large", "default"]).unwrap_or_default(),
         },
         ms: d["playback"]["duration_ms"].as_u64().unwrap_or(0),
+        artist_uri: creators.first().map_or(String::new(), |c| text(&c["entity"]["uri"])),
+        album_uri: text(&d["parent"]["entity"]["uri"]),
     })
 }
 
 /// Sends a command straight to Soloist. It takes about 20 ms, and the Web API goes over the internet.
 /// False when it is not a command for Soloist, or when Soloist did not take it.
 pub fn control(c: &Cmd) -> bool {
-    let Some(calls) = calls(c) else { return false };
+    calls(c).is_some_and(|calls| calls.iter().all(|args| ctl(args)))
+}
+
+/// Moves the music to this computer and starts what the person picked. False when Soloist cannot do it.
+pub fn wake(c: &Cmd) -> bool {
+    matches!(c, Cmd::Start(_)) && calls(c).is_some() && ctl(&["activate".into()]) && control(c)
+}
+
+fn ctl(args: &[String]) -> bool {
     let Ok(home) = home() else { return false };
-    calls.iter().all(|args| {
-        let mut cmd = Command::new(home.join("soloist"));
-        cmd.arg("ctl").args(args).arg("--data-dir").arg(home.join("data"));
-        cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
-    })
+    let mut cmd = Command::new(home.join("soloist"));
+    cmd.arg("ctl").args(args).arg("--data-dir").arg(home.join("data"));
+    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
 }
 
 fn calls(c: &Cmd) -> Option<Vec<Vec<String>>> {
@@ -426,7 +501,17 @@ fn calls(c: &Cmd) -> Option<Vec<Vec<String>>> {
         Cmd::Volume(v) => one(&["volume", &v.to_string()]),
         Cmd::Shuffle(on) => one(&["shuffle", if *on { "on" } else { "off" }]),
         Cmd::Repeat(r) => one(&["repeat", r.key()]),
+        Cmd::Skip(n) => Some(vec![vec!["next".into()]; *n]),
         Cmd::Enqueue(t) if t.uri.starts_with("spotify:track:") => one(&["add-to-queue", &t.uri]),
+        // It takes one URI and no first song. The Web API does the rest.
+        Cmd::Start(Start { context: Some(c), at: None, on: None, .. }) => one(&["play", c]),
+        Cmd::Start(Start { context: None, uris, on: None, .. }) if uris.len() == 1 => one(&["play", &uris[0]]),
+        // On repeat the song would start again, and nothing new would come.
+        Cmd::Radio { uri, .. } => Some(
+            [&["activate"][..], &["repeat", "off"], &["play", uri]]
+                .map(|c| c.iter().map(|a| a.to_string()).collect())
+                .to_vec(),
+        ),
         _ => None,
     }
 }
@@ -466,6 +551,20 @@ mod tests {
         assert_eq!((here.now.volume, here.active), (Some(42), true));
         here.take(&json!({ "type": "device_changed", "is_active": false, "device_name": "Jukebox" }));
         assert!(!here.active);
-        assert!(!here.take(&json!({ "type": "queue_changed", "upcoming": [] })));
+    }
+
+    #[test]
+    fn the_queue_says_which_songs_are_from_the_radio() {
+        let song = |name: &str, source: &str| {
+            let item =
+                json!({ "uri": format!("spotify:track:{name}"), "decorations": { "identity": { "name": name } } });
+            json!({ "uid": name, "source": source, "item": item })
+        };
+        let q = queue(&json!({
+            "upcoming": [song("a", "queue"), song("b", "context"), song("c", "autoplay"), song("", "autoplay"), song("d", "autoplay")],
+            "previous": [song("z", "context")]
+        }));
+        assert_eq!(q.from, [Source::Added, Source::List, Source::Radio]);
+        assert_eq!((q.next[2].name.as_str(), q.before[0].name.as_str(), q.next.len()), ("c", "z", 3));
     }
 }

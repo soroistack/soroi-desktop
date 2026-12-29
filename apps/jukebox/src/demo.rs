@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Color32, ColorImage};
 
 use crate::mixes::{Mixes, Seen};
-use crate::model::{Art, Cmd, Collection, Device, Event, LIKED, Now, Repeat, Shelf, Start, Track};
+use crate::model::{Art, Cmd, Collection, Device, Event, LIKED, Now, Queue, Repeat, Shelf, Source, Start, Track};
 
 /// Artist, album, songs with their length in seconds.
 type Record = (&'static str, &'static str, [(&'static str, u64); 5]);
@@ -147,7 +147,44 @@ fn song(i: usize) -> Track {
         album: album.to_string(),
         art: art(i / 5),
         ms: secs * 1000,
+        artist_uri: format!("spotify:artist:demo{}", i / 5),
+        album_uri: format!("spotify:album:demo{}", i / 5),
     }
+}
+
+fn artist(n: usize) -> Collection {
+    Collection {
+        uri: format!("spotify:artist:demo{n}"),
+        name: RECORDS[n].0.into(),
+        art: art(n + RECORDS.len()),
+        ..Default::default()
+    }
+}
+
+/// Playlists that others made. Their songs load only when they play, like the ones by Spotify do.
+fn foreign() -> Vec<Collection> {
+    let names = ["Fresh this Friday", "Quiet focus", "Back to the 90s", "Rain and piano", "Run faster", "Nordic indie"];
+    let one = |(i, name): (usize, &&str)| Collection {
+        uri: format!("spotify:playlist:by{i}"),
+        name: name.to_string(),
+        by: "Spotify".into(),
+        art: art([6, 2, 1, 3, 4, 8][i]),
+        ..Default::default()
+    };
+    names.iter().enumerate().map(one).collect()
+}
+
+fn shows() -> Vec<Collection> {
+    let show = |(i, name, by, count): (usize, &str, &str, usize)| Collection {
+        uri: format!("spotify:show:demo{i}"),
+        name: name.into(),
+        by: by.into(),
+        count,
+        art: art(i),
+    };
+    [(8, "Long Division, the Podcast", "Halden Trio", 41), (4, "Night Trams of Europe", "Mari Kask", 18)]
+        .map(show)
+        .to_vec()
 }
 
 fn albums() -> Vec<Collection> {
@@ -181,12 +218,6 @@ fn home() -> Vec<Shelf> {
         .map(|c| if c.uri.contains("album") { (String::new(), c.clone()) } else { from(c) })
         .collect();
     recent.insert(2, (LIKED.into(), albums[0].clone()));
-    let artist = |n: usize| Collection {
-        uri: format!("spotify:artist:demo{n}"),
-        name: RECORDS[n].0.into(),
-        art: art(n + RECORDS.len()),
-        ..Default::default()
-    };
     let pick = |at: &[usize]| at.iter().map(|&n| albums[n].clone()).collect::<Vec<_>>();
     vec![
         Shelf::Recent(recent),
@@ -194,6 +225,7 @@ fn home() -> Vec<Shelf> {
         Shelf::Artists([5, 0, 8, 3, 9, 2, 6, 4, 1, 7].map(artist).to_vec()),
         Shelf::Latest(pick(&[5, 3, 8, 0, 4, 7, 9, 2])),
         Shelf::New(pick(&[7, 4, 1, 6, 0, 3, 5, 8])),
+        Shelf::Spotify(foreign()),
     ]
 }
 
@@ -261,6 +293,8 @@ struct Demo {
     queued: Vec<Track>,
     /// What is left of the playlist, and what already played.
     rest: Vec<Track>,
+    /// `rest` comes from a radio.
+    radio: bool,
     past: Vec<Track>,
     liked: Vec<Track>,
     devices: Vec<Device>,
@@ -274,6 +308,7 @@ pub fn spawn(ctx: egui::Context, tx: Sender<Event>) -> Sender<Cmd> {
         now: Now::default(),
         queued: Vec::new(),
         rest: Vec::new(),
+        radio: false,
         past: Vec::new(),
         liked: liked(),
         devices: devices(),
@@ -394,12 +429,23 @@ impl Demo {
                 }
                 let i = list.iter().position(|t| Some(&t.uri) == at.as_ref()).unwrap_or(0);
                 if i < list.len() {
+                    self.radio = false;
                     self.rest = list.split_off(i + 1);
                     let t = list.remove(i);
                     self.past = list;
                     self.now.context = context.unwrap_or_default();
                     self.start(t);
                 }
+            }
+            Cmd::Radio { uri, ms } => {
+                let Some(seed) = (0..50).map(song).find(|t| t.uri == uri) else { return };
+                let near = SCENES.iter().find(|s| s.contains(&record(&seed))).unwrap_or(&SCENES[0]);
+                let picked = (0..50).map(|i| song(i * 7 + 3)).filter(|t| t.uri != uri && near.contains(&record(t)));
+                (self.rest, self.radio) = (picked.collect(), true);
+                self.past.extend(self.now.track.take().filter(|t| t.uri != uri));
+                self.now.context = uri;
+                self.start(seed);
+                self.now.ms = ms;
             }
             Cmd::Enqueue(t) => {
                 self.send(Event::Done { title: "In the queue".into(), detail: t.name.clone() });
@@ -415,6 +461,26 @@ impl Demo {
             Cmd::LoadDevices => return self.send(Event::Devices(self.devices.clone())),
             Cmd::LoadPlaylists => return self.send(Event::Playlists(playlists())),
             Cmd::LoadHome => return home().into_iter().for_each(|s| self.send(Event::Home(s))),
+            Cmd::LoadArtist(uri) => {
+                let n = uri.trim_start_matches("spotify:artist:demo").parse::<usize>().unwrap_or(0);
+                let dated = |(i, year): (usize, &str)| Collection { by: year.into(), ..albums()[i % 10].clone() };
+                let single = |(i, year): (usize, &str)| {
+                    let t = song(n * 5 + i);
+                    Collection { uri: t.album_uri, name: t.name, by: year.into(), count: 1, art: art((n + 2 * i) % 10) }
+                };
+                return self.send(Event::Artist {
+                    who: artist(n),
+                    albums: vec![dated((n, "2026"))],
+                    singles: [(1, "2026"), (3, "2025"), (4, "2024")].map(single).to_vec(),
+                });
+            }
+            Cmd::Load { key, .. } if key.starts_with("spotify:playlist:by") => {
+                return self.send(Event::SongsFailed { key, error: "Not found".into() });
+            }
+            Cmd::Link { id, uri } => {
+                let to = Collection { uri, name: "A list from a link".into(), art: art(5), ..Default::default() };
+                return self.send(Event::Linked { id, to });
+            }
             Cmd::Load { key, offset } => {
                 let all = self.songs(&key);
                 let tracks = all.iter().skip(offset).take(50).cloned().collect();
@@ -423,8 +489,7 @@ impl Demo {
             Cmd::Sort { all: true, .. } => {
                 let (tx, ctx, (songs, seen)) = (self.tx.clone(), self.ctx.clone(), library(&self.liked));
                 std::thread::spawn(move || {
-                    let steps = (1..=10).map(|n| format!("Looking up your artists: {n} of 10"));
-                    for text in std::iter::once("Reading your playlists".to_string()).chain(steps) {
+                    for text in (1..=8).map(|n| format!("Reading your playlists: {n} of 8")) {
                         let _ = tx.send(Event::Sorting(text));
                         ctx.request_repaint();
                         std::thread::sleep(Duration::from_millis(250));
@@ -445,23 +510,14 @@ impl Demo {
                 songs.retain(|t| !known.contains(&t.title()));
                 return self.send(Event::Placed { songs: songs.into_iter().map(|t| (home(&t), t)).collect(), seen });
             }
-            Cmd::Similar { key, seeds, known } => {
-                let scene = |t: &Track| SCENES.iter().position(|s| s.contains(&record(t)));
-                let fits = |t: &Track| seeds.iter().any(|s| scene(s) == scene(t) && s.uri != t.uri);
-                let mut tracks: Vec<Track> = (0..50).map(|i| song(i * 7)).filter(|t| fits(t)).collect();
-                tracks.retain(|t| !known.contains(&t.uri));
-                return self.send(Event::Songs { key, offset: 0, total: tracks.len(), tracks });
-            }
             Cmd::Find { id, text } => {
                 let words: Vec<String> = text.to_lowercase().split_whitespace().map(str::to_string).collect();
                 let hit = |s: String| words.iter().all(|w| s.to_lowercase().contains(w));
                 let tracks = (0..50).map(song).filter(|t| hit(format!("{} {} {}", t.name, t.artists, t.album)));
-                let albums = albums().into_iter().filter(|a| hit(format!("{} {}", a.name, a.by)));
-                return self.send(Event::Found {
-                    id,
-                    tracks: tracks.take(10).collect(),
-                    albums: albums.take(10).collect(),
-                });
+                let all = [albums(), (0..10).map(artist).collect(), [playlists(), foreign()].concat(), shows()];
+                let lists =
+                    all.map(|l| l.into_iter().filter(|c| hit(format!("{} {}", c.name, c.by))).take(10).collect());
+                return self.send(Event::Found { id, tracks: tracks.take(10).collect(), lists });
             }
             _ => {}
         }
@@ -470,7 +526,14 @@ impl Demo {
 
     fn tell(&self) {
         self.send(Event::Now(Box::new(self.now.clone())));
-        self.send(Event::Queue(self.queued.iter().chain(&self.rest).take(20).cloned().collect()));
+        let next: Vec<Track> = self.queued.iter().chain(&self.rest).take(30).cloned().collect();
+        let of = |i: usize| match i < self.queued.len() {
+            true => Source::Added,
+            false if self.radio => Source::Radio,
+            false => Source::List,
+        };
+        let from = (0..next.len()).map(of).collect();
+        self.send(Event::Queue(Queue { next, from, before: self.past.iter().rev().take(20).cloned().collect() }));
         if let Some(t) = &self.now.track {
             let on = self.liked.iter().any(|l| l.uri == t.uri);
             self.send(Event::Saved { uri: t.uri.clone(), on });

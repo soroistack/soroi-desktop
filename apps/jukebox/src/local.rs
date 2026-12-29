@@ -69,6 +69,7 @@ mod linux {
             album: text(m.get("xesam:album")),
             art: Art { small: art.clone(), mid: art.clone(), large: art },
             ms: number(m.get("mpris:length")) / 1000,
+            ..Default::default()
         })
     }
 
@@ -107,7 +108,7 @@ mod linux {
                     kind: "Computer".into(),
                     active: true,
                 }),
-                context: String::new(),
+                ..Default::default()
             })
         }
 

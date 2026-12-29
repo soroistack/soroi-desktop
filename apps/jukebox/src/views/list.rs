@@ -1,9 +1,9 @@
 use eframe::egui::{Align, Align2, CornerRadius, Id, Key, Layout, Pos2, Rect, Sense, Ui, pos2, vec2};
 
 use super::{ROW_H, at, connect_hint, cover, field, hint, scroll_rows, track_row};
-use crate::app::{App, RENAME_ID, found_for};
+use crate::app::{App, RENAME_ID};
 use crate::mixes::number;
-use crate::model::{Cmd, LIKED, Track, songs};
+use crate::model::{Cmd, LIKED, Track, kind, songs};
 use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Theme, W};
 
@@ -18,14 +18,12 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, key: &str) {
     let (have, loading, error) = (l.tracks.len(), l.loading, l.error.clone());
     if have == 0 {
         return match error {
+            // Spotify's own playlists play, but the Web API does not list their songs.
+            Some(_) if kind(key) == "playlist" => {
+                hint(ui, t, "Spotify does not show these songs to other apps", "Press Play. They come in Up next")
+            }
             Some(e) => hint(ui, t, "Cannot load the songs", &format!("{e}. Ctrl R tries again")),
-            None if loading && key.starts_with("like:") => {
-                hint(ui, t, "Looking for songs you do not have yet\u{2026}", "This takes a few seconds")
-            }
             None if loading => hint(ui, t, "Loading\u{2026}", ""),
-            None if key.starts_with("like:") => {
-                hint(ui, t, "Nothing new found", "ListenBrainz does not know this music well enough")
-            }
             None => hint(ui, t, "No songs here", ""),
         };
     }
@@ -99,16 +97,18 @@ fn head(ui: &mut Ui, t: &Theme, app: &mut App, key: &str) {
     } else {
         heading(ui, t, name, pos2(x, r.min.y + 4.0), w);
     }
-    let count = if total > 0 { songs(total) } else { songs(c.count) };
+    let n = if total > 0 { total } else { c.count };
+    let count = match (n, kind(key)) {
+        (0, "playlist") => String::new(),
+        (1, "show") => "1 episode".into(),
+        (n, "show") => format!("{n} episodes"),
+        _ => songs(n),
+    };
     let sub = match mix {
         Some(_) if resting > 0 => format!("{count} \u{b7} {resting} resting"),
         Some(_) => count,
-        None if key.starts_with("like:") && total == 0 => String::new(),
-        None if found_for(key).is_some() => {
-            format!("{count} you do not have yet. L likes a song and adds it to the mix")
-        }
-        None if key.starts_with("like:") => format!("{count} that people play next to it, from ListenBrainz"),
         None if c.by.is_empty() => count,
+        None if count.is_empty() => c.by.clone(),
         None => format!("{} \u{b7} {count}", c.by),
     };
     let sub = parts::fit(&p, &sub, W::Medium, 12.5, w);
@@ -120,9 +120,10 @@ fn head(ui: &mut Ui, t: &Theme, app: &mut App, key: &str) {
             app.play_all(key);
         }
         if let Some(i) = mix {
-            let more = parts::button(ui, t, "Find new songs", Btn::Secondary, Some(Icon::Alike), wide.then_some("F"));
-            if more.on_hover_text("Shows songs that you do not have yet and that fit this mix").clicked() {
-                app.similar_to_mix(i);
+            let more = parts::button(ui, t, "Radio", Btn::Secondary, Some(Icon::Alike), wide.then_some("F"));
+            let tip = "Plays a song of this mix, then songs like it. A song you like there goes to this mix";
+            if more.on_hover_text(tip).clicked() {
+                app.play_mix_radio(i);
             }
             if wide && parts::button(ui, t, "Rename", Btn::Secondary, None, None).clicked() {
                 app.renaming = Some(mine.clone());
@@ -132,16 +133,26 @@ fn head(ui: &mut Ui, t: &Theme, app: &mut App, key: &str) {
             app.send(Cmd::Shuffle(true));
             app.play_all(key);
         }
-        if app.back.is_some()
-            && parts::button(ui, t, "Back", Btn::Secondary, Some(Icon::Back), wide.then_some("Esc")).clicked()
-        {
-            let page = app.back.take();
-            app.open(page.unwrap_or(crate::app::Page::Now));
+        if app.can_keep(key) && w > 420.0 {
+            let (label, ic) = if app.is_kept(key) { ("In the sidebar", Icon::Check) } else { ("Keep", Icon::List) };
+            let tip = if app.is_kept(key) { "Takes it out of the sidebar" } else { "Shows it in the sidebar" };
+            if parts::button(ui, t, label, Btn::Secondary, Some(ic), None).on_hover_text(tip).clicked() {
+                app.toggle_kept(key);
+            }
         }
+        back_button(ui, t, app, wide);
     });
 }
 
-fn heading(ui: &mut Ui, t: &Theme, name: &str, at: Pos2, w: f32) {
+pub(super) fn back_button(ui: &mut Ui, t: &Theme, app: &mut App, wide: bool) {
+    if !app.back.is_empty()
+        && parts::button(ui, t, "Back", Btn::Secondary, Some(Icon::Back), wide.then_some("Esc")).clicked()
+    {
+        app.go_back();
+    }
+}
+
+pub(super) fn heading(ui: &mut Ui, t: &Theme, name: &str, at: Pos2, w: f32) {
     let short = parts::fit(ui.painter(), name, W::Bold, 22.0, w);
     let title = parts::text(ui.painter(), at, Align2::LEFT_TOP, &short, W::Bold, 22.0, t.text);
     if short != name {

@@ -1,8 +1,10 @@
+mod artist;
 mod bar;
 mod connect;
 mod home;
 mod keys;
 mod list;
+mod menu;
 mod mixes;
 mod now;
 mod picker;
@@ -54,6 +56,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         Page::Now => now::show(ui, t, app),
         Page::Search => search::show(ui, t, app),
         Page::List(key) => list::show(ui, t, app, &key),
+        Page::Artist(uri) => artist::show(ui, t, app, &uri),
         Page::Mixes => mixes::show(ui, t, app),
         Page::Settings => settings::show(ui, t, app),
         Page::Connect => {}
@@ -86,8 +89,8 @@ fn rail_ui(ui: &mut Ui, t: &Theme, app: &mut App, narrow: bool) {
         (Page::Mixes, Icon::Bars, "Mixes", "Ctrl 5"),
         (Page::Settings, Icon::Gear, "Settings", "Ctrl 6"),
     ];
-    // An album lights up the page it was opened from.
-    let here = items.iter().map(|i| &i.0).find(|p| **p == app.page).cloned().or(app.back.clone());
+    // An album or an artist lights up the page it was opened from.
+    let here = app.back.iter().chain([&app.page]).rev().find(|p| items.iter().any(|i| i.0 == **p)).cloned();
     for (page, ic, label, key) in items {
         let on = here.as_ref() == Some(&page);
         let tip = if narrow { format!("{label}  {key}") } else { key.to_string() };
@@ -123,7 +126,8 @@ fn rail_ui(ui: &mut Ui, t: &Theme, app: &mut App, narrow: bool) {
 }
 
 fn playlists(ui: &mut Ui, t: &Theme, app: &mut App) {
-    if !app.connected || app.playlists.is_empty() {
+    let lists = app.sidebar();
+    if !app.connected || lists.is_empty() {
         return;
     }
     ui.spacing_mut().item_spacing.y = 2.0;
@@ -146,7 +150,6 @@ fn playlists(ui: &mut Ui, t: &Theme, app: &mut App) {
         11.5,
         t.muted,
     );
-    let lists = app.playlists.clone();
     ScrollArea::vertical().id_salt("playlists").auto_shrink([false, false]).show_rows(
         ui,
         34.0,
@@ -321,6 +324,7 @@ fn track_row(ui: &mut Ui, t: &Theme, app: &mut App, i: usize, x: &Track, compact
         parts::text(&p, pos2(ax, cy), Align2::LEFT_CENTER, &album, W::Medium, 12.0, t.subtle);
     }
     let resp = if cut { resp.on_hover_text(format!("{}\n{}\n{}", x.name, x.artists, x.album)) } else { resp };
+    menu::song(&resp, t, app, x);
     if resp.double_clicked() {
         app.activate(i);
     } else if resp.clicked() {
