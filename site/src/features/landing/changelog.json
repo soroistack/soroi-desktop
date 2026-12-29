@@ -128,6 +128,16 @@
   ],
   "beacon": [
     {
+      "version": "0.8.2",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Close Beacon on esc or a click outside, not when the mouse leaves"
+        }
+      ]
+    },
+    {
       "version": "0.8.1",
       "date": "2026-12-25",
       "changes": [
