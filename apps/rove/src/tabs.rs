@@ -371,6 +371,11 @@ pub fn post(f: impl FnOnce() + Send + 'static) {
     post_task(ThreadId::UI, Some(&mut Job::new(Arc::new(Mutex::new(Some(Box::new(f)))))));
 }
 
+/// Also the tabs in private windows, so not for AI apps.
+pub fn all_ids() -> Result<Vec<i32>, String> {
+    on_ui(|| TABS.with_borrow(|tabs| tabs.all.keys().copied().collect()))
+}
+
 /// The tabs that AI apps can use.
 pub fn ids() -> Result<Vec<i32>, String> {
     on_ui(|| TABS.with_borrow(|tabs| tabs.all.iter().filter(|(_, tab)| !tab.private).map(|(id, _)| *id).collect()))

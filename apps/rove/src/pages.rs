@@ -78,6 +78,7 @@ fn answer(path: &str) -> Value {
         ["disconnect", key] => browser::disconnect_app(key),
         ["set", "vertical_tabs", on] => browser::set_preference("vertical_tabs.enabled", &json!(on == "true")),
         ["set", "search", name] => search::choose(name),
+        ["side-tabs", target] => browser::toggle_side_tabs(target.into()),
         ["settings"] => browser::open_tab("rove://settings", false),
         ["more"] => plain::open("chrome://settings/privacy"),
         ["extension", id] => plain::open(&format!("chrome://extensions/?id={id}")),

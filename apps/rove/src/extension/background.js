@@ -110,6 +110,11 @@ chrome.webNavigation.onBeforeNavigate.addListener(({ frameId }) => {
   if (!frameId) markAiTabs();
 });
 
+chrome.commands.onCommand.addListener(async (_command, tab) => {
+  const target = (await chrome.debugger.getTargets()).find(({ tabId }) => tabId === tab.id);
+  await ask(`side-tabs/${target.id}`);
+});
+
 // The names of a host in the lists: a.b.ee, b.ee and ee.
 const hostNames = (address) =>
   (URL.parse(address)?.hostname ?? "").split(".").map((_, at, parts) => parts.slice(at).join("."));

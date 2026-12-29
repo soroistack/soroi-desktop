@@ -12,7 +12,7 @@ use soroi_desktop_theme::{Palette, window};
 use crate::access::{self, Access};
 use crate::pages::{self, Instead};
 use crate::settings::{self, Dirs};
-use crate::{apps, demo, extension, links, lists, names, plain, search, tabs, theme, trim};
+use crate::{apps, demo, extension, links, lists, names, plain, search, tabs, theme, tools, trim};
 
 const NEW_TAB: &str = "chrome://newtab/";
 /// The window opens after this time also when the extension did not start.
@@ -349,6 +349,27 @@ fn open_link(tab: i32, page: String, link: Value) {
         tabs::post(move || {
             if let Some(frame) = tabs::with(tab, |tab| tab.browser()).and_then(|browser| browser.main_frame()) {
                 frame.load_url(Some(&page.as_str().into()));
+            }
+        });
+    });
+}
+
+/// Makes the side tabs small or wide in the window of this tab. `target` is its id in DevTools, the only one that the
+/// extension and this app both know.
+pub fn toggle_side_tabs(target: String) {
+    std::thread::spawn(move || {
+        let is_it = |tab: &i32| {
+            tools::listen(*tab).is_ok()
+                && tools::cdp(*tab, "Target.getTargetInfo", json!({}))
+                    .is_ok_and(|answer| answer["targetInfo"]["targetId"] == target.as_str())
+        };
+        let Some(tab) = tabs::all_ids().unwrap_or_default().into_iter().find(is_it) else { return };
+        tabs::post(move || {
+            let command = trim::id("IDC_TOGGLE_VERTICAL_TABS_COLLAPSE");
+            let host = tabs::with(tab, |tab| tab.browser()).and_then(|browser| browser.host());
+            // With the tabs on top there is nothing to do.
+            if let Some(host) = host.filter(|host| host.can_execute_chrome_command(command) == 1) {
+                host.execute_chrome_command(command, WindowOpenDisposition::CURRENT_TAB);
             }
         });
     });

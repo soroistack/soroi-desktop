@@ -109,7 +109,7 @@ fn ids(names: &[&str]) -> HashSet<i32> {
 }
 
 /// The numbers of the commands change between versions of Chromium, the names do not.
-fn id(name: &str) -> i32 {
+pub fn id(name: &str) -> i32 {
     let name = std::ffi::CString::new(name).expect("a command name has no zero byte");
     unsafe { sys::cef_id_for_command_id_name(name.as_ptr()) }
 }
