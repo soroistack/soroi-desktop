@@ -39,6 +39,12 @@ impl App {
             self.leave_pane();
             self.say("The keyboard is back in Twofold.");
         }
+        let clicked = ctx.input(|i| i.pointer.any_pressed().then(|| i.pointer.interact_pos()).flatten());
+        if let (Some(side), Some(pos), false) = (self.focus, clicked, self.mouse_is_held)
+            && self.halves[side as usize].shown.is_none_or(|p| !p.rect.contains(pos))
+        {
+            self.leave_pane();
+        }
         if let Some(side) = self.focus {
             for event in std::mem::take(&mut self.queue) {
                 for side in self.sides_for(side) {
@@ -46,13 +52,16 @@ impl App {
                 }
             }
         }
+        let page_key = self.page_key.take();
         if self.review.is_none() {
             return;
         }
         // Outside of a pane, a key works with Alt too, so one habit is enough.
         let plain = self.focus.is_none();
         let press = |key: Key| {
-            ctx.input_mut(|i| i.consume_key(Modifiers::ALT, key) || (plain && i.consume_key(Modifiers::NONE, key)))
+            page_key == Some(key)
+                || ctx
+                    .input_mut(|i| i.consume_key(Modifiers::ALT, key) || (plain && i.consume_key(Modifiers::NONE, key)))
         };
         if press(Key::Escape) {
             (self.list_open, self.flip) = (false, None);

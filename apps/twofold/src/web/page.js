@@ -158,6 +158,16 @@
     { capture: true, passive: true },
   );
 
+  // The keys of Twofold work in a page too, unless the person types or the page uses the key itself.
+  addEventListener('keydown', (event) => {
+    const { key, repeat, ctrlKey, altKey, metaKey, shiftKey } = event;
+    if (!/^[a-z]$/i.test(key) || repeat || ctrlKey || altKey || metaKey || shiftKey) return;
+    const target = event.composedPath()[0];
+    if (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+    // The page can still take the key after this.
+    setTimeout(() => event.defaultPrevented || tell({ key: key.toUpperCase() }));
+  });
+
   function toFirst() {
     for (const { css } of SETUP.boxes) {
       const element = all(css)?.[0];

@@ -51,6 +51,8 @@ pub struct Style {
 pub enum Event {
     /// The person scrolled: how far down, from 0 to 1, and which part of the page. An empty part is the whole page.
     Scroll { slot: u32, at: f64, part: String },
+    /// A letter that the page itself did not use.
+    Key { slot: u32, key: String },
 }
 
 pub struct Pages {
@@ -230,6 +232,9 @@ impl Pages {
             if let Some(at) = event["scroll"]["at"].as_f64() {
                 let part = event["scroll"]["in"].as_str().unwrap_or_default().into();
                 out.push(Event::Scroll { slot, at, part });
+            }
+            if let Some(key) = event["key"].as_str() {
+                out.push(Event::Key { slot, key: key.into() });
             }
             if event["loggedOut"] == json!(true) && !page.logged_in_again {
                 page.logged_in_again = true;

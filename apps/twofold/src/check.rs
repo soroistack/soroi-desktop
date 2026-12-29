@@ -76,11 +76,16 @@ impl Stage {
     }
 
     pub fn frame(&mut self) {
+        self.frame_with(Vec::new());
+    }
+
+    fn frame_with(&mut self, events: Vec<egui::Event>) {
         let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(SIZE[0] as f32, SIZE[1] as f32));
         let mut input = egui::RawInput {
             screen_rect: Some(screen),
             time: Some(self.began.elapsed().as_secs_f64()),
             focused: true,
+            events,
             max_texture_side: Some(self.painter.max_texture_side()),
             ..Default::default()
         };
@@ -160,4 +165,47 @@ pub fn run(review: Review, theme: Option<crate::theme::Choice>, folder: Option<&
     }
     stage.app.end();
     Ok(all_good)
+}
+
+#[cfg(test)]
+mod tests {
+    use eframe::egui::{Event, Key, Modifiers, PointerButton, Pos2};
+
+    use super::*;
+
+    impl Stage {
+        fn click(&mut self, pos: Pos2) {
+            let modifiers = Modifiers::NONE;
+            self.frame_with(vec![Event::PointerMoved(pos)]);
+            for pressed in [true, false] {
+                self.frame_with(vec![Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers }]);
+            }
+        }
+
+        fn press(&mut self, key: Key) {
+            let modifiers = Modifiers::NONE;
+            for pressed in [true, false] {
+                self.frame_with(vec![Event::Key { key, physical_key: None, pressed, repeat: false, modifiers }]);
+            }
+            (0..30).for_each(|_| self.frame());
+        }
+    }
+
+    #[test]
+    #[ignore = "needs a graphics card and the Chromium library"]
+    fn the_keys_work_after_a_click_in_a_page() {
+        let review = Some(crate::demo::review().unwrap());
+        let mut stage = Stage::new(Start { review, is_check: true, change: 0, theme: None }).unwrap();
+        assert!(stage.settle());
+        let page = stage.app.halves[Side::Before as usize].shown.unwrap().rect;
+
+        stage.click(page.center_bottom() - vec2(0.0, 20.0));
+        assert_eq!(stage.app.focus, Some(Side::Before));
+        stage.press(Key::L);
+        assert!(stage.app.list_open);
+
+        stage.click(page.center_bottom() + vec2(0.0, 10.0));
+        assert_eq!(stage.app.focus, None);
+        stage.app.end();
+    }
 }

@@ -125,6 +125,8 @@ pub struct App {
     toast: Option<(String, Instant)>,
     /// Input for the focused pane that egui must not see.
     pub queue: Vec<egui::Event>,
+    /// A key that the focused page did not use, so it is one for Twofold.
+    pub page_key: Option<egui::Key>,
     pub recent: Vec<Recent>,
     pub error: Option<String>,
     system_palette: Option<Palette>,
@@ -176,6 +178,7 @@ impl App {
             comparing: None,
             toast: None,
             queue: Vec::new(),
+            page_key: None,
             recent: recent::load(),
             error: None,
             system_palette: theme::detect_system(),
@@ -453,13 +456,22 @@ impl App {
                 continue;
             }
             let shown = half.shown.map(|p| p.slot);
-            for Event::Scroll { slot, at, part } in events {
-                let other = &mut self.halves[side.other() as usize];
-                if let (true, Some(to), Some(Ok(pages))) =
-                    (self.settings.scroll_together, other.shown, &mut other.pages)
-                    && shown == Some(slot)
-                {
-                    pages.scroll(to.slot, at, &part);
+            for event in events {
+                match event {
+                    Event::Scroll { slot, at, part } => {
+                        let other = &mut self.halves[side.other() as usize];
+                        if let (true, Some(to), Some(Ok(pages))) =
+                            (self.settings.scroll_together, other.shown, &mut other.pages)
+                            && shown == Some(slot)
+                        {
+                            pages.scroll(to.slot, at, &part);
+                        }
+                    }
+                    // With "Act on both" the other page gets the same key.
+                    Event::Key { slot, key } if shown == Some(slot) && self.focus == Some(side) => {
+                        self.page_key = egui::Key::from_name(&key);
+                    }
+                    Event::Key { .. } => {}
                 }
             }
         }
