@@ -7846,7 +7846,7 @@ dependencies = [
 
 [[package]]
 name = "soroi-docs"
-version = "0.7.2"
+version = "0.8.0"
 dependencies = [
  "crc32fast",
  "dirs",
