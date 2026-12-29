@@ -1,10 +1,10 @@
 use eframe::egui::{Align2, CornerRadius, CursorIcon, Response, Sense, Ui, pos2, vec2};
 
 use crate::app::{App, Page};
-use crate::fresh;
 use crate::model::Track;
 use crate::theme::parts::{self, Icon};
 use crate::theme::{Theme, W, motion};
+use crate::{drops, fresh};
 
 /// What a right click on a song offers. The keys work without the menu too.
 pub fn song(resp: &Response, t: &Theme, app: &mut App, x: &Track) {
@@ -32,6 +32,12 @@ pub fn song(resp: &Response, t: &Theme, app: &mut App, x: &Track) {
         }
         if app.page == Page::List(fresh::KEY.into()) && item(ui, t, Icon::X, "Not for me", "X") {
             app.not_for_me(x);
+        }
+        if let Page::List(key) = app.page.clone()
+            && let Some(list) = drops::list(&key)
+            && item(ui, t, Icon::Back, "Put it back", "X")
+        {
+            app.put_back(list, x);
         }
         if item(ui, t, Icon::Copy, "Copy the Spotify link", "") {
             let path = x.uri.trim_start_matches("spotify:").replace(':', "/");

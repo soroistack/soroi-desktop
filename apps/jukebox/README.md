@@ -15,6 +15,7 @@ or on your other Spotify devices.
 - **Right click** on a song: radio, queue, save, artist, album and the link.
 - **Playlists and liked songs**: play from any song, save or remove one.
 - **Mixes**: your liked songs and playlists in groups that fit together, each song with a score. See below.
+- **Your playlists can drop songs**: turn it on for a playlist, and a song you keep skipping leaves it. See below.
 - **New for you**: songs you do not have yet, picked on this computer. See below.
 - **Devices**: move the music to another computer, phone or speaker.
 - **Without a sign-in**, or without Premium, it controls the Spotify client on this computer
@@ -71,6 +72,17 @@ early, and so do songs that waited long. Mixes and scores stay on this computer,
 Artists fit together when they share a playlist, yours or a public one, or a radio that you played. Jukebox remembers
 that on this computer. A song that fits no mix waits, and may find one after more playlists and radios.
 
+## Playlists that drop songs
+
+Each of your own playlists has the switch "Drop the songs I skip". It is off until you turn it on, because it changes the
+playlist on Spotify. The switch shows after Jukebox has sorted your songs once.
+
+- A song leaves after 3 skips in the first 30 seconds. A full listen makes up for a part of that, and a later skip counts
+  less. The score is the one from the mixes, but time does not lower it here, so an unplayed song stays.
+- Only Next in Jukebox counts, while that playlist plays.
+- The button "dropped" on the playlist lists the songs that left. X puts one back in its old place.
+- The first time, Spotify asks in the browser if Jukebox may change your playlists.
+
 ## New for you
 
 Up to 40 songs that you do not have yet. Jukebox picks them itself and asks only Spotify:
@@ -122,6 +134,7 @@ Debian and Ubuntu: see [desktop.soroi.dev/jukebox](https://desktop.soroi.dev/juk
 | G, H           | Goes to its artist, its album                    |
 | X              | In a mix: takes the song out, or brings it back  |
 |                | In New for you: not for me                       |
+|                | In Dropped songs: puts the song back             |
 | A              | In a search: songs, albums, artists and more     |
 |                | On Now playing: up next, or played               |
 | Ctrl 1 to 3    | Home, Now playing, Search                        |
@@ -152,6 +165,8 @@ Debian and Ubuntu: see [desktop.soroi.dev/jukebox](https://desktop.soroi.dev/juk
 
 - `~/.local/share/jukebox/mixes.json`: the mixes and scores. `together.json` next to it: which artists fit together.
   `new.json`: the songs of New for you. Disconnect deletes all three.
+- `~/.local/share/jukebox/removed.json`: the playlists that drop songs, and the songs that left. Disconnect turns it off
+  and keeps the songs, so that you can still put them back.
 - `~/.local/share/jukebox/kept.json`: the playlists, albums and podcasts you put in the sidebar.
 
 Everything else, like playlists and covers, stays in memory only.

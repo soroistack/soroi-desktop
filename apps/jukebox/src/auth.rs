@@ -20,6 +20,8 @@ const ADDRESS: &str = "127.0.0.1:47615";
 pub const DASHBOARD: &str = "https://developer.spotify.com/dashboard";
 const SCOPES: &str = "user-read-playback-state user-modify-playback-state playlist-read-private \
 playlist-read-collaborative user-library-read user-library-modify user-read-recently-played user-top-read";
+/// Only for a person who lets Jukebox take songs out of playlists.
+const EDIT: &str = " playlist-modify-public playlist-modify-private";
 
 pub type Outcome = Result<Token, String>;
 
@@ -64,8 +66,8 @@ fn challenge(verifier: &str) -> String {
     base64url(&Sha256::digest(verifier.as_bytes()))
 }
 
-/// Starts the listener and opens the browser. The token arrives on `tx`.
-pub fn start(client_id: &str, ctx: egui::Context, tx: Sender<Outcome>) -> Result<Pending, String> {
+/// Starts the listener and opens the browser. The token arrives on `tx`. With `edit`, it may change playlists.
+pub fn start(client_id: &str, edit: bool, ctx: egui::Context, tx: Sender<Outcome>) -> Result<Pending, String> {
     // A sign-in that was just cancelled needs a moment to let go of the port.
     let listener = (0..5)
         .find_map(|_| {
@@ -82,7 +84,7 @@ pub fn start(client_id: &str, ctx: egui::Context, tx: Sender<Outcome>) -> Result
          &code_challenge_method=S256&code_challenge={}",
         encode(client_id),
         encode(REDIRECT),
-        encode(SCOPES),
+        encode(&format!("{SCOPES}{}", if edit { EDIT } else { "" })),
         challenge(&verifier),
     );
     let cancel = Arc::new(AtomicBool::new(false));

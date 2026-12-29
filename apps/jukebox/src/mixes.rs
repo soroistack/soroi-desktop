@@ -299,6 +299,19 @@ impl Mixes {
         out
     }
 
+    /// Whether skips alone brought the song so low. Time does not count, because the person may hear it on another device.
+    pub fn tired(&mut self, t: &Track) -> bool {
+        self.song(t).is_some_and(|s| s.score < RESTS)
+    }
+
+    /// Gives a song the score of a new one.
+    pub fn wake(&mut self, t: &Track) {
+        if let Some(s) = self.song(t) {
+            (s.score, s.heard) = (START, now());
+            self.save();
+        }
+    }
+
     /// Takes a song out of the mix, or brings a resting one back. Returns whether it rests now.
     pub fn toggle_rest(&mut self, t: &Track) -> bool {
         let Some(s) = self.song(t) else { return false };
@@ -397,7 +410,7 @@ mod tests {
         let (mut m, a) = (mixes(), song("a", "Kiln"));
         assert_eq!(m.list[0].name, "Kiln & Orbit");
         assert!(!m.skipped(&a, 5_000) && !m.skipped(&a, 5_000));
-        assert!(m.skipped(&a, 5_000));
+        assert!(!m.tired(&a) && m.skipped(&a, 5_000) && m.tired(&a));
         assert_eq!((m.list[0].resting(), m.list[0].songs[2].track.uri.as_str()), (1, "a"));
         assert!(m.list[0].order().iter().all(|t| t.uri != "a"));
         assert!(!m.toggle_rest(&a));
@@ -414,6 +427,8 @@ mod tests {
         assert_eq!(s.score(), 60);
         s.heard -= 200 * DAY;
         assert!(s.rests());
+        // It rests in the mix, but nobody skipped it. So no playlist loses it.
+        assert!(!m.tired(&b));
         m.played(&b);
         assert_eq!(m.song(&b).unwrap().score(), 30);
     }

@@ -2,11 +2,11 @@ use eframe::egui::{Align, Align2, CornerRadius, Id, Key, Layout, Pos2, Rect, Sen
 
 use super::{ROW_H, at, connect_hint, cover, field, hint, scroll_rows, track_row};
 use crate::app::{App, RENAME_ID};
-use crate::fresh;
 use crate::mixes::number;
 use crate::model::{Cmd, LIKED, Track, kind, songs};
 use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Theme, W};
+use crate::{drops, fresh};
 
 /// The liked songs, a playlist or an album.
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, key: &str) {
@@ -14,6 +14,18 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, key: &str) {
         return connect_hint(ui, t, app, "Connect Spotify to see your songs");
     }
     head(ui, t, app, key);
+    if app.can_drop(key) {
+        ui.add_space(8.0);
+        let mut on = app.drops.is_on(key);
+        let note = match on {
+            true => "On. A song you skip early 3 times leaves this playlist, on Spotify too",
+            false => "Off. When on, a song you skip early 3 times leaves this playlist, on Spotify too",
+        };
+        let w = ui.available_width() - 4.0;
+        if soroi_desktop_report::switch_row(ui, t, &mut on, "Drop the songs I skip", note, w) {
+            app.toggle_drops(ui.ctx(), key);
+        }
+    }
     ui.add_space(14.0);
     let Some(l) = app.lists.get(key) else { return };
     let (have, loading, error) = (l.tracks.len(), l.loading, l.error.clone());
@@ -84,7 +96,8 @@ fn head(ui: &mut Ui, t: &Theme, app: &mut App, key: &str) {
     let art = Rect::from_min_size(r.min, vec2(104.0, 104.0));
     let mix = number(key);
     let new = key == fresh::KEY;
-    if mix.is_some() || new {
+    let left = drops::list(key).map(|l| app.collection(l).map_or("the playlist".into(), |c| c.name.clone()));
+    if mix.is_some() || new || left.is_some() {
         super::mixes::covers(ui, t, app, key, art);
     } else if key == LIKED {
         ui.painter().rect_filled(art, CornerRadius::same(4), Theme::tint(t.foam, 0.16));
@@ -100,6 +113,7 @@ fn head(ui: &mut Ui, t: &Theme, app: &mut App, key: &str) {
     let name = match key {
         LIKED => "Liked songs",
         fresh::KEY => fresh::NAME,
+        _ if left.is_some() => "Dropped songs",
         _ => mix.map_or(&c.name, |_| &mine),
     };
     if let Some(i) = mix.filter(|_| app.renaming.is_some()) {
@@ -115,6 +129,7 @@ fn head(ui: &mut Ui, t: &Theme, app: &mut App, key: &str) {
         _ => songs(n),
     };
     let sub = match mix {
+        None if let Some(from) = &left => format!("They left {from}. X puts a song back in its old place"),
         None if new => match (&app.looking, &app.look_error) {
             (Some(text), _) => format!("{text}\u{2026}"),
             (_, Some(e)) => format!("The look stopped: {e}"),
@@ -162,6 +177,10 @@ fn head(ui: &mut Ui, t: &Theme, app: &mut App, key: &str) {
             if parts::button(ui, t, label, Btn::Secondary, Some(ic), None).on_hover_text(tip).clicked() {
                 app.toggle_kept(key);
             }
+        }
+        let gone = app.drops.from(key).count();
+        if gone > 0 && parts::button(ui, t, &format!("{gone} dropped"), Btn::Secondary, None, None).clicked() {
+            app.open_dropped(key);
         }
         back_button(ui, t, app, wide);
     });

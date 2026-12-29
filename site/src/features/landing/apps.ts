@@ -892,6 +892,7 @@ export const APPS: DesktopApp[] = [
     facts: [
       ["Play", "Pick a playlist, an album or a song and press Enter. Q puts a song in the queue, D moves the music to another device."],
       ["Mixes", "Your liked songs and playlists, sorted into mixes that fit together. Every song has a score. Play it to the end and it rises, skip it and it falls, and a song with a low score leaves the mix until you want it back."],
+      ["Cleaner playlists", "Turn on a switch, and a song you keep skipping leaves that playlist on Spotify. One key puts it back. It is off until you want it."],
       ["New for you", "Songs you do not have yet, from public playlists with the artists you play most. Jukebox picks them on your computer and shows the reason for each one."],
       ["Radio", "Press F on a song. It plays, and then come songs like it that Spotify picks. L on a new one keeps it in your liked songs."],
       ["No Spotify app", "The sound comes from Soloist, Spotify's own player without a window. Jukebox gets it from Spotify, starts it and stops it."],

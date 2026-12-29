@@ -764,6 +764,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
         paths: ["~/.local/share/jukebox/mixes.json", "~/.local/share/jukebox/together.json", "~/.local/share/jukebox/new.json"],
         holds: "Your mixes with their scores, which artists fit together, and the songs of New for you. Disconnect deletes all three.",
       },
+      { paths: ["~/.local/share/jukebox/removed.json"], holds: "The playlists that drop the songs you skip, and the songs that left, so you can put them back." },
       { paths: ["~/.local/share/jukebox/kept.json"], holds: "The playlists, albums and podcasts you put in the sidebar." },
       { paths: ["~/.local/share/jukebox/soloist/", "~/.cache/jukebox/"], holds: "Spotify's Soloist player with its key and sign-in, and its cache of up to 1 GB." },
     ],

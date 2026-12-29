@@ -147,10 +147,14 @@ impl Api {
             let bearer = format!("Bearer {}", self.access()?);
             let sent = match (method, &body) {
                 ("GET", _) => self.agent.get(&url).header("Authorization", bearer).call(),
-                ("DELETE", _) => self.agent.delete(&url).header("Authorization", bearer).call(),
+                ("DELETE", None) => self.agent.delete(&url).header("Authorization", bearer).call(),
                 (_, Some(b)) => {
-                    let put = self.agent.put(&url).header("Authorization", bearer);
-                    put.content_type("application/json").send(b.to_string())
+                    let to = match method {
+                        "DELETE" => self.agent.delete(&url).force_send_body(),
+                        "POST" => self.agent.post(&url),
+                        _ => self.agent.put(&url),
+                    };
+                    to.header("Authorization", bearer).content_type("application/json").send(b.to_string())
                 }
                 ("PUT", None) => self.agent.put(&url).header("Authorization", bearer).send_empty(),
                 _ => self.agent.post(&url).header("Authorization", bearer).send_empty(),
@@ -271,6 +275,31 @@ impl Api {
             track(inner.unwrap_or(x)).unwrap_or(Track { name: "Not available".into(), ..Default::default() })
         });
         Ok((tracks.collect(), v["total"].as_u64().unwrap_or(0) as usize))
+    }
+
+    /// Takes a song out of a playlist. Returns it as the playlist had it, with its place, or None when it was not there.
+    pub fn drop(&self, list: &str, t: &Track) -> Result<Option<(Track, usize)>> {
+        let mut offset = 0;
+        loop {
+            let (page, total) = self.songs(list, offset)?;
+            // The player may name another release of the song than the playlist does.
+            let same = |x: &&Track| x.uri == t.uri || !x.uri.is_empty() && x.title() == t.title();
+            if let Some(x) = page.iter().find(same) {
+                let at = offset + page.iter().position(|y| y.uri == x.uri).unwrap_or(0);
+                self.call("DELETE", &items(list), Some(json!({ "items": [{ "uri": x.uri }] })))?;
+                return Ok(Some((x.clone(), at)));
+            }
+            offset += page.len();
+            if page.is_empty() || offset >= total {
+                return Ok(None);
+            }
+        }
+    }
+
+    /// Puts a song in a playlist at its old place, or at the end when the playlist is shorter now.
+    pub fn put_back(&self, list: &str, uri: &str, at: usize) -> Result<()> {
+        let total = self.songs(list, 0)?.1;
+        self.call("POST", &items(list), Some(json!({ "uris": [uri], "position": at.min(total) }))).map(|_| ())
     }
 
     /// The songs, and the albums, artists, playlists and podcasts.
@@ -411,6 +440,10 @@ pub fn about(uri: &str) -> Collection {
     let art = text(&v["thumbnail_url"]);
     let art = Art { small: art.clone(), mid: art.clone(), large: art };
     Collection { uri: uri.into(), name, art, ..Default::default() }
+}
+
+fn items(list: &str) -> String {
+    format!("/playlists/{}/items", list.rsplit(':').next().unwrap_or(""))
 }
 
 fn text(v: &Value) -> String {
@@ -585,6 +618,33 @@ mod tests {
         let (api, _seen) = fake(vec![signed_in(), ("200 OK", page.to_string())]);
         let (tracks, total) = api.songs("spotify:playlist:p1", 0).unwrap();
         assert_eq!((tracks.len(), total, tracks[1].name.as_str()), (2, 2, "Two"));
+    }
+
+    #[test]
+    fn a_dropped_song_leaves_by_the_name_the_playlist_has() {
+        let song =
+            |uri: &str, name: &str| json!({ "item": { "uri": uri, "name": name, "artists": [{ "name": "Kiln" }] } });
+        let page =
+            json!({ "total": 2, "items": [song("spotify:track:a", "Clay"), song("spotify:track:b", "Belt Drive")] });
+        let again = page.to_string();
+        let (api, seen) =
+            fake(vec![signed_in(), ("200 OK", page.to_string()), ("200 OK", "{}".into()), ("200 OK", again)]);
+        let plays = |uri: &str, name: &str| Track {
+            uri: uri.into(),
+            name: name.into(),
+            artist: "Kiln".into(),
+            ..Default::default()
+        };
+        let (t, at) = api.drop("spotify:playlist:p1", &plays("spotify:track:other", "Belt Drive")).unwrap().unwrap();
+        assert_eq!((t.uri.as_str(), at), ("spotify:track:b", 1));
+        // A song from the queue that is not in the playlist changes nothing.
+        assert_eq!(api.drop("spotify:playlist:p1", &plays("spotify:track:q", "Cooling Down")), Ok(None));
+        let seen = seen.join().unwrap();
+        assert!(
+            seen[2].starts_with("DELETE /playlists/p1/items ")
+                && seen[2].contains(r#"{"items":[{"uri":"spotify:track:b"}]}"#)
+        );
+        assert_eq!(seen.len(), 4);
     }
 
     #[test]

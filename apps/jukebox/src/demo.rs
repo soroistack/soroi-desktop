@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, ColorImage};
 
+use crate::drops::{Drops, Gone};
 use crate::fresh::Fresh;
 use crate::mixes::{Mixes, Seen};
 use crate::model::{Art, Cmd, Collection, Device, Event, LIKED, Now, Queue, Repeat, Shelf, Source, Start, Track};
@@ -270,8 +271,9 @@ fn listed(n: usize) -> Vec<Track> {
 /// What the mixes come from: the liked songs and a part of one playlist, so that some songs are left to find.
 fn library(liked: &[Track]) -> (Vec<Track>, Seen) {
     let list = listed(4)[..6].to_vec();
+    let lists = playlists().into_iter().map(|p| (p.uri, "1".into())).collect();
     let titles = |songs: &[Track]| songs.iter().map(Track::title).collect::<HashSet<String>>();
-    let seen = Seen { liked: titles(liked), listed: titles(&list), ..Default::default() };
+    let seen = Seen { liked: titles(liked), listed: titles(&list), lists };
     let more = list.into_iter().filter(|t| !seen.liked.contains(&t.title()));
     (liked.iter().cloned().chain(more).collect(), seen)
 }
@@ -297,6 +299,16 @@ pub fn fresh() -> Fresh {
     let mut f = Fresh::default();
     RECORDS.iter().take(8).for_each(|r| f.looked(r.0, people(r.0)));
     f
+}
+
+/// One playlist loses the songs that the person skips, and has lost 2.
+pub fn drops() -> Drops {
+    let list = "spotify:playlist:demo3";
+    let mut d = Drops::default();
+    d.allowed = true;
+    d.turn(list, true);
+    [(12, 4), (44, 9)].into_iter().for_each(|(i, at)| d.add(Gone { list: list.into(), track: song(i), at }));
+    d
 }
 
 struct Demo {
@@ -524,6 +536,13 @@ impl Demo {
                 songs.retain(|t| !known.contains(&t.title()));
                 return self.send(Event::Placed { songs: songs.into_iter().map(|t| (home(&t), t)).collect(), seen });
             }
+            Cmd::Drop { list, track } => {
+                if let Some(at) = self.songs(&list).iter().position(|t| t.uri == track.uri) {
+                    self.send(Event::Dropped(Gone { list, track, at }));
+                }
+                return;
+            }
+            Cmd::PutBack(g) => return self.send(Event::PutBack(g)),
             Cmd::Look(artists) => {
                 let looked = |artist: String| Event::Looked { lists: people(&artist), artist };
                 artists.into_iter().map(looked).for_each(|e| self.send(e));

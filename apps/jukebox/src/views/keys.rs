@@ -29,6 +29,7 @@ const GROUPS: &[(&str, &[(&str, &str)])] = &[
             ("G  H", "Go to its artist, its album"),
             ("X", "In a mix: take it out, or bring it back"),
             ("X", "In New for you: take it away for good"),
+            ("X", "In Dropped songs: put it back"),
             ("A", "In a search: songs, albums, artists\u{2026}"),
             ("A", "On Now playing: up next, or played"),
             ("Esc", "Back"),

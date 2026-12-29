@@ -6,6 +6,7 @@ use eframe::egui::{self, Align2, Id, Key as K, Margin, Modifiers, Order, Sense, 
 
 use crate::api::Api;
 use crate::art::Covers;
+use crate::drops::{Drops, Gone};
 use crate::fresh::Fresh;
 use crate::mixes::{self, Mixes, Seen};
 use crate::model::{Cmd, Collection, Device, Event, LIKED, Now, Queue, Shelf, Source, Start, Track, kind, link};
@@ -13,7 +14,7 @@ use crate::settings::Settings;
 use crate::sound::{Sound, State, Tune};
 use crate::theme::parts::{self, Icon};
 use crate::theme::{self, Choice, Palette, Theme, W};
-use crate::{auth, demo, fresh, kept, near, player, sound, views};
+use crate::{auth, demo, drops, fresh, kept, near, player, sound, views};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Page {
@@ -203,6 +204,9 @@ pub struct App {
     pub mixes: Mixes,
     /// New songs, picked on this computer.
     pub fresh: Fresh,
+    pub drops: Drops,
+    /// The playlist that may lose songs once the new sign-in is through.
+    wants: Option<String>,
     /// How far the look for new songs is, while it runs.
     pub looking: Option<String>,
     pub look_error: Option<String>,
@@ -293,6 +297,8 @@ impl App {
             home: Home::default(),
             mixes: if opts.demo { demo::mixes() } else { Mixes::load() },
             fresh: if opts.demo { demo::fresh() } else { Fresh::load() },
+            drops: if opts.demo { demo::drops() } else { Drops::load() },
+            wants: None,
             looking: None,
             look_error: None,
             sorting: None,
@@ -401,7 +407,7 @@ impl App {
         self.save();
         // The old wait has to let go of the port first.
         self.signing = None;
-        match auth::start(&id, ctx.clone(), self.signed.0.clone()) {
+        match auth::start(&id, self.wants.is_some() || self.drops.any(), ctx.clone(), self.signed.0.clone()) {
             Ok(p) => self.signing = Some(p),
             Err(e) => self.toast(false, "Cannot start the sign-in", &e),
         }
@@ -458,9 +464,12 @@ impl App {
     fn take_sign_in(&mut self, ctx: &egui::Context) {
         let Ok(outcome) = self.signed.1.try_recv() else { return };
         self.signing = None;
+        let wants = self.wants.take();
         match outcome.map(|t| t.refresh) {
             Ok(Some(refresh)) => {
                 auth::save(&refresh);
+                self.drops.allowed = wants.is_some() || self.drops.any();
+                self.drops.save();
                 self.restart(ctx, Some(refresh));
                 self.send(Cmd::LoadPlaylists);
                 self.toast(true, "Connected to Spotify", "");
@@ -468,7 +477,11 @@ impl App {
                 self.open(Page::Home);
                 if self.settings.sound {
                     self.start_sound(ctx, None);
-                } else {
+                }
+                if let Some(list) = wants {
+                    self.drops.turn(&list, true);
+                    self.open(Page::List(list));
+                } else if !self.settings.sound {
                     self.open(Page::Connect);
                 }
             }
@@ -481,6 +494,7 @@ impl App {
     pub fn disconnect(&mut self, ctx: &egui::Context) {
         self.mixes.forget();
         self.fresh.forget();
+        self.drops.stop();
         if self.demo {
             (self.connected, self.name) = (false, String::new());
             self.show_fresh();
@@ -678,6 +692,7 @@ impl App {
             Page::Mixes => self.sort(false),
             Page::List(key) if mixes::number(&key).is_some() => self.sort(false),
             Page::List(key) if key == fresh::KEY => self.look_more(),
+            Page::List(key) if drops::list(&key).is_some() => {}
             Page::Artist(uri) => self.send(Cmd::LoadArtist(uri)),
             Page::List(key) => {
                 self.lists.remove(&key);
@@ -771,10 +786,84 @@ impl App {
         self.fresh.count(&t, (!heard).then(|| self.now.position()));
         if heard {
             self.mixes.played(&t);
-        } else if self.mixes.skipped(&t, self.now.position()) {
-            self.toast(true, &format!("{} rests now", t.name), "you skipped it a lot. X on it brings it back");
+        } else {
+            if self.mixes.skipped(&t, self.now.position()) {
+                self.toast(true, &format!("{} rests now", t.name), "you skipped it a lot. X on it brings it back");
+            }
+            let list = self.now.context.clone();
+            if self.drops.is_on(&list) && self.mixes.tired(&t) {
+                self.send(Cmd::Drop { list, track: t });
+            }
         }
         self.show_mixes();
+    }
+
+    // Playlists that lose skipped songs
+
+    /// Whether the playlist can lose songs: it is the person's own, and the sort has read its songs.
+    pub fn can_drop(&self, key: &str) -> bool {
+        kind(key) == "playlist" && self.mixes.lists.contains_key(key)
+    }
+
+    /// Turns it on or off for a playlist. The first time, Spotify has to ask the person.
+    pub fn toggle_drops(&mut self, ctx: &egui::Context, list: &str) {
+        let on = !self.drops.is_on(list);
+        if !on || self.drops.allowed {
+            return self.drops.turn(list, on);
+        }
+        self.wants = Some(list.into());
+        self.connect(ctx);
+        if self.signing.is_some() {
+            self.toast(true, "Agree in the browser", "Spotify asks if Jukebox may change your playlists");
+        }
+    }
+
+    /// Opens the songs that left a playlist.
+    pub fn open_dropped(&mut self, list: &str) {
+        self.list_dropped(list);
+        self.open_inside(Collection { uri: drops::key(list), ..Default::default() });
+    }
+
+    fn list_dropped(&mut self, list: &str) {
+        let tracks: Vec<Track> = self.drops.from(list).map(|g| g.track.clone()).collect();
+        self.lists.insert(drops::key(list), Songs { total: tracks.len(), tracks, ..Default::default() });
+    }
+
+    pub fn put_back(&mut self, list: &str, t: &Track) {
+        let gone = self.drops.from(list).find(|g| g.track.uri == t.uri).cloned();
+        if let Some(g) = gone {
+            self.send(Cmd::PutBack(g));
+        }
+    }
+
+    fn dropped(&mut self, g: Gone) {
+        if let Some(l) = self.lists.get_mut(&g.list) {
+            l.tracks.retain(|t| t.uri != g.track.uri);
+            l.total = l.total.saturating_sub(1);
+        }
+        let from = self.collection(&g.list).map_or("the playlist".into(), |c| c.name.clone());
+        self.toast(
+            true,
+            &format!("{} left {from}", g.track.name),
+            "you skipped it a lot. The playlist can take it back",
+        );
+        let list = g.list.clone();
+        self.drops.add(g);
+        self.list_dropped(&list);
+    }
+
+    fn is_back(&mut self, g: Gone) {
+        self.drops.back(&g.list, &g.track.uri);
+        self.list_dropped(&g.list);
+        self.pick = None;
+        // The playlist loads again when it shows next.
+        self.lists.remove(&g.list);
+        // With its old score, the next skip would take it out again.
+        if self.mixes.tired(&g.track) {
+            self.mixes.wake(&g.track);
+            self.show_mixes();
+        }
+        self.toast(true, &g.track.name, "is back in the playlist");
     }
 
     /// Another song plays: the old one ended by itself, or somebody picked a new one.
@@ -1198,6 +1287,8 @@ impl App {
                         self.sort(false);
                     }
                 }
+                Event::Dropped(g) => self.dropped(g),
+                Event::PutBack(g) => self.is_back(g),
                 Event::SortFailed(e) => (self.sorting, self.sort_error) = (None, Some(e)),
                 Event::Name(n) => self.name = n,
                 Event::SignedOut => {
@@ -1481,6 +1572,13 @@ impl App {
         }
         if self.page == Page::List(fresh::KEY.into()) && row.is_some() && plain(K::X) {
             return self.not_for_me(&t);
+        }
+        if let Page::List(key) = self.page.clone()
+            && let Some(list) = drops::list(&key)
+            && row.is_some()
+            && plain(K::X)
+        {
+            return self.put_back(list, &t);
         }
         if plain(K::L) {
             self.toggle_saved(&t.uri);

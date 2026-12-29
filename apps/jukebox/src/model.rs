@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
+use crate::drops::Gone;
 use crate::mixes::Seen;
 
 /// The key of the liked songs among the lists. The other lists use their Spotify URI.
@@ -266,6 +267,13 @@ pub enum Cmd {
     },
     /// Looks for playlists that other people made with these artists.
     Look(Vec<String>),
+    /// Takes a song out of a playlist on Spotify.
+    Drop {
+        list: String,
+        track: Track,
+    },
+    /// Puts a song back that left a playlist.
+    PutBack(Gone),
     /// `id` tells an old answer from the current one.
     Find {
         id: u64,
@@ -340,6 +348,9 @@ pub enum Event {
     },
     /// The look is over. It carries why it stopped early.
     LookEnded(Option<String>),
+    /// The song left the playlist on Spotify.
+    Dropped(Gone),
+    PutBack(Gone),
     Found {
         id: u64,
         tracks: Vec<Track>,

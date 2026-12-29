@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 
 use crate::api::{self, Api, Error};
+use crate::drops::Gone;
 use crate::local::Local;
 use crate::mixes::Seen;
 use crate::model::{Cmd, Collection, Event, LIKED, Now, Queue, Shelf, Source, Start, Track, kind};
@@ -184,6 +185,8 @@ impl Player {
             | Cmd::Find { .. }
             | Cmd::Link { .. }
             | Cmd::Look(_)
+            | Cmd::Drop { .. }
+            | Cmd::PutBack(_)
             | Cmd::Sort { .. } => {
                 if let Some(api) = self.api.clone() {
                     let out = self.out.clone();
@@ -473,6 +476,15 @@ fn load(api: &Api, out: &Out, c: Cmd) {
             }
             out.send(Event::LookEnded(None));
         }
+        Cmd::Drop { list, track } => match api.drop(&list, &track) {
+            Ok(Some((track, at))) => out.send(Event::Dropped(Gone { list, track, at })),
+            Ok(None) => {}
+            Err(e) => out.failed("The song is still in the playlist", e),
+        },
+        Cmd::PutBack(g) => match api.put_back(&g.list, &g.track.uri, g.at) {
+            Ok(()) => out.send(Event::PutBack(g)),
+            Err(e) => out.failed("Not put back", e),
+        },
         Cmd::Find { id, text } => match api.find(&text) {
             Ok((tracks, lists)) => out.send(Event::Found { id, tracks, lists }),
             Err(Error::SignedOut) => out.send(Event::SignedOut),
