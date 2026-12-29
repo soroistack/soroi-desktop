@@ -6,6 +6,7 @@ use eframe::egui::{
 };
 use eframe::egui_glow::CallbackFn;
 
+use super::copies;
 use crate::app::{App, Placed, Status, side_color};
 use crate::pages;
 use crate::pictures::Picture;
@@ -33,6 +34,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, side: Side, r: Rect) {
             bar,
             "Design",
             &file.file_name().unwrap_or_default().to_string_lossy(),
+            None,
             &Status::Ready,
             true,
         );
@@ -48,12 +50,14 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, side: Side, r: Rect) {
     {
         address = page.url.clone();
     }
+    let shows_page = matches!(view.as_ref().map(|v| &v.shows), Some(Shows::Page(_)));
     let short = match view.as_ref().map(|v| &v.shows) {
         Some(Shows::Program(program)) => program.short(),
         Some(Shows::Picture(file)) => file.file_name().unwrap_or_default().to_string_lossy().into(),
         _ => pages::short(&address).into(),
     };
-    head(ui, t, app, side, bar, side.label(), &short, &status, false);
+    let url = shows_page.then_some(address.as_str());
+    head(ui, t, app, side, bar, side.label(), &short, url, &status, false);
 
     let Some(view) = view else {
         let words = if side == Side::Before { "This was not there before." } else { "This change took it away." };
@@ -98,6 +102,7 @@ fn head(
     r: Rect,
     name: &str,
     address: &str,
+    url: Option<&str>,
     status: &Status,
     design: bool,
 ) {
@@ -126,6 +131,12 @@ fn head(
         right = chips(ui, t, app, side, right, y, &login);
     }
     let start = tag.max.x + 10.0;
+    if let Some(url) = url {
+        let width = text_size(&p, address, W::Mono, 12.0).x.min(right - start).max(0.0);
+        let link = Rect::from_min_size(pos2(start, y - 11.0), vec2(width, 22.0));
+        copies(ui, t, app, link, Id::unique(("address", side as u8)), "Address", url)
+            .on_hover_text(format!("Copy {url}"));
+    }
     cut(&p, pos2(start, y), address, W::Mono, 12.0, t.muted, right - start);
 }
 

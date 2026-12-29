@@ -51,7 +51,9 @@ pictures.
 | `D` | The design in place of the old version |
 | `R` `L` | Reload, list of changes |
 
-A click in a pane gives it the keyboard, and Ctrl+Alt takes it back. Until then these keys work with Alt.
+A click in a pane gives it the keyboard. A click outside of it or Ctrl+Alt takes it back. Until then these keys work with
+Alt. In a web page the letters work without Alt too, unless you type in a field or the page uses the key itself.
+A click on the title, the description or the address of a page copies it.
 In a picture, the wheel zooms, a drag moves it and a double click shows all of it.
 
 ## Limits

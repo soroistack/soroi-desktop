@@ -1,8 +1,8 @@
 use eframe::egui::{Align2, CornerRadius, CursorIcon, Id, Rect, Sense, Ui, UiBuilder, pos2, vec2};
 
-use super::GAP;
+use super::{GAP, copies};
 use crate::app::App;
-use crate::theme::parts::{Icon, cut, icon_button, text, wrapped};
+use crate::theme::parts::{Icon, cut, icon_button, text, text_size, wrapped};
 use crate::theme::{Theme, W, motion};
 
 const HEIGHT: f32 = 56.0;
@@ -32,20 +32,24 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, all: Rect) -> f32 {
     let (left, right) = (nav.min_rect().max.x + 12.0, row.max.x);
     let count = format!("{} of {}", app.at + 1, app.count());
     let middle = row.center().y;
-    let under = if description.is_empty() { checks.join("   ") } else { description };
+    let under = if description.is_empty() { checks.join("   ") } else { description.clone() };
     let line = if under.is_empty() { middle } else { middle - 9.0 };
     let n = text(&p, pos2(left, line + 1.0), Align2::LEFT_CENTER, &count, W::Medium, 12.0, t.muted);
     let start = n.max.x + 10.0;
+    let width = text_size(&p, &title, W::Bold, 16.0).x.min(right - start).max(0.0);
+    let place = Rect::from_min_size(pos2(start, line - 10.0), vec2(width, 20.0));
+    copies(ui, t, app, place, Id::unique("title"), "Title", &title).on_hover_text(format!("Copy {title}"));
     cut(&p, pos2(start, line), &title, W::Bold, 16.0, t.text, right - start);
     if !under.is_empty() {
-        let line =
-            cut(&p, pos2(left, middle + 11.0), &under.replace('\n', " "), W::Medium, 12.5, t.subtle, right - left);
-        let whole = if checks.is_empty() {
-            under
-        } else {
-            checks.iter().map(|c| format!("\u{2022} {c}")).collect::<Vec<_>>().join("\n")
-        };
-        ui.interact(line.expand(4.0), Id::unique("change-text"), Sense::hover()).on_hover_ui(|ui| {
+        let short = under.replace('\n', " ");
+        let points = checks.iter().map(|c| format!("\u{2022} {c}"));
+        let whole =
+            Some(description).filter(|d| !d.is_empty()).into_iter().chain(points).collect::<Vec<_>>().join("\n");
+        let width = text_size(&p, &short, W::Medium, 12.5).x.min(right - left).max(0.0);
+        let place = Rect::from_min_size(pos2(left, middle + 2.0), vec2(width, 18.0));
+        let response = copies(ui, t, app, place, Id::unique("description"), "Description", &whole);
+        cut(&p, pos2(left, middle + 11.0), &short, W::Medium, 12.5, t.subtle, right - left);
+        response.on_hover_ui(|ui| {
             let g = wrapped(ui.painter(), &whole, W::Medium, 13.0, t.text, 460.0, 24);
             let (r, _) = ui.allocate_exact_size(g.size(), Sense::hover());
             ui.painter().galley(r.min, g, t.text);

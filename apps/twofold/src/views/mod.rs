@@ -4,15 +4,28 @@ mod home;
 mod list;
 mod pane;
 
-use eframe::egui::{Align2, CornerRadius, Rect, Ui, pos2, vec2};
+use eframe::egui::{Align2, CornerRadius, CursorIcon, Id, Rect, Response, Sense, Ui, pos2, vec2};
 
 use crate::app::App;
 use crate::review::Side;
 use crate::theme::parts::{text, text_size};
-use crate::theme::{Theme, W};
+use crate::theme::{Theme, W, motion};
 
 const GAP: f32 = 8.0;
 const FOOTER: f32 = 40.0;
+
+/// A place that copies `value` with a click. Call it before you draw the words on it.
+fn copies(ui: &mut Ui, t: &Theme, app: &mut App, r: Rect, id: Id, name: &str, value: &str) -> Response {
+    let response = ui.interact(r, id, Sense::click());
+    let response = response.on_hover_cursor(CursorIcon::PointingHand);
+    let hover = motion::toggle(ui.ctx(), response.id.with("hover"), response.hovered());
+    ui.painter().rect_filled(r.expand2(vec2(5.0, 0.0)), CornerRadius::same(5), t.hl_med.gamma_multiply(hover));
+    if response.clicked() {
+        ui.ctx().copy_text(value.into());
+        app.say(format!("{name} copied."));
+    }
+    response
+}
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     if app.review.is_none() {
