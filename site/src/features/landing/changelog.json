@@ -2516,6 +2516,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.40.0",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Count code mode calls on one row in the Dispatch live graph"
+        }
+      ]
+    },
+    {
       "version": "0.39.1",
       "date": "2026-12-30",
       "changes": [
