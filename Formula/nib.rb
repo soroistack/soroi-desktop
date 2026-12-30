@@ -3,26 +3,26 @@
 class Nib < Formula
   desc "Minimal code editor with Vim keys to review the code of AI agents"
   homepage "https://desktop.soroi.dev/nib"
-  version "0.2.5"
+  version "0.2.6"
   license "MIT"
 
   depends_on "ripgrep"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/nib-v0.2.5/nib-v0.2.5-aarch64-apple-darwin.tar.gz"
-      sha256 "8dca05b0b8a08cea628b591be46f6323abcfbcc4f03fb1e4a9d0391f2b90d06c"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/nib-v0.2.6/nib-v0.2.6-aarch64-apple-darwin.tar.gz"
+      sha256 "3c45adb314fc5c2d6c3a2d31d03eafe7046f290b57d348626dadf9f10d5f1513"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/nib-v0.2.5/nib-v0.2.5-x86_64-apple-darwin.tar.gz"
-      sha256 "fbe23439f6af672f43f1d4f4f74558836b7f5e2914afd3b9a9791e69c7d65976"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/nib-v0.2.6/nib-v0.2.6-x86_64-apple-darwin.tar.gz"
+      sha256 "15709b90dcff298ace68f03b0cc6a986df6d35f468053dfad2d6344f6743ad98"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/nib-v0.2.5/nib-v0.2.5-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "c2d844baa285c20b9c221915936f5d218840e6a6c7651d526aefcdef73a4f77f"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/nib-v0.2.6/nib-v0.2.6-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "9463003e69f6272f18bb1b1d5803056547661ce97f87231ca300a36335096b6c"
     end
   end
 
