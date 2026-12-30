@@ -8,5 +8,5 @@ Icon=nib
 Terminal=false
 Categories=Utility;TextEditor;Development;
 Keywords=editor;vim;neovim;code;text;review;diff;git;
-MimeType=text/plain;
+MimeType=text/plain;text/markdown;application/json;application/yaml;application/toml;application/xml;application/sql;text/javascript;text/vnd.trolltech.linguist;application/x-tiled-tsx;text/css;text/x-scss;text/x-sass;application/x-php;text/rust;text/x-go;text/x-python;application/x-ruby;text/x-lua;text/x-shellscript;text/x-csrc;text/x-chdr;text/x-c++src;text/x-c++hdr;text/x-csharp;text/x-java;text/x-patch;text/x-makefile;text/x-dockerfile;
 StartupWMClass=nib

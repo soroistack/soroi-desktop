@@ -161,6 +161,7 @@ fn main() {
         }
     };
     detach(&args);
+    settings::claim_code_files();
     let mut pipe = Vec::new();
     if args.pipe && std::io::stdin().read_to_end(&mut pipe).is_err() {
         eprintln!("nib: cannot read the text from the pipe");

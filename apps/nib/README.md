@@ -42,7 +42,8 @@ git diff | nib -    # text from a pipe
 ```
 
 Nib opens its own window and gives the shell back. As `$EDITOR` it waits for files of git and temporary files;
-`nib --wait file` always waits.
+`nib --wait file` always waits. Nib becomes the app for Markdown, JSON and code files, unless you
+already chose one (Tailor, Default apps).
 
 | Keys                    | What they do                                      |
 | ----------------------- | ------------------------------------------------- |
