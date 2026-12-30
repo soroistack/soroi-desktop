@@ -1247,9 +1247,11 @@ impl Editor {
                 let place = ed.cur();
                 let old = ed.diff().filter(|d| d.what == what).and_then(|d| d.file().cloned());
                 let Some(d) = ed.diff_mut().filter(|d| d.what == what) else { return };
-                let same =
-                    old.as_ref().and_then(|o| files.iter().position(|f| f.path == o.path && f.staged == o.staged));
-                let near = d.at.map_or(0, |a| a.1).min(files.len().saturating_sub(1));
+                let find = |o: &DiffFile| files.iter().position(|f| f.path == o.path && f.staged == o.staged);
+                let same = old.as_ref().and_then(find);
+                let at = d.at.map_or(0, |a| a.1);
+                let next = d.files.iter().skip(at).find_map(find);
+                let near = next.unwrap_or(at.min(files.len().saturating_sub(1)));
                 d.files = files;
                 d.at = (!d.files.is_empty()).then_some((None, same.unwrap_or(near)));
                 if ed.diff().is_some_and(|d| d.files.is_empty()) {
@@ -1417,6 +1419,15 @@ impl Editor {
             _ => None,
         };
         let work = d.what == What::Work(None);
+        let picked: Vec<usize> = match entry {
+            Entry::File(None, i) => vec![i],
+            Entry::Dir(i, n) => {
+                let dir: PathBuf = d.files[i].path.components().take(n).collect();
+                let inside = |f: &DiffFile| f.staged == d.files[i].staged && f.path.starts_with(&dir);
+                (0..d.files.len()).filter(|j| inside(&d.files[*j])).collect()
+            }
+            _ => vec![],
+        };
         let git_do = |ed: &mut Editor, args: &[&str]| match git::run(&root, args) {
             Ok(_) => {
                 for id in ed.bufs.values().filter(|b| b.is_file()).map(|b| b.id).collect::<Vec<_>>() {
@@ -1471,17 +1482,19 @@ impl Editor {
                 }
                 self.win_mut().cur = pos(line, 0);
             }
-            ('-' | 's', _) if work && file.is_some() => {
-                let Some(f) = file else { return true };
-                let path = f.path.display().to_string();
-                if f.staged {
-                    let mut args = vec!["reset", "-q", "--", &path];
-                    let from = f.from.map(|p| p.display().to_string());
-                    args.extend(from.as_deref());
-                    git_do(self, &args);
-                } else {
-                    git_do(self, &["add", "-A", "--", &path]);
-                }
+            ('-' | 's', _) if work && !picked.is_empty() => {
+                let Some(d) = self.diff_mut() else { return true };
+                let staged = d.files[picked[0]].staged;
+                let paths: Vec<String> = picked
+                    .iter()
+                    .map(|i| &d.files[*i])
+                    .flat_map(|f| [Some(&f.path), f.from.as_ref().filter(|_| staged)])
+                    .flatten()
+                    .map(|p| p.display().to_string())
+                    .collect();
+                let mut args = if staged { vec!["reset", "-q", "--"] } else { vec!["add", "-A", "--"] };
+                args.extend(paths.iter().map(String::as_str));
+                git_do(self, &args);
             }
             ('S', _) if work => git_do(self, &["add", "-A"]),
             ('U', _) if work => git_do(self, &["reset", "-q"]),
@@ -1679,6 +1692,53 @@ mod tests {
         assert_eq!(new_side(&mut ed, commits("HEAD^", "HEAD"), false), ("three".into(), false));
         assert_eq!(new_side(&mut ed, commits("HEAD~2", "HEAD"), false), ("four".into(), true));
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn s_on_a_folder_stages_and_unstages_all_files_in_it() {
+        let root = std::env::temp_dir().join(format!("nib-stage-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("src/deep")).unwrap();
+        let git = |args: &str| {
+            let who = ["-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false"];
+            git::run(&root, &who.into_iter().chain(args.split(' ')).collect::<Vec<_>>()).unwrap();
+        };
+        let write = |name: &str, text: &str| std::fs::write(root.join(name), text).unwrap();
+        git("init -q");
+        ["src/deep/gone", "src/edited", "src2", "top"].iter().for_each(|n| write(n, &format!("{n}\n")));
+        git("add -A");
+        git("commit -qm x");
+        std::fs::remove_file(root.join("src/deep/gone")).unwrap();
+        ["src/deep/new", "src/edited", "src2", "top"].iter().for_each(|n| write(n, "changed\n"));
+        git("mv top src/moved");
+        git("reset -q");
+        let (to, rx) = std::sync::mpsc::channel();
+        let tx = crate::editor::Tx { to, window: Default::default() };
+        let mut ed = Editor::new((120, 20), Default::default(), root.clone(), tx);
+        ed.diff_tab(root.clone(), What::Work(None), work_files(&root, &None), vec![], None, 0);
+        ed.focus_files();
+        let mut press = |staged: bool| {
+            let d = ed.diff().unwrap();
+            let hit = |e: &Entry| matches!(e, Entry::Dir(i, 1) if d.files[*i].staged == staged);
+            let line = d.entries.iter().position(hit).unwrap();
+            ed.set_cur(pos(line, 0));
+            let before = d_files(&ed);
+            ed.key(crate::key::parse_keys("s")[0]);
+            while d_files(&ed) == before {
+                if let crate::editor::Msg::Job(job) = rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap() {
+                    job(&mut ed);
+                }
+            }
+            let open = ed.diff().unwrap().file().unwrap().path.display().to_string();
+            (git::text(&root, &["diff", "--cached", "--name-only", "--no-renames"]).unwrap(), open)
+        };
+        let all = "src/deep/gone\nsrc/deep/new\nsrc/edited\nsrc/moved\n";
+        assert_eq!(press(false), (all.into(), "src2".into()));
+        assert_eq!(press(true).0, "");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    fn d_files(ed: &Editor) -> Vec<DiffFile> {
+        ed.diff().unwrap().files.clone()
     }
 
     #[test]
