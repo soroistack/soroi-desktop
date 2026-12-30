@@ -28,6 +28,9 @@ pub struct Page {
     pub missing: Option<String>,
     /// How many elements each selector found. -1 is a selector that is not valid.
     pub found: Vec<i64>,
+    /// There is a page to go back or forward to.
+    pub back: bool,
+    pub forward: bool,
     order: Value,
     auth: Option<Auth>,
     logged_in_again: bool,
@@ -188,6 +191,11 @@ impl Pages {
         self.run(slot, &format!("window.__twofold?.scroll({at}, {})", json!(part)));
     }
 
+    /// -1 is one page back, 1 is one forward.
+    pub fn turn(&mut self, slot: u32, by: i32) {
+        self.run(slot, &format!("history.go({by})"));
+    }
+
     fn run(&mut self, slot: u32, code: &str) {
         self.send(&json!({ "do": "run", "slot": slot, "code": code }));
     }
@@ -229,6 +237,9 @@ impl Pages {
             }
             if let Some(found) = event["found"].as_array() {
                 page.found = found.iter().filter_map(Value::as_i64).collect();
+            }
+            if let (Some(back), Some(forward)) = (event["back"].as_bool(), event["forward"].as_bool()) {
+                (page.back, page.forward) = (back, forward);
             }
             page.painted |= event["painted"] == json!(true);
             page.ready |= event["ready"] == json!(true);

@@ -60,7 +60,7 @@ A path starts at the folder of the review, or at `~`.
 | `size` | `[width, height]` of the window of a program |
 | `selector` | The part that changed on a page: a CSS selector, `{ "css", "label" }`, or a list of them. Take the smallest part |
 | `region` | The part that changed in a picture or a program: `[x, y, width, height]` in its pixels, an object with these names and a `label`, or a list |
-| `actions` | Steps after the page loads: `{ "click": css, "text": "only with this text" }`, `{ "fill": css, "value": "..." }`, `{ "blur": css }`, `{ "waitFor": css }`, `{ "wait": ms }`. `"optional": true` skips a step that finds nothing |
+| `actions` | Steps after the page loads: `{ "click": css, "text": "only with this text" }`, `{ "fill": css, "value": "..." }`, `{ "blur": css }`, `{ "waitFor": css }`, `{ "wait": ms }`, `{ "back": true }` for the Back button of a browser. `"optional": true` skips a step that finds nothing. The steps go on in the next page when a click opens one: put a `waitFor` for something on that page after the click |
 | `width` | Lays the page out this wide. 390 is a phone |
 | `storage` | Local storage of the page. A key that starts with `session:` goes to session storage |
 | `colorScheme` | `light` or `dark` |

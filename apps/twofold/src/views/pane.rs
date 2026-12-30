@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use eframe::egui::{
-    Align2, Color32, CornerRadius, CursorIcon, Id, PaintCallback, Painter, Rect, Sense, Stroke, StrokeKind, Ui, pos2,
-    vec2,
+    Align2, Color32, CornerRadius, CursorIcon, Id, PaintCallback, Painter, Pos2, Rect, Sense, Stroke, StrokeKind, Ui,
+    UiBuilder, pos2, vec2,
 };
 use eframe::egui_glow::CallbackFn;
 
@@ -11,7 +11,7 @@ use crate::app::{App, Placed, Status, side_color};
 use crate::pages;
 use crate::pictures::Picture;
 use crate::review::{Login, Mark, Shows, Side, View};
-use crate::theme::parts::{cut, spinner, text, text_size, wrapped};
+use crate::theme::parts::{Icon, cut, icon_button, spinner, text, text_size, wrapped};
 use crate::theme::{Theme, W, motion};
 
 const BAR: f32 = 32.0;
@@ -136,14 +136,38 @@ fn head(
     if !design && let Some(login) = app.review.as_ref().and_then(|r| r.logins[side as usize].clone()) {
         right = chips(ui, t, app, side, right, y, &login);
     }
-    let start = tag.max.x + 10.0;
+    let mut start = tag.max.x + 10.0;
     if let Some(url) = url {
+        start = arrows(ui, t, app, side, pos2(tag.max.x + 6.0, y)) + 10.0;
         let width = text_size(&p, address, W::Mono, 12.0).x.min(right - start).max(0.0);
         let link = Rect::from_min_size(pos2(start, y - 11.0), vec2(width, 22.0));
         copies(ui, t, app, link, Id::unique(("address", side as u8)), "Address", url)
             .on_hover_text(format!("Copy {url}"));
     }
     cut(&p, pos2(start, y), address, W::Mono, 12.0, t.muted, right - start);
+}
+
+/// Back and forward in the page. Returns where they end.
+fn arrows(ui: &mut Ui, t: &Theme, app: &mut App, side: Side, left: Pos2) -> f32 {
+    let half = &app.halves[side as usize];
+    let page = match (half.shown, &half.pages) {
+        (Some(placed), Some(Ok(pages))) => pages.get(placed.slot),
+        _ => None,
+    };
+    let (back, forward) = page.map_or((false, false), |p| (p.back, p.forward));
+    let mut x = left.x;
+    for (icon, on, by, hint) in [(Icon::Back, back, -1, "Back (B)"), (Icon::Forward, forward, 1, "Forward")] {
+        let place = Rect::from_min_size(pos2(x, left.y - 12.0), vec2(24.0, 24.0));
+        let mut ui = ui.new_child(UiBuilder::new().id_salt((hint, side as u8)).max_rect(place));
+        if !on {
+            ui.disable();
+        }
+        if icon_button(&mut ui, t, icon, 24.0).on_hover_text(hint).clicked() {
+            app.turn_page(&app.sides_for(side), by);
+        }
+        x = place.max.x + 2.0;
+    }
+    x
 }
 
 /// The test login of this side. A click copies it.

@@ -277,6 +277,16 @@ impl App {
         }
     }
 
+    /// Goes back (-1) or forward (1) in the pages of these sides.
+    pub fn turn_page(&mut self, sides: &[Side], by: i32) {
+        for side in sides {
+            let half = &mut self.halves[*side as usize];
+            if let (Some(placed), Some(Ok(pages))) = (half.shown, &mut half.pages) {
+                pages.turn(placed.slot, by);
+            }
+        }
+    }
+
     /// Starts the pages and programs of this change again, and reads its pictures again.
     pub fn reload(&mut self) {
         for side in Side::BOTH {

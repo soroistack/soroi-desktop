@@ -162,9 +162,9 @@ fn open(slot: u32, order: Value) {
 }
 
 /// The page gets its cookies, its size and the script of Twofold first.
-fn load(browser: &Browser, order: &Value) -> Option<Registration> {
+fn load(slot: u32, browser: &Browser, order: &Value) -> Option<Registration> {
     let first = Arc::new(Mutex::new(Some(order["url"].clone())));
-    let session = browser.host()?.add_dev_tools_message_observer(Some(&mut Session::new(first)));
+    let session = browser.host()?.add_dev_tools_message_observer(Some(&mut Session::new(slot, first)));
     send(browser, "Page.enable", json!({}));
     if order["cookies"].as_array().is_some_and(|c| !c.is_empty()) {
         send(browser, "Network.setCookies", json!({ "cookies": order["cookies"] }));
@@ -187,6 +187,14 @@ fn set_view(browser: &Browser, view: &Value) {
     }
 }
 
+/// The answer comes to `Session`.
+fn ask_history(browser: Option<&mut Browser>) {
+    if let Some(browser) = browser.cloned() {
+        // Chromium notes a new page after it tells about it.
+        post(move || send(&browser, "Page.getNavigationHistory", json!({})));
+    }
+}
+
 fn send(browser: &Browser, method: &str, params: Value) {
     let Some(host) = browser.host() else { return };
     // Chromium drops a message with the number of one that still waits.
@@ -197,19 +205,29 @@ fn send(browser: &Browser, method: &str, params: Value) {
 }
 
 wrap_dev_tools_message_observer! {
-    struct Session { url: Arc<Mutex<Option<Value>>> }
+    struct Session { slot: u32, url: Arc<Mutex<Option<Value>>> }
 
     impl DevToolsMessageObserver {
         /// The process of the new page gets only the scripts that the empty page has confirmed, so the address waits.
         fn on_dev_tools_method_result(&self, browser: Option<&mut Browser>, _id: i32, _success: i32, result: Option<&[u8]>) {
+            let Some(browser) = browser else { return };
             let result: Value = serde_json::from_slice(result.unwrap_or_default()).unwrap_or_default();
             // Only the answer about a new script has an identifier.
-            if let (Some(browser), Some(_)) = (browser, result.get("identifier"))
+            if result.get("identifier").is_some()
                 && let Some(url) = self.url.lock().ok().and_then(|mut url| url.take())
             {
                 // Chromium does not take a message while it answers one.
                 let browser = browser.clone();
                 post(move || send(&browser, "Page.navigate", json!({ "url": url })));
+            } else if let (Some(at), Some(entries)) = (result["currentIndex"].as_u64(), result["entries"].as_array()) {
+                let (at, last) = (at as usize, entries.len().saturating_sub(1));
+                // Back must not end on the empty page that was there before the first address.
+                let empty = usize::from(result["entries"][0]["url"] == EMPTY);
+                if empty == 1 && at == 1 && last == 1 {
+                    let browser = browser.clone();
+                    post(move || send(&browser, "Page.resetNavigationHistory", json!({})));
+                }
+                tell(json!({ "slot": self.slot, "back": at > empty, "forward": at < last }));
             }
         }
     }
@@ -265,7 +283,7 @@ wrap_window_delegate! {
             window.add_child_view(Some(&mut View::from(view)));
             window.show();
             if let Some(browser) = view.browser() {
-                let session = load(&browser, &self.order);
+                let session = load(self.slot, &browser, &self.order);
                 PAGES.with_borrow_mut(|pages| pages.insert(self.slot, Page { window: window.clone(), browser, _session: session }));
             }
         }
@@ -317,12 +335,13 @@ wrap_display_handler! {
     struct Screen { slot: u32 }
 
     impl DisplayHandler {
-        fn on_address_change(&self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>, url: Option<&CefString>) {
+        fn on_address_change(&self, browser: Option<&mut Browser>, frame: Option<&mut Frame>, url: Option<&CefString>) {
             if let (Some(frame), Some(url)) = (frame, url)
                 && frame.is_main() == 1
                 && url.to_string() != EMPTY
             {
                 tell(json!({ "slot": self.slot, "url": url.to_string() }));
+                ask_history(browser);
             }
         }
 
@@ -367,8 +386,9 @@ wrap_load_handler! {
     struct Load { slot: u32 }
 
     impl LoadHandler {
-        fn on_loading_state_change(&self, _browser: Option<&mut Browser>, is_loading: i32, _back: i32, _forward: i32) {
+        fn on_loading_state_change(&self, browser: Option<&mut Browser>, is_loading: i32, _back: i32, _forward: i32) {
             tell(json!({ "slot": self.slot, "loading": is_loading == 1 }));
+            ask_history(browser);
         }
 
         fn on_load_error(

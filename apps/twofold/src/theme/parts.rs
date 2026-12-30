@@ -44,6 +44,8 @@ pub fn cut(p: &Painter, left_center: Pos2, s: &str, w: W, size: f32, c: Color32,
 pub enum Icon {
     Left,
     Right,
+    Back,
+    Forward,
     List,
 }
 
@@ -58,6 +60,14 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
     match ic {
         Icon::Left => line(&[(9.8, 3.6), (5.4, 8.0), (9.8, 12.4)]),
         Icon::Right => line(&[(6.2, 3.6), (10.6, 8.0), (6.2, 12.4)]),
+        Icon::Back => {
+            line(&[(13.0, 8.0), (3.2, 8.0)]);
+            line(&[(7.4, 3.8), (3.2, 8.0), (7.4, 12.2)]);
+        }
+        Icon::Forward => {
+            line(&[(3.0, 8.0), (12.8, 8.0)]);
+            line(&[(8.6, 3.8), (12.8, 8.0), (8.6, 12.2)]);
+        }
         Icon::List => {
             for y in [4.0, 8.0, 12.0] {
                 line(&[(3.0, y), (13.0, y)]);
