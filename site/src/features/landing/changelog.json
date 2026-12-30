@@ -4622,6 +4622,16 @@
   ],
   "tailor": [
     {
+      "version": "0.11.0",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Choose the app for code files in Tailor"
+        }
+      ]
+    },
+    {
       "version": "0.10.1",
       "date": "2026-12-25",
       "changes": [
