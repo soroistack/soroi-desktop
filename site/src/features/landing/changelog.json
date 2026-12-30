@@ -3556,6 +3556,16 @@
   ],
   "soroi-docs": [
     {
+      "version": "0.9.0",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Open JSON, text and code files in docs"
+        }
+      ]
+    },
+    {
       "version": "0.8.0",
       "date": "2026-12-29",
       "changes": [
