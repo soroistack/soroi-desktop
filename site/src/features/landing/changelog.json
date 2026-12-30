@@ -2506,6 +2506,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.39.1",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Keep a done Dispatch card in done when a background command ends"
+        }
+      ]
+    },
+    {
       "version": "0.39.0",
       "date": "2026-12-30",
       "changes": [
