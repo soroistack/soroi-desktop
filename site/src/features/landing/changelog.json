@@ -2482,6 +2482,20 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.39.0",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Use a server in the open Dispatch chat right after you sign in to it"
+        },
+        {
+          "kind": "new",
+          "text": "Search the servers in the Dispatch MCP window"
+        }
+      ]
+    },
+    {
       "version": "0.38.5",
       "date": "2026-12-29",
       "changes": [
