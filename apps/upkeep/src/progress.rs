@@ -1,5 +1,4 @@
-//! Reads pacman, yay, makepkg, apt and Homebrew output and keeps the job's stage and each package's state
-//! for the progress view.
+use std::time::Instant;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
@@ -11,54 +10,69 @@ pub enum Stage {
     Finish,
 }
 
-impl Stage {
-    pub fn label(self) -> &'static str {
-        match self {
-            Stage::Prepare => "Prepare",
-            Stage::Download => "Download",
-            Stage::Build => "Build",
-            Stage::Verify => "Check",
-            Stage::Install => "Install",
-            Stage::Finish => "Finish",
-        }
-    }
-
-    /// How much of the whole bar the stage takes. Downloads, builds and installs are most of a job's time.
-    pub fn weight(self) -> f32 {
-        match self {
-            Stage::Download | Stage::Build | Stage::Install => 2.0,
-            Stage::Prepare | Stage::Verify | Stage::Finish => 1.0,
-        }
-    }
-
-    pub fn doing(self) -> &'static str {
-        match self {
-            Stage::Prepare => "Preparing",
-            Stage::Download => "Downloading",
-            Stage::Build => "Building",
-            Stage::Verify => "Checking packages",
-            Stage::Install => "Installing",
-            Stage::Finish => "Finishing",
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
     Waiting,
-    /// Downloading, building or installing now.
-    Active,
-    /// The file is here and waits for its install.
+    Fetching,
     Fetched,
+    Building,
     /// An AUR package that is built and waits for its install.
     Built,
+    Installing,
     Done,
+}
+
+impl State {
+    pub fn active(self) -> bool {
+        matches!(self, State::Fetching | State::Building | State::Installing)
+    }
+}
+
+const FETCHED: f32 = 0.6;
+const BUILT: f32 = 0.9;
+
+const PREPARE: f32 = 0.08;
+const HOOKS: f32 = 0.04;
+
+fn creep(since: Instant, half: f32) -> f32 {
+    let t = since.elapsed().as_secs_f32();
+    t / (t + half)
 }
 
 #[derive(Clone, Debug)]
 pub struct Item {
     pub name: String,
+    pub base: String,
+    pub aur: bool,
     pub state: State,
+    got: f32,
+    pub since: Instant,
+}
+
+impl Item {
+    pub fn new(name: &str, base: &str, aur: bool) -> Item {
+        Item { name: name.into(), base: base.into(), aur, state: State::Waiting, got: 0.0, since: Instant::now() }
+    }
+
+    fn set(&mut self, state: State) {
+        if self.state != state {
+            self.state = state;
+            self.since = Instant::now();
+        }
+    }
+
+    pub fn fraction(&self) -> f32 {
+        let ready = if self.aur { BUILT } else { FETCHED };
+        match self.state {
+            State::Waiting => 0.0,
+            State::Fetching => FETCHED * self.got.max(0.3 * creep(self.since, 10.0)),
+            State::Fetched => FETCHED,
+            State::Building => FETCHED + (BUILT - FETCHED) * creep(self.since, 15.0),
+            State::Built => BUILT,
+            State::Installing => ready + (1.0 - ready) * creep(self.since, 2.0),
+            State::Done => 1.0,
+        }
+    }
 }
 
 /// One line of pacman's download bars in a terminal:
@@ -77,12 +91,12 @@ pub struct Bar {
     pub eta: Option<u32>,
     /// `(k, n)` on the Total line: files done and all files.
     pub of: Option<(usize, usize)>,
+    pub total: Option<u64>,
 }
 
 impl Bar {
-    /// All bytes of the file or the job, from the part done and the percent.
     pub fn size(&self) -> Option<u64> {
-        (self.pct > 0).then(|| self.done * 100 / self.pct as u64)
+        self.total.or((self.pct > 0).then(|| self.done * 100 / self.pct as u64))
     }
 }
 
@@ -121,7 +135,7 @@ pub fn parse_bar(line: &str) -> Option<Bar> {
         let (k, n) = r.trim().strip_prefix('(')?.strip_suffix(')')?.split_once('/')?;
         Some((k.trim().parse().ok()?, n.trim().parse().ok()?))
     });
-    Some(Bar { name, done, pct: pct.min(100), rate, eta, of })
+    Some(Bar { name, done, pct: pct.min(100), rate, eta, of, total: None })
 }
 
 /// One state of curl's progress meter, which makepkg shows while it downloads a source file `name`:
@@ -145,7 +159,7 @@ pub fn parse_curl(line: &str, name: &str) -> Option<Bar> {
         Some((n.parse::<f64>().ok()? * unit as f64) as u64)
     };
     pct(t[0])?;
-    size(t[1])?;
+    let total = size(t[1])?;
     let got_pct = pct(t[2])?;
     let got = size(t[3])?;
     pct(t[4])?;
@@ -155,7 +169,7 @@ pub fn parse_curl(line: &str, name: &str) -> Option<Bar> {
     let times: Vec<&str> = t[8..].iter().copied().filter(|w| w.contains(':')).collect();
     let eta = times.get(2).and_then(|w| seconds(w));
     let now = t.last().filter(|w| !w.contains(':')).and_then(|w| size(w)).unwrap_or(0);
-    Some(Bar { name: name.to_string(), done: got, pct: got_pct, rate: if now > 0 { now } else { avg }, eta, of: None })
+    Some(Bar { name: name.to_string(), done: got, pct: got_pct, rate: if now > 0 { now } else { avg }, eta, of: None, total: (total > 0).then_some(total) })
 }
 
 /// `00:05` or `1:02:03` in seconds. `--:--` and other text give `None`.
@@ -169,223 +183,197 @@ fn seconds(s: &str) -> Option<u32> {
 #[derive(Clone, Debug)]
 pub struct Progress {
     pub stage: Stage,
-    /// The stages this job goes through, in order. Build joins when an AUR package builds.
-    pub stages: Vec<Stage>,
     pub items: Vec<Item>,
-    /// The items that were built or installed, in the order they started.
-    pub started: Vec<usize>,
-    /// `(k, n)` of the stage's last counted line, like pacman's `(3/12)`.
-    pub step: Option<(usize, usize)>,
     /// What runs now, in words: `linux`, `Arming ConditionNeedsUpdate`.
     pub now: String,
+    pub bar: Option<Bar>,
+    pub complete: bool,
+    since: Instant,
+    hook: (usize, usize),
+    verb: &'static str,
     /// apt prints its package list over several lines after a heading.
     apt_list: bool,
-    /// The job ended well and every stage shows as done.
-    pub complete: bool,
-    /// Download bars of the files, newest state each, in the order they started.
-    pub downloads: Vec<Bar>,
-    /// The Total bar over all files of this download.
-    pub total: Option<Bar>,
     /// pacman in a terminal wraps its `Packages (n)` list over several lines.
     pkg_list: bool,
-    /// The package of makepkg's last `Making package` line, until its next step tells a build from a download.
     making: Option<String>,
-    /// The AUR package whose source files download now.
-    fetching: Option<String>,
+    need: Option<u64>,
     /// apt's `Need to get` bytes, and the bytes of the files it fetched before the current one.
     apt_need: u64,
     apt_got: u64,
-    /// The packages that were done when the builds started, and the builds finished since.
-    before_builds: usize,
-    built: usize,
-}
-
-/// What a job builds, which sets the order of its stages.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Plan {
-    /// Repo packages only.
-    Repo,
-    /// yay and paru install the repo packages first, then build the AUR ones.
-    Mixed,
-    /// One AUR package: it builds first, then pacman installs it.
-    Aur,
 }
 
 impl Progress {
-    pub fn new(plan: Plan) -> Progress {
-        use Stage::*;
-        let stages = match plan {
-            Plan::Repo => vec![Prepare, Download, Verify, Install, Finish],
-            Plan::Mixed => vec![Prepare, Download, Verify, Install, Build, Finish],
-            Plan::Aur => vec![Prepare, Build, Verify, Install, Finish],
+    pub fn new(items: Vec<Item>) -> Progress {
+        let mut p = Progress {
+            stage: Stage::Prepare,
+            items,
+            now: String::new(),
+            bar: None,
+            complete: false,
+            since: Instant::now(),
+            hook: (0, 0),
+            verb: "Installing",
+            apt_list: false,
+            pkg_list: false,
+            making: None,
+            need: None,
+            apt_need: 0,
+            apt_got: 0,
         };
-        Progress { stage: Prepare, stages, items: Vec::new(), started: Vec::new(), step: None, now: String::new(), apt_list: false, complete: false, downloads: Vec::new(), total: None, pkg_list: false, making: None, fetching: None, apt_need: 0, apt_got: 0, before_builds: 0, built: 0 }
+        p.sort();
+        p
     }
 
-    fn index(&self, s: Stage) -> usize {
-        self.stages.iter().position(|x| *x == s).unwrap_or(0)
-    }
-
-    /// A Mixed job has a pacman run before the builds. Its hooks do not finish the job.
-    fn builds_later(&self) -> bool {
-        self.stages.contains(&Stage::Build) && self.index(self.stage) < self.index(Stage::Build)
-            && self.index(Stage::Install) < self.index(Stage::Build)
+    fn sort(&mut self) {
+        self.items.sort_by(|a, b| (b.aur, &a.name).cmp(&(a.aur, &b.name)));
     }
 
     pub fn done(&self) -> usize {
         self.items.iter().filter(|i| i.state == State::Done).count()
     }
 
-    /// 0 to 1 for the whole job: the stages before this one, and this one's own count.
     pub fn fraction(&self) -> f32 {
         if self.complete {
             return 1.0;
         }
-        let sum = |s: &[Stage]| s.iter().map(|s| s.weight()).sum::<f32>();
-        let before = sum(&self.stages[..self.index(self.stage)]);
-        (before + self.stage.weight() * self.inside().clamp(0.0, 1.0)) / sum(&self.stages)
-    }
-
-    /// 0 to 1 for the current stage.
-    fn inside(&self) -> f32 {
-        if self.stage == Stage::Download
-            && let Some(b) = self.total.as_ref().or(self.downloads.last().filter(|_| self.downloads.len() == 1))
-        {
-            return b.pct as f32 / 100.0;
+        if self.stage == Stage::Prepare {
+            return PREPARE * creep(self.since, 6.0);
         }
-        match (self.stage, self.step) {
-            (Stage::Install, _) if !self.items.is_empty() => self.done() as f32 / self.items.len() as f32,
-            (Stage::Build, _) => self.built as f32 / self.items.len().saturating_sub(self.before_builds).max(1) as f32,
-            (_, Some((k, n))) if n > 0 => (k.saturating_sub(1)) as f32 / n as f32,
+        let total = self.bar.as_ref().filter(|b| b.of.is_some()).map(|b| FETCHED * b.pct as f32 / 100.0);
+        let sum: f32 = self
+            .items
+            .iter()
+            .map(|i| match total {
+                Some(t) if !i.aur && i.state != State::Done => t,
+                _ => i.fraction(),
+            })
+            .sum();
+        let hooks = match self.hook {
+            (k, n) if n > 0 && self.done() == self.items.len() => ((k.saturating_sub(1)) as f32 + creep(self.since, 10.0)) / n as f32,
             _ => 0.0,
+        };
+        PREPARE + (1.0 - PREPARE - HOOKS) * sum / self.items.len().max(1) as f32 + HOOKS * hooks
+    }
+
+    pub fn status(&self) -> String {
+        let many = self.items.len() > 1;
+        let named = |verb: &str| match (self.now.as_str(), many) {
+            ("", _) | (_, false) => verb.to_string(),
+            (now, true) => format!("{verb} {now}"),
+        };
+        match self.stage {
+            Stage::Prepare if self.now.is_empty() => "Getting ready".into(),
+            Stage::Prepare => self.now.clone(),
+            Stage::Download => {
+                let total = self.bar.as_ref().is_some_and(|b| b.of.is_some());
+                let mut parts = vec![if total { "Downloading".to_string() } else { named("Downloading") }];
+                if let Some(b) = self.bar.as_ref().filter(|b| b.done > 0) {
+                    parts.push(match b.size() {
+                        Some(s) => format!("{} of {}", crate::format::size(b.done), crate::format::size(s)),
+                        None => crate::format::size(b.done),
+                    });
+                    if b.rate > 0 && b.pct < 100 {
+                        parts.push(format!("{}/s", crate::format::size(b.rate)));
+                    }
+                }
+                parts.join(" · ")
+            }
+            Stage::Verify => "Checking the packages".into(),
+            Stage::Build => named("Building"),
+            Stage::Install if many && !self.now.is_empty() => {
+                format!("{} {} of {} · {}", self.verb, (self.done() + 1).min(self.items.len()), self.items.len(), self.now)
+            }
+            Stage::Install => self.verb.into(),
+            Stage::Finish if self.now.is_empty() => "Finishing up".into(),
+            Stage::Finish => format!("Finishing up · {}", self.now),
         }
     }
 
-    /// Moves to stage `s`. The stages never go back: a later pacman run, like the install after a build,
-    /// counts as part of the stage the job is in. Returns false then.
-    fn go(&mut self, s: Stage) -> bool {
-        if !self.stages.contains(&s) {
-            // A build nobody expected, like an AUR dependency.
-            let at = self.index(Stage::Finish);
-            self.stages.insert(at, s);
-        }
-        if self.index(s) < self.index(self.stage) {
-            return false;
-        }
+    fn go(&mut self, s: Stage) {
         if s != self.stage {
-            self.step = None;
-            // The finished file rows stay during the short check, then the installs take their place.
-            if s != Stage::Verify {
-                self.end_downloads();
-            }
-            if s == Stage::Build {
-                self.before_builds = self.done();
+            self.stage = s;
+            self.since = Instant::now();
+            self.now.clear();
+            self.bar = None;
+        }
+        if matches!(s, Stage::Verify | Stage::Install) {
+            for i in self.items.iter_mut().filter(|i| !i.aur && matches!(i.state, State::Waiting | State::Fetching)) {
+                i.set(State::Fetched);
             }
         }
-        self.stage = s;
-        true
     }
 
-    /// After a good exit: every package is done and the view moves one stage on. The output often skips
-    /// the last stages, so they show one by one before the view closes. Returns false when nothing is left.
-    pub fn finish_step(&mut self) -> bool {
-        if self.complete {
-            return false;
-        }
-        for i in &mut self.items {
-            i.state = State::Done;
-        }
-        self.now.clear();
-        self.step = None;
-        match self.stages.get(self.index(self.stage) + 1) {
-            Some(&next) => self.stage = next,
-            None => self.complete = true,
-        }
-        true
+    pub fn finish(&mut self) {
+        self.items.iter_mut().for_each(|i| i.set(State::Done));
+        self.complete = true;
     }
 
     fn item(&mut self, name: &str) -> &mut Item {
-        let at = match self.items.iter().position(|i| i.name == name) {
-            Some(at) => at,
-            None => {
-                self.items.push(Item { name: name.to_string(), state: State::Waiting });
-                self.items.len() - 1
-            }
-        };
+        if !self.items.iter().any(|i| i.name == name) {
+            self.items.push(Item::new(name, name, false));
+            self.sort();
+        }
+        let at = self.items.iter().position(|i| i.name == name).unwrap_or(0);
         &mut self.items[at]
     }
 
-    /// One package starts. The one before it is done.
-    fn start(&mut self, name: &str, after: State) {
-        for i in &mut self.items {
-            if i.state == State::Active {
-                i.state = after;
-            }
+    fn set_base(&mut self, base: &str, state: State, from: &[State]) {
+        if !self.items.iter().any(|i| i.aur && i.base == base) {
+            self.items.push(Item::new(base, base, true));
+            self.sort();
         }
-        self.item(name).state = State::Active;
-        self.now = name.to_string();
-        if let Some(at) = self.items.iter().position(|i| i.name == name)
-            && !self.started.contains(&at)
-        {
-            self.started.push(at);
+        for i in self.items.iter_mut().filter(|i| i.aur && i.base == base && from.contains(&i.state)) {
+            i.set(state);
         }
     }
 
-    fn settle(&mut self, to: State) {
-        for i in &mut self.items {
-            if i.state == State::Active {
-                i.state = to;
-            }
+    fn install(&mut self, name: &str) {
+        self.go(Stage::Install);
+        self.settle();
+        self.item(name).set(State::Installing);
+        self.now = name.to_string();
+    }
+
+    fn settle(&mut self) {
+        for i in self.items.iter_mut().filter(|i| i.state == State::Installing) {
+            i.set(State::Done);
         }
     }
 
     /// One state of a download bar: a pacman file, or a source file of the AUR package that fetches now.
     pub fn bar(&mut self, b: Bar) {
-        if b.of.is_some() {
-            self.total = Some(b);
-            return;
-        }
         // The package databases come before the package list. They are no package.
         if self.stage == Stage::Prepare {
             return;
         }
-        let pkg = match &self.fetching {
-            Some(p) => Some(p.clone()),
-            None if self.stage == Stage::Download => Some(strip_version(b.name.trim_end_matches("-x86_64").trim_end_matches("-any")).to_string()),
-            None => None,
-        };
-        if let Some(name) = pkg {
-            if let Some(i) = self.items.iter_mut().find(|i| i.name == name && i.state != State::Done) {
-                i.state = if b.pct < 100 { State::Active } else { State::Fetched };
-            }
-            if b.pct < 100 {
-                self.now = name;
+        if b.of.is_none() {
+            let got = b.pct as f32 / 100.0;
+            if let Some(base) = &self.making {
+                for i in self.items.iter_mut().filter(|i| i.base == *base && i.state == State::Fetching) {
+                    i.got = i.got.max(got);
+                }
+            } else if self.stage == Stage::Download {
+                let name = strip_version(b.name.trim_end_matches("-x86_64").trim_end_matches("-any"));
+                if let Some(i) = self.items.iter_mut().find(|i| i.name == name && matches!(i.state, State::Waiting | State::Fetching)) {
+                    i.set(if b.pct < 100 { State::Fetching } else { State::Fetched });
+                    i.got = got;
+                }
+                if b.pct < 100 {
+                    self.now = name.to_string();
+                }
             }
         }
-        match self.downloads.iter_mut().find(|d| d.name == b.name) {
-            Some(d) => *d = b,
-            None => self.downloads.push(b),
+        if self.stage == Stage::Download && (b.of.is_some() || self.bar.as_ref().is_none_or(|x| x.of.is_none())) {
+            let total = b.total.or(self.need.filter(|_| b.of.is_some()));
+            self.bar = Some(Bar { total, ..b });
         }
-    }
-
-    /// The view shows the file rows from the first bar until the downloads end. Finished files stay, so
-    /// AUR sources, which download one after another, do not close and open the rows for each file.
-    pub fn downloading(&self) -> bool {
-        !self.downloads.is_empty()
-    }
-
-    fn end_downloads(&mut self) {
-        self.downloads.clear();
-        self.total = None;
     }
 
     pub fn feed(&mut self, line: &str) {
         let l = line.trim();
         if self.pkg_list {
             if line.starts_with(' ') && !l.is_empty() {
-                for v in l.split_whitespace() {
-                    self.item(strip_version(v));
-                }
+                self.list(l);
                 return;
             }
             self.pkg_list = false;
@@ -400,113 +388,108 @@ impl Progress {
             self.apt_list = false;
         }
         // pacman
-        if l.starts_with(":: Synchronizing package databases") || l == "resolving dependencies..." {
-            self.go(Stage::Prepare);
-            return;
+        if self.stage == Stage::Prepare {
+            let now = [
+                (":: Synchronizing package databases", "Updating the package lists"),
+                (":: Searching AUR", "Asking the AUR"),
+                ("resolving dependencies", "Working out the dependencies"),
+            ];
+            if let Some((_, now)) = now.iter().find(|(start, _)| l.starts_with(start)) {
+                self.now = now.to_string();
+                return;
+            }
+            if l.contains("Downloaded PKGBUILD: ") || l.contains("PKGBUILD up to date") {
+                self.now = "Getting the PKGBUILDs".into();
+                return;
+            }
         }
         if let Some(rest) = l.strip_prefix("Packages (") {
             if let Some((_, names)) = rest.split_once(')') {
-                for v in names.split_whitespace() {
-                    let name = strip_version(v);
-                    self.item(name);
-                }
+                self.list(names);
             }
             self.pkg_list = true;
             return;
         }
-        // yay lists the AUR packages early, one PKGBUILD each.
-        if let Some((_, name)) = l.split_once("Downloaded PKGBUILD: ") {
-            self.item(name.trim());
+        if let Some(size) = l.strip_prefix("Total Download Size:") {
+            self.need = Some(crate::format::parse_size(size));
             return;
         }
         if l.starts_with(":: Retrieving packages") {
+            self.making = None;
             self.go(Stage::Download);
-            self.fetching = None;
-            self.total = None;
             return;
         }
-        if self.stage == Stage::Download && l.ends_with(" downloading...") {
-            self.now = l.trim_end_matches(" downloading...").trim_end_matches("-x86_64").trim_end_matches("-any").to_string();
+        if self.stage == Stage::Download && self.making.is_none() && let Some(file) = l.strip_suffix(" downloading...") {
+            self.now = strip_version(file.trim_end_matches("-x86_64").trim_end_matches("-any")).to_string();
             return;
         }
         if let Some((k, n, rest)) = counted(l) {
             let verify = ["checking keys", "checking package integrity", "loading package files", "checking for file conflicts", "checking available"];
             if verify.iter().any(|v| rest.starts_with(v)) {
-                if self.go(Stage::Verify) {
-                    self.step = Some((k, n));
-                }
-                self.now = rest.to_string();
+                self.go(Stage::Verify);
                 return;
             }
-            for verb in ["upgrading ", "installing ", "reinstalling ", "downgrading ", "removing "] {
+            for verb in ["upgrading ", "installing ", "reinstalling ", "downgrading "] {
                 if let Some(name) = rest.strip_prefix(verb) {
-                    if self.go(Stage::Install) {
-                        self.step = Some((k, n));
-                    }
-                    let name = name.trim_end_matches("...");
-                    self.start(name, State::Done);
+                    self.verb = "Installing";
+                    self.install(name.trim_end_matches("..."));
                     return;
                 }
             }
+            if let Some(name) = rest.strip_prefix("removing ") {
+                let name = name.trim_end_matches("...");
+                if self.items.iter().any(|i| i.name == name) {
+                    self.verb = "Removing";
+                    self.install(name);
+                }
+                return;
+            }
             if self.stage == Stage::Finish {
-                self.step = Some((k, n));
-                self.now = rest.trim_end_matches("...").to_string();
-            } else if self.stage == Stage::Install {
-                self.step = None;
+                self.hook = (k, n);
+                self.since = Instant::now();
                 self.now = rest.trim_end_matches("...").to_string();
             }
             return;
         }
         if l.starts_with(":: Processing package changes") || l.starts_with(":: Running pre-transaction hooks") {
-            self.go(Stage::Install);
+            self.go(Stage::Verify);
             return;
         }
         if l.starts_with(":: Running post-transaction hooks") {
-            self.settle(State::Done);
-            if self.builds_later() {
-                self.now = "Running hooks".into();
-            } else {
-                self.go(Stage::Finish);
-            }
+            self.settle();
+            self.go(Stage::Finish);
+            self.hook = (0, 0);
             return;
         }
-        // makepkg, through yay, paru or alone. Its next step tells a build from a source download.
         if let Some(rest) = l.strip_prefix("==> Making package: ") {
-            let name = rest.split_whitespace().next().unwrap_or(rest);
-            self.item(name);
-            self.making = Some(name.to_string());
+            self.making = Some(rest.split_whitespace().next().unwrap_or(rest).to_string());
             return;
         }
-        if l.starts_with("==> ")
-            && let Some(name) = self.making.take()
-        {
+        if let Some(base) = self.making.clone() {
             if l.starts_with("==> Retrieving sources") {
-                // yay and paru download the sources of all AUR packages before they install anything,
-                // with `makepkg --verifysource`. That checks no dependencies, so the sources come next.
-                self.go(if self.stages.contains(&Stage::Download) { Stage::Download } else { Stage::Build });
-                self.now = name.clone();
-                self.fetching = Some(name);
+                self.set_base(&base, State::Fetching, &[State::Waiting]);
+                if self.items.iter().any(|i| i.base == base && i.state == State::Fetching) {
+                    self.go(Stage::Download);
+                    self.bar = None;
+                    self.now = base;
+                }
                 return;
             }
-            self.fetching = None;
-            self.go(Stage::Build);
-            self.end_downloads();
-            self.step = None;
-            self.start(&name, State::Built);
-        }
-        if let Some(rest) = l.strip_prefix("==> Finished making: ") {
-            let name = rest.split_whitespace().next().unwrap_or(rest);
-            self.item(name).state = State::Built;
-            self.built += 1;
-            return;
-        }
-        if self.stage == Stage::Build && l.starts_with("==> ") {
-            // makepkg alone downloads the sources inside the build.
-            if l.starts_with("==> Extracting sources") {
-                self.end_downloads();
+            if l.starts_with("==> Validating source") {
+                self.set_base(&base, State::Fetched, &[State::Fetching]);
+                return;
             }
-            self.now = l.trim_start_matches("==> ").trim_end_matches("...").to_string();
-            return;
+            if ["==> Extracting sources", "==> Starting ", "==> Entering fakeroot"].iter().any(|s| l.starts_with(s)) {
+                self.set_base(&base, State::Building, &[State::Waiting, State::Fetching, State::Fetched]);
+                self.go(Stage::Build);
+                self.now = base;
+                return;
+            }
+            if l.starts_with("==> Finished making: ") {
+                self.set_base(&base, State::Built, &[State::Waiting, State::Fetching, State::Fetched, State::Building]);
+                self.making = None;
+                return;
+            }
         }
         // apt
         if l.starts_with("The following packages will be upgraded:") || l.starts_with("The following NEW packages will be installed:")
@@ -521,38 +504,42 @@ impl Progress {
             self.apt_need = apt_size(need.rsplit('/').next().unwrap_or(need)).unwrap_or(0);
             return;
         }
-        if l.starts_with("Get:") && l.contains(" [") && !self.items.is_empty() {
+        if l.starts_with("Get:") && l.contains(" [") && self.apt_need > 0 {
             self.go(Stage::Download);
             self.now = l.split_whitespace().nth(4).unwrap_or_default().to_string();
             // apt shows no bars without a terminal. Each file it starts adds the one before to the total.
             let size = l.rsplit_once(" [").and_then(|(_, r)| apt_size(r.trim_end_matches(']')));
-            if let (Some(size), true) = (size, self.apt_need > 0) {
+            if let Some(size) = size {
                 let k = l[4..].split_whitespace().next().and_then(|n| n.parse::<usize>().ok()).unwrap_or(1);
                 let pct = (self.apt_got * 100 / self.apt_need).min(100) as u8;
                 let n = self.items.len().max(k);
-                self.total = Some(Bar { name: "Total".into(), done: self.apt_got, pct, rate: 0, eta: None, of: Some((k - 1, n)) });
+                self.bar = Some(Bar { name: "Total".into(), done: self.apt_got, pct, rate: 0, eta: None, of: Some((k - 1, n)), total: Some(self.apt_need) });
                 self.apt_got += size;
             }
             return;
         }
         if l.starts_with("Fetched ") && self.apt_need > 0 {
             let n = self.items.len();
-            self.total = Some(Bar { name: "Total".into(), done: self.apt_need, pct: 100, rate: 0, eta: None, of: Some((n, n)) });
+            self.bar = Some(Bar { name: "Total".into(), done: self.apt_need, pct: 100, rate: 0, eta: None, of: Some((n, n)), total: Some(self.apt_need) });
             return;
         }
-        if let Some(rest) = l.strip_prefix("Unpacking ").or_else(|| l.strip_prefix("Removing ")) {
-            self.go(Stage::Install);
-            let name = rest.split([' ', ':']).next().unwrap_or(rest);
-            return self.start(name, State::Done);
+        if let Some(rest) = l.strip_prefix("Unpacking ") {
+            self.verb = "Installing";
+            return self.install(rest.split([' ', ':']).next().unwrap_or(rest));
+        }
+        if let Some(rest) = l.strip_prefix("Removing ") {
+            self.verb = "Removing";
+            return self.install(rest.split([' ', ':']).next().unwrap_or(rest));
         }
         if let Some(rest) = l.strip_prefix("Setting up ") {
             let name = rest.split([' ', ':']).next().unwrap_or(rest);
-            self.item(name).state = State::Done;
+            self.item(name).set(State::Done);
             return;
         }
-        if l.starts_with("Processing triggers for ") {
+        if let Some(rest) = l.strip_prefix("Processing triggers for ") {
+            self.settle();
             self.go(Stage::Finish);
-            self.now = l.trim_start_matches("Processing triggers for ").trim_end_matches("...").to_string();
+            self.now = rest.trim_end_matches("...").to_string();
             return;
         }
         // Homebrew
@@ -560,15 +547,32 @@ impl Progress {
             self.go(Stage::Download);
             return;
         }
-        if let Some(rest) = l.strip_prefix("==> Upgrading ").or_else(|| l.strip_prefix("==> Installing ")).or_else(|| l.strip_prefix("==> Uninstalling ")) {
+        if let Some(rest) = l.strip_prefix("==> Uninstalling ") {
+            self.verb = "Removing";
+            return self.install(rest.split_whitespace().next().unwrap_or(rest));
+        }
+        if let Some(rest) = l.strip_prefix("==> Upgrading ").or_else(|| l.strip_prefix("==> Installing ")) {
             if rest.contains(" outdated package") || rest.starts_with("dependencies") {
                 return;
             }
-            self.go(Stage::Install);
-            let name = rest.split_whitespace().next().unwrap_or(rest);
-            self.start(name, State::Done);
+            self.install(rest.split_whitespace().next().unwrap_or(rest));
         }
     }
+
+    fn list(&mut self, names: &str) {
+        let mut it = names.split_whitespace().peekable();
+        while let Some(v) = it.next() {
+            if it.next_if_eq(&"[removal]").is_none() {
+                self.item(strip_version(v));
+            }
+        }
+    }
+}
+
+pub fn before_meter(line: &str) -> Option<&str> {
+    let (head, pct) = line.trim_end().strip_suffix('%')?.rsplit_once(']')?;
+    pct.trim().parse::<u8>().ok()?;
+    Some(head[..head.rfind('[')?].trim_end())
 }
 
 /// apt's sizes: `315 kB`, `12.3 MB`, `1,234 kB`. apt counts in thousands.
@@ -606,164 +610,120 @@ fn strip_version(v: &str) -> &str {
 mod tests {
     use super::*;
 
+    fn job(repo: &[&str], aur: &[&str]) -> Progress {
+        Progress::new(repo.iter().map(|n| Item::new(n, n, false)).chain(aur.iter().map(|n| Item::new(n, n, true))).collect())
+    }
+
+    fn state(p: &Progress, name: &str) -> State {
+        p.items.iter().find(|i| i.name == name).unwrap().state
+    }
+
+    fn feed(p: &mut Progress, line: &str) {
+        let before = p.fraction();
+        p.feed(line);
+        assert!(p.fraction() >= before, "{line}");
+    }
+
     #[test]
     fn follows_pacman() {
-        let mut p = Progress::new(Plan::Repo);
-        for l in [
-            ":: Synchronizing package databases...",
-            "resolving dependencies...",
-            "Packages (3) lib32-glibc-2.42-1  linux-7.3.6.arch1-1  python-yaml-6.0.2-3",
-            ":: Retrieving packages...",
-            " linux-7.3.6.arch1-1-x86_64 downloading...",
-        ] {
-            p.feed(l);
+        let mut p = job(&["linux", "python-yaml"], &[]);
+        for l in [":: Synchronizing package databases...", "resolving dependencies...", "Packages (4) lib32-glibc-2.42-1  linux-7.3.6.arch1-1  old-1.0-1 [removal]", "              python-yaml-6.0.2-3", "", "Total Download Size:   180.00 MiB", ":: Retrieving packages..."] {
+            feed(&mut p, l);
         }
-        assert_eq!(p.stage, Stage::Download);
-        assert_eq!(p.now, "linux-7.3.6.arch1-1");
         let names: Vec<&str> = p.items.iter().map(|i| i.name.as_str()).collect();
         assert_eq!(names, ["lib32-glibc", "linux", "python-yaml"]);
-        p.feed("(2/3) checking package integrity");
-        assert_eq!((p.stage, p.step), (Stage::Verify, Some((2, 3))));
-        p.feed(":: Processing package changes...");
-        p.feed("(1/3) upgrading lib32-glibc");
-        p.feed("(2/3) upgrading linux");
-        assert_eq!(p.done(), 1);
-        assert_eq!(p.items[1].state, State::Active);
-        p.feed(":: Running post-transaction hooks...");
-        p.feed("(1/9) Arming ConditionNeedsUpdate...");
-        assert_eq!((p.stage, p.now.as_str()), (Stage::Finish, "Arming ConditionNeedsUpdate"));
-        assert_eq!(p.done(), 2);
-        assert!(p.fraction() >= 0.8);
+        p.bar(parse_bar(" linux-7.3.6.arch1-1-x86_64  82.1 MiB  12.3 MiB/s 00:05 [####--]  56%").unwrap());
+        p.bar(parse_bar(" Total ( 1/3)  90.0 MiB  12.3 MiB/s 00:20 [##----]  50%").unwrap());
+        assert_eq!((p.stage, state(&p, "linux")), (Stage::Download, State::Fetching));
+        assert_eq!(p.status(), "Downloading · 90.0 MiB of 180 MiB · 12.3 MiB/s");
+        assert!((p.fraction() - (PREPARE + (1.0 - PREPARE - HOOKS) * FETCHED * 0.5)).abs() < 0.001);
+        p.bar(parse_bar(" Total ( 3/3)  180.0 MiB  12.3 MiB/s 00:00 [######]  100%").unwrap());
+        feed(&mut p, "(2/3) checking package integrity");
+        assert_eq!((p.stage, state(&p, "python-yaml")), (Stage::Verify, State::Fetched));
+        feed(&mut p, ":: Processing package changes...");
+        feed(&mut p, "(1/3) upgrading lib32-glibc");
+        feed(&mut p, "(2/3) upgrading linux");
+        feed(&mut p, "(3/4) removing old");
+        assert_eq!((p.items.len(), p.done(), state(&p, "linux")), (3, 1, State::Installing));
+        feed(&mut p, "(3/3) upgrading python-yaml");
+        feed(&mut p, ":: Running post-transaction hooks...");
+        feed(&mut p, "(1/9) Arming ConditionNeedsUpdate...");
+        assert_eq!((p.done(), p.status().as_str()), (3, "Finishing up · Arming ConditionNeedsUpdate"));
+        p.finish();
+        assert_eq!(p.fraction(), 1.0);
     }
 
     #[test]
-    fn adds_build_for_aur() {
-        let mut p = Progress::new(Plan::Repo);
-        p.feed("==> Making package: sqlit 1.4-1 (Sat Dec  5 12:00:00 2026)");
-        p.feed("==> Checking runtime dependencies...");
-        p.feed("==> Retrieving sources...");
-        assert_eq!(p.stages, [Stage::Prepare, Stage::Download, Stage::Verify, Stage::Install, Stage::Build, Stage::Finish]);
-        assert_eq!(p.now, "Retrieving sources");
-        p.feed("==> Finished making: sqlit 1.4-1 (Sat Dec  5 12:01:00 2026)");
-        assert_eq!(p.items[0].state, State::Built);
-        p.feed("(1/1) upgrading sqlit");
-        assert_eq!(p.items[0].state, State::Active);
+    fn follows_yay_with_aur_packages_only() {
+        let mut p = job(&[], &["soroi-nib-bin", "soroi-docs-bin"]);
+        let curl = |pct: u8| parse_curl(&format!("{pct}  8.02M  {pct}  5.75M   0   0  5.69M   0   00:01   00:01   5.69M"), "nib.tar.gz").unwrap();
+        feed(&mut p, ":: (1/2) Downloaded PKGBUILD: soroi-nib-bin");
+        for name in ["soroi-nib-bin", "soroi-docs-bin"] {
+            feed(&mut p, &format!("==> Making package: {name} 0.2.7-1 (Thu Dec 31 00:51:35 2026)"));
+            feed(&mut p, "==> Retrieving sources...");
+            assert_eq!((p.stage, state(&p, name)), (Stage::Download, State::Fetching));
+            let before = p.fraction();
+            p.bar(curl(71));
+            assert!(p.fraction() > before + 0.1);
+            feed(&mut p, "==> Validating source_x86_64 files with sha256sums...");
+            assert_eq!(state(&p, name), State::Fetched);
+        }
+        for name in ["soroi-nib-bin", "soroi-docs-bin"] {
+            feed(&mut p, &format!("==> Making package: {name} 0.2.7-1 (Thu Dec 31 00:51:37 2026)"));
+            feed(&mut p, "==> Retrieving sources...");
+            assert_eq!(state(&p, name), State::Fetched);
+            feed(&mut p, "==> Extracting sources...");
+            assert_eq!((p.stage, state(&p, name)), (Stage::Build, State::Building));
+            feed(&mut p, &format!("==> Finished making: {name} 0.2.7-1 (Thu Dec 31 00:51:39 2026)"));
+        }
+        feed(&mut p, "Packages (2) soroi-docs-bin-0.9.0-1  soroi-nib-bin-0.2.7-1");
+        feed(&mut p, "");
+        feed(&mut p, "(2/2) checking keys in keyring");
+        assert_eq!(state(&p, "soroi-docs-bin"), State::Built);
+        feed(&mut p, "(1/2) upgrading soroi-docs-bin");
+        feed(&mut p, "(2/2) upgrading soroi-nib-bin");
+        assert_eq!((p.items.len(), p.done(), p.status().as_str()), (2, 1, "Installing 2 of 2 · soroi-nib-bin"));
     }
 
     #[test]
-    fn mixed_job_builds_after_repo_hooks() {
-        let mut p = Progress::new(Plan::Mixed);
-        p.feed("Packages (1) linux-7.3.6.arch1-1");
-        p.feed("(1/1) upgrading linux");
-        p.feed(":: Running post-transaction hooks...");
-        p.feed("(1/2) Updating linux initcpios...");
-        assert_eq!((p.stage, p.now.as_str()), (Stage::Install, "Updating linux initcpios"));
-        p.feed("==> Making package: sqlit 1.4-1 (Sat Dec  5 12:00:00 2026)");
-        p.feed("==> Checking runtime dependencies...");
-        let before = p.fraction();
-        p.feed("==> Finished making: sqlit 1.4-1 (Sat Dec  5 12:01:00 2026)");
-        assert!(p.fraction() > before);
-        p.feed("(1/1) checking keys in keyring");
-        p.feed("(1/1) upgrading sqlit");
-        assert_eq!(p.stage, Stage::Build);
-        p.feed(":: Running post-transaction hooks...");
-        assert_eq!(p.stage, Stage::Finish);
-        assert_eq!(p.done(), 2);
+    fn mixed_job_goes_on_after_repo_hooks() {
+        let mut p = Progress::new(vec![Item::new("linux", "linux", false), Item::new("sqlit-cli", "sqlit", true)]);
+        for l in ["(1/1) upgrading linux", ":: Running post-transaction hooks...", "(2/2) Updating linux initcpios..."] {
+            feed(&mut p, l);
+        }
+        assert!(p.fraction() < 0.6);
+        feed(&mut p, "==> Making package: sqlit 1.4-1 (Sat Dec  5 12:00:00 2026)");
+        feed(&mut p, "==> Starting build()...");
+        assert_eq!((p.items.len(), p.stage, state(&p, "sqlit-cli")), (2, Stage::Build, State::Building));
     }
 
     #[test]
     fn follows_apt() {
-        let mut p = Progress::new(Plan::Repo);
+        let mut p = job(&[], &[]);
         for l in [
+            "Get:1 http://deb.debian.org/debian bookworm InRelease [151 kB]",
             "The following packages will be upgraded:",
             "  curl libcurl4",
             "2 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.",
+            "Need to get 1,000 kB of archives.",
             "Get:1 http://deb.debian.org/debian bookworm/main amd64 curl amd64 7.88.1-10 [315 kB]",
-            "Unpacking curl (7.88.1-10) over (7.88.1-9) ...",
-            "Setting up curl (7.88.1-10) ...",
+            "Get:2 http://deb.debian.org/debian bookworm/main amd64 libcurl4 amd64 7.88.1-10 [685 kB]",
         ] {
-            p.feed(l);
+            feed(&mut p, l);
         }
-        assert_eq!(p.items.len(), 2);
-        assert_eq!(p.done(), 1);
-        assert_eq!(p.stage, Stage::Install);
-    }
-
-    #[test]
-    fn apt_fetches_add_up() {
-        let mut p = Progress::new(Plan::Repo);
-        p.feed("The following packages will be upgraded:");
-        p.feed("  curl libcurl4");
-        p.feed("Need to get 1,000 kB of archives.");
-        p.feed("Get:1 http://deb.debian.org/debian bookworm/main amd64 curl amd64 7.88.1-10 [315 kB]");
-        p.feed("Get:2 http://deb.debian.org/debian bookworm/main amd64 libcurl4 amd64 7.88.1-10 [685 kB]");
-        let t = p.total.clone().unwrap();
-        assert_eq!((t.done, t.pct, t.of), (315_000, 31, Some((1, 2))));
-        assert!(p.downloading() || p.stage == Stage::Download);
-        p.feed("Fetched 1,000 kB in 1s (900 kB/s)");
-        assert_eq!(p.total.as_ref().map(|t| t.pct), Some(100));
-    }
-
-    /// yay downloads the sources of every AUR package first, then installs the repo packages, then builds.
-    #[test]
-    fn yay_source_downloads_are_no_builds() {
-        let mut p = Progress::new(Plan::Mixed);
-        p.feed(":: Synchronizing package databases...");
-        p.bar(parse_bar(" core  117.4 KiB  412 KiB/s 00:00 [####] 100%").unwrap());
-        p.feed(":: (1/1) Downloaded PKGBUILD: soroi-headroom-bin");
-        p.feed("==> Making package: soroi-headroom-bin 0.5.1-1 (Tue Dec 15 00:29:31 2026)");
-        p.feed("==> Retrieving sources...");
-        p.feed("  -> Downloading headroom-0.5.1-x86_64.tar.gz...");
-        p.bar(parse_curl(" 41  6.03M  41  2.49M   0      0  2.40M      0   00:02   00:01   00:01   2.45M", "headroom-0.5.1-x86_64.tar.gz").unwrap());
-        assert_eq!(p.stage, Stage::Download);
-        assert_eq!(p.items[0].state, State::Active);
-        assert!(p.downloading());
-        p.bar(parse_curl("100  6.03M 100  6.03M   0      0  4.89M      0   00:01   00:01              0", "headroom-0.5.1-x86_64.tar.gz").unwrap());
-        p.feed("==> Validating source files with sha256sums...");
-        assert_eq!(p.items[0].state, State::Fetched);
-        p.feed("Packages (1) linux-7.3.6.arch1-1");
-        p.feed(":: Retrieving packages...");
-        p.bar(parse_bar(" linux-7.3.6.arch1-1-x86_64  82.1 MiB  12.3 MiB/s 00:05 [####--]  56%").unwrap());
-        assert_eq!(p.downloads.len(), 2);
-        assert_eq!(p.items[1].state, State::Active);
-        p.feed("(1/1) upgrading linux");
-        p.feed(":: Running post-transaction hooks...");
-        assert_eq!(p.items[0].state, State::Fetched);
-        p.feed("==> Making package: soroi-headroom-bin 0.5.1-1 (Tue Dec 15 00:30:00 2026)");
-        p.feed("==> Checking runtime dependencies...");
-        assert_eq!((p.stage, p.items[0].state), (Stage::Build, State::Active));
-        assert!(!p.downloading());
-    }
-
-    /// Two AUR packages: yay fetches their sources one after another. Both rows stay until the builds start.
-    #[test]
-    fn aur_downloads_stay_until_the_build() {
-        let mut p = Progress::new(Plan::Aur);
-        let done = |f: &str| parse_curl("100  6.03M 100  6.03M   0      0  4.89M      0   00:01   00:01              0", f).unwrap();
-        for (pkg, file) in [("soroi-dayglass-bin", "dayglass.tar.gz"), ("soroi-dispatch-bin", "dispatch.tar.gz")] {
-            p.feed(&format!("==> Making package: {pkg} 0.1.0-1 (Thu Dec 17 23:24:00 2026)"));
-            p.feed("==> Retrieving sources...");
-            p.bar(done(file));
-            assert!(p.downloading());
+        let b = p.bar.clone().unwrap();
+        assert_eq!((b.done, b.pct, b.of), (315_000, 31, Some((1, 2))));
+        for l in ["Fetched 1,000 kB in 1s (900 kB/s)", "Unpacking curl (7.88.1-10) over (7.88.1-9) ...", "Setting up curl (7.88.1-10) ..."] {
+            feed(&mut p, l);
         }
-        assert_eq!(p.downloads.len(), 2);
-        p.feed("==> Making package: soroi-dayglass-bin 0.1.0-1 (Thu Dec 17 23:24:10 2026)");
-        p.feed("==> Checking runtime dependencies...");
-        assert!(!p.downloading());
+        assert_eq!((p.items.len(), p.done(), p.stage), (2, 1, Stage::Install));
     }
 
     #[test]
-    fn finish_steps_through_skipped_stages() {
-        let mut p = Progress::new(Plan::Repo);
-        p.feed(":: Retrieving packages...");
-        let left = p.stages.len() - p.stages.iter().position(|s| *s == p.stage).unwrap();
-        let mut steps = 0;
-        while p.finish_step() {
-            steps += 1;
-        }
-        assert_eq!(steps, left);
-        assert!(p.complete);
-        assert_eq!(p.fraction(), 1.0);
+    fn cuts_meters() {
+        assert_eq!(before_meter("(11/11) installing mariadb-libs      [######]  45%"), Some("(11/11) installing mariadb-libs"));
+        assert_eq!(before_meter("(1/9) Arming ConditionNeedsUpdate..."), None);
+        assert_eq!(before_meter("[ 45%] Building CXX object"), None);
     }
 
     #[test]
@@ -793,28 +753,6 @@ mod tests {
         assert_eq!((unknown.done, unknown.eta), (0, None));
         assert!(parse_curl("  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current", "x").is_none());
         assert!(parse_curl("Dload  Upload  Total   Spent   Left   Speed", "x").is_none());
-    }
-
-    #[test]
-    fn bars_drive_the_download_stage() {
-        let mut p = Progress::new(Plan::Repo);
-        p.feed("Packages (2) linux-7.3.6.arch1-1  glibc-2.42-1");
-        p.feed("              mesa-26.1-1");
-        p.feed("");
-        assert_eq!(p.items.len(), 3);
-        p.bar(parse_bar(" core  117.4 KiB  412 KiB/s 00:00 [####] 100%").unwrap());
-        p.feed(":: Retrieving packages...");
-        assert!(p.downloads.is_empty());
-        p.bar(parse_bar(" linux-7.3.6.arch1-1-x86_64  82.1 MiB  12.3 MiB/s 00:05 [####--]  56%").unwrap());
-        p.bar(parse_bar(" Total ( 1/3)  90.0 MiB  12.3 MiB/s 00:20 [##----]  40%").unwrap());
-        assert_eq!(p.items[0].state, State::Active);
-        assert_eq!(p.now, "linux");
-        assert_eq!(p.downloads.iter().filter(|d| d.pct < 100).count(), 1);
-        let f = p.fraction();
-        assert!(f > 1.0 / 5.0 && f < 2.0 / 5.0, "{f}");
-        p.bar(parse_bar(" linux-7.3.6.arch1-1-x86_64  145.0 MiB  12.3 MiB/s 00:00 [######] 100%").unwrap());
-        assert_eq!(p.items[0].state, State::Fetched);
-        assert_eq!(p.downloads.iter().filter(|d| d.pct < 100).count(), 0);
     }
 
     #[test]
