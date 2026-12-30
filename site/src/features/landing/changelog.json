@@ -1901,6 +1901,16 @@
   ],
   "nib": [
     {
+      "version": "0.2.6",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Nib the app for markdown, JSON and code files"
+        }
+      ]
+    },
+    {
       "version": "0.2.5",
       "date": "2026-12-30",
       "changes": [
