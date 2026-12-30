@@ -1,5 +1,3 @@
-//! Made-up threads for `--demo` and screenshots. Nothing is saved and nothing is posted.
-
 use chrono::{Duration, Utc};
 use serde_json::Value;
 
@@ -55,7 +53,7 @@ pub fn state() -> State {
     skipped.decided_at = Some(now - Duration::hours(27));
     State {
         url: "https://posts.soroi.dev".into(),
-        brands: vec![brand("Skyline", &["reddit", "x"]), brand("Time", &["hackernews", "linkedin", "bluesky", "x"])],
+        brands: vec![brand("Skyline", &["reddit", "x"]), brand("Time", &["hackernews", "bluesky", "x"])],
         daily_at: Some("09:00".into()),
         waiting: vec![
             item(
@@ -82,8 +80,8 @@ pub fn state() -> State {
             item(
                 "c",
                 "Time",
-                "linkedin",
-                "https://www.linkedin.com/feed/update/1",
+                "bluesky",
+                "https://bsky.app/profile/piret.example/post/3m",
                 "Small studios: how do you round billed time?",
                 "Time has a rule for the smallest entry, and that is the question.",
                 "We bill at least 30 minutes per task and round up to 15. I ended up building that rule into our own timer.",
@@ -99,8 +97,8 @@ pub fn state() -> State {
             items: 2,
             steps: vec![
                 step(33, "Read the brief of Time."),
-                step(31, "Searched Bluesky for timers, 12 posts, none fit."),
-                step(27, "Searched LinkedIn for billed time, 6 posts, 1 fits."),
+                step(31, "Searched X for timers, 12 posts, none fit."),
+                step(27, "Searched Bluesky for billed time, 6 posts, 1 fits."),
                 step(22, "Searched Hacker News for time tracking, 9 threads, 1 fits."),
             ],
         }],
@@ -108,7 +106,6 @@ pub fn state() -> State {
     }
 }
 
-/// Plays the server for a click in the demo.
 pub fn change(state: &mut State, action: &str, body: &Value) {
     let id = body["itemId"].as_str().unwrap_or_default();
     let all = state.waiting.extract_if(.., |i| i.id == id).chain(state.outgoing.extract_if(.., |i| i.id == id));

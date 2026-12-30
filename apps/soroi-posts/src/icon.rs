@@ -1,8 +1,5 @@
-//! The logo, painted in the window, and the tray glyphs as RGBA pixels.
-
 use eframe::egui::{Color32, CornerRadius, Painter, Rect, Stroke, StrokeKind, pos2, vec2};
 
-/// The two cards of assets/icon.svg, drawn into `rect`.
 pub fn paint_logo(p: &Painter, rect: Rect) {
     let k = rect.width() / 32.0;
     let at = |x: f32, y: f32, w: f32, h: f32| {
@@ -36,7 +33,6 @@ pub fn decode(bytes: &[u8]) -> Option<Pixels> {
     Some(Pixels { width: info.width, height: info.height, rgba: buf })
 }
 
-/// The tray glyph in sizes 32 and 64: two cards, with a dot while something waits for approval.
 pub fn tray(waiting: bool) -> Vec<Pixels> {
     let files: [&[u8]; 2] = if waiting {
         [include_bytes!("../assets/icons/tray-waiting-32.png"), include_bytes!("../assets/icons/tray-waiting-64.png")]

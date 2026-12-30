@@ -8,7 +8,6 @@ use crate::browser;
 
 /// Without a theme, the window gets shades of this color, light or dark like the desktop.
 const COLOR: u32 = 0xff7d6699;
-/// The window of a second Rove looks different, so nobody mixes up the logins.
 const SPACE_COLOR: u32 = 0xff3c7a85;
 
 /// The names of the colors in style.css.
@@ -61,7 +60,6 @@ pub fn manifest(palette: Palette, space: bool) -> String {
     .to_string()
 }
 
-/// A third of the second color.
 fn mix(a: [u8; 3], b: [u8; 3]) -> [u8; 3] {
     std::array::from_fn(|i| ((u16::from(a[i]) * 2 + u16::from(b[i])) / 3) as u8)
 }

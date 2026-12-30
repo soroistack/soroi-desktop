@@ -1,6 +1,3 @@
-//! The signed-in account: server, API token, workspace name and e-mail.
-//! Stored in the config folder, readable only by the user.
-
 use std::path::PathBuf;
 
 pub const DEFAULT_SERVER: &str = "https://posts.soroi.dev";
@@ -67,7 +64,6 @@ impl Account {
         opts.open(&p).and_then(|mut f| f.write_all(self.serialize().as_bytes())).map_err(|e| e.to_string())
     }
 
-    /// Forgets the token on this computer. The server keeps it until it expires or is revoked.
     pub fn forget() {
         if let Some(p) = path() {
             let _ = std::fs::remove_file(p);

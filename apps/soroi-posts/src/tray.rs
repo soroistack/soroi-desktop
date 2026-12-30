@@ -1,7 +1,3 @@
-//! The Linux tray item: a StatusNotifierItem with a com.canonical.dbusmenu menu, over the session bus.
-//! Skyline, Waybar, KDE and GNOME's AppIndicator extension show it. A left click opens or closes the window.
-//! The process behind it does the work (worker.rs), also when no bar shows the item.
-
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::channel;
@@ -18,7 +14,6 @@ use crate::worker::Shared;
 const ITEM_PATH: &str = "/StatusNotifierItem";
 const MENU_PATH: &str = "/MenuBar";
 const WATCHER: &str = "org.kde.StatusNotifierWatcher";
-/// How often it looks for a bar that started again.
 const WATCH: Duration = Duration::from_secs(30);
 
 struct Inner {
@@ -26,13 +21,10 @@ struct Inner {
     revision: AtomicU32,
 }
 
-/// A StatusNotifierItem pixmap: width, height and ARGB32 bytes.
 type Pixmap = (i32, i32, Vec<u8>);
 
-/// A StatusNotifierItem tooltip: icon name, icon pixmaps, title and text.
 type ToolTip = (String, Vec<Pixmap>, String, String);
 
-/// ARGB32 in network byte order, as the StatusNotifierItem spec wants.
 fn pixmaps(waiting: bool) -> Vec<Pixmap> {
     crate::icon::tray(waiting)
         .into_iter()
@@ -120,7 +112,6 @@ fn prop(v: Value<'_>) -> OwnedValue {
     v.try_to_owned().expect("plain values copy")
 }
 
-/// GTK-style menus read `_` as an access key, so a real underscore is doubled.
 fn menu_label(s: &str) -> String {
     s.replace('_', "__")
 }
@@ -249,7 +240,6 @@ fn emit(conn: &Connection, path: &str, iface: &str, name: &str) {
     let _ = conn.emit_signal(None::<&str>, path, iface, name, &());
 }
 
-/// Tells the host that the icon, the title, the tooltip and the menu changed.
 fn announce(conn: &Connection, revision: u32) {
     for name in ["NewIcon", "NewTitle", "NewToolTip"] {
         emit(conn, ITEM_PATH, "org.kde.StatusNotifierItem", name);
@@ -257,7 +247,6 @@ fn announce(conn: &Connection, revision: u32) {
     let _ = conn.emit_signal(None::<&str>, MENU_PATH, "com.canonical.dbusmenu", "LayoutUpdated", &(revision, 0i32));
 }
 
-/// Registers with the watcher. Returns the watcher's owner, to register again when the bar restarts.
 fn register(conn: &Connection, name: &str) -> Option<String> {
     let owner = watcher_owner(conn)?;
     conn.call_method(Some(WATCHER), "/StatusNotifierWatcher", Some(WATCHER), "RegisterStatusNotifierItem", &(name,))

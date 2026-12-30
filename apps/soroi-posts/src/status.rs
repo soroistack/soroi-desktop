@@ -1,21 +1,15 @@
-//! What the tray process works on, in files of the runtime folder. The window shows it and can stop it.
-
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
-/// A page with the text filled in. It waits for the person's Enter.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Ready {
     pub item: String,
-    /// The brand's own Rove, and the account the text has to go out from.
     pub space: String,
     pub network: String,
     pub handle: String,
     pub tab: i64,
-    /// The page's address when the text was filled in.
     pub url: String,
-    /// The element that sends it.
     pub button: String,
 }
 
@@ -40,7 +34,6 @@ impl Ready {
         })
     }
 
-    /// Claude's tools hand it to the tray process.
     pub fn hand_over(&self) -> Result<(), String> {
         let path = dir().ok_or("No runtime folder.")?.join(READY);
         std::fs::write(path, self.to_json().to_string()).map_err(|e| e.to_string())
@@ -58,12 +51,9 @@ const READY: &str = "soroi-posts-ready.json";
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Status {
-    /// Why it cannot work now, or empty.
     pub problem: String,
-    /// The run it looks for threads in, and the Claude of that run.
     pub run: Option<String>,
     pub look: Option<i32>,
-    /// The item it fills in, the Claude that does it and the tab in Rove.
     pub item: Option<String>,
     pub fill: Option<i32>,
     pub tab: Option<i64>,
@@ -107,16 +97,13 @@ impl Status {
         }
     }
 
-    /// Ends the search. The tray process then reports the run as stopped.
     pub fn stop_look(&self) {
         stop(self.look);
     }
 }
 
-/// Ends a Claude and its tools.
 pub fn stop(claude: Option<i32>) {
     if let Some(pid) = claude.filter(|p| *p > 1) {
-        // SAFETY: plain kill(2) on the group that the tray process started for Claude.
         unsafe { libc::kill(-pid, libc::SIGTERM) };
     }
 }
@@ -125,8 +112,6 @@ fn asked_path() -> Option<PathBuf> {
     Some(dir()?.join("soroi-posts-asked"))
 }
 
-/// The person pressed Enter on this item on this computer. Another computer of theirs must not open it too,
-/// and a restart must not open pages by itself.
 pub fn ask(item: &str) {
     use std::io::Write;
     let file = asked_path().and_then(|p| std::fs::OpenOptions::new().create(true).append(true).open(p).ok());
@@ -144,7 +129,6 @@ fn wake_path() -> Option<PathBuf> {
     Some(dir()?.join("soroi-posts-wake"))
 }
 
-/// Tells the tray process to ask for work now, from any process of the app.
 pub fn wake() {
     if let Some(p) = wake_path() {
         let _ = std::fs::write(p, "");
@@ -155,7 +139,6 @@ pub fn woken() -> bool {
     wake_path().is_some_and(|p| std::fs::remove_file(p).is_ok())
 }
 
-/// Held by the one process that works. Dropping it lets another one start.
 pub struct Lock(#[allow(dead_code)] std::fs::File);
 
 pub fn lock() -> Option<Lock> {

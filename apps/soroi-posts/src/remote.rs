@@ -1,6 +1,3 @@
-//! The social API of Soroi Posts: `GET /api/social` and `POST /api/social/<action>`. Every request carries the
-//! desktop token (`po_…`, bound to one workspace) as `Authorization: Bearer`.
-
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -10,7 +7,6 @@ use crate::model::State;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ApiError {
-    /// The token is wrong, expired or revoked. The app asks the person to connect again.
     Unauthorized,
     Network(String),
     Server(String),
@@ -43,7 +39,6 @@ impl Api {
         Api { base: account.server.trim_end_matches('/').to_string(), token: account.token.clone(), agent }
     }
 
-    /// With the computer's name, the web app shows that this computer is ready to work.
     pub fn state(&self, computer: Option<&str>) -> Result<State, ApiError> {
         let mut req = self
             .agent
@@ -69,7 +64,6 @@ impl Api {
         self.post("finish-run", json!({ "runId": run, "summary": summary, "failed": failed }))
     }
 
-    /// The text did not get on the page, and nothing was sent.
     pub fn give_back(&self, item: &str, why: &str) -> Result<Value, ApiError> {
         self.post("return", json!({ "itemId": item, "error": why }))
     }

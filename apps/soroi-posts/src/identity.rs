@@ -1,6 +1,3 @@
-//! Who is signed in to a network. A brand reads and posts only from its own account, so this is checked in code and
-//! never left to Claude: before it reads a network, before it fills a text in, and again before the text goes out.
-
 use std::time::Duration;
 
 use serde_json::json;
@@ -10,8 +7,6 @@ use crate::rove::{Rove, tab_and_url};
 
 const TRIES: u32 = 16;
 
-/// A page of the network that nobody else can write on. It shows the account, or its address becomes the account's, and
-/// it asks for the login of a person who is not signed in.
 pub fn page(network: &str) -> Option<String> {
     #[cfg(debug_assertions)]
     if let Ok(test) = std::env::var("SOROI_POSTS_TEST_PAGE") {
@@ -21,7 +16,6 @@ pub fn page(network: &str) -> Option<String> {
         "x" => "https://x.com/settings/account",
         "reddit" => "https://www.reddit.com/user/me/",
         "hackernews" => "https://news.ycombinator.com/submit",
-        "linkedin" => "https://www.linkedin.com/in/me/",
         "bluesky" => "https://bsky.app/settings/account",
         "instagram" => "https://www.instagram.com/accounts/edit/",
         "facebook" => "https://www.facebook.com/me",
@@ -30,7 +24,6 @@ pub fn page(network: &str) -> Option<String> {
     Some(url.into())
 }
 
-/// `text` is the page as Rove gives it: the title, the address, an empty line and the page with the addresses of its links.
 fn is_account(network: &str, handle: &str, url: &str, text: &str) -> bool {
     let handle = handle.to_lowercase();
     let url = url.to_lowercase();
@@ -43,7 +36,6 @@ fn is_account(network: &str, handle: &str, url: &str, text: &str) -> bool {
         |mark: String| body.split_whitespace().any(|word| word.trim_matches(['[', ']', '(', ')', '"', ',']) == mark);
     match network {
         "reddit" => path == format!("user/{handle}"),
-        "linkedin" => path == format!("in/{handle}"),
         "facebook" => {
             path == handle || (path == "profile.php" && query.split('&').any(|part| part == format!("id={handle}")))
         }
@@ -55,7 +47,6 @@ fn is_account(network: &str, handle: &str, url: &str, text: &str) -> bool {
     }
 }
 
-/// Fails also when it cannot tell, so nothing ever goes out from an unknown account.
 pub fn check(rove: &mut Rove, network: &str, handle: &str) -> Result<(), String> {
     let wrong = || {
         let name = network_name(network);
@@ -70,9 +61,8 @@ pub fn check(rove: &mut Rove, network: &str, handle: &str) -> Result<(), String>
     let Some(tab) = tab_and_url(opened["text"].as_str().unwrap_or_default()).0 else { return Err(wrong()) };
     let mut found = false;
     for _ in 0..TRIES {
-        // On these three the address tells it, and the page may not have the name at all.
         let look = match network {
-            "reddit" | "linkedin" | "facebook" => json!({ "tab": tab }),
+            "reddit" | "facebook" => json!({ "tab": tab }),
             _ => json!({ "tab": tab, "find": handle, "urls": true }),
         };
         let shown = rove.call("snapshot", look).unwrap_or_default();
@@ -98,8 +88,6 @@ mod tests {
             ("reddit", "https://www.reddit.com/user/Acme/", "", true),
             ("reddit", "https://www.reddit.com/user/me/", "[e1 acme] -> /user/acme", false),
             ("reddit", "https://www.reddit.com/user/acme2/", "", false),
-            ("linkedin", "https://www.linkedin.com/in/acme/?trk=a", "", true),
-            ("linkedin", "https://www.linkedin.com/authwall?to=/in/acme", "", false),
             ("facebook", "https://www.facebook.com/acme", "", true),
             ("facebook", "https://www.facebook.com/kaarel.example", "[e1 Acme] -> /acme", false),
             ("facebook", "https://www.facebook.com/login/?next=/acme", "", false),
@@ -119,7 +107,7 @@ mod tests {
 
     #[test]
     fn has_a_page_for_each_network() {
-        for network in ["x", "reddit", "hackernews", "linkedin", "bluesky", "instagram", "facebook"] {
+        for network in ["x", "reddit", "hackernews", "bluesky", "instagram", "facebook"] {
             let url = page(network).unwrap();
             assert!(crate::mcp::site(&url).is_some(), "{url}");
         }

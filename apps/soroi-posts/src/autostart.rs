@@ -1,5 +1,3 @@
-//! Starts the tray at login. Linux: ~/.config/autostart/soroi-posts-tray.desktop.
-
 use eframe::egui::Ui;
 
 use crate::theme::Theme;

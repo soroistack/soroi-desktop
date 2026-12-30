@@ -1,7 +1,3 @@
-//! Sign-in through the browser. The app listens on a random port of 127.0.0.1 and opens
-//! `<server>/desktop`. There the person confirms, the web app makes a workspace-bound API token
-//! and sends the browser back to `http://127.0.0.1:<port>/callback` with it.
-
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
@@ -43,7 +39,6 @@ pub fn open_url(url: &str) {
     }
 }
 
-/// Starts the listener and opens the browser. Events arrive on `tx`.
 pub fn start(server: &str, ctx: egui::Context, tx: Sender<Event>) -> Result<Pending, String> {
     let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("Cannot listen for the browser: {e}"))?;
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
@@ -96,7 +91,6 @@ fn respond(stream: &mut TcpStream, status: &str, body: &str) {
     );
 }
 
-/// Handles one request. Returns an event only for a callback with the right state.
 fn handle(mut stream: TcpStream, state: &str, server: &str) -> Option<Event> {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
@@ -137,7 +131,6 @@ fn handle(mut stream: TcpStream, state: &str, server: &str) -> Option<Event> {
     }))
 }
 
-/// Decodes a URLSearchParams value: `+` is a space, `%XX` a byte.
 pub fn percent_decode(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());

@@ -1,5 +1,3 @@
-//! ~/.config/soroi-posts/settings: `theme=`, `server=`, `work=` and `login=`. The Soroi account lives in a file of its own.
-
 use std::path::PathBuf;
 
 use crate::account::DEFAULT_SERVER;
@@ -8,13 +6,9 @@ use crate::theme::Choice;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub theme: Choice,
-    /// Sends a report to Soroi Errors after a crash. Bug reports are always sent by hand.
     pub crash_reports: bool,
-    /// Whether this computer looks for threads and posts.
     pub work: bool,
-    /// The Claude Code login to use, like "claude-personal". Empty: the first one with Rove.
     pub login: String,
-    /// The Soroi Posts server that "Connect to Soroi" opens.
     pub server: String,
 }
 
@@ -40,7 +34,6 @@ impl Settings {
         Settings::parse(&text)
     }
 
-    /// Unknown keys are skipped, so settings files from other versions still load.
     fn parse(text: &str) -> Settings {
         let mut s = Settings::default();
         for line in text.lines() {

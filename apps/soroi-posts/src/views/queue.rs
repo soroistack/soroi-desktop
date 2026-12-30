@@ -1,5 +1,3 @@
-//! The queue: replies on their way out, then the ones that wait. One item is selected and shows its text.
-
 use eframe::egui::{CursorIcon, Frame, Id, Margin, Response, RichText, Sense, TextEdit, Ui, vec2};
 
 use super::{card, note, problem, wrapped};
@@ -35,7 +33,6 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     }
 }
 
-/// The brand, the network and the account that answers, then what happens now.
 fn place(ui: &mut Ui, t: &Theme, item: &Item, phase: Phase) {
     let detail = format!("{}  {}", network_name(&item.network), item.handle);
     let (now, color) = match phase {
@@ -128,7 +125,6 @@ fn buttons(ui: &mut Ui, t: &Theme, app: &mut App, item: &Item, phase: Phase) {
             app.enter(item);
         }
     }
-    // The text may have gone out: from the person's own click in Rove, or before something failed.
     if (matches!(phase, Phase::Ready | Phase::Unclear) || item.error.is_some())
         && parts::button(ui, t, "It was posted", Btn::Ghost, None, None).clicked()
     {

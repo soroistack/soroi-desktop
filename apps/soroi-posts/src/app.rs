@@ -1,5 +1,3 @@
-//! The window: the queue, what happened, and Settings. The tray process does the work (worker.rs).
-
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -33,19 +31,14 @@ pub enum Tab {
     Activity,
 }
 
-/// Where an item of the queue is, on this computer.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Phase {
     Waiting,
-    /// Approved, but not here or before a restart. Enter opens it.
     Paused,
-    /// Its page opens after the one before it is done.
     Next,
     Filling,
-    /// The text is on the page. Enter sends it.
     Ready,
     Posting,
-    /// It may have gone out. Only the person can tell.
     Unclear,
 }
 
@@ -54,16 +47,11 @@ pub struct App {
     pub bug: soroi_desktop_report::BugDialog,
     pub settings_open: bool,
     pub tab: Tab,
-    /// The selected item of the queue. None: the first one.
     pub open: Option<String>,
-    /// The selection moved with a key, so the list scrolls to it.
     pub scroll: bool,
-    /// The item whose text gets the keyboard once it shows.
     pub edit: Option<String>,
     asked: Vec<String>,
-    /// The run with its steps open. None: the newest one. Empty: no run.
     pub open_run: Option<String>,
-    /// Texts the person changed, by item. Kept in a file, so a closed window loses nothing.
     texts: HashMap<String, String>,
     pub state: Option<State>,
     pub status: Status,
@@ -84,17 +72,13 @@ pub struct App {
 }
 
 enum Change {
-    /// An action of the server and its body.
     Call(&'static str, Value),
-    /// Sends the text on the page.
     Post(Ready),
 }
 
-/// The account, and a change to make before the state is read.
 type Job = (Option<Account>, Option<Change>);
 type Reply = Result<State, String>;
 
-/// Runs the calls in order on one thread. Each change is followed by the new state.
 fn spawn(ctx: egui::Context) -> (Sender<Job>, Receiver<Reply>) {
     let (jobs, job_rx) = channel::<Job>();
     let (tx, replies) = channel();
@@ -193,7 +177,6 @@ impl App {
         state.queue().find(|i| Some(&i.id) == self.open.as_ref()).or(state.queue().next()).cloned()
     }
 
-    /// Selects the item `by` places further down, and stops at the ends.
     fn step(&mut self, by: isize) {
         let Some(selected) = self.selected() else { return };
         let ids: Vec<&String> = self.state.iter().flat_map(State::queue).map(|i| &i.id).collect();
@@ -203,7 +186,6 @@ impl App {
         self.scroll = true;
     }
 
-    /// The item under this one gets selected, because this one leaves the list.
     fn leave(&mut self, item: &str) {
         let ids: Vec<&String> = self.state.iter().flat_map(State::queue).map(|i| &i.id).collect();
         let at = ids.iter().position(|id| *id == item).unwrap_or(0);
@@ -228,7 +210,6 @@ impl App {
         }
     }
 
-    /// Enter: the first one opens the page and fills the text in, the second one sends it.
     pub fn enter(&mut self, item: &Item) {
         match self.phase(item) {
             Phase::Waiting => self.approve(item),
@@ -236,7 +217,6 @@ impl App {
             Phase::Ready => {
                 let Some(ready) = self.status.ready.take() else { return };
                 self.leave(&item.id);
-                // Shown at once, so a second press cannot send it again.
                 let shown = self.state.iter_mut().flat_map(|s| &mut s.outgoing).find(|i| i.id == item.id);
                 if let Some(shown) = shown {
                     shown.status = "posting".into();
@@ -281,19 +261,16 @@ impl App {
         if text.is_empty() {
             return;
         }
-        // The page changes above it, so it stays selected for the second Enter.
         self.open = Some(item.id.clone());
         self.send(Some(Change::Call("approve", json!({ "itemId": item.id, "text": text }))));
         self.ask(&item.id);
     }
 
-    /// "skip" or "mark-sent".
     pub fn decide(&mut self, action: &'static str, item: &str) {
         self.leave(item);
         self.send(Some(Change::Call(action, json!({ "itemId": item }))));
     }
 
-    /// Back to the text, also when it is on the page already.
     pub fn change_text(&mut self, item: &Item) {
         self.open = Some(item.id.clone());
         self.edit = Some(item.id.clone());
@@ -309,7 +286,6 @@ impl App {
         self.send(Some(Change::Call("look", json!({}))));
     }
 
-    /// "Look now" was clicked, and the run has not started yet.
     pub fn look_asked(&self) -> bool {
         self.status.problem.is_empty() && self.state.as_ref().is_some_and(|s| s.due(chrono::Local::now()).is_some())
     }
@@ -332,7 +308,6 @@ impl App {
         }
     }
 
-    /// Opens the thread, or the sent text, in the brand's own Rove.
     pub fn open_item(&self, item: &Item) {
         let url = item.sent_url.as_ref().unwrap_or(&item.url);
         if !self.demo && crate::mcp::site(url).is_some() {
@@ -340,7 +315,6 @@ impl App {
         }
     }
 
-    /// Opens the pages in the brand's own Rove where the person signs in to its accounts.
     pub fn sign_in(&self, brand: &Brand) {
         if !self.demo {
             let urls = brand.accounts.iter().filter_map(|(network, _)| identity::page(network)).collect();
@@ -349,13 +323,11 @@ impl App {
     }
 
     pub fn open_page(&self, url: &str) {
-        // The address comes from the server, and xdg-open also opens files and other apps.
         if !self.demo && (url.starts_with("https://") || url.starts_with("http://")) {
             signin::open_url(url);
         }
     }
 
-    /// The title and the detail of the work card.
     pub fn work_line(&self) -> (String, String) {
         let state = self.state.as_ref();
         let status = &self.status;
@@ -409,7 +381,6 @@ impl App {
                 Ok(_) => {}
                 Err(e) => {
                     self.error = Some(e);
-                    // A refused change may come from an old list.
                     self.next_refresh = self.next_refresh.min(Instant::now() + BUSY_REFRESH);
                 }
             }
@@ -425,7 +396,6 @@ impl App {
                         self.next_refresh = Instant::now();
                         worker::ensure();
                         crate::status::wake();
-                        // The daily run needs the tray after a restart too. Settings can turn it off.
                         if let Err(e) = crate::autostart::set(true) {
                             self.error = Some(format!("Cannot start the tray at login: {e}"));
                         }
@@ -441,11 +411,9 @@ impl App {
         if Instant::now() >= self.next_status {
             self.next_status = Instant::now() + STATUS_REFRESH;
             let status = Status::load();
-            // The text of an item that Claude gave up on comes from the server.
             if status.item != self.status.item {
                 self.next_refresh = Instant::now();
             }
-            // While a text goes out, the file still says that it waits for Enter.
             let posting = self.state.iter().flat_map(|s| &s.outgoing).any(|i| i.status == "posting");
             self.status = Status { ready: status.ready.clone().filter(|_| !posting), ..status };
             self.asked = crate::status::asked();
@@ -489,7 +457,6 @@ impl App {
 
     fn queue_keys(&mut self, ctx: &egui::Context) {
         let Some(item) = self.selected() else { return };
-        // Enter works once per press: a held key must not send the next one too.
         let hit = |modifiers: Modifiers, key: Key, held: bool| {
             ctx.input_mut(|i| {
                 let hit = i.events.iter().any(|e| {
@@ -504,7 +471,6 @@ impl App {
             ctx.memory_mut(|m| m.surrender_focus(text_id(&item.id)));
             return self.enter(&item);
         }
-        // A focused field or button takes the plain keys. Escape gives them back to the list.
         if let Some(focused) = ctx.memory(|m| m.focused()) {
             if ctx.input(|i| i.key_pressed(Key::Escape)) {
                 ctx.memory_mut(|m| m.surrender_focus(focused));
@@ -519,9 +485,7 @@ impl App {
         } else if plain(Key::Enter, false) {
             self.enter(&item);
         } else if self.phase(&item) == Phase::Posting {
-            // It is on its way, so there is nothing to change.
         } else if plain(Key::E, false) {
-            // The field must not get the letter.
             ctx.input_mut(|i| i.events.retain(|e| !matches!(e, Event::Text(_))));
             self.change_text(&item);
         } else if plain(Key::S, false) {
@@ -531,7 +495,6 @@ impl App {
         }
     }
 
-    /// One frame of the whole app. The window calls it, and so can an offscreen render.
     pub fn frame(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         let t = self.palette(&ctx).theme();
@@ -549,7 +512,6 @@ impl App {
     }
 }
 
-/// The shared visuals without outlines: fields, menus and buttons stand out by their fill.
 fn visuals(t: &Theme) -> egui::Visuals {
     let mut v = t.visuals();
     v.window_stroke = Stroke::NONE;

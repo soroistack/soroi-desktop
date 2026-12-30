@@ -1,5 +1,3 @@
-//! What the web app sends: the queue, the runs and when work is due.
-
 use chrono::{DateTime, Local, NaiveTime, Utc};
 use serde_json::Value;
 
@@ -7,19 +5,15 @@ use serde_json::Value;
 pub struct Item {
     pub id: String,
     pub brand: String,
-    /// The name of the brand's own Rove.
     pub space: String,
     pub network: String,
-    /// The brand's account on this network. The text goes out from no other one.
     pub handle: String,
     pub url: String,
     pub title: String,
     pub why: String,
     pub draft: String,
-    /// The text the person approved.
     pub text: Option<String>,
     pub status: String,
-    /// The click on send started long ago and never ended.
     pub stopped: bool,
     pub error: Option<String>,
     pub sent_url: Option<String>,
@@ -27,7 +21,6 @@ pub struct Item {
 }
 
 impl Item {
-    /// It failed or stopped, and maybe it went out. Only the person can tell.
     pub fn unclear(&self) -> bool {
         self.status == "failed" || self.stopped
     }
@@ -44,7 +37,6 @@ pub struct Run {
     pub id: String,
     pub brand: String,
     pub started_at: DateTime<Utc>,
-    /// "running", "done", "failed" or "stopped".
     pub state: String,
     pub summary: String,
     pub items: u64,
@@ -55,10 +47,8 @@ pub struct Run {
 pub struct Brand {
     pub id: String,
     pub name: String,
-    /// The name of its own Rove, with its own logins.
     pub space: String,
     pub brief: String,
-    /// Network and name of each of its accounts.
     pub accounts: Vec<(String, String)>,
     pub looked_at: Option<DateTime<Utc>>,
 }
@@ -75,7 +65,6 @@ impl Brand {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct State {
-    /// The web app's address.
     pub url: String,
     pub brands: Vec<Brand>,
     pub daily_at: Option<String>,
@@ -91,7 +80,6 @@ pub fn network_name(key: &str) -> &str {
         "x" => "X",
         "reddit" => "Reddit",
         "hackernews" => "Hacker News",
-        "linkedin" => "LinkedIn",
         "bluesky" => "Bluesky",
         "instagram" => "Instagram",
         "facebook" => "Facebook",
@@ -172,7 +160,6 @@ impl State {
         self.runs.first().filter(|r| r.state == "running")
     }
 
-    /// The next brand to look for threads for. Each brand gets one run after "Look now" and after the daily time.
     pub fn due(&self, now: DateTime<Local>) -> Option<&Brand> {
         let daily = self
             .daily_at
@@ -186,7 +173,6 @@ impl State {
         brands.next().filter(|_| self.running().is_none())
     }
 
-    /// What the person must do on the web before a run makes sense.
     pub fn missing(&self) -> Option<&'static str> {
         if self.brands.is_empty() {
             Some("Add a brand on the web first")
@@ -197,7 +183,6 @@ impl State {
         }
     }
 
-    /// The queue from top to bottom: what is on its way out, then what waits.
     pub fn queue(&self) -> impl Iterator<Item = &Item> {
         self.outgoing.iter().chain(&self.waiting)
     }

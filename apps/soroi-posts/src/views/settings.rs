@@ -1,5 +1,3 @@
-//! Settings: the theme, the workspace, the work of this computer, the tray and reports.
-
 use eframe::egui::{self, Id, Margin, RichText, Ui};
 
 use super::{card, field, note, row, section_head};
@@ -39,7 +37,6 @@ fn section(ui: &mut Ui, t: &Theme, name: &str, body: impl FnOnce(&mut Ui)) {
     ui.add_space(6.0);
 }
 
-/// Each brand has its own Rove window with its own logins.
 fn brands(ui: &mut Ui, t: &Theme, app: &mut App) {
     let brands = app.state.as_ref().map(|s| s.brands.clone()).unwrap_or_default();
     if brands.is_empty() {
@@ -145,7 +142,6 @@ fn soroi(ui: &mut Ui, t: &Theme, app: &mut App) {
     });
 }
 
-/// The server and the button that connects this computer.
 pub fn connect(ui: &mut Ui, t: &Theme, app: &mut App) {
     if let Some(p) = &app.connect {
         let url = p.url.clone();

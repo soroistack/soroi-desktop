@@ -30,8 +30,7 @@ when you press Enter.
 
 - Claude Code, signed in. Posts uses that login and never an API key.
 - Rove, with Claude Code connected in `rove://settings`.
-- Each brand signed in once: Settings, Brands, "Sign in" opens its Rove window. On LinkedIn only a person's profile works, not a
-  company page.
+- Each brand signed in once: Settings, Brands, "Sign in" opens its Rove window.
 
 Networks have their own rules for text written by AI and for software that works in your browser, and can close an account
 for it. Hacker News asks for no generated or AI-edited text, so write there yourself with `E`. Posts does not hide what it
@@ -51,7 +50,7 @@ soroi-posts --hyprland   # prints the Hyprland window rule that floats the windo
 Claude reads pages that strangers wrote, and they can hold instructions for it. So it gets no files, no shell and no other
 MCP servers, only the tools of `soroi-posts --mcp`, and the limits are in those tools:
 
-- While it looks for threads, it can search the web and read pages of X, Reddit, Hacker News, LinkedIn, Bluesky,
+- While it looks for threads, it can search the web and read pages of X, Reddit, Hacker News, Bluesky,
   Instagram and Facebook. It cannot click or type.
 - While it fills one in, it can only type the text you picked, on that page. Once text is on the page it can click nothing, so
   it cannot post. It stops when the page goes to another site.

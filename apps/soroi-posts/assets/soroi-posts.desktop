@@ -7,7 +7,7 @@ Exec=soroi-posts
 Icon=soroi-posts
 Terminal=false
 Categories=Network;Office;
-Keywords=posts;social;reply;comment;post;reddit;bluesky;linkedin;instagram;facebook;claude;soroi;
+Keywords=posts;social;reply;comment;post;reddit;bluesky;instagram;facebook;claude;soroi;
 StartupWMClass=soroi-posts
 Actions=Tray;
 

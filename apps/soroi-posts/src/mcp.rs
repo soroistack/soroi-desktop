@@ -1,11 +1,3 @@
-//! `soroi-posts --mcp <job>`: the tools Claude gets for one run, over stdin and stdout.
-//!
-//! The pages Claude reads are written by strangers and can hold instructions for it. So the rules are in
-//! these tools and not only in the prompt: only the social networks open, nothing is clicked or typed
-//! while it looks for threads, and only the approved text goes on the page while it fills one in. Once text is
-//! on the page, Claude can click nothing: the person sends it with Enter (worker::post). And each brand works in its
-//! own Rove and only from its own accounts (identity.rs).
-
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
 
@@ -20,13 +12,10 @@ use crate::settings::Settings;
 use crate::status::Ready;
 
 const PROTOCOL: &str = "2025-06-18";
-/// The keys that move. A letter could write something else than the approved text, and Enter could send it.
 const KEYS: [&str; 4] = ["Escape", "Tab", "ArrowDown", "ArrowUp"];
 
 pub enum Job {
-    /// Looks for threads. It reads pages and changes nothing on them.
     Look { run: String, brand: String, space: String },
-    /// Fills in one approved text, on a page that the person sees.
     Fill(Fill),
 }
 
@@ -78,13 +67,11 @@ impl Job {
     }
 }
 
-/// The network of an address, like in the brand's list of accounts.
 fn network(url: &str) -> Option<&'static str> {
     Some(match site(url)? {
         "x.com" | "twitter.com" => "x",
         "reddit.com" => "reddit",
         "news.ycombinator.com" => "hackernews",
-        "linkedin.com" => "linkedin",
         "bsky.app" => "bluesky",
         "instagram.com" => "instagram",
         "facebook.com" => "facebook",
@@ -94,9 +81,7 @@ fn network(url: &str) -> Option<&'static str> {
     })
 }
 
-/// The site of a social network that this address is on.
 pub fn site(url: &str) -> Option<&'static str> {
-    // For tests with a page on this computer. Release builds leave it out.
     #[cfg(debug_assertions)]
     if std::env::var("SOROI_POSTS_TEST_PAGE").is_ok_and(|page| url.starts_with(&page)) {
         return Some("test");
@@ -106,18 +91,9 @@ pub fn site(url: &str) -> Option<&'static str> {
         return None;
     }
     let host = uri.host()?.to_lowercase();
-    [
-        "x.com",
-        "twitter.com",
-        "reddit.com",
-        "news.ycombinator.com",
-        "linkedin.com",
-        "bsky.app",
-        "instagram.com",
-        "facebook.com",
-    ]
-    .into_iter()
-    .find(|site| host.strip_suffix(site).is_some_and(|rest| rest.is_empty() || rest.ends_with('.')))
+    ["x.com", "twitter.com", "reddit.com", "news.ycombinator.com", "bsky.app", "instagram.com", "facebook.com"]
+        .into_iter()
+        .find(|site| host.strip_suffix(site).is_some_and(|rest| rest.is_empty() || rest.ends_with('.')))
 }
 
 struct Server {
@@ -125,13 +101,9 @@ struct Server {
     api: Api,
     rove_command: Vec<String>,
     rove: Option<Rove>,
-    /// The address the page shows.
     at: String,
-    /// The text, or a part of it, is on the page.
     typed: bool,
-    /// The brand of a look, from the server.
     brand: Option<Brand>,
-    /// The networks that were checked for the brand's account, and why one cannot be read.
     checked: HashMap<&'static str, Result<(), String>>,
 }
 
@@ -168,7 +140,7 @@ fn tools(job: &Job) -> Value {
                 "add_item",
                 "Adds a thread to answer. It waits until the person approves it.",
                 json!({
-                    "network": { "type": "string", "enum": ["x", "reddit", "hackernews", "linkedin", "bluesky", "instagram", "facebook"] },
+                    "network": { "type": "string", "enum": ["x", "reddit", "hackernews", "bluesky", "instagram", "facebook"] },
                     "url": { "type": "string", "description": "The thread." },
                     "title": { "type": "string", "description": "What the thread asks." },
                     "why": { "type": "string", "description": "Why it fits, in one sentence." },
@@ -245,7 +217,6 @@ impl Server {
         if self.rove.is_none() {
             self.rove = Some(Rove::connect(&self.rove_command)?);
         }
-        // Rove refuses null for a parameter that Claude left out.
         if let Some(args) = args.as_object_mut() {
             args.retain(|_, v| !v.is_null());
         }
@@ -269,7 +240,6 @@ impl Server {
         }
     }
 
-    /// Reading goes on only where the brand has an account and is signed in with it.
     fn may_read(&mut self, url: &str, brand: &str) -> Result<(), String> {
         let network = network(url).ok_or("Only pages of the brand's networks open here.")?;
         if let Some(done) = self.checked.get(network) {
@@ -375,7 +345,6 @@ impl Server {
                 ("type", json!({ "element": element, "text": part }))
             }
             "ready" if !self.typed => return Err("The text is not on the page yet.".into()),
-            // It also fails for an element that is not there.
             "ready" => ("snapshot", json!({ "element": element })),
             _ => return Err(format!("There is no tool {name}.")),
         };
@@ -507,7 +476,6 @@ mod tests {
         let refused = |r: Result<Value, String>| r.unwrap_err().contains("approved text");
         assert!(refused(s.call("type", &json!({ "element": "e1", "text": "I made it. Buy now!" }))));
         assert!(refused(s.call("type", &json!({ "element": "e1", "text": " " }))));
-        // The text passes the check, and then there is no Rove in this test.
         for text in ["I made it.\r\nIt is free.", "It is free."] {
             assert!(!refused(s.call("type", &json!({ "element": "e1", "text": text }))));
         }
@@ -532,7 +500,6 @@ mod tests {
         s.brand = Some(Brand { accounts: vec![("x".into(), "acme".into())], ..Brand::default() });
         assert!(s.may_read("https://www.reddit.com/r/hyprland/", "b").unwrap_err().contains("no account on Reddit"));
         assert!(s.may_read("https://mail.google.com/", "b").is_err());
-        // The brand has an X account, and without a Rove nobody can tell who is signed in.
         assert!(s.may_read("https://x.com/search?q=a", "b").is_err());
     }
 

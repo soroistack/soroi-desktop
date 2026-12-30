@@ -1,6 +1,3 @@
-//! A client of `rove mcp`. Claude never talks to Rove itself: the tools in mcp.rs decide which pages
-//! open and which text is typed. The click that sends a text is not one of them: the app does it on Enter.
-
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::time::Duration;
@@ -64,7 +61,6 @@ impl Rove {
         }
     }
 
-    /// Calls a tool. The answer is its first content block.
     pub fn call(&mut self, tool: &str, args: Value) -> Result<Value, String> {
         let result = self.request("tools/call", json!({ "name": tool, "arguments": args }))?;
         let content = result["content"][0].clone();
@@ -75,9 +71,7 @@ impl Rove {
     }
 }
 
-/// The brand's own Rove. It shares no logins with the Rove the person uses, so a personal account is never in reach.
 pub fn of_brand(command: &[String], space: &str) -> Result<Vec<String>, String> {
-    // The name comes from the server and becomes a folder.
     let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
     if command.is_empty() || !(1..=40).contains(&space.len()) || !space.bytes().all(plain) {
         return Err("This brand has no window in Rove.".into());
@@ -85,7 +79,6 @@ pub fn of_brand(command: &[String], space: &str) -> Result<Vec<String>, String> 
     Ok(command.iter().cloned().chain([format!("{SPACE}{space}")]).collect())
 }
 
-/// Opens a page in front of the person, only in the window of a brand.
 pub fn start(command: &[String], url: &str) -> Result<(), String> {
     let program = command.first().ok_or("No Rove command.")?;
     let space = command.iter().find(|arg| arg.starts_with(SPACE)).ok_or("This brand has no window in Rove.")?;
@@ -100,7 +93,6 @@ pub fn start(command: &[String], url: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Opens the window of a brand when it is closed. True: it was closed.
 pub fn wake(command: &[String]) -> Result<bool, String> {
     let is_open = || Rove::connect(command)?.call("tabs", json!({})).map(|_| ());
     if is_open().is_ok() {
@@ -116,7 +108,6 @@ pub fn wake(command: &[String]) -> Result<bool, String> {
     Err("Rove did not open the window of this brand. Update Rove, and check rove://settings.".into())
 }
 
-/// Closes the window that `wake` opened, when nothing else was opened in it.
 pub fn sleep(command: &[String]) {
     let Ok(mut rove) = Rove::connect(command) else { return };
     if let Ok([(tab, url)]) = tabs(&mut rove).as_deref()
@@ -126,7 +117,6 @@ pub fn sleep(command: &[String]) {
     }
 }
 
-/// Opens a page in front of the person and gives its tab. Rove's own tools open tabs only in the background.
 pub fn show(command: &[String], url: &str) -> Result<i64, String> {
     let mut rove = Rove::connect(command)?;
     let before = tabs(&mut rove)?;
@@ -142,27 +132,22 @@ pub fn show(command: &[String], url: &str) -> Result<i64, String> {
     Err("Rove did not open the page.".into())
 }
 
-/// Closes a tab that this app opened.
 pub fn close(command: &[String], tab: i64) {
     if let Ok(mut rove) = Rove::connect(command) {
         let _ = rove.call("close_tab", json!({ "tab": tab }));
     }
 }
 
-/// Id and address of each open web page.
 fn tabs(rove: &mut Rove) -> Result<Vec<(i64, String)>, String> {
     let list = rove.call("tabs", json!({}))?;
     Ok(list["text"].as_str().unwrap_or_default().lines().filter_map(tab_line).collect())
 }
 
-/// A line of Rove's list: "7 (current) (on the screen): Title | https://…".
 fn tab_line(line: &str) -> Option<(i64, String)> {
     let id = line.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()?;
     Some((id, line.rsplit_once(" | ")?.1.to_string()))
 }
 
-/// The tab and the address of a page that Rove read: "Tab 7: Title", then "URL: https://…". After a click there is
-/// a line about the click before them.
 pub fn tab_and_url(page: &str) -> (Option<i64>, Option<&str>) {
     let tab = |line: &str| line.strip_prefix("Tab ")?.split(':').next()?.parse().ok();
     let found = page.lines().zip(page.lines().skip(1)).find_map(|(a, b)| Some((tab(a)?, b.strip_prefix("URL: ")?)));

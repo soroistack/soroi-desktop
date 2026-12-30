@@ -1,5 +1,3 @@
-//! What Claude did: the latest runs with their steps, and the texts that were sent or skipped.
-
 use chrono::{DateTime, Local, Utc};
 use eframe::egui::{CursorIcon, Id, Margin, Sense, Ui, vec2};
 

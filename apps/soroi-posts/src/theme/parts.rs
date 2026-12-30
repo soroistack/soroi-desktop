@@ -1,5 +1,3 @@
-//! Small painted parts the views share. No icon font.
-
 use eframe::egui::{
     Align2, Color32, CornerRadius, CursorIcon, Painter, Pos2, Rect, Response, Sense, Shape, Stroke, Ui, Vec2, pos2,
     text::{LayoutJob, TextFormat, TextWrapping},
@@ -16,7 +14,6 @@ pub fn text_size(p: &Painter, s: &str, w: W, size: f32) -> Vec2 {
     p.layout_no_wrap(s.to_string(), font(w, size), Color32::PLACEHOLDER).size()
 }
 
-/// One line of text from its left center, cut with an ellipsis at `width`. Returns its rect.
 #[allow(clippy::too_many_arguments)]
 pub fn line(p: &Painter, left_center: Pos2, s: &str, w: W, size: f32, c: Color32, width: f32) -> Rect {
     let mut job =
@@ -36,7 +33,6 @@ pub enum Icon {
     Back,
 }
 
-/// Paints an icon in a 16 px box scaled to `size`.
 pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
     let k = size / 16.0;
     let pt = |x: f32, y: f32| center + vec2((x - 8.0) * k, (y - 8.0) * k);
@@ -64,7 +60,6 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
     }
 }
 
-/// A key hint for this platform: macOS says Cmd for Ctrl.
 pub fn key_hint(linux: &str) -> String {
     if cfg!(target_os = "macos") { linux.replace("Ctrl", "Cmd") } else { linux.to_string() }
 }
@@ -72,18 +67,15 @@ pub fn key_hint(linux: &str) -> String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Btn {
     Primary,
-    /// Love text on a love tint: a stop that does not shout.
     Danger,
     Secondary,
     Ghost,
 }
 
-/// Button with an optional icon before and a kbd hint after the text.
 pub fn button(ui: &mut Ui, t: &Theme, label: &str, kind: Btn, ic: Option<Icon>, hint: Option<&str>) -> Response {
     sized_button(ui, t, label, kind, ic, hint, 0.0)
 }
 
-/// `button` with a minimum height, for the big Start and Stop.
 pub fn sized_button(
     ui: &mut Ui,
     t: &Theme,
@@ -125,7 +117,6 @@ pub fn sized_button(
     resp
 }
 
-/// Square icon button with a hover fill.
 pub fn icon_button(ui: &mut Ui, t: &Theme, ic: Icon) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(29.0, 29.0), Sense::click());
     let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
@@ -136,7 +127,6 @@ pub fn icon_button(ui: &mut Ui, t: &Theme, ic: Icon) -> Response {
     resp
 }
 
-/// An on and off switch. Returns true when clicked.
 pub fn switch(ui: &mut Ui, t: &Theme, on: bool) -> bool {
     let (rect, resp) = ui.allocate_exact_size(vec2(30.0, 18.0), Sense::click());
     let resp = resp.on_hover_cursor(CursorIcon::PointingHand);

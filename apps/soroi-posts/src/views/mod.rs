@@ -16,7 +16,6 @@ pub const PAD: i8 = 16;
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     egui::CentralPanel::default().frame(Frame::NONE.fill(t.base).inner_margin(Margin::same(PAD))).show(ui, |ui| {
         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-        // The fade at a scroll edge paints gray on light themes.
         ui.spacing_mut().scroll.fade.strength = 0.0;
         header(ui, t, app);
         ui.add_space(6.0);
@@ -42,7 +41,6 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     });
 }
 
-/// Logo, name and workspace. Settings opens from the gear and closes from the arrow.
 fn header(ui: &mut Ui, t: &Theme, app: &mut App) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
     let p = ui.painter().clone();
@@ -76,7 +74,6 @@ fn header(ui: &mut Ui, t: &Theme, app: &mut App) {
     }
 }
 
-/// What this computer does now, with the button to start or stop it.
 fn work(ui: &mut Ui, t: &Theme, app: &mut App) {
     let looks = app.status.look.is_some();
     let (title, detail) = app.work_line();
@@ -143,12 +140,10 @@ fn connect(ui: &mut Ui, t: &Theme, app: &mut App) {
     settings::connect(ui, t, app);
 }
 
-/// Text that wraps at the width of the window.
 pub fn wrapped(ui: &mut Ui, text: &str, w: W, size: f32, color: egui::Color32) {
     ui.add(Label::new(RichText::new(text).font(font(w, size)).color(color)).wrap());
 }
 
-/// A problem in love on a tinted fill.
 pub fn problem(ui: &mut Ui, t: &Theme, text: &str) {
     Frame::NONE.fill(Theme::tint(t.love, 0.12)).corner_radius(8).inner_margin(Margin::symmetric(12, 9)).show(
         ui,
@@ -165,7 +160,6 @@ pub fn card(t: &Theme) -> Frame {
     Frame::NONE.fill(t.surface).corner_radius(12).inner_margin(Margin::same(14))
 }
 
-/// A section name, with an optional value in mono at the right.
 pub fn section_head(ui: &mut Ui, t: &Theme, name: &str, value: Option<&str>) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
     let p = ui.painter();
@@ -175,7 +169,6 @@ pub fn section_head(ui: &mut Ui, t: &Theme, name: &str, value: Option<&str>) {
     }
 }
 
-/// A text field that shows focus with a brighter fill. `focus` asks for the keyboard focus once.
 pub fn field(ui: &mut Ui, t: &Theme, id: Id, text: &mut String, hint: &str, focus: &mut bool) -> Response {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::hover());
     let focused = ui.memory(|m| m.has_focus(id));
@@ -198,7 +191,6 @@ pub fn field(ui: &mut Ui, t: &Theme, id: Id, text: &mut String, hint: &str, focu
     resp
 }
 
-/// A settings row: a label with a note under it, and a control at the right.
 pub fn row(ui: &mut Ui, t: &Theme, label: &str, note: &str, control: impl FnOnce(&mut Ui)) {
     let w = ui.available_width();
     let h = if note.is_empty() { 34.0 } else { 46.0 };
@@ -215,7 +207,6 @@ pub fn row(ui: &mut Ui, t: &Theme, label: &str, note: &str, control: impl FnOnce
     });
 }
 
-/// Muted text that wraps.
 pub fn note(ui: &mut Ui, t: &Theme, text: &str) {
     ui.add(Label::new(RichText::new(text).font(font(W::Regular, 12.5)).color(t.subtle)).wrap());
 }

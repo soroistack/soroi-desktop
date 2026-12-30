@@ -275,7 +275,6 @@ pub fn started() -> u64 {
     app().started.duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
 }
 
-/// The name of a second Rove. Its window and its new tab show it.
 pub fn space() -> Option<&'static str> {
     match &app().start.run {
         Run::Space(name) => Some(name),

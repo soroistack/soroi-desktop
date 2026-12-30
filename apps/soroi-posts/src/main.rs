@@ -58,7 +58,6 @@ fn bad_usage(e: impl std::fmt::Display) -> ! {
     std::process::exit(2);
 }
 
-/// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "";
 
 fn main() {
@@ -105,7 +104,6 @@ fn main() {
         .with_app_id("soroi-posts")
         .with_inner_size([460.0, 720.0])
         .with_min_inner_size([380.0, 440.0]);
-    // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(p) = icon::app() {
         viewport = viewport.with_icon(egui::IconData { rgba: p.rgba, width: p.width, height: p.height });
     }

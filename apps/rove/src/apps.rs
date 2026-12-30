@@ -24,7 +24,6 @@ struct Apps {
 
 static APPS: Mutex<Apps> = Mutex::new(Apps { path: PathBuf::new(), all: Vec::new() });
 
-/// Each Rove that runs uses the same file, so an app that is cut off in one of them is cut off in all of them.
 fn apps() -> MutexGuard<'static, Apps> {
     let mut apps = APPS.lock().unwrap_or_else(|e| e.into_inner());
     apps.all = read(&apps.path);
@@ -35,7 +34,6 @@ impl Apps {
     fn save(&self) {
         let all: Vec<Value> =
             self.all.iter().map(|a| json!({ "key": a.key, "name": a.name, "connected": a.connected })).collect();
-        // Another Rove can read it at the same moment, so it is never half written.
         let draft = self.path.with_extension(std::process::id().to_string());
         let saved = settings::save_secret(&draft, &json!(all).to_string());
         if let Err(e) = saved.and_then(|()| std::fs::rename(&draft, &self.path)) {

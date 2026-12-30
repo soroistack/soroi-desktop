@@ -1,15 +1,9 @@
-//! What the tray menu shows.
-
 use crate::worker::Shared;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Item {
-    /// A line of text, not clickable.
     Info(String),
-    Action {
-        id: &'static str,
-        label: String,
-    },
+    Action { id: &'static str, label: String },
     Separator,
 }
 
