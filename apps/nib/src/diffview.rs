@@ -416,12 +416,16 @@ impl DiffView {
         match &self.what {
             What::Work(None) => "Changes".into(),
             What::Work(Some(b)) => format!("Changes since {b}"),
-            What::Commits(a, b) if a == EMPTY || a.strip_suffix('^') == Some(b) => short(b).into(),
+            What::Commits(a, b) if one_commit(a, b) => short(b).into(),
             What::Commits(a, b) => format!("{}..{}", short(a), short(b)),
             What::History(None, _) => "History".into(),
             What::History(Some(p), _) => format!("History of {}", p.file_name().unwrap_or_default().to_string_lossy()),
         }
     }
+}
+
+fn one_commit(a: &str, b: &str) -> bool {
+    a == EMPTY || a.strip_suffix('^') == Some(b)
 }
 
 fn short(rev: &str) -> &str {
@@ -510,8 +514,9 @@ impl Editor {
         self.load_why();
         self.load_review(&root);
         let history = matches!(what, What::History(..));
+        let hash = |rev: &str| git::text(&root, &["rev-parse", rev]).ok().map(|s| s.trim().to_string());
         let tip = match &what {
-            What::Commits(_, b) => git::text(&root, &["rev-parse", b]).ok().map(|s| s.trim().into()),
+            What::Commits(a, b) => hash(b).filter(|t| one_commit(a, b) || hash("HEAD").as_ref() != Some(t)),
             _ => None,
         };
         let empty = |ed: &mut Editor| ed.add_buffer(|id| Buffer::new(id, Role::Scratch, "", ""));
@@ -776,7 +781,7 @@ impl Editor {
         // An empty name is the index.
         let (old, new) = match (&what, commit) {
             (_, Some(h)) => (Some(format!("{h}^")), Some(h)),
-            (What::Commits(a, b), _) => (Some(a.clone()), Some(b.clone())),
+            (What::Commits(a, b), _) => (Some(a.clone()), d.tip.as_ref().map(|_| b.clone())),
             (What::Work(None), _) if f.staged => (Some("HEAD".into()), Some(String::new())),
             (What::Work(b), _) => (Some(b.clone().unwrap_or_default()), None),
             _ => (None, None),
@@ -785,19 +790,17 @@ impl Editor {
         let fresh = matches!(f.status, 'A' | '?');
         let old_text = old.as_ref().filter(|_| !fresh).and_then(|r| git::show(&before, r)).unwrap_or_default();
         let left = self.side_buffer(&full, old.as_deref().unwrap_or(""), &old_text);
-        let right = match &new {
-            Some(r) => {
-                let text = if gone { String::new() } else { git::show(&full, r).unwrap_or_default() };
-                self.side_buffer(&full, r, &text)
-            }
-            None if gone || !full.is_file() => self.side_buffer(&full, "", ""),
-            None => match self.load(&full) {
-                Some(id) => {
-                    self.lsp_open(id);
-                    id
-                }
-                None => return,
-            },
+        let new_text = new.as_ref().filter(|_| !gone).and_then(|r| git::show(&full, r));
+        let current = match &new {
+            Some(_) => new_text.is_some() && new_text == std::fs::read_to_string(&full).ok(),
+            None => !gone && full.is_file(),
+        };
+        let right = if current {
+            let Some(id) = self.load(&full) else { return };
+            self.lsp_open(id);
+            id
+        } else {
+            self.side_buffer(&full, new.as_deref().unwrap_or(""), &new_text.unwrap_or_default())
         };
         for (w, b) in wins.into_iter().zip([left, right]) {
             let Some(x) = self.wins.get_mut(&w) else { continue };
@@ -1639,6 +1642,43 @@ mod tests {
         assert_eq!(sides(&mut ed, "<C-l><C-l><C-h>"), [Some(0), Some(0), None]);
         ed.step_file(true);
         assert_eq!(sides(&mut ed, "<C-l><C-l><C-h><C-h>"), [Some(0), Some(1), Some(0), None]);
+    }
+
+    #[test]
+    fn the_new_side_can_be_edited_when_it_is_the_current_file() {
+        let root = std::env::temp_dir().join(format!("nib-edit-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let git = |args: &str| {
+            let who = ["-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false"];
+            git::run(&root, &who.into_iter().chain(args.split(' ')).collect::<Vec<_>>()).unwrap();
+        };
+        let write = |text: &str| std::fs::write(root.join("a"), text).unwrap();
+        git("init -q");
+        for text in ["one\n", "two\n", "three\n"] {
+            write(text);
+            git("add a");
+            git("commit -qm x");
+        }
+        let (to, _rx) = std::sync::mpsc::channel();
+        let tx = crate::editor::Tx { to, window: Default::default() };
+        let mut ed = Editor::new((120, 20), Default::default(), root.clone(), tx);
+        let new_side = |ed: &mut Editor, what: What, staged: bool| {
+            let files = name_status("M\0a\0", staged);
+            ed.diff_tab(root.clone(), what, files, vec![], None, 0);
+            let b = &ed.bufs[&ed.wins[&ed.diff().unwrap().wins[1]].buf];
+            (b.text.text().trim().to_string(), !b.readonly)
+        };
+        let commits = |a: &str, b: &str| What::Commits(a.into(), b.into());
+        assert_eq!(new_side(&mut ed, commits("HEAD~2", "HEAD"), false), ("three".into(), true));
+        assert_eq!(new_side(&mut ed, commits("HEAD~2", "HEAD~1"), false), ("two".into(), false));
+        assert_eq!(new_side(&mut ed, commits("HEAD^", "HEAD"), false), ("three".into(), true));
+        write("four\n");
+        git("add a");
+        ed.check_disk();
+        assert_eq!(new_side(&mut ed, What::Work(None), true), ("four".into(), true));
+        assert_eq!(new_side(&mut ed, commits("HEAD^", "HEAD"), false), ("three".into(), false));
+        assert_eq!(new_side(&mut ed, commits("HEAD~2", "HEAD"), false), ("four".into(), true));
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

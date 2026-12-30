@@ -6,7 +6,8 @@ side, comment on lines, and paste the comments back to the agent.
 ![Nib with the changes of a project side by side and a comment for the agent](docs/editor.png)
 
 - **Review**: `Space g v` opens every change of the project side by side. Mark a file as reviewed and Nib goes to
-  the next one. When the agent changes a file again, its mark goes away and the diff updates by itself.
+  the next one. When the agent changes a file again, its mark goes away and the diff updates by itself. The new
+  side is the file itself, so you can edit it right there.
 - **Comments**: `Space a` writes a comment on a line or a selection. `Space y` copies them all as one message for
   the agent, with the file, the line and the code.
 - **Nothing to memorize**: Space shows what comes next, and `:` finds every command by its name. Vim commands
