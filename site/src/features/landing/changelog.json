@@ -1901,6 +1901,16 @@
   ],
   "nib": [
     {
+      "version": "0.2.7",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Stage and unstage a whole folder with s in the Nib diff"
+        }
+      ]
+    },
+    {
       "version": "0.2.6",
       "date": "2026-12-30",
       "changes": [
