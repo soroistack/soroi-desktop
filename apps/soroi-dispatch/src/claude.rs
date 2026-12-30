@@ -529,6 +529,14 @@ impl Run {
         }))
     }
 
+    pub fn reconnect_mcp(&self, server: &str) -> bool {
+        self.write(json!({
+            "type": "control_request",
+            "request_id": format!("dispatch-mcp-{}", new_uuid()),
+            "request": { "subtype": "mcp_reconnect", "serverName": server },
+        }))
+    }
+
     pub fn answer(&self, ask: &Ask, a: Answer) -> bool {
         let response = match a {
             Answer::Allow => json!({ "behavior": "allow", "updatedInput": ask.input }),

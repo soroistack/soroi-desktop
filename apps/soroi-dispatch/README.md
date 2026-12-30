@@ -247,9 +247,10 @@ default login in the start folder, from a task that task's login and folder. `Ta
 | `a`      | Add a server to the login: a name, then a URL (`linear https://mcp.linear.app/mcp`) or a command (`files npx -y @scope/server`) |
 
 Dispatch asks a `claude -p` process with no prompt, so the list uses none of your limit. Changes go
-to Claude Code's own config, so the terminal sees them too. New turns use them; a running turn keeps
-the servers it started with. When a turn starts with a server that needs sign-in or failed, the task
-header says so.
+to Claude Code's own config, so the terminal sees them too. After a sign-in, Dispatch reconnects the
+server in every open chat of that login, so the chat can use it at once. Other changes work from the next
+Claude Code process on; a running one keeps the servers it started with. When a turn starts with a
+server that needs sign-in or failed, the task header says so.
 
 ## Settings
 

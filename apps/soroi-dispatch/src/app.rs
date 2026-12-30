@@ -1184,8 +1184,16 @@ impl App {
         }
         let restart = m.take_restart();
         let message = m.take_message();
+        let signed_in = m.take_signed_in();
         let done = self.mcp_form.is_none() && !m.any_signing_in();
         let (name, folder) = (m.account.clone(), m.folder.clone());
+        for server in signed_in {
+            for (id, run) in &self.runs {
+                if self.task(*id).is_some_and(|t| self.account_of(t).name == name) {
+                    run.reconnect_mcp(&server);
+                }
+            }
+        }
         if let Some(msg) = message {
             match &mut self.mcp_form {
                 Some(f) => f.message = Some(msg),

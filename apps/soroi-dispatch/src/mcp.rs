@@ -140,11 +140,20 @@ struct State {
     reconnecting: Vec<String>,
     /// Errors and notes for the form to show.
     message: Option<Note>,
+    signed_in: Vec<String>,
     /// A URL to open in the browser.
     open: Option<String>,
     exited: bool,
     /// The list changed on disk: the form starts a new process.
     restart: bool,
+}
+
+impl State {
+    fn finish_sign_in(&mut self, name: String) {
+        self.signing_in.remove(&name);
+        self.message = Some(info(format!("Signed in to {name}")));
+        self.signed_in.push(name);
+    }
 }
 
 /// One `claude -p` process for the MCP form. Dropping it ends the process.
@@ -265,6 +274,10 @@ impl Manager {
         self.state.lock().unwrap().message.take()
     }
 
+    pub fn take_signed_in(&self) -> Vec<String> {
+        std::mem::take(&mut self.state.lock().unwrap().signed_in)
+    }
+
     /// True once after `claude mcp add` or `remove` changed the config.
     pub fn take_restart(&self) -> bool {
         std::mem::take(&mut self.state.lock().unwrap().restart)
@@ -360,8 +373,7 @@ impl Manager {
                 .map(|(name, _)| name.clone())
                 .collect();
             for name in done {
-                st.signing_in.remove(&name);
-                st.message = Some(info(format!("Signed in to {name}")));
+                st.finish_sign_in(name);
             }
         }
         if busy {
@@ -411,8 +423,7 @@ fn take_response(st: &mut State, r: &Value) {
                 st.servers.iter().filter(|s| s.status == "connected").map(|s| s.name.clone()).collect();
             for name in connected {
                 if st.signing_in.get(&name).is_some_and(|s| !s.connected) {
-                    st.signing_in.remove(&name);
-                    st.message = Some(info(format!("Signed in to {name}")));
+                    st.finish_sign_in(name);
                 }
             }
         }
@@ -549,6 +560,7 @@ mod tests {
         );
         assert!(st.signing_in.is_empty());
         assert_eq!(st.message, Some(info("Signed in to ctx")));
+        assert_eq!(st.signed_in, ["ctx"]);
 
         // A server that was connected before the sign-in waits for its new token instead.
         st.starting.insert("greptile".into(), None);
