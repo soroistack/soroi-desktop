@@ -192,6 +192,7 @@ pub struct AgentsForm {
 /// The MCP servers view while it is open. The servers come from `App::mcp`.
 pub struct McpForm {
     pub row: usize,
+    pub query: Option<String>,
     /// The "add a server" line while you type it.
     pub adding: Option<String>,
     /// The server Del asked about. A second Del on it removes it.
@@ -1143,6 +1144,7 @@ impl App {
     fn show_mcp(&mut self, account: &Account, folder: &std::path::Path) {
         self.mcp_form = Some(McpForm {
             row: 0,
+            query: None,
             adding: None,
             confirm_remove: None,
             message: None,
@@ -1209,6 +1211,7 @@ impl App {
                     Some(Ok(())) => {
                         f.select = line.split_whitespace().next().map(str::to_string);
                         f.adding = None;
+                        f.query = None;
                         f.message = Some(crate::mcp::info("Adding\u{2026}"));
                         ctx.memory_mut(|m| m.stop_text_input());
                     }
@@ -1218,15 +1221,33 @@ impl App {
             }
             return;
         }
+        if ctx.memory(|m| m.has_focus(views::mcp::search_id())) {
+            let tab = take(ctx, K::Tab, Modifiers::NONE) || take(ctx, K::Tab, Modifiers::SHIFT);
+            if tab {
+                ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+            }
+            let act = ctx.input(|i| [K::ArrowUp, K::ArrowDown, K::Enter].into_iter().any(|k| i.key_pressed(k)));
+            if tab || act {
+                ctx.memory_mut(|m| m.surrender_focus(views::mcp::search_id()));
+            }
+            if !act {
+                return;
+            }
+        }
+        let servers = self.mcp.as_ref().map(|m| m.servers()).unwrap_or_default();
+        let servers = crate::mcp::matching(&servers, f.query.as_deref().unwrap_or_default());
         if take(ctx, K::Escape, Modifiers::NONE) {
-            self.close_mcp();
+            if f.query.take().is_some() {
+                f.select = servers.get(f.row).map(|s| s.name.clone());
+            } else {
+                self.close_mcp();
+            }
             return;
         }
         let Some(m) = &mut self.mcp else {
             drop_text(ctx);
             return;
         };
-        let servers = m.servers();
         let n = servers.len();
         let mut mv = 0isize;
         for (k, d) in [(K::ArrowUp, -1), (K::K, -1), (K::ArrowDown, 1), (K::J, 1)] {
@@ -1245,6 +1266,9 @@ impl App {
             f.adding = Some(String::new());
             f.focus = true;
             f.message = None;
+        } else if take(ctx, K::Slash, Modifiers::NONE) || take(ctx, K::F, Modifiers::COMMAND) {
+            f.query.get_or_insert_default();
+            f.focus = true;
         } else if take(ctx, K::Tab, Modifiers::NONE) || take(ctx, K::Tab, Modifiers::SHIFT) {
             let names: Vec<String> = self.accounts.iter().map(|a| a.name.clone()).collect();
             if names.len() > 1 {

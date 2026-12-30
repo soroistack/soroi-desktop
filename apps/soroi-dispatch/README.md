@@ -241,6 +241,7 @@ default login in the start folder, from a task that task's login and folder. `Ta
 | -------- | ----------------------------------------------------------------------------- |
 | `Enter`  | Sign in (opens the sign-in page in the browser), or reconnect                 |
 | `Space`  | Turn the server off or on for this folder, like `/mcp` does                   |
+| `/`      | Search the servers by name or address (`Ctrl+F` too). `Tab` goes to the list, `Esc` closes the search |
 | `o`      | Sign out of an HTTP server                                                    |
 | `Delete` | Remove a server of your own config (press twice)                              |
 | `a`      | Add a server to the login: a name, then a URL (`linear https://mcp.linear.app/mcp`) or a command (`files npx -y @scope/server`) |

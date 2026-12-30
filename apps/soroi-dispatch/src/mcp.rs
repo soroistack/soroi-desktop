@@ -79,6 +79,16 @@ impl Server {
     pub fn disabled(&self) -> bool {
         self.status == "disabled"
     }
+
+    fn has_words(&self, words: &[String]) -> bool {
+        let text = format!("{} {}", self.name, self.target).to_lowercase();
+        words.iter().all(|w| text.contains(w.as_str()))
+    }
+}
+
+pub fn matching(servers: &[Server], query: &str) -> Vec<Server> {
+    let words = crate::search::words(query);
+    servers.iter().filter(|s| s.has_words(&words)).cloned().collect()
 }
 
 /// A line for the form: what happened, or an error.
@@ -508,6 +518,18 @@ mod tests {
                 .unwrap();
         assert_eq!(Server::from(&v).target, "npx -y fs");
         assert_eq!(host("https://mcp.context7.com/mcp?client=x"), "mcp.context7.com");
+    }
+
+    #[test]
+    fn search_needs_every_word_in_the_name_or_target() {
+        let server =
+            |name: &str, target: &str| Server { name: name.into(), target: target.into(), ..Default::default() };
+        let all = [server("claude.ai Google Calendar", "claude.ai connector"), server("figma", "mcp.figma.com")];
+        let names = |q: &str| matching(&all, q).into_iter().map(|s| s.name).collect::<Vec<_>>();
+        assert_eq!(names("cal GOOGLE"), ["claude.ai Google Calendar"]);
+        assert_eq!(names("figma.com"), ["figma"]);
+        assert_eq!(names(" ").len(), 2);
+        assert!(names("figma google").is_empty());
     }
 
     #[test]
