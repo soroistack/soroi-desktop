@@ -404,14 +404,7 @@ fn tool(ui: &mut Ui, t: &Theme, text: &str) {
 /// The tool calls of one script in one row: `12 tools  Edit 5 · Bash 5 · Read 2`.
 fn script(ui: &mut Ui, t: &Theme, text: &str) {
     let lines: Vec<&str> = text.lines().collect();
-    let mut counts: Vec<(&str, usize)> = Vec::new();
-    for l in &lines {
-        let name = l.split_once("  ").map_or(*l, |(n, _)| n);
-        match counts.iter_mut().find(|(n, _)| *n == name) {
-            Some(c) => c.1 += 1,
-            None => counts.push((name, 1)),
-        }
-    }
+    let mut counts = crate::model::by_tool(lines.iter().map(|l| l.split_once("  ").map_or(*l, |(n, _)| n)));
     counts.sort_by_key(|c| std::cmp::Reverse(c.1));
     let n = lines.len();
     let by_tool = counts.iter().map(|(name, c)| format!("{name} {c}")).collect::<Vec<_>>().join(" · ");

@@ -266,6 +266,18 @@ const LOG_MAX: usize = 600;
 const AGENTS_MAX: usize = 40;
 const STEPS_MAX: usize = 150;
 
+/// How often each tool is in `names`, in the order they first came.
+pub fn by_tool<'a>(names: impl Iterator<Item = &'a str>) -> Vec<(&'a str, usize)> {
+    let mut counts: Vec<(&str, usize)> = Vec::new();
+    for name in names {
+        match counts.iter_mut().find(|(n, _)| *n == name) {
+            Some(c) => c.1 += 1,
+            None => counts.push((name, 1)),
+        }
+    }
+    counts
+}
+
 fn cut(text: &str) -> String {
     let text = text.trim();
     if text.chars().count() > ENTRY_MAX {

@@ -120,8 +120,9 @@ works: a column changes order only when a card comes in or goes out.
 ## Live graph
 
 `v` on the board, or a click on Graph over the Done column, swaps the done cards for a live git graph.
-Every open task is a branch that forks from main. Each tool call adds a row on top with a dot on its branch, also
-each call inside a Code Mode script, and pushes the older rows down. With no news the graph stands still. A file
+Every open task is a branch that forks from main. Each tool call adds a row on top with a dot on its branch and
+pushes the older rows down. Code Mode scripts in a row share one row that counts their calls up one by one, like
+`12 tools  Bash 8 · Read 3 · Edit 1`, until Claude writes its next message. With no news the graph stands still. A file
 that Claude changes with Edit or Write is a big dot, and reads, commands and the rest are small ones. A red ring
 marks a call that failed. The branch of a chat ends when it waits for you for 5 minutes or has no news for an hour, and the
 chat forks again when it goes on. A branch turns to a thin line in the color of the card when the
