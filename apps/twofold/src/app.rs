@@ -80,6 +80,8 @@ impl Placed {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Status {
     Loading,
+    /// The page shows, and its steps still run.
+    Playing,
     Ready,
     /// It shows, but a selector or a step found nothing.
     Doubt(String),
@@ -405,7 +407,8 @@ impl App {
             let status = self.status(ctx, side);
             let half = &self.halves[side as usize];
             let quiet = half.shown.is_none_or(|p| half.desk.quiet(p.slot).is_some_and(|q| q >= QUIET));
-            status != Status::Loading && (quiet || matches!(status, Status::Broken(_) | Status::Absent))
+            !matches!(status, Status::Loading | Status::Playing)
+                && (quiet || matches!(status, Status::Broken(_) | Status::Absent))
         });
         quiet && self.comparing.is_none() && (self.found.contains_key(&self.at) || self.unmarked_pictures().is_none())
     }
@@ -665,7 +668,7 @@ fn page_status(pages: &Pages, slot: u32, view: &View, has_window: bool) -> Statu
         return Status::Broken(format!("{hint}\n\n{e}"));
     }
     if !page.ready || !has_window {
-        return Status::Loading;
+        return if page.painted && has_window { Status::Playing } else { Status::Loading };
     }
     if let Some(css) = &page.missing {
         return Status::Doubt(format!("A step found no {css}"));

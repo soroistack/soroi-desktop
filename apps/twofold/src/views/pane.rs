@@ -121,6 +121,12 @@ fn head(
         let hint = text(&p, pos2(right, y), Align2::RIGHT_CENTER, "Ctrl Alt to leave", W::Medium, 12.0, t.muted);
         right = hint.min.x - 12.0;
     }
+    if *status == Status::Playing {
+        let label = text(&p, pos2(right, y), Align2::RIGHT_CENTER, "Playing the steps", W::Medium, 12.0, t.subtle);
+        spinner(&p, t, pos2(label.min.x - 13.0, y), 5.0, ui.input(|i| i.time) as f32);
+        ui.ctx().request_repaint();
+        right = label.min.x - 30.0;
+    }
     if let Status::Doubt(words) = status {
         let width = text_size(&p, words, W::Medium, 12.0).x.min(r.width() * 0.5);
         let color = t.readable(t.gold, t.base);
@@ -174,7 +180,7 @@ fn window(ui: &mut Ui, t: &Theme, app: &mut App, side: Side, placed: Placed, mar
     let callback = CallbackFn::new(move |_, painter| {
         let quads = desk.quads();
         if let Ok(mut canvas) = canvas.lock() {
-            // A page that still loads jumps around, so it stays under the spinner until its change is in view.
+            // An empty page stays under the spinner.
             let quads = if covered { Vec::new() } else { quads };
             canvas.draw(painter.gl(), quads, (size.0 as f32, size.1 as f32));
         }

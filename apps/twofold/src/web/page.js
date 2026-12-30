@@ -35,6 +35,14 @@
     addEventListener(type, () => (touched = true), { capture: true, passive: true });
   }
 
+  // The person can watch the steps, so Twofold takes the spinner away when the page shows up.
+  if (SETUP.steps.length) {
+    new PerformanceObserver((list) => list.getEntriesByName('first-contentful-paint').length && tell({ painted: true })).observe({
+      type: 'paint',
+      buffered: true,
+    });
+  }
+
   const all = (css) => {
     try {
       return [...document.querySelectorAll(css)];

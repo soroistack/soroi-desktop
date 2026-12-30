@@ -20,6 +20,8 @@ const PHONE: i32 = 500;
 pub struct Page {
     pub url: String,
     pub loading: bool,
+    /// The page is on the screen, and its steps still run.
+    pub painted: bool,
     pub ready: bool,
     pub error: Option<String>,
     /// A step of the change that found no element.
@@ -151,7 +153,7 @@ impl Pages {
     /// Cookies are read each time, because the login command writes new ones.
     fn start_page(&mut self, slot: u32) {
         let Some(page) = self.pages.get_mut(&slot) else { return };
-        page.logs_in = false;
+        (page.logs_in, page.painted) = (false, false);
         let cookies = page.auth.as_ref().and_then(|a| std::fs::read_to_string(&a.cookies).ok());
         page.order["cookies"] = cookies.map(|text| read_cookies(&text)).unwrap_or_default().into();
         page.order["view"] = page.view.map_or(Value::Null, View::order);
@@ -228,6 +230,7 @@ impl Pages {
             if let Some(found) = event["found"].as_array() {
                 page.found = found.iter().filter_map(Value::as_i64).collect();
             }
+            page.painted |= event["painted"] == json!(true);
             page.ready |= event["ready"] == json!(true);
             if let Some(at) = event["scroll"]["at"].as_f64() {
                 let part = event["scroll"]["in"].as_str().unwrap_or_default().into();
@@ -239,7 +242,7 @@ impl Pages {
             if event["loggedOut"] == json!(true) && !page.logged_in_again {
                 page.logged_in_again = true;
                 if let Some(Auth { cookies, refresh: Some(refresh), .. }) = page.auth.clone() {
-                    page.logs_in = true;
+                    (page.logs_in, page.painted) = (true, false);
                     let (send, repaint) = (self.logins.0.clone(), self.repaint.clone());
                     std::thread::spawn(move || {
                         let status = Command::new("sh")

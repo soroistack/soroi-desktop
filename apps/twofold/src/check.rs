@@ -108,8 +108,8 @@ impl Stage {
                 return true;
             }
             // A game never stops moving.
-            if since.elapsed() > MOVING && Side::BOTH.iter().all(|s| self.app.status(&self.ctx, *s) != Status::Loading)
-            {
+            let waits = |status| matches!(status, Status::Loading | Status::Playing);
+            if since.elapsed() > MOVING && !Side::BOTH.iter().any(|s| waits(self.app.status(&self.ctx, *s))) {
                 return false;
             }
             self.frame();
@@ -130,6 +130,7 @@ impl Stage {
             let words = match self.app.status(&self.ctx, side) {
                 Status::Doubt(words) | Status::Broken(words) => words.replace("\n\n", " ").replace('\n', "\n      "),
                 Status::Loading => format!("nothing showed up in {} seconds", PATIENCE.as_secs()),
+                Status::Playing => format!("the steps did not end in {} seconds", PATIENCE.as_secs()),
                 Status::Ready | Status::Absent => continue,
             };
             out.push(format!("{}: {words}", side.key()));
@@ -189,6 +190,33 @@ mod tests {
             }
             (0..30).for_each(|_| self.frame());
         }
+    }
+
+    #[test]
+    #[ignore = "needs a graphics card and the Chromium library"]
+    fn a_page_shows_while_its_steps_run() {
+        let folder = std::env::temp_dir().join(format!("twofold-steps-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let (page, file) = (folder.join("page.html"), folder.join("review.json"));
+        std::fs::write(&page, "<h1>Hello</h1>").unwrap();
+        let url = format!("file://{}", page.display());
+        let item = serde_json::json!({ "before": url, "after": url, "selector": "h1", "actions": [{ "wait": 3000 }] });
+        std::fs::write(&file, serde_json::json!({ "items": [item] }).to_string()).unwrap();
+        let review = Some(Review::load(&file).unwrap());
+        let mut stage = Stage::new(Start { review, is_check: true, change: 0, theme: None }).unwrap();
+
+        let since = Instant::now();
+        while stage.app.status(&stage.ctx, Side::After) == Status::Loading && since.elapsed() < PATIENCE {
+            stage.frame();
+        }
+        assert_eq!(stage.app.status(&stage.ctx, Side::After), Status::Playing);
+        if let Some(shot) = std::env::var_os("TWOFOLD_SHOT") {
+            stage.save(Path::new(&shot)).unwrap();
+        }
+        assert!(stage.settle());
+        assert_eq!(stage.app.status(&stage.ctx, Side::After), Status::Ready);
+        stage.app.end();
+        let _ = std::fs::remove_dir_all(folder);
     }
 
     #[test]
