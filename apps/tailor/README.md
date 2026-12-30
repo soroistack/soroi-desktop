@@ -20,7 +20,7 @@ Every change applies at once. There is no Apply button.
 - **Brightness and night light**: the laptop panel through GNOME or KDE, else logind (no root),
   external screens through `ddcutil`, and night light on a schedule or always on through
   `hyprsunset`. Lineup uses the same brightness code.
-- **Default apps**: web browser, files, terminal, text editor, images, video, music, PDF, spreadsheets, documents, Markdown and mail.
+- **Default apps**: web browser, files, terminal, text editor, code, Markdown, images, video, music, PDF, spreadsheets, documents and mail.
 - **Network**: the local IP addresses and DNS servers of each connection, and the public IP. Set your
   own DNS servers for a connection, or go back to automatic. Needs NetworkManager. Tailor asks
   Cloudflare (`1.1.1.1`) for the public IP when you open the page or click Check again, never in the background.
