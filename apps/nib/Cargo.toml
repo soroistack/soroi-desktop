@@ -1,6 +1,6 @@
 [package]
 name = "nib"
-version = "0.2.4"
+version = "0.2.5"
 edition.workspace = true
 description = "A small code editor with Vim keys, made to review the code an AI agent writes. Git, search and language servers are built in"
 license.workspace = true
