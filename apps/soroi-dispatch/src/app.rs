@@ -2317,6 +2317,25 @@ impl App {
             E::Result { .. } => self.quiet_exit.remove(&id),
             _ => false,
         };
+        let of_turn = matches!(
+            e,
+            E::Session(_)
+                | E::Model(_)
+                | E::ApiKey(_)
+                | E::Text { .. }
+                | E::Tool { .. }
+                | E::ToolError(_)
+                | E::Ask(_)
+                | E::Result { .. }
+        );
+        if of_turn && self.task(id).is_some_and(|t| t.column == Column::Done) {
+            if matches!(e, E::Session(_))
+                && let Some(run) = self.runs.get(&id)
+            {
+                run.interrupt();
+            }
+            return;
+        }
         // Your message waits for this run to end and then starts the next one.
         let exited = matches!(e, E::Exit { .. });
         let ended = exited || matches!(e, E::Result { .. });
