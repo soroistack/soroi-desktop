@@ -1619,6 +1619,29 @@ mod tests {
     }
 
     #[test]
+    fn window_keys_go_past_the_empty_side() {
+        let (to, _rx) = std::sync::mpsc::channel();
+        let tx = crate::editor::Tx { to, window: Default::default() };
+        let root = std::env::temp_dir().join("nib-no-such-repo");
+        let mut ed = Editor::new((120, 20), Default::default(), root.clone(), tx);
+        let files = name_status("A\0a_new\0D\0b_deleted\0M\0c_changed\0", false);
+        ed.diff_tab(root, What::Work(None), files, vec![], None, 0);
+        let sides = |ed: &mut Editor, keys: &str| -> Vec<Option<usize>> {
+            let press = |k| {
+                ed.key(k);
+                ed.win().side
+            };
+            crate::key::parse_keys(keys).into_iter().map(press).collect()
+        };
+        assert_eq!(sides(&mut ed, "<C-h><C-l>"), [None, Some(1)]);
+        ed.step_file(true);
+        ed.focus_files();
+        assert_eq!(sides(&mut ed, "<C-l><C-l><C-h>"), [Some(0), Some(0), None]);
+        ed.step_file(true);
+        assert_eq!(sides(&mut ed, "<C-l><C-l><C-h><C-h>"), [Some(0), Some(1), Some(0), None]);
+    }
+
+    #[test]
     fn rows_pair_lines_and_fold_the_rest() {
         let old: Vec<String> = (0..40).map(|i| format!("line number {i}")).collect();
         let mut new = old.clone();
