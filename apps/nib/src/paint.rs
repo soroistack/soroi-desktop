@@ -275,7 +275,7 @@ impl Editor {
     /// The first and the last place of the selection, for a window of the focused buffer.
     fn selection(&self, b: &Buffer, lines: &Range<usize>) -> Vec<Mark> {
         let Mode::Visual(kind) = self.mode else { return vec![] };
-        let st = Style::default().on(self.theme.blend(self.theme.iris, 15));
+        let st = Style::default().on(self.theme.blend(self.theme.iris, 35));
         let (a, z) = (self.anchor.min(self.cur()), self.anchor.max(self.cur()));
         let after = |p: Pos| pos(p.line, next_col(b.text.line(p.line), p.col));
         match kind {
