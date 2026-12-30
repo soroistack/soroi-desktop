@@ -246,7 +246,7 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
     } else if issue {
         Some("Try the issue again")
     } else {
-        go_on.then_some("Continue")
+        go_on.then_some("Resume")
     };
     let archived = app.selected.and_then(|id| app.task(id)).is_some_and(|t| t.archived);
     let items: Vec<(&str, &str)> = match app.screen {

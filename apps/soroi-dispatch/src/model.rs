@@ -304,7 +304,7 @@ impl Task {
     }
 
     /// The last turn ended on an error, like the usage limit or a lost connection, not on Claude's own
-    /// `failed:` line. "continue" may then pick the work up again.
+    /// `failed:` line. A resume may then pick the work up again.
     pub fn cut_off(&self) -> bool {
         let own_fail = self
             .log

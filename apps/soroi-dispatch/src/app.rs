@@ -219,6 +219,9 @@ pub const CRASH_ROW: usize = 10;
 pub const SETTINGS_ROWS: usize = 11;
 /// A stop that Claude Code does not answer with a result in this time ends the process.
 const STOP_WAIT: Duration = Duration::from_secs(5);
+/// Claude Code's own words when it resumes a cut-off turn.
+const RESUME: &str = "Continue from where you left off.";
+const RESUMED: &str = "Resumed";
 
 /// Rows picked with Left and Right. The others are text fields.
 pub fn is_picker(row: usize) -> bool {
@@ -1680,7 +1683,11 @@ impl App {
             return;
         }
         let (job, account) = (t.job.clone(), self.account_of(t).clone());
-        let last = t.log.iter().rev().find(|e| e.kind == Kind::You).map(|e| e.text.clone());
+        let last = t.log.iter().rev().find_map(|e| match e.kind {
+            Kind::You => Some(e.text.clone()),
+            Kind::Note if e.text == RESUMED => Some(RESUME.into()),
+            _ => None,
+        });
         let mut cmd = std::process::Command::new(self.settings.program());
         match &account.dir {
             Some(d) => cmd.env("CLAUDE_CONFIG_DIR", d),
@@ -1707,7 +1714,7 @@ impl App {
         }
     }
 
-    /// Sends "continue" to a turn that stopped early, for example on the usage limit or a lost connection.
+    /// Resumes a turn that stopped early, for example on the usage limit or a lost connection.
     /// On a done card whose issue is still open, it tries to set that issue to Done again.
     pub fn go_on(&mut self, id: u64) {
         let Some(t) = self.task(id) else { return };
@@ -1727,9 +1734,9 @@ impl App {
             self.say("Claude still works on it");
         } else {
             if let Some(t) = self.task_mut(id) {
-                t.push(Kind::You, "continue");
+                t.push(Kind::Note, RESUMED);
             }
-            self.deliver(id, "continue".into());
+            self.deliver(id, RESUME.into());
         }
     }
 
