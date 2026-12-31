@@ -139,6 +139,8 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
           "Idle timers: dim, lock, screen off and suspend. The first write keeps your file as `hypridle.conf.before-standby`.",
       },
       { paths: ["/etc/tlp.d/90-standby.conf"], holds: "Power profiles and the charge limit. Needs root." },
+      { paths: ["/etc/udev/rules.d/90-standby.rules"], holds: "The CPU power limit. Needs root." },
+      { paths: ["/etc/sysctl.d/90-standby.conf"], holds: "Swap settings for compressed memory. Needs root." },
       { paths: ["/etc/systemd/logind.conf.d/90-standby.conf"], holds: "Lid actions. Needs root." },
     ],
   },

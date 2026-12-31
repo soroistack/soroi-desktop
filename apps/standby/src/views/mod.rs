@@ -2,6 +2,7 @@ pub mod bar;
 mod battery;
 mod idle;
 mod lid;
+mod memory;
 mod profiles;
 pub mod theme_menu;
 mod topbar;
@@ -33,12 +34,14 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                 profiles::show(&mut cols[0], t, app);
                 idle::show(&mut cols[1], t, app);
                 lid::show(&mut cols[1], t, app);
+                memory::show(&mut cols[1], t, app);
             });
         } else {
             battery::show(ui, t, app);
             idle::show(ui, t, app);
             profiles::show(ui, t, app);
             lid::show(ui, t, app);
+            memory::show(ui, t, app);
         }
         // Room for the apply bar, so it never covers the last card.
         ui.add_space(84.0);

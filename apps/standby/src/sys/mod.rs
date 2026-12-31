@@ -2,8 +2,10 @@
 
 pub mod awake;
 pub mod battery;
+pub mod cpu;
 pub mod helper;
 pub mod hypridle;
 pub mod logind;
 pub mod mac;
+pub mod memory;
 pub mod tlp;

@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use crate::model::{Config, Idle, Lid, Limit, LimitRange, Profile, Source, Step};
 use crate::poller::Snapshot;
 use crate::sys::battery::{Battery, parse_charge_types};
-use crate::sys::{logind, tlp};
+use crate::sys::{cpu, logind, memory, tlp};
 
 pub type Shared = Arc<Mutex<Snapshot>>;
 
@@ -38,10 +38,14 @@ pub fn shared() -> Shared {
         idle_running: true,
         awake: false,
         platform_profile: Some("balanced".into()),
+        cpu: Some(cpu::State { now: 20, firmware: 20, chosen: None }),
+        memory: Some(memory::State { total_gb: 15.2, used_gb: 9.8, swapped_gb: 3.1, packed_gb: 1.1 }),
         config: Config {
             profile_ac: Some(Profile::Performance),
             profile_bat: Some(Profile::Balanced),
             limit: Some(limit),
+            cpu_watts: None,
+            zram_tuned: false,
             idle,
             lid: Lid::default(),
         },

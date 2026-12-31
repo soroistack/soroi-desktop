@@ -3,6 +3,7 @@ use eframe::egui::Ui;
 use super::{card, chips, label, note};
 use crate::app::App;
 use crate::model::Profile;
+use crate::sys::cpu;
 use crate::theme::Theme;
 use crate::theme::parts::Icon;
 
@@ -41,6 +42,20 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                 let slot = if plugged { &mut app.draft.profile_ac } else { &mut app.draft.profile_bat };
                 *slot = Some(Profile::ALL[i]);
             }
+        }
+        if let Some(c) = snap.cpu {
+            let changed = app.draft.cpu_watts != live.cpu_watts;
+            let hint = if changed { "changed".to_string() } else { format!("{} W now", c.now) };
+            label(ui, t, "CPU power in long work", Some(&hint));
+            let choices: Vec<Option<u32>> = std::iter::once(None).chain(cpu::WATTS.into_iter().filter(|w| *w > c.firmware).map(Some)).collect();
+            let labels: Vec<_> = choices.iter().map(|w| (w.map_or(format!("Firmware ({} W)", c.firmware), |w| format!("{w} W")), app.draft.cpu_watts == *w)).collect();
+            if let Some(i) = chips(ui, t, &labels, free) {
+                app.draft.cpu_watts = choices[i];
+            }
+            if c.chosen.is_some_and(|w| w != c.now) {
+                note(ui, t, &format!("The firmware changed the limit back to {} W.", c.now), Some(t.gold));
+            }
+            note(ui, t, "More watts make long builds faster, and the laptop hotter and louder.", None);
         }
         if !snap.tlp.overridden.is_empty() {
             let keys = snap.tlp.overridden.join(", ");
