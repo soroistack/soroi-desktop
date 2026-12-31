@@ -68,7 +68,7 @@ On a Mac, Cmd does what Ctrl does in the last rows.
 ## Settings
 
 `~/.config/nib/settings` has one `name = value` per line. "Settings" in the `:` box opens it, with every
-option written out. Nib reads it again when you save.
+option written out. Nib reads it again when you save. "Send feedback" in the `:` box sends a bug or an idea.
 
 ```
 theme = rose-pine-moon

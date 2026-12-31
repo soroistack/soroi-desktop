@@ -19,7 +19,7 @@ name = "twofold-web"
 path = "src/web/main.rs"
 
 [dependencies]
-soroi-desktop-report.workspace = true
+soroi-desktop-report = { workspace = true, features = ["ui"] }
 soroi-desktop-theme.workspace = true
 # The engine of Rove. "dox" turns off its own download, and build.rs links the library.
 cef = { version = "=158.1.1", default-features = false, features = ["dox"] }

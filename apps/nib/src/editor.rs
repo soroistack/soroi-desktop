@@ -165,6 +165,7 @@ pub struct Editor {
     pub counted: Option<((BufId, u64, String), Vec<Pos>)>,
     pub dirty: bool,
     pub quit: bool,
+    pub feedback: bool,
     /// A program in a terminal may stop when Nib closes.
     pub sure: bool,
     pub preview: Option<crate::preview::Preview>,
@@ -259,6 +260,7 @@ impl Editor {
             counted: None,
             dirty: true,
             quit: false,
+            feedback: false,
             sure: false,
             preview: None,
             terms: HashMap::new(),
@@ -719,6 +721,7 @@ impl Editor {
         let (s, bad) = Settings::load();
         self.use_palette(s.palette());
         self.settings = s;
+        soroi_desktop_report::set_enabled(self.settings.crash_reports);
         for w in self.wins.values_mut() {
             w.wrap = self.settings.wrap;
         }

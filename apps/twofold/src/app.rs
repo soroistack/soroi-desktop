@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, Pos2, Rect, Ui, pos2, vec2};
 use eframe::glow;
+use soroi_desktop_report::BugDialog;
 
 use crate::desk::Desk;
 use crate::gl::{Canvas, Gpu};
@@ -134,6 +135,7 @@ pub struct App {
     system_palette: Option<Palette>,
     applied: Option<Theme>,
     title: String,
+    pub bug: BugDialog,
 }
 
 impl App {
@@ -186,6 +188,7 @@ impl App {
             system_palette: theme::detect_system(),
             applied: None,
             title: String::new(),
+            bug: BugDialog::default(),
         };
         if let Some(review) = start.review {
             app.open(review, start.change);
@@ -558,12 +561,15 @@ impl App {
         }
         self.poll(&ctx);
         self.compare(&ctx);
-        self.keys(&ctx);
+        if !self.bug.is_open() {
+            self.keys(&ctx);
+        }
         self.dropped(&ctx);
         egui::Frame::NONE.fill(t.base).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             views::show(ui, &t, self);
         });
+        self.bug.show(&ctx, &t);
         self.hold_mouse(&ctx);
         if self.review.is_some() {
             self.preload(&ctx);

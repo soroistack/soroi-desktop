@@ -27,6 +27,8 @@ use std::path::PathBuf;
 use eframe::egui;
 use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup, wgpu};
 
+const ERRORS_DSN: &str = "https://48aa01e16fee86821193502e881e7d37@monitor.soroi.dev/desktop-tether";
+
 const USAGE: &str = "usage: tether [options] [-e] [command [args...]]
 
   -e, --        Runs the command instead of the shell. Everything after it is the command.
@@ -116,6 +118,8 @@ fn main() -> Result<(), String> {
     } else {
         config::Config::load()
     };
+    let reports = cfg.crash_reports && opts.screenshot.is_none();
+    soroi_desktop_report::init("tether", ERRORS_DSN, env!("CARGO_PKG_VERSION"), reports);
     let early = app::start_early(&opts, &cfg);
 
     let mut viewport = egui::ViewportBuilder::default()

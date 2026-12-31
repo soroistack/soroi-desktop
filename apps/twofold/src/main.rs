@@ -25,6 +25,8 @@ use eframe::egui;
 use review::Review;
 use theme::Choice;
 
+const ERRORS_DSN: &str = "https://92340471ce624fd53cf88e60ab5cfbbe@monitor.soroi.dev/desktop-twofold";
+
 const USAGE: &str = "usage: twofold [<review.json>]
        twofold <before> <after>
        twofold --run <before command> <after command>
@@ -95,6 +97,8 @@ fn main() {
         eprintln!("twofold: {e}\n\n{USAGE}");
         std::process::exit(2);
     });
+    let reports = settings::Settings::load().crash_reports;
+    soroi_desktop_report::init("twofold", ERRORS_DSN, env!("CARGO_PKG_VERSION"), reports);
     match start(args) {
         Ok(true) => {}
         Ok(false) => std::process::exit(1),

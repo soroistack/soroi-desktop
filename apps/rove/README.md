@@ -36,6 +36,9 @@ casting, the reading list, Google Lens and Gemini, usage reports, and Safe Brows
 not warn about known fake sites. DuckDuckGo is the first search engine, and the settings have six others, including Google. For passwords,
 add the password manager you use as an extension.
 
+After a crash, the next start sends a report to the Soroi team: the error, the place in the code, the version and your
+system. The settings turn it off, and they have a form for bugs and ideas.
+
 What still comes from servers of Google: extensions and their updates, the spelling dictionary, and Chromium's own
 security lists and video protection module.
 

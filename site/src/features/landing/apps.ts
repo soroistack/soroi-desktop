@@ -810,7 +810,7 @@ export const APPS: DesktopApp[] = [
       ["Translate", "Right-click a page to read it in your language, in place. Its text goes to Google Translate, only after that click."],
       ["Extensions", "Install them from the Chrome Web Store. Rove saves no passwords, so add the password manager you use."],
       ["AI apps", "Connect Claude Code or any app that supports MCP in the settings. A purple ring marks the tabs it uses, and a cursor shows where it reads, clicks and types. It works with your logins, so connect only apps you trust. Disconnect stops it at once."],
-      ["Left out", "Google sign-in, sync, usage reports and Safe Browsing. So Rove does not warn about known fake sites."],
+      ["Left out", "Google sign-in, sync, the usage reports of Chromium and Safe Browsing. So Rove does not warn about known fake sites."],
     ],
     icon: roveIcon,
     shot: {

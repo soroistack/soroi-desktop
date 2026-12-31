@@ -66,7 +66,7 @@ In a picture, the wheel zooms, a drag moves it and a double click shows all of i
 
 ## Files
 
-- `~/.config/twofold/settings`: the theme, highlights, scrolling and the width of pages.
+- `~/.config/twofold/settings`: the theme, highlights, scrolling, the width of pages and `crash_reports`, a report to the Soroi team after a crash.
 - `~/.local/share/twofold`: the reviews you opened, and the cookies of the two browsers.
 
 ## Develop

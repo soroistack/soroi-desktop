@@ -2,12 +2,15 @@
 extern crate soroi_desktop_report;
 
 mod apps;
+mod settings;
 mod tools;
 mod video;
 
 use std::io::{BufRead, Write};
 
 use serde_json::{Value, json};
+
+const ERRORS_DSN: &str = "https://ad5c127a1de23b6c7109df48307a6637@monitor.soroi.dev/desktop-mcp";
 
 const USAGE: &str = "usage: soroi-mcp
 
@@ -42,7 +45,11 @@ fn main() {
             eprintln!("soroi-mcp: unknown argument {a}\n\n{USAGE}");
             std::process::exit(2);
         }
-        None => serve(),
+        None => {
+            let version = env!("CARGO_PKG_VERSION");
+            soroi_desktop_report::init("soroi-mcp", ERRORS_DSN, version, settings::crash_reports());
+            serve();
+        }
     }
 }
 

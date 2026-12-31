@@ -27,6 +27,8 @@ use std::path::Path;
 use browser::Start;
 use settings::Dirs;
 
+const ERRORS_DSN: &str = "https://309aeae345f445c01bfb287049f03ee9@monitor.soroi.dev/desktop-rove";
+
 const USAGE: &str = "usage: rove [URL or file]
        rove --demo
        rove mcp --key KEY [--demo]
@@ -41,6 +43,8 @@ fn main() {
     if browser::is_helper_process() {
         return;
     }
+    let reports = settings::crash_reports();
+    soroi_desktop_report::init("rove", ERRORS_DSN, env!("CARGO_PKG_VERSION"), reports);
     let args: Vec<String> = std::env::args().skip(1).collect();
     let demo = args.iter().any(|a| a == "--demo");
     let rest: Vec<&str> = args.iter().map(String::as_str).filter(|a| *a != "--demo").collect();

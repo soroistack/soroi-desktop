@@ -36,7 +36,7 @@ Play streams a video while it downloads, in the player you pick in Settings.
 Settings: ~/.config/swarm/settings. Torrents: ~/.local/share/swarm";
 
 /// Where crash reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str = "https://swarm@errors.soroi.dev/desktop-swarm";
+const ERRORS_DSN: &str = "https://fb1dbb1270ed37cdf556bc362c57710c@monitor.soroi.dev/desktop-swarm";
 
 fn main() -> Result<(), String> {
     let crash_reports = settings::Settings::load().crash_reports;

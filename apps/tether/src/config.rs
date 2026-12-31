@@ -35,6 +35,7 @@ pub struct Config {
     pub shell_integration: bool,
     pub tab_bar_min_tabs: usize,
     pub bell: bool,
+    pub crash_reports: bool,
     pub keys: Vec<(Combo, Action)>,
     /// Lines the config could not read, for the settings page.
     pub errors: Vec<String>,
@@ -59,6 +60,7 @@ impl Default for Config {
             shell_integration: true,
             tab_bar_min_tabs: 2,
             bell: false,
+            crash_reports: true,
             keys: Vec::new(),
             errors: Vec::new(),
         };
@@ -188,6 +190,7 @@ impl Config {
                 }
                 "tab_bar_min_tabs" => c.tab_bar_min_tabs = v.parse().unwrap_or(2),
                 "enable_audio_bell" => c.bell = yes(v),
+                "crash_reports" => c.crash_reports = yes(v),
                 "kitty_mod" => kitty_mod = parse_mods(v),
                 "clear_all_shortcuts" => clear_all = yes(v),
                 "map" => {
@@ -305,6 +308,7 @@ const HEADER: &str =
 # background_opacity 1.0
 # cursor_shape      block, beam or underline
 # copy_on_select    yes
+# crash_reports     yes, sends a report to the Soroi team after a crash
 # map kitty_mod+t   new_tab
 ";
 

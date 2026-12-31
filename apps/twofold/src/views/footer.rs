@@ -40,11 +40,12 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, r: Rect) {
         (design, Act::Design, "D", "Design".into(), app.design),
         (true, Act::Reload, "R", "Reload".into(), false),
     ];
+    let end = feedback_link(ui, t, app, r);
     let mut act = None;
     let mut x = r.min.x + GAP - 2.0;
     for (_, what, key, label, on) in items.into_iter().filter(|i| i.0) {
         let place = item_size(ui, key, &label);
-        if x + place > r.max.x - GAP {
+        if x + place > end {
             break;
         }
         x = item(ui, t, pos2(x, r.center().y), what, key, &label, on, &mut act).max.x + 2.0;
@@ -62,6 +63,22 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, r: Rect) {
         Some(Act::Reload) => app.reload(),
         None => {}
     }
+}
+
+fn feedback_link(ui: &mut Ui, t: &Theme, app: &mut App, r: Rect) -> f32 {
+    let label = "Send feedback";
+    let size = vec2(text_size(ui.painter(), label, W::Medium, 12.5).x + 16.0, 28.0);
+    let place = Align2::RIGHT_CENTER.anchor_size(pos2(r.max.x - GAP, r.center().y), size);
+    let response =
+        ui.interact(place, Id::unique("feedback"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+    let hover = motion::toggle(ui.ctx(), response.id.with("hover"), response.hovered());
+    let p = ui.painter();
+    p.rect_filled(place, CornerRadius::same(7), t.hl_med.gamma_multiply(0.45 * hover));
+    text(p, place.center(), Align2::CENTER_CENTER, label, W::Medium, 12.5, t.muted.lerp_to_gamma(t.text, hover));
+    if response.clicked() {
+        app.bug.open();
+    }
+    place.min.x
 }
 
 fn item_size(ui: &Ui, key: &str, label: &str) -> f32 {

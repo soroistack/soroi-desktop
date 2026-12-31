@@ -136,6 +136,27 @@
 </div>
 <p class="note">A connected app can read and use every open tab, with your logins, but not private windows. Text on a web page can try to give it orders, so watch what it does on sites that matter. Values of password, card and code fields stay hidden.</p>
 
+<h2>Feedback</h2>
+<div class="row">
+  <label for="reports">Send crash reports<p>After a crash, the Soroi team gets the error, the place in the code, the version and your system.</p></label>
+  <input id="reports" type="checkbox" name="crash_reports">
+</div>
+<form id="feedback">
+  <div class="row">
+    <div>Report a bug or share an idea</div>
+    <div class="choice" role="radiogroup" aria-label="Kind of feedback">
+      <label><input type="radio" name="kind" value="bug" checked><span>Bug</span></label>
+      <label><input type="radio" name="kind" value="idea"><span>Idea</span></label>
+    </div>
+  </div>
+  <textarea name="message" rows="4" maxlength="20000" required aria-label="Your feedback" placeholder="What did you do, what did you expect, and what happened?"></textarea>
+  <div class="row">
+    <input type="email" name="email" aria-label="Your e-mail" placeholder="Your e-mail, if you want an answer">
+    <button>Send</button>
+  </div>
+  <p id="answer" class="note" role="status"></p>
+</form>
+
 <div class="buttons end">
   <button data-open="rove://extensions">Extensions</button>
   <button id="more">More settings</button>

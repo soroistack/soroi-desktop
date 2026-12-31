@@ -10,7 +10,7 @@ keywords = ["editor", "vim", "review", "lsp", "egui"]
 categories = ["text-editors", "gui"]
 
 [dependencies]
-soroi-desktop-report.workspace = true
+soroi-desktop-report = { workspace = true, features = ["ui"] }
 soroi-desktop-theme.workspace = true
 dirs.workspace = true
 eframe.workspace = true

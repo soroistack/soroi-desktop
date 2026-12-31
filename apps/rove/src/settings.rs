@@ -56,3 +56,21 @@ pub fn random_key() -> Result<String> {
     File::open("/dev/urandom")?.read_exact(&mut bytes)?;
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
+
+fn file() -> Option<PathBuf> {
+    Some(dirs::config_dir()?.join("rove").join("settings"))
+}
+
+pub fn crash_reports() -> bool {
+    let text = file().and_then(|path| std::fs::read_to_string(path).ok()).unwrap_or_default();
+    !text.lines().any(|line| line.replace(' ', "") == "crash_reports=false")
+}
+
+pub fn set_crash_reports(on: bool) {
+    soroi_desktop_report::set_enabled(on);
+    let Some(path) = file() else { return };
+    let folder = path.parent().map_or(Ok(()), std::fs::create_dir_all);
+    if let Err(e) = folder.and_then(|()| std::fs::write(&path, format!("crash_reports={on}\n"))) {
+        eprintln!("rove: cannot save {}: {e}", path.display());
+    }
+}

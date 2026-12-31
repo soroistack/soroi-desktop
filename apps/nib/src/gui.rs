@@ -15,6 +15,7 @@ use eframe::egui::{
     self, Event, FontData, FontFamily, FontInsert, FontPriority, InsertFontFamily, Modifiers, MouseWheelUnit,
     PointerButton, Pos2, RawInput, Rect, Ui, ViewportCommand, vec2,
 };
+use soroi_desktop_report::BugDialog;
 use soroi_desktop_theme::{self as theme, W, font};
 
 use crate::editor::{Editor, Mode, Msg, Tx};
@@ -56,6 +57,7 @@ pub struct App {
     wheel: f32,
     title: String,
     pasted: bool,
+    bug: BugDialog,
 }
 
 impl App {
@@ -86,6 +88,7 @@ impl App {
             wheel: 0.0,
             title: String::new(),
             pasted: false,
+            bug: BugDialog::default(),
         }
     }
 
@@ -134,6 +137,9 @@ impl App {
     // ---- keys
 
     fn take_input(&mut self, raw: &mut RawInput) {
+        if self.bug.is_open() {
+            return;
+        }
         let mut keep = Vec::with_capacity(raw.events.len());
         // Text of a press with Alt is not typed.
         let mut quiet = false;
@@ -381,7 +387,9 @@ impl App {
         if !self.look.fits(ui, self.ed.settings.font_size) {
             self.look = Look::new(ui, self.ed.settings.font_size);
         }
-        self.mouse(ui);
+        if !self.bug.is_open() {
+            self.mouse(ui);
+        }
         let all = ui.available_rect_before_wrap();
         let p = ui.painter().clone();
         p.rect_filled(all, 0.0, t.base);
@@ -417,6 +425,10 @@ impl App {
         self.command_box(&p);
         self.key_help(&p);
         self.confirm_box(&p);
+        if std::mem::take(&mut self.ed.feedback) {
+            self.bug.open();
+        }
+        self.bug.show(&ctx, &t);
         if self.ed.dirty {
             ctx.request_repaint();
         }

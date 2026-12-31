@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use cef::*;
 use serde_json::{Value, json};
 
-use crate::{apps, browser, extension, plain, search, tabs, theme};
+use crate::{apps, browser, extension, plain, search, settings, tabs, theme};
 
 pub const SCHEME: &str = "rove";
 const PAGES: [(&str, &str); 4] =
@@ -77,6 +77,7 @@ fn answer(path: &str) -> Value {
         ["connect", app] => browser::connect_app(if app == "claude" { "Claude Code" } else { "Other app" }),
         ["disconnect", key] => browser::disconnect_app(key),
         ["set", "vertical_tabs", on] => browser::set_preference("vertical_tabs.enabled", &json!(on == "true")),
+        ["set", "crash_reports", on] => settings::set_crash_reports(on == "true"),
         ["set", "search", name] => search::choose(name),
         ["side-tabs", target] => browser::toggle_side_tabs(target.into()),
         ["settings"] => browser::open_tab("rove://settings", false),
@@ -90,6 +91,7 @@ fn answer(path: &str) -> Value {
         "apps": apps.collect::<Vec<_>>(),
         "mcp": browser::mcp_command(),
         "vertical_tabs": browser::preference("vertical_tabs.enabled").is_some_and(|v| v.bool() == 1),
+        "crash_reports": settings::crash_reports(),
         "search": search::chosen(),
         "lists_ready": browser::lists_ready(),
         "sample": browser::sample(),

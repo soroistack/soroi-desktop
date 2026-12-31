@@ -9,11 +9,14 @@ h2 { margin: 32px 0 0; font-size: 17px; font-weight: 600; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 32px; margin-top: 16px; }
 .row p { margin: 2px 0 0; color: var(--subtle); font-size: 14px; text-wrap: pretty; }
 .row > :last-child { flex: none; }
-button, select, input[type="search"], .choice span { height: 36px; padding: 0 14px; border: 0; border-radius: 8px; background: var(--overlay); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; transition: background-color 150ms, color 150ms; }
+button, select, input[type="search"], input[type="email"], .choice span { height: 36px; padding: 0 14px; border: 0; border-radius: 8px; background: var(--overlay); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; transition: background-color 150ms, color 150ms; }
 button:hover, select:hover { background-color: var(--high); }
 select option { background: var(--overlay); color: var(--text); }
 input[type="search"] { width: 260px; background: var(--surface); cursor: text; }
-input[type="search"]::placeholder { color: var(--subtle); }
+input[type="email"] { flex: 1; min-width: 0; background: var(--surface); cursor: text; }
+textarea { display: block; width: 100%; margin-top: 16px; padding: 10px 14px; border: 0; border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; resize: vertical; }
+input[type="search"]::placeholder, input[type="email"]::placeholder, textarea::placeholder { color: var(--subtle); }
+button:disabled { color: var(--subtle); cursor: default; }
 .choice { display: flex; padding: 3px; border-radius: 10px; background: var(--surface); }
 .choice input { position: absolute; opacity: 0; }
 .choice span { display: flex; align-items: center; height: 30px; border-radius: 7px; background: transparent; color: var(--subtle); }
