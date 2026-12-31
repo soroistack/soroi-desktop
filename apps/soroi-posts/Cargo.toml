@@ -1,6 +1,6 @@
 [package]
 name = "soroi-posts"
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 description = "Posts: answer threads from the accounts of your brands, and send each reply with Enter from your Rove browser"
 license.workspace = true

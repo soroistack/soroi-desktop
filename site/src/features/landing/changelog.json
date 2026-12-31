@@ -4130,12 +4130,22 @@
   ],
   "soroi-posts": [
     {
+      "version": "0.1.1",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Send crash reports from posts to Soroi monitor"
+        }
+      ]
+    },
+    {
       "version": "0.1.0",
       "date": "2026-12-31",
       "changes": [
         {
           "kind": "new",
-          "text": "The first version: Claude fills in replies from your brands, and Enter posts them"
+          "text": "Add posts, which fills in replies from your brands and sends them on Enter"
         }
       ]
     }
@@ -4262,12 +4272,7 @@
     {
       "version": "0.8.0",
       "date": "2026-12-31",
-      "changes": [
-        {
-          "kind": "new",
-          "text": "Start the Latch password window with your session"
-        }
-      ]
+      "changes": []
     },
     {
       "version": "0.7.0",
