@@ -19,6 +19,7 @@ const PHONE: i32 = 500;
 #[derive(Default)]
 pub struct Page {
     pub url: String,
+    home: String,
     pub loading: bool,
     /// The page is on the screen, and its steps still run.
     pub painted: bool,
@@ -117,6 +118,10 @@ impl Pages {
 
     pub fn get(&self, slot: u32) -> Option<&Page> {
         self.pages.get(&slot)
+    }
+
+    pub fn has_left_home(&self, slot: u32) -> bool {
+        self.get(slot).is_some_and(|page| page.ready && page.url != page.home)
     }
 
     pub fn open(&mut self, slot: u32, spec: &PageSpec, marks: &[Mark], title: &str, style: &Style, view: Option<View>) {
@@ -242,7 +247,10 @@ impl Pages {
                 (page.back, page.forward) = (back, forward);
             }
             page.painted |= event["painted"] == json!(true);
-            page.ready |= event["ready"] == json!(true);
+            if event["ready"] == json!(true) && !page.ready {
+                page.ready = true;
+                page.home = page.url.clone();
+            }
             if let Some(at) = event["scroll"]["at"].as_f64() {
                 let part = event["scroll"]["in"].as_str().unwrap_or_default().into();
                 out.push(Event::Scroll { slot, at, part });

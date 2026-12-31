@@ -222,10 +222,22 @@ impl App {
         if change >= self.count() {
             return;
         }
+        self.leave_pane();
+        self.close_wandered_pages();
         self.at = change;
         self.came = Instant::now();
         self.zoom = Zoom::default();
-        self.leave_pane();
+    }
+
+    fn close_wandered_pages(&mut self) {
+        let page = What::Page(self.at);
+        for half in &mut self.halves {
+            if let (Some(slot), Some(Ok(pages))) = (half.slots.get(&page), &half.pages)
+                && pages.has_left_home(*slot)
+            {
+                half.close(&page);
+            }
+        }
     }
 
     pub fn step(&mut self, by: isize) {

@@ -242,7 +242,8 @@ mod tests {
         let url = format!("file://{}", list.display());
         let steps = serde_json::json!([{ "click": "#open" }, { "waitFor": "h1" }, { "back": true }]);
         let item = serde_json::json!({ "before": url, "after": url, "selector": "#open", "actions": steps });
-        std::fs::write(&file, serde_json::json!({ "items": [item] }).to_string()).unwrap();
+        let next = serde_json::json!({ "before": url, "after": url });
+        std::fs::write(&file, serde_json::json!({ "items": [item, next] }).to_string()).unwrap();
         let review = Some(Review::load(&file).unwrap());
         let mut stage = Stage::new(Start { review, is_check: true, change: 0, theme: None }).unwrap();
         assert!(stage.settle());
@@ -268,6 +269,16 @@ mod tests {
         let pane = stage.app.halves[Side::After as usize].body;
         stage.click(pane.left_top() + vec2(86.0, -16.0));
         assert_eq!(stage.page(Side::After), "order.html");
+
+        let slots = |stage: &Stage| Side::BOTH.map(|s| stage.app.halves[s as usize].shown.unwrap().slot);
+        let old = slots(&stage);
+        stage.app.go(1);
+        assert!(stage.settle());
+        stage.app.go(0);
+        assert!(stage.settle());
+        assert_eq!(Side::BOTH.map(|s| stage.page(s)), ["list.html", "list.html"]);
+        let new = slots(&stage);
+        assert_eq!((new[0] == old[0], new[1] == old[1]), (true, false));
         stage.app.end();
         let _ = std::fs::remove_dir_all(folder);
     }
