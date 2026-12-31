@@ -4488,6 +4488,20 @@
   ],
   "standby": [
     {
+      "version": "0.8.0",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Standby says when no password window is running"
+        },
+        {
+          "kind": "new",
+          "text": "Standby sets the CPU power limit and zram swap settings"
+        }
+      ]
+    },
+    {
       "version": "0.7.1",
       "date": "2026-12-25",
       "changes": [
