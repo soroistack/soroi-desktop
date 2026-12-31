@@ -4940,6 +4940,16 @@
   ],
   "tether": [
     {
+      "version": "0.3.0",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and feedback from every app"
+        }
+      ]
+    },
+    {
       "version": "0.2.1",
       "date": "2026-12-25",
       "changes": [
