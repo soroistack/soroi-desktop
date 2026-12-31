@@ -2,7 +2,7 @@
 # Installs the prebuilt soroi-posts binary from the GitHub release. Updated by .github/workflows/release.yml.
 pkgname=soroi-posts-bin
 _app=soroi-posts
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
 pkgdesc="Posts: answer threads from the accounts of your brands, and send each reply with Enter (prebuilt binary)"
 arch=('x86_64')
