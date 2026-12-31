@@ -13,6 +13,7 @@ categories = ["gui", "web-programming"]
 # "dox" turns off its own 330 MB download. build.rs links the library.
 cef = { version = "=158.1.1", default-features = false, features = ["dox"] }
 dirs.workspace = true
+soroi-desktop-report.workspace = true
 soroi-desktop-theme.workspace = true
 serde_json.workspace = true
 ureq = { version = "3.5.2", default-features = false, features = ["rustls", "gzip"] }

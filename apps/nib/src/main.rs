@@ -1,5 +1,8 @@
 //! Nib, a small code editor with Vim keys, made to review the code an AI agent writes.
 
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod buffer;
 mod color;
 mod command;

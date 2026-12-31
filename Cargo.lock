@@ -5074,6 +5074,7 @@ dependencies = [
  "regex",
  "serde_json",
  "sha2 0.11.3",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
  "tree-sitter",
  "tree-sitter-bash",
@@ -6912,6 +6913,7 @@ dependencies = [
  "cef",
  "dirs",
  "serde_json",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
  "ureq",
 ]
@@ -9381,6 +9383,7 @@ dependencies = [
  "libc",
  "serde_json",
  "smithay",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
  "wayland-client",
 ]
