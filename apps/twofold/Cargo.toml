@@ -1,6 +1,6 @@
 [package]
 name = "twofold"
-version = "0.3.1"
+version = "0.3.2"
 edition.workspace = true
 description = "Shows what a change did: before and after side by side, for web pages, pictures and running apps"
 license.workspace = true

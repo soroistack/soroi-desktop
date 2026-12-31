@@ -4190,12 +4190,7 @@
     {
       "version": "0.8.0",
       "date": "2026-12-31",
-      "changes": [
-        {
-          "kind": "new",
-          "text": "Start the Latch password window with your session"
-        }
-      ]
+      "changes": []
     },
     {
       "version": "0.7.0",
@@ -5108,6 +5103,16 @@
     }
   ],
   "twofold": [
+    {
+      "version": "0.3.2",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Show the original page again when you come back to a change in Twofold"
+        }
+      ]
+    },
     {
       "version": "0.3.1",
       "date": "2026-12-31",
