@@ -54,7 +54,9 @@ ticket: <id, like KAA-50 or #123>\n\
 When you end a turn only to wait for a background command (a test run, a build, a sleep before \
 you check a deploy) and you go on by yourself when it finishes, end with this line instead:\n\
 waiting: <what you wait for>\n\
-Never write a needs input line when you need nothing from the user.";
+Never write a needs input line when you need nothing from the user.\n\
+Cards have numbers for commands and for briefs to other chats, but Dispatch never shows them to the user. \
+When you tell the user about another card, write its title in quotes, shortened when it is long, never its number.";
 
 /// Added when Dispatch sets the ticket to Done itself, so Claude leaves the status alone.
 const ISSUES_RULE: &str = "\nNever move a Soroi Issues issue to In Review or Done yourself. When the user marks \

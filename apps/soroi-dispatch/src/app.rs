@@ -2133,10 +2133,10 @@ impl App {
         for (id, from, title) in spawned {
             if let Some(parent) = from.and_then(|p| self.task(p)).map(|p| (p.id, p.title.clone())) {
                 if let Some(t) = self.task_mut(parent.0) {
-                    t.push(Kind::Note, &format!("Made a new chat: #{id} {title}"));
+                    t.push(Kind::Note, &format!("Made a new chat: {title}"));
                 }
                 if let Some(t) = self.task_mut(id) {
-                    t.push(Kind::Note, &format!("Made from #{} {}", parent.0, parent.1));
+                    t.push(Kind::Note, &format!("Made from: {}", parent.1));
                     if t.browser {
                         t.push(Kind::Note, "Browser chat: Claude in Chrome on. Its result goes back there.");
                     }
@@ -2559,7 +2559,7 @@ impl App {
                         cleaned = true;
                     } else {
                         if t.browser && t.from != 0 && matches!(outcome, Outcome::Done(..) | Outcome::Failed(_)) {
-                            report = Some((t.from, format!("Browser chat #{} ({}) ended:\n\n{text}", t.id, t.title)));
+                            report = Some((t.from, format!("Browser chat \"{}\" ended:\n\n{text}", t.title)));
                         }
                         t.finish_turn(&text);
                     }
