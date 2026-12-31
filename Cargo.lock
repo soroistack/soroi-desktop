@@ -8094,6 +8094,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "soroi-posts"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "dirs",
+ "eframe",
+ "libc",
+ "png",
+ "serde_json",
+ "soroi-desktop-report",
+ "soroi-desktop-theme",
+ "ureq",
+ "zbus",
+]
+
+[[package]]
 name = "soroi-secrets"
 version = "0.5.1"
 dependencies = [

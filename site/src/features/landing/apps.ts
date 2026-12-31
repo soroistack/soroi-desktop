@@ -27,6 +27,7 @@ import secretsIcon from "~/assets/icons/secrets.svg";
 import sheetsIcon from "~/assets/icons/sheets.svg";
 import matineeIcon from "~/assets/icons/matinee.svg";
 import pinholeIcon from "~/assets/icons/pinhole.svg";
+import postsIcon from "~/assets/icons/posts.svg";
 import roundtripIcon from "~/assets/icons/roundtrip.svg";
 import roveIcon from "~/assets/icons/rove.svg";
 import skylineIcon from "~/assets/icons/skyline.svg";
@@ -65,6 +66,7 @@ import secretsShot from "~/assets/screenshots/secrets.png";
 import sheetsShot from "~/assets/screenshots/sheets.png";
 import matineeShot from "~/assets/screenshots/matinee.png";
 import pinholeShot from "~/assets/screenshots/pinhole.png";
+import postsShot from "~/assets/screenshots/posts.png";
 import roundtripShot from "~/assets/screenshots/roundtrip.png";
 import roveShot from "~/assets/screenshots/rove.png";
 import skylineShot from "~/assets/screenshots/skyline.png";
@@ -820,6 +822,32 @@ export const APPS: DesktopApp[] = [
       height: 800,
     },
     systems: "Arch Linux. It brings its own build of Chromium.",
+  },
+  {
+    id: "posts",
+    name: "Posts",
+    job: "Replies from your brands",
+    group: "desktop",
+    summary:
+      "Your own Claude Code finds threads where one of your brands can help and drafts an answer. You go through them in a small window, and nothing goes out before you press Enter twice.",
+    facts: [
+      ["Enter", "The first Enter opens the thread in Rove and fills the answer in, so you see it on the page. The second Enter posts it."],
+      ["Accounts", "Each brand has its own Rove window with its own logins. Your personal accounts are never in it. Posts checks who is signed in before it reads, fills in or posts, and stops when it cannot tell."],
+      ["Networks", "X, Reddit, Hacker News, Bluesky, Instagram and Facebook. Each has its own rules for text from AI, and Hacker News wants none, so write there yourself."],
+      ["Every day", "Pick a time and it looks by itself from the tray. A notification says when something waits for you."],
+      ["Keyboard", "Arrows move between the threads, E edits, S skips and O opens the thread."],
+      ["Web", "The brands, what to look for and everything that was posted are in Soroi Posts. It needs a Soroi account and Claude Code."],
+    ],
+    icon: postsIcon,
+    shot: {
+      src: postsShot,
+      alt: "Posts in light and dark: a question from Reddit with the drafted answer of one brand, and one from Bluesky with the answer of another",
+      width: 1600,
+      height: 1000,
+    },
+    systems: "Arch Linux. It posts through Rove.",
+    dir: "soroi-posts",
+    web: "posts",
   },
   {
     id: "tether",
