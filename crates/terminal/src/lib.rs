@@ -125,7 +125,7 @@ fn data_dirs() -> Vec<PathBuf> {
     dirs::data_dir().into_iter().chain(std::env::split_paths(&system)).collect()
 }
 
-fn installed(program: &str) -> bool {
+pub fn installed(program: &str) -> bool {
     if program.contains('/') {
         return Path::new(program).is_file();
     }

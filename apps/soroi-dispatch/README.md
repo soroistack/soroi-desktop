@@ -37,6 +37,9 @@ and says in one line what it needs from you. Keyboard only.
 - **Previews**: Claude ends visible work with a `preview:` link or screenshot. The card shows a
   preview tag, the task view shows the picture or link, and `p` (`Ctrl+P` in the task view)
   opens it. A command runs in a terminal, or directly when it starts an installed window app.
+  With Nib installed, each worktree of the chat with changes adds its diff against the default branch.
+  With more than one thing to open you pick from a list: a Twofold review first, then the diffs, then
+  the rest. A number or `Enter` opens one.
 - **Inbox**: other programs add cards by putting a task JSON file (the same form as in
   `tasks.json`, without `id`) in `~/.local/share/soroi-dispatch/inbox/`. With a `session` and an
   `account`, a reply goes on in that Claude Code session. `"start": true` sends the prompt at once.
@@ -83,7 +86,7 @@ the letter also work on the board.
 | `s`          | `Ctrl+S`     | Start a card that has not started                               |
 | `e`          | `Ctrl+E`     | Rename the card                                                 |
 | `u`          | `Ctrl+U`     | Move the card to your other Claude login                        |
-| `p`          | `Ctrl+P`     | Open the card's newest preview                                  |
+| `p`          | `Ctrl+P`     | Open the card's preview or worktree diff, from a list when there are several |
 | `t`          | `Ctrl+T`     | Open a terminal in the chat's newest worktree, or in its start folder when it has none |
 | `x`          | `Ctrl+X`     | Stop a running task; between turns, end its Claude Code process |
 | `Delete`     | `Ctrl+Delete`| Archive the card (task: reply box empty)                        |

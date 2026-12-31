@@ -727,6 +727,41 @@ pub fn opens_window(command: &str) -> bool {
     !command.contains([';', '|', '&', '<', '>']) && soroi_desktop_terminal::has_window(program)
 }
 
+pub struct Look {
+    pub name: &'static str,
+    pub detail: String,
+    pub line: String,
+    pub worktree: Option<PathBuf>,
+}
+
+pub fn looks(previews: &[String], diffs: Vec<(PathBuf, String)>) -> Vec<Look> {
+    let (mut looks, rest): (Vec<Look>, Vec<Look>) = previews.iter().map(|p| look(p)).partition(|l| l.name == "Twofold");
+    looks.extend(diffs.into_iter().map(|(dir, base)| Look {
+        name: "Nib diff",
+        detail: format::folder_name(&dir),
+        line: format!("nib --review {base}"),
+        worktree: Some(dir),
+    }));
+    looks.extend(rest);
+    looks
+}
+
+fn look(preview: &str) -> Look {
+    let short = || format::tilde(std::path::Path::new(preview));
+    let (name, detail) = if let Some(review) = preview.strip_prefix("twofold ") {
+        ("Twofold", format::folder_name(std::path::Path::new(review)).trim_end_matches(".json").to_string())
+    } else if is_command(preview) {
+        ("Command", short())
+    } else if let Some((_, address)) = preview.split_once("://") {
+        ("Page", address.to_string())
+    } else if is_image(preview) {
+        ("Picture", short())
+    } else {
+        ("File", short())
+    };
+    Look { name, detail, line: preview.to_string(), worktree: None }
+}
+
 pub fn is_image(path: &str) -> bool {
     let ext = std::path::Path::new(path).extension().map(|e| e.to_string_lossy().to_lowercase());
     matches!(ext.as_deref(), Some("png" | "jpg" | "jpeg" | "gif" | "webp"))
@@ -846,6 +881,14 @@ mod tests {
         assert!(!is_command("http://localhost:5173/x") && !is_command("/tmp/a.png"));
         assert!(is_command("cd /tmp && BASE_URL=http://localhost:3104 pnpm dev"));
         assert!(is_command("/bin/sh --demo") && !is_command("/etc/passwd") && !is_command("/tmp"));
+        let shown = looks(
+            &["https://a.dev/p".into(), "twofold ~/reviews/fix-cart.json".into()],
+            vec![("/code/shop/fix-cart".into(), "abc".into())],
+        );
+        assert_eq!(
+            shown.iter().map(|l| (l.name, l.detail.as_str())).collect::<Vec<_>>(),
+            [("Twofold", "fix-cart"), ("Nib diff", "fix-cart"), ("Page", "a.dev/p")]
+        );
         let text = "Fixed.\n**Ticket:** `KAA-50` Dispatch\nresult: done";
         assert_eq!(ticket(text).as_deref(), Some("KAA-50"));
         assert_eq!(without_marker(text), "Fixed.");

@@ -7,7 +7,7 @@ use eframe::egui::{self, Event, Key as K, Margin, Modifiers, Ui};
 use crate::accounts::{self, Account};
 use crate::claude::{self, Answer, Run, Spec};
 use crate::cleanup;
-use crate::model::{Column, Kind, Need, Outcome, Task};
+use crate::model::{Column, Kind, Look, Need, Outcome, Task};
 use crate::settings::{CLEANUP_DAYS, EFFORTS, MODELS, MODES, Settings};
 use crate::store::{self, Board, Usage};
 use crate::theme::{self, Choice, Palette, Theme};
@@ -189,6 +189,12 @@ pub struct AgentsForm {
     pub row: usize,
 }
 
+pub struct LooksForm {
+    pub task: u64,
+    pub looks: Vec<Look>,
+    pub row: usize,
+}
+
 /// The MCP servers view while it is open. The servers come from `App::mcp`.
 pub struct McpForm {
     pub row: usize,
@@ -256,6 +262,8 @@ pub struct App {
     pub resets_form: Option<ResetsForm>,
     pub stats: StatsView,
     pub agents_form: Option<AgentsForm>,
+    pub looks_form: Option<LooksForm>,
+    pub has_nib: bool,
     /// The Claude Code process that lists the MCP servers. It stays after the view closes only
     /// while a sign-in waits for the browser.
     pub mcp: Option<crate::mcp::Manager>,
@@ -470,6 +478,8 @@ impl App {
             resets_form: None,
             stats: StatsView::default(),
             agents_form: None,
+            looks_form: None,
+            has_nib: soroi_desktop_terminal::installed("nib"),
             mcp: None,
             drafts: HashMap::new(),
             focus_reply: false,
@@ -597,12 +607,61 @@ impl App {
             .clone()
     }
 
-    /// Opens the first of Claude's newest preview lines. Claude puts the newest thing first.
     pub fn open_preview(&mut self, id: u64) {
-        let shots = self.task(id).map(|t| t.previews.clone()).unwrap_or_default();
-        match shots.first() {
-            Some(p) => self.open_shot(id, p, &shots),
-            None => self.say("Claude gave no preview for this task"),
+        let Some(t) = self.task(id) else { return };
+        let worktrees = t.worktrees.iter().rev().filter(|_| self.has_nib).map(std::path::PathBuf::from);
+        let diffs = worktrees.filter_map(|w| crate::sweep::diff_base(&w).map(|base| (w, base))).collect();
+        let looks = crate::model::looks(&t.previews, diffs);
+        match looks.as_slice() {
+            [] => self.say("Nothing to look at in this task yet"),
+            [only] => self.open_look(id, only),
+            _ => self.looks_form = Some(LooksForm { task: id, looks, row: 0 }),
+        }
+    }
+
+    fn open_look(&mut self, id: u64, look: &Look) {
+        let Some(dir) = &look.worktree else {
+            let shots = self.task(id).map(|t| t.previews.clone()).unwrap_or_default();
+            return self.open_shot(id, &look.line, &shots);
+        };
+        match crate::resets::window(&look.line, dir) {
+            Ok(()) => self.say(&format!("Opening the diff of {} in Nib", look.detail)),
+            Err(e) => self.say(&e),
+        }
+    }
+
+    pub fn pick_look(&mut self, row: usize) {
+        if let Some(f) = self.looks_form.take_if(|f| row < f.looks.len()) {
+            self.open_look(f.task, &f.looks[row]);
+        }
+    }
+
+    fn looks_keys(&mut self, ctx: &egui::Context) {
+        let Some(f) = &mut self.looks_form else { return };
+        let n = f.looks.len();
+        if take(ctx, K::Escape, Modifiers::NONE)
+            || take(ctx, K::P, Modifiers::NONE)
+            || take(ctx, K::P, Modifiers::COMMAND)
+        {
+            self.looks_form = None;
+            return;
+        }
+        for (k, d) in [(K::ArrowUp, n - 1), (K::K, n - 1), (K::ArrowDown, 1), (K::J, 1), (K::Tab, 1)] {
+            if take(ctx, k, Modifiers::NONE) {
+                f.row = (f.row + d) % n;
+            }
+        }
+        let mut picked = take(ctx, K::Enter, Modifiers::NONE).then_some(f.row);
+        for (i, k) in
+            [K::Num1, K::Num2, K::Num3, K::Num4, K::Num5, K::Num6, K::Num7, K::Num8, K::Num9].into_iter().enumerate()
+        {
+            if take(ctx, k, Modifiers::NONE) || take(ctx, k, Modifiers::COMMAND) {
+                picked = Some(i);
+            }
+        }
+        drop_text(ctx);
+        if let Some(row) = picked {
+            self.pick_look(row);
         }
     }
 
@@ -2608,6 +2667,11 @@ impl App {
             self.focus_reply |= in_task && self.agents_form.is_none();
             return;
         }
+        if self.looks_form.is_some() {
+            self.looks_keys(ctx);
+            self.focus_reply |= in_task && self.looks_form.is_none();
+            return;
+        }
         if self.screen == Screen::Stats && self.rename.is_none() && self.new.is_none() {
             self.stats_keys(ctx);
             return;
@@ -2902,6 +2966,7 @@ impl App {
             || self.mcp_form.is_some()
             || self.resets_form.is_some()
             || self.agents_form.is_some()
+            || self.looks_form.is_some()
         {
             return None;
         }
@@ -3550,6 +3615,9 @@ impl eframe::App for App {
         }
         if self.agents_form.is_some() {
             views::agents::show(&ctx, &t, self);
+        }
+        if self.looks_form.is_some() {
+            views::looks::show(&ctx, &t, self);
         }
         self.show_toast(&ctx, &t);
     }
