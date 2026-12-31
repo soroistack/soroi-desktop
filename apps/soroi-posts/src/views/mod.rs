@@ -21,7 +21,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let ground = color.map_or(t.base, |c| t.base.lerp_to_gamma(c, if t.dark { 0.07 } else { 0.1 }));
     let ground = parts::fade(ui.ctx(), Id::unique("ground"), ground);
     if working {
-        let bar = Frame::NONE.fill(ground.lerp_to_gamma(t.hl_med, 0.35)).inner_margin(Margin::symmetric(PAD, 0));
+        let bar = Frame::NONE.fill(ground.lerp_to_gamma(t.text, 0.04)).inner_margin(Margin::symmetric(PAD, 0));
         egui::Panel::bottom("work").frame(bar).show_separator_line(false).show(ui, |ui| work(ui, t, app));
     }
     egui::CentralPanel::default().frame(Frame::NONE.fill(ground).inner_margin(Margin::same(PAD))).show(ui, |ui| {
@@ -152,16 +152,21 @@ fn connect(ui: &mut Ui, t: &Theme, app: &mut App) {
     settings::connect(ui, t, app);
 }
 
-pub fn brand_block(ui: &mut Ui, color: egui::Color32, brand: &Brand) -> Rect {
+pub fn sheet(t: &Theme, color: egui::Color32) -> egui::Color32 {
+    if t.dark { t.base.lerp_to_gamma(color, 0.07).lerp_to_gamma(t.text, 0.07) } else { t.surface }
+}
+
+pub fn brand_block(ui: &mut Ui, t: &Theme, color: egui::Color32, brand: &Brand) -> Rect {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 56.0), Sense::hover());
     let p = ui.painter();
-    let ink = parts::ink(color);
-    p.rect_filled(rect, CornerRadius::same(14), color);
+    let sheet = sheet(t, color);
+    let ink = t.readable(color, sheet);
+    p.rect_filled(rect, CornerRadius::same(14), sheet);
     let left = rect.left_center() + vec2(18.0, 0.0);
     let name = parts::line(p, left, &brand.name, W::Bold, 16.0, ink, rect.width() * 0.4);
     let mut x = name.max.x + 22.0;
     for (network, _) in &brand.accounts {
-        crate::icon::network(p, network, pos2(x, left.y), 17.0, ink.gamma_multiply(0.8));
+        crate::icon::network(p, network, pos2(x, left.y), 17.0, ink);
         x += 26.0;
     }
     rect

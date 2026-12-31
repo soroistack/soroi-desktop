@@ -100,8 +100,9 @@ fn strip(ui: &mut Ui, t: &Theme, app: &mut App, state: &State, selected: &Item) 
 
 fn reply(ui: &mut Ui, t: &Theme, app: &mut App, item: &Item, phase: Phase, height: f32) {
     let color = app.brand_color(t, &item.brand);
-    let ink = parts::ink(color);
-    let fill = parts::fade(ui.ctx(), Id::unique("reply"), color);
+    let ink = t.text;
+    let sheet = super::sheet(t, color);
+    let fill = parts::fade(ui.ctx(), Id::unique("reply"), sheet);
     let editing = ui.memory(|m| m.has_focus(text_id(&item.id)));
     let now = match phase {
         Phase::Ready => "is ready in Rove",
@@ -132,20 +133,28 @@ fn reply(ui: &mut Ui, t: &Theme, app: &mut App, item: &Item, phase: Phase, heigh
             }
             let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
             let p = ui.painter();
-            let name = parts::line(p, rect.left_center(), &item.handle, W::Bold, 14.0, ink, rect.width() * 0.6);
+            let name = parts::line(
+                p,
+                rect.left_center(),
+                &item.handle,
+                W::Bold,
+                14.0,
+                t.readable(color, sheet),
+                rect.width() * 0.6,
+            );
             let at = name.right_center() + vec2(6.0, 0.0);
-            parts::line(p, at, now, W::Medium, 13.0, ink.gamma_multiply(0.7), rect.max.x - at.x);
+            parts::line(p, at, now, W::Medium, 13.0, t.subtle, rect.max.x - at.x);
         });
         ui.add_space(4.0);
         let room = bottom - ACTIONS - 12.0 - ui.cursor().top();
         ScrollArea::vertical().id_salt(&item.id).max_height(room).auto_shrink([false, false]).show(ui, |ui| {
             if phase == Phase::Waiting {
-                let line = ui.fonts_mut(|f| f.row_height(&font(W::Medium, TEXT)));
+                let line = ui.fonts_mut(|f| f.row_height(&font(W::Regular, TEXT)));
                 let rows = (room / line).floor().max(1.0) as usize;
                 let edit = TextEdit::multiline(app.text_of(item))
                     .id(text_id(&item.id))
                     .frame(Frame::NONE)
-                    .font(font(W::Medium, TEXT))
+                    .font(font(W::Regular, TEXT))
                     .text_color(ink)
                     .desired_rows(rows)
                     .desired_width(f32::INFINITY);
@@ -158,7 +167,7 @@ fn reply(ui: &mut Ui, t: &Theme, app: &mut App, item: &Item, phase: Phase, heigh
                 }
             } else {
                 let text = RichText::new(item.text.as_deref().unwrap_or_default());
-                ui.add(Label::new(text.font(font(W::Medium, TEXT)).color(ink)).wrap());
+                ui.add(Label::new(text.font(font(W::Regular, TEXT)).color(ink)).wrap());
             }
         });
         ui.add_space(4.0);
@@ -184,18 +193,18 @@ fn actions(ui: &mut Ui, app: &mut App, item: &Item, phase: Phase, color: Color32
             Phase::Waiting | Phase::Paused => {
                 let full = phase != Phase::Waiting || !app.text_of(item).trim().is_empty();
                 let label = format!("Fill in on {network}");
-                let button = ui.add_enabled_ui(full, |ui| parts::wide_button(ui, ink, color, &label, "↵", width));
+                let button = ui.add_enabled_ui(full, |ui| parts::wide_button(ui, color, &label, "↵", width));
                 if button.inner.clicked() {
                     app.enter(item);
                 }
             }
             Phase::Ready => {
-                if parts::wide_button(ui, ink, color, &format!("Post as {}", item.handle), "↵", width).clicked() {
+                if parts::wide_button(ui, color, &format!("Post as {}", item.handle), "↵", width).clicked() {
                     app.enter(item);
                 }
             }
             Phase::Unclear => {
-                if parts::wide_button(ui, ink, color, "It was posted", "", width).clicked() {
+                if parts::wide_button(ui, color, "It was posted", "", width).clicked() {
                     app.decide("mark-sent", &item.id);
                 }
             }
@@ -220,6 +229,6 @@ fn empty(ui: &mut Ui, t: &Theme, app: &mut App, state: &State) {
     wrapped(ui, "Claude looks for threads for these brands. What it finds shows here.", W::Regular, 14.0, t.subtle);
     ui.add_space(14.0);
     for brand in &state.brands {
-        super::brand_block(ui, app.brand_color(t, &brand.name), brand);
+        super::brand_block(ui, t, app.brand_color(t, &brand.name), brand);
     }
 }

@@ -6,8 +6,8 @@ when you press Enter.
 
 ![The queue](docs/queue.png)
 
-- **Queue**: one thread at a time, the reason it fits and a draft you can edit. The draft has the color of its brand, so you
-  always see who answers. The icons above are the other threads.
+- **Queue**: one thread at a time, the reason it fits and a draft you can edit. The account and the button have the color of
+  the brand, so you always see who answers. The icons above are the other threads.
   `Enter` opens the page in Rove and Claude fills it in. You look at it there, and a second `Enter` posts it. Nothing goes
   out without that second Enter.
 - **One Rove per brand**: every brand has its own Rove window with its own logins. Posts never uses your own Rove, where your

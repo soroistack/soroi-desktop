@@ -72,15 +72,16 @@ pub fn ink(fill: Color32) -> Color32 {
     if contrast(dark, fill) >= contrast(light, fill) { dark } else { light }
 }
 
-pub fn wide_button(ui: &mut Ui, ink: Color32, color: Color32, label: &str, hint: &str, width: f32) -> Response {
+pub fn wide_button(ui: &mut Ui, color: Color32, label: &str, hint: &str, width: f32) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(width, 44.0), Sense::click());
     let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
     let hover = motion::toggle(ui.ctx(), resp.id.with("hover"), resp.hovered());
     let p = ui.painter();
-    p.rect_filled(rect, CornerRadius::same(10), ink.lerp_to_gamma(color, 0.16 * hover));
+    let ink = ink(color);
+    p.rect_filled(rect, CornerRadius::same(10), color.lerp_to_gamma(Color32::WHITE, 0.2 * hover));
     let inner = rect.shrink2(vec2(16.0, 0.0));
-    text(p, inner.right_center(), Align2::RIGHT_CENTER, hint, W::SemiBold, 15.0, color.gamma_multiply(0.8));
-    line(p, inner.left_center(), label, W::SemiBold, 14.0, color, inner.width() - 24.0);
+    text(p, inner.right_center(), Align2::RIGHT_CENTER, hint, W::SemiBold, 15.0, ink.gamma_multiply(0.7));
+    line(p, inner.left_center(), label, W::SemiBold, 14.0, ink, inner.width() - 24.0);
     resp
 }
 

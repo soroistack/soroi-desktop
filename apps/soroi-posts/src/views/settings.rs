@@ -44,13 +44,13 @@ fn brands(ui: &mut Ui, t: &Theme, app: &mut App) {
     section_head(ui, t, "Brands", None);
     for brand in &brands {
         let color = app.brand_color(t, &brand.name);
-        let block = super::brand_block(ui, color, brand);
+        let block = super::brand_block(ui, t, color, brand);
         if brand.accounts.is_empty() {
             continue;
         }
         let button = Rect::from_min_max(pos2(block.max.x - 84.0, block.min.y), block.max - vec2(8.0, 0.0));
         let mut over = ui.new_child(UiBuilder::new().max_rect(button).layout(Layout::right_to_left(Align::Center)));
-        if parts::ink_button(&mut over, parts::ink(color), "Sign in", "", 32.0)
+        if parts::ink_button(&mut over, t.text, "Sign in", "", 32.0)
             .on_hover_text("Opens the brand's own Rove window. Your personal logins are not in it.")
             .clicked()
         {
