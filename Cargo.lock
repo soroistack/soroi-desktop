@@ -4152,6 +4152,7 @@ dependencies = [
  "soroi-desktop-theme",
  "tiny-skia",
  "wayland-client",
+ "zbus",
 ]
 
 [[package]]

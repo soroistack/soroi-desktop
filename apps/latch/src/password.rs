@@ -57,7 +57,13 @@ impl Password {
 
     /// Moves the text out and leaves this one empty, without copying it.
     pub fn take(&mut self) -> Password {
-        std::mem::replace(self, Password::new())
+        std::mem::take(self)
+    }
+}
+
+impl Default for Password {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

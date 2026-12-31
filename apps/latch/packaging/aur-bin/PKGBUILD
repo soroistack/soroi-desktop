@@ -9,6 +9,7 @@ arch=('x86_64')
 url="https://github.com/soroistack/soroi-desktop"
 license=('MIT')
 depends=('gcc-libs' 'glibc' 'libxkbcommon' 'wayland' 'pam' 'fontconfig')
+optdepends=('polkit: password window for apps that need admin rights')
 provides=('soroi-latch')
 conflicts=('soroi-latch' 'latch')
 backup=('etc/pam.d/latch')
@@ -19,6 +20,7 @@ sha256sums_x86_64=('SKIP')
 package() {
   cd "$_app-v$pkgver-x86_64-unknown-linux-gnu"
   install -Dm755 latch "$pkgdir/usr/bin/latch"
+  install -Dm755 latch-agent "$pkgdir/usr/bin/latch-agent"
   # The release archive has no PAM file, so it is written here. Same as apps/latch/assets/pam.
   install -dm755 "$pkgdir/etc/pam.d"
   printf '# PAM configuration for the Latch lock screen.\nauth        include     login\n' > "$pkgdir/etc/pam.d/latch"

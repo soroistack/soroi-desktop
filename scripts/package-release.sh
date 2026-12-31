@@ -14,6 +14,7 @@ mkdir -p "$name"
 cp "target/$target/release/$app" LICENSE "$dir/README.md" "$name/"
 # Twofold shows web pages in a program of its own.
 if [ -f "target/$target/release/$app-web" ]; then cp "target/$target/release/$app-web" "$name/"; fi
+if [[ "$target" == *linux* && -f "target/$target/release/$app-agent" ]]; then cp "target/$target/release/$app-agent" "$name/"; fi
 # Command-line apps like soroi-setup have no desktop file and no icons.
 if [ -f "$dir/assets/$app.desktop" ]; then
   cp "$dir/assets/$app.desktop" "$dir/assets/icon.svg" "$name/"

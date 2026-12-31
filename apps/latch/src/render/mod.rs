@@ -1,8 +1,8 @@
 mod background;
 mod blur;
 pub mod paint;
-mod pill;
-mod text;
+pub mod pill;
+pub mod text;
 
 use std::collections::HashMap;
 
@@ -28,10 +28,13 @@ pub struct Colors {
     pub love: Rgba,
     pub gold: Rgba,
     pub foam: Rgba,
+    pub overlay: Rgba,
+    pub iris: Rgba,
+    pub on_iris: Rgba,
 }
 
 impl Colors {
-    fn of(t: &Theme) -> Colors {
+    pub fn of(t: &Theme) -> Colors {
         Colors {
             base: Rgba::of(t.base),
             surface: Rgba::of(t.surface),
@@ -42,6 +45,9 @@ impl Colors {
             love: Rgba::of(t.love),
             gold: Rgba::of(t.gold),
             foam: Rgba::of(t.foam),
+            overlay: Rgba::of(t.overlay),
+            iris: Rgba::of(t.iris),
+            on_iris: Rgba::of(t.on_accent(t.iris)),
         }
     }
 }

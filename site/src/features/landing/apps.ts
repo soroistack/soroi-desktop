@@ -988,6 +988,7 @@ export const APPS: DesktopApp[] = [
       ["Compositors", "Hyprland, Sway, river, niri, labwc and others with the session lock protocol."],
       ["Light", "The blurred screen is drawn once a minute and cached."],
       ["Safe", "If Latch crashes, the compositor keeps the session locked."],
+      ["Passwords", "On Linux it also opens a password window in the same look when an app needs admin rights."],
     ],
     icon: latchIcon,
     shot: {

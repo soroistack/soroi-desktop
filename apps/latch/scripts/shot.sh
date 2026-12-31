@@ -27,4 +27,5 @@ echo "Small steps every day add up to a long way." > "$tmp/quotes.md"
 printf 'wallpaper = %s\nquotes = %s\ntheme = rose-pine\n' "$tmp/wall.png" "$tmp/quotes.md" > "$tmp/settings"
 
 LATCH_SETTINGS="$tmp/settings" "$bin" --preview "$out/lock.png" --size 1280x720 --state typing
-echo "Wrote $out/lock.png"
+LATCH_SETTINGS="$tmp/settings" "$bin-agent" --preview "$out/agent.png" --scale 2 --state typing
+echo "Wrote $out/lock.png and $out/agent.png"

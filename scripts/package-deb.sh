@@ -28,6 +28,7 @@ trap 'rm -rf "$root"' EXIT
 chmod 755 "$root"
 
 install -Dm755 "$from/$app" "$root/usr/bin/$app"
+if [ -f "$from/$app-agent" ]; then install -Dm755 "$from/$app-agent" "$root/usr/bin/$app-agent"; fi
 if [ -f "$from/$app.desktop" ]; then
   install -Dm644 "$from/$app.desktop" "$root/usr/share/applications/$app.desktop"
   for s in 32 48 64 128 256 512; do
