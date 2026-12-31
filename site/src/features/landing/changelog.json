@@ -4145,7 +4145,7 @@
       "changes": [
         {
           "kind": "new",
-          "text": "Add posts, which fills in replies from your brands and sends them on Enter"
+          "text": "The first version: Claude fills in replies from your brands, and Enter posts them"
         }
       ]
     }
@@ -4272,7 +4272,12 @@
     {
       "version": "0.8.0",
       "date": "2026-12-31",
-      "changes": []
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Start the Latch password window with your session"
+        }
+      ]
     },
     {
       "version": "0.7.0",
