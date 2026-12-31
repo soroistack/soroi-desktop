@@ -19,7 +19,7 @@ Commits and pushes follow the CLAUDE.md at the repository root.
 
 ## Data rules
 
-- The doc format belongs to the web editor (TipTap StarterKit, Image, pageLink). The app writes only what
+- The doc format belongs to the web editor (TipTap StarterKit, TaskList, Image, pageLink). The app writes only what
   `doc::from_markdown` makes. A page opens for editing only when `doc::editable` returns Markdown.
   Never relax that check to open more pages. Add the missing format to both directions instead, with a test.
 - `[[Title]]` resolves by title. The label falls back to the page id when the title is empty, missing or

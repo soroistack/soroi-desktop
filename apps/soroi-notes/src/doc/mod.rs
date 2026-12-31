@@ -89,6 +89,20 @@ fn blocks_to_lines(blocks: &[Value], links: &Links, out: &mut Vec<String>) {
                     }
                 }
             }
+            "taskList" => {
+                for item in children(b) {
+                    let mut inner = Vec::new();
+                    blocks_to_lines(children(item), links, &mut inner);
+                    let checked = item["attrs"]["checked"] == true;
+                    let marker = if checked { "- [x] " } else { "- [ ] " };
+                    for (k, line) in inner.iter().enumerate() {
+                        out.push(if k == 0 { format!("{marker}{line}") } else { format!("  {line}") });
+                    }
+                    if inner.is_empty() {
+                        out.push(marker.to_string());
+                    }
+                }
+            }
             "blockquote" => {
                 let mut inner = Vec::new();
                 blocks_to_lines(children(b), links, &mut inner);
@@ -228,6 +242,14 @@ pub fn ordered_marker(line: &str) -> Option<(u64, usize)> {
     Some((line[..digits].parse().ok()?, digits + 2))
 }
 
+pub fn task_marker(line: &str) -> Option<bool> {
+    match line.get(..6) {
+        Some("- [ ] ") => Some(false),
+        Some("- [x] ") => Some(true),
+        _ => None,
+    }
+}
+
 /// `![alt](src)` filling the whole line.
 pub fn image_line(line: &str) -> Option<(String, String)> {
     if !line.starts_with("![") || !line.ends_with(')') {
@@ -288,13 +310,25 @@ fn parse_blocks(lines: &[&str], links: &Links) -> Vec<Value> {
             let inner: Vec<&str> = lines[i..end].iter().map(|l| l.strip_prefix("> ").unwrap_or(&l[1..])).collect();
             out.push(json!({ "type": "blockquote", "content": parse_blocks(&inner, links) }));
             i = end;
+        } else if task_marker(line).is_some() {
+            let mut items = Vec::new();
+            while let Some(checked) = lines.get(i).and_then(|l| task_marker(l)) {
+                let mut inner = vec![&lines[i][6..]];
+                i += 1;
+                while i < lines.len() && lines[i].starts_with("  ") {
+                    inner.push(&lines[i][2..]);
+                    i += 1;
+                }
+                items.push(json!({ "type": "taskItem", "attrs": { "checked": checked }, "content": parse_blocks(&inner, links) }));
+            }
+            out.push(json!({ "type": "taskList", "content": items }));
         } else if line.starts_with("- ") || ordered_marker(line).is_some() {
             let ordered = !line.starts_with("- ");
             let start = ordered_marker(line).map_or(1, |(n, _)| n);
             let mut items = Vec::new();
             while i < lines.len() {
                 let width = match (ordered, ordered_marker(lines[i])) {
-                    (false, _) if lines[i].starts_with("- ") => 2,
+                    (false, _) if lines[i].starts_with("- ") && task_marker(lines[i]).is_none() => 2,
                     (true, Some((_, w))) => w,
                     _ => break,
                 };
@@ -539,6 +573,7 @@ mod tests {
         round_trip("# Title\nplain **bold** *it* ***both*** ~~gone~~ <u>under</u> `code`");
         round_trip("## Two\n### Three\n\nafter a gap");
         round_trip("- one\n- two\n  - nested\n  second para\n- three");
+        round_trip("- plain\n- [ ] open\n  - nested\n- [x] done **bold**\n- [ ] \n- plain");
         round_trip("3. three\n4. four\n   - inner");
         round_trip("> quoted\n>\n> - list in quote");
         round_trip("```rust\nfn main() {}\n\n```\n---\n![a cat](/files/11111111-1111-4111-8111-111111111111)");
@@ -572,6 +607,14 @@ mod tests {
         ] });
         let md = editable(&doc, &links()).expect("editable");
         assert_eq!(md, "## Plan\ngo [**here**](https://soroi.dev)[[Roadmap]] \n\n1. a\n![](/files/x)");
+    }
+
+    #[test]
+    fn web_checklists_are_editable() {
+        let item = |checked: bool, text: &str| json!({ "type": "taskItem", "attrs": { "checked": checked }, "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": text }] }] });
+        let doc = json!({ "type": "doc", "content": [{ "type": "taskList", "content": [item(false, "Milk"), item(true, "[ ] Bread")] }] });
+        let md = editable(&doc, &links()).expect("editable");
+        assert_eq!(md, "- [ ] Milk\n- [x] \\[ \\] Bread");
     }
 
     #[test]

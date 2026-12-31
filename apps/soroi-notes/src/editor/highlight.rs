@@ -91,6 +91,8 @@ fn prefix_of(line: &str) -> (usize, bool) {
         } else if rest.starts_with('>') {
             quote = true;
             i += if rest.starts_with("> ") { 2 } else { 1 };
+        } else if doc::task_marker(rest).is_some() {
+            i += 6;
         } else if rest.starts_with("- ") {
             i += 2;
         } else if let Some((_, w)) = doc::ordered_marker(rest) {
@@ -304,6 +306,7 @@ mod tests {
         let quoted = &lines(text)[1];
         assert!(quoted.quote);
         assert_eq!(quoted.prefix, 4);
+        assert_eq!(lines("- [x] done")[0].prefix, 6);
     }
 
     #[test]
