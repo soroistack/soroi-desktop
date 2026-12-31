@@ -2576,6 +2576,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.42.1",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Name other Dispatch cards by title, not number"
+        }
+      ]
+    },
+    {
       "version": "0.42.0",
       "date": "2026-12-31",
       "changes": [
@@ -4230,12 +4240,7 @@
     {
       "version": "0.8.0",
       "date": "2026-12-31",
-      "changes": [
-        {
-          "kind": "new",
-          "text": "Start the Latch password window with your session"
-        }
-      ]
+      "changes": []
     },
     {
       "version": "0.7.0",
