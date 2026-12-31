@@ -8,23 +8,32 @@ use eframe::egui::{
 };
 
 use crate::app::{App, Tab};
+use crate::model::Brand;
 use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Theme, W, font, motion};
 
 pub const PAD: i8 = 16;
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
-    egui::CentralPanel::default().frame(Frame::NONE.fill(t.base).inner_margin(Margin::same(PAD))).show(ui, |ui| {
+    let working = !app.settings_open && app.account.is_some();
+    let stage = working && app.tab == Tab::Queue;
+    let color = app.selected().filter(|_| stage).map(|i| app.brand_color(t, &i.brand));
+    let ground = color.map_or(t.base, |c| t.base.lerp_to_gamma(c, if t.dark { 0.07 } else { 0.1 }));
+    let ground = parts::fade(ui.ctx(), Id::unique("ground"), ground);
+    if working {
+        let bar = Frame::NONE.fill(ground.lerp_to_gamma(t.hl_med, 0.35)).inner_margin(Margin::symmetric(PAD, 0));
+        egui::Panel::bottom("work").frame(bar).show_separator_line(false).show(ui, |ui| work(ui, t, app));
+    }
+    egui::CentralPanel::default().frame(Frame::NONE.fill(ground).inner_margin(Margin::same(PAD))).show(ui, |ui| {
         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
         ui.spacing_mut().scroll.fade.strength = 0.0;
         header(ui, t, app);
-        ui.add_space(6.0);
+        ui.add_space(8.0);
         if let Some(e) = app.error.clone() {
             problem(ui, t, &e);
         }
-        if !app.settings_open && app.account.is_some() {
-            work(ui, t, app);
-            tabs(ui, t, app);
+        if stage {
+            return queue::show(ui, t, app);
         }
         egui::ScrollArea::vertical().id_salt(app.settings_open).auto_shrink([false, false]).show(ui, |ui| {
             if app.settings_open {
@@ -32,95 +41,98 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             } else if app.account.is_none() {
                 connect(ui, t, app);
             } else {
-                match app.tab {
-                    Tab::Queue => queue::show(ui, t, app),
-                    Tab::Activity => activity::show(ui, t, app),
-                }
+                activity::show(ui, t, app);
             }
         });
     });
 }
 
 fn header(ui: &mut Ui, t: &Theme, app: &mut App) {
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::hover());
     let p = ui.painter().clone();
     if app.settings_open {
         let back = Rect::from_min_size(pos2(rect.min.x, rect.center().y - 14.5), vec2(29.0, 29.0));
         if ui.put(back, |ui: &mut Ui| parts::icon_button(ui, t, Icon::Back)).on_hover_text("Back  Esc").clicked() {
             app.settings_open = false;
         }
-        parts::text(
-            &p,
-            pos2(back.max.x + 10.0, rect.center().y),
-            Align2::LEFT_CENTER,
-            "Settings",
-            W::Bold,
-            17.0,
-            t.text,
-        );
+        let at = pos2(back.max.x + 10.0, rect.center().y);
+        parts::text(&p, at, Align2::LEFT_CENTER, "Settings", W::Bold, 18.0, t.text);
         return;
     }
-    let logo = Rect::from_min_size(pos2(rect.min.x, rect.center().y - 12.0), vec2(24.0, 24.0));
+    let logo = Rect::from_min_size(pos2(rect.min.x, rect.center().y - 14.0), vec2(28.0, 28.0));
     crate::icon::paint_logo(&p, logo);
-    let name =
-        parts::text(&p, pos2(logo.max.x + 10.0, rect.center().y), Align2::LEFT_CENTER, "Posts", W::Bold, 17.0, t.text);
+    if app.account.is_some() {
+        tabs(ui, t, app, pos2(logo.max.x + 14.0, rect.center().y));
+    } else {
+        let at = pos2(logo.max.x + 12.0, rect.center().y);
+        parts::text(&p, at, Align2::LEFT_CENTER, "Posts", W::Bold, 18.0, t.text);
+    }
     let gear = Rect::from_min_size(pos2(rect.max.x - 29.0, rect.center().y - 14.5), vec2(29.0, 29.0));
-    let workspace = app.account.as_ref().map(|a| a.workspace.clone()).unwrap_or_default();
-    let width = gear.min.x - name.max.x - 20.0;
-    parts::line(&p, pos2(name.max.x + 9.0, name.center().y + 1.0), &workspace, W::Medium, 12.0, t.muted, width);
     let hint = format!("Settings  {}", parts::key_hint("Ctrl ,"));
     if ui.put(gear, |ui: &mut Ui| parts::icon_button(ui, t, Icon::Gear)).on_hover_text(hint).clicked() {
         app.settings_open = true;
     }
 }
 
+fn tabs(ui: &mut Ui, t: &Theme, app: &mut App, start: egui::Pos2) {
+    let count = app.state.as_ref().map_or(0, |s| s.queue().count());
+    let mut x = start.x;
+    for (tab, label, count) in [(Tab::Queue, "Queue", count), (Tab::Activity, "Activity", 0)] {
+        let size = parts::text_size(ui.painter(), label, W::Bold, 18.0);
+        let number = if count > 0 { count.to_string() } else { String::new() };
+        let extra = if count > 0 { parts::text_size(ui.painter(), &number, W::Bold, 18.0).x + 7.0 } else { 0.0 };
+        let rect = Rect::from_min_size(pos2(x, start.y - 16.0), vec2(size.x + extra, 32.0));
+        let resp = ui.interact(rect, Id::unique(("tab", label)), Sense::click());
+        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+        let on = app.tab == tab;
+        let k = motion::toggle(ui.ctx(), resp.id.with("on"), on || resp.hovered());
+        let color = t.muted.lerp_to_gamma(t.text, k);
+        parts::text(ui.painter(), rect.left_center(), Align2::LEFT_CENTER, label, W::Bold, 18.0, color);
+        if count > 0 {
+            parts::text(ui.painter(), rect.right_center(), Align2::RIGHT_CENTER, &number, W::Bold, 18.0, t.muted);
+        }
+        if resp.clicked() {
+            app.tab = tab;
+        }
+        x = rect.max.x + 18.0;
+    }
+}
+
 fn work(ui: &mut Ui, t: &Theme, app: &mut App) {
     let looks = app.status.look.is_some();
     let (title, detail) = app.work_line();
-    card(t).inner_margin(Margin::symmetric(14, 10)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        row(ui, t, &title, "", |ui| {
-            if looks {
-                if parts::button(ui, t, "Stop", Btn::Danger, Some(Icon::Stop), None).clicked() {
-                    app.status.stop_look();
-                }
-            } else if !app.settings.work {
-                if parts::button(ui, t, "Turn on", Btn::Secondary, None, None).clicked() {
-                    app.set_work(true);
-                }
-            } else if app.look_asked() {
-                parts::button(ui, t, "Starting", Btn::Ghost, None, None);
-            } else if parts::button(ui, t, "Look now", Btn::Secondary, Some(Icon::Play), None).clicked() {
-                app.look();
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), 46.0), Layout::right_to_left(Align::Center), |ui| {
+        ui.set_min_height(46.0);
+        if looks {
+            if parts::button(ui, t, "Stop", Btn::Danger, Some(Icon::Stop), None).clicked() {
+                app.status.stop_look();
             }
-        });
-        wrapped(ui, &detail, W::Medium, 12.0, t.muted);
-    });
-}
-
-fn tabs(ui: &mut Ui, t: &Theme, app: &mut App) {
-    let count = app.state.as_ref().map_or(0, |s| s.queue().count());
-    let queue = if count > 0 { format!("Queue  {count}") } else { "Queue".to_string() };
-    ui.horizontal(|ui| {
-        for (tab, label) in [(Tab::Queue, queue.as_str()), (Tab::Activity, "Activity")] {
-            let size = parts::text_size(ui.painter(), label, W::SemiBold, 12.5) + vec2(22.0, 13.0);
-            let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-            let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-            let on = app.tab == tab;
-            let k = motion::toggle(ui.ctx(), resp.id.with("on"), on || resp.hovered());
-            let fill = if on { t.hl_med } else { t.overlay.gamma_multiply(k) };
-            ui.painter().rect_filled(rect, CornerRadius::same(7), fill);
-            let color = if on { t.text } else { t.subtle.lerp_to_gamma(t.text, k) };
-            parts::text(ui.painter(), rect.center(), Align2::CENTER_CENTER, label, W::SemiBold, 12.5, color);
-            if resp.clicked() {
-                app.tab = tab;
+        } else if !app.settings.work {
+            if parts::button(ui, t, "Turn on", Btn::Secondary, None, None).clicked() {
+                app.set_work(true);
             }
+        } else if app.look_asked() {
+            ui.label(RichText::new("Starting").font(font(W::SemiBold, 12.0)).color(t.muted));
+        } else if parts::button(ui, t, "Look now", Btn::Ghost, Some(Icon::Play), None).clicked() {
+            app.look();
         }
-        if app.tab == Tab::Queue && count > 1 {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(RichText::new("↑ ↓ to move").font(font(W::Medium, 12.0)).color(t.muted));
-            });
+        let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 46.0), Sense::hover());
+        let p = ui.painter();
+        let mut x = rect.min.x;
+        if looks {
+            let beat = (ui.input(|i| i.time) * 3.0).sin() as f32 * 0.5 + 0.5;
+            p.circle_filled(pos2(x + 4.0, rect.center().y), 3.0 + beat, t.iris);
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+            x += 16.0;
         }
+        let width = rect.max.x - x;
+        if title.is_empty() {
+            parts::line(p, pos2(x, rect.center().y), &detail, W::Medium, 12.5, t.subtle, width);
+        } else {
+            parts::line(p, pos2(x, rect.center().y - 8.0), &title, W::SemiBold, 12.5, t.text, width);
+            parts::line(p, pos2(x, rect.center().y + 8.0), &detail, W::Medium, 11.5, t.subtle, width);
+        }
+        resp.on_hover_text(detail);
     });
 }
 
@@ -138,6 +150,21 @@ fn connect(ui: &mut Ui, t: &Theme, app: &mut App) {
     );
     ui.add_space(8.0);
     settings::connect(ui, t, app);
+}
+
+pub fn brand_block(ui: &mut Ui, color: egui::Color32, brand: &Brand) -> Rect {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 56.0), Sense::hover());
+    let p = ui.painter();
+    let ink = parts::ink(color);
+    p.rect_filled(rect, CornerRadius::same(14), color);
+    let left = rect.left_center() + vec2(18.0, 0.0);
+    let name = parts::line(p, left, &brand.name, W::Bold, 16.0, ink, rect.width() * 0.4);
+    let mut x = name.max.x + 22.0;
+    for (network, _) in &brand.accounts {
+        crate::icon::network(p, network, pos2(x, left.y), 17.0, ink.gamma_multiply(0.8));
+        x += 26.0;
+    }
+    rect
 }
 
 pub fn wrapped(ui: &mut Ui, text: &str, w: W, size: f32, color: egui::Color32) {
@@ -192,18 +219,17 @@ pub fn field(ui: &mut Ui, t: &Theme, id: Id, text: &mut String, hint: &str, focu
 }
 
 pub fn row(ui: &mut Ui, t: &Theme, label: &str, note: &str, control: impl FnOnce(&mut Ui)) {
-    let w = ui.available_width();
-    let h = if note.is_empty() { 34.0 } else { 46.0 };
-    ui.allocate_ui_with_layout(vec2(w, h), Layout::left_to_right(Align::Center), |ui| {
-        ui.set_min_size(vec2(w, h));
-        let (r, _) = ui.allocate_exact_size(vec2(w * 0.55, h - 6.0), Sense::hover());
+    let h = if note.is_empty() { 40.0 } else { 50.0 };
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), h), Layout::right_to_left(Align::Center), |ui| {
+        ui.set_min_height(h);
+        control(ui);
+        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
         let p = ui.painter();
-        let at = if note.is_empty() { r.center().y } else { r.center().y - 8.0 };
-        parts::line(p, pos2(r.min.x, at), label, W::SemiBold, 13.0, t.text, r.width());
+        let at = if note.is_empty() { r.center().y } else { r.center().y - 9.0 };
+        parts::line(p, pos2(r.min.x, at), label, W::SemiBold, 14.0, t.text, r.width());
         if !note.is_empty() {
-            parts::line(p, pos2(r.min.x, r.center().y + 9.0), note, W::Medium, 11.0, t.muted, r.width());
+            parts::line(p, pos2(r.min.x, r.center().y + 9.0), note, W::Medium, 12.0, t.subtle, r.width());
         }
-        ui.with_layout(Layout::right_to_left(Align::Center), control);
     });
 }
 

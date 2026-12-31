@@ -44,7 +44,7 @@ hl.window_rule({
   name = "soroi-posts",
   match = { class = "^(soroi-posts)$" },
   float = true,
-  size = "460 720",
+  size = "460 640",
   move = "(monitor_w-window_w-5) 43",
 })"#;
 
@@ -102,8 +102,8 @@ fn main() {
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Posts")
         .with_app_id("soroi-posts")
-        .with_inner_size([460.0, 720.0])
-        .with_min_inner_size([380.0, 440.0]);
+        .with_inner_size([460.0, 640.0])
+        .with_min_inner_size([380.0, 520.0]);
     if let Some(p) = icon::app() {
         viewport = viewport.with_icon(egui::IconData { rgba: p.rgba, width: p.width, height: p.height });
     }

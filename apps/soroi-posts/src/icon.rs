@@ -1,4 +1,7 @@
-use eframe::egui::{Color32, CornerRadius, Painter, Rect, Stroke, StrokeKind, pos2, vec2};
+use eframe::egui::{
+    Color32, ColorImage, Context, CornerRadius, Id, Painter, Pos2, Rect, Stroke, StrokeKind, TextureFilter,
+    TextureHandle, TextureOptions, pos2, vec2,
+};
 
 pub fn paint_logo(p: &Painter, rect: Rect) {
     let k = rect.width() / 32.0;
@@ -12,6 +15,35 @@ pub fn paint_logo(p: &Painter, rect: Rect) {
     p.rect(at(11.5, 10.5, 14.0, 14.0), round, ground, Stroke::new(2.0 * k, line), StrokeKind::Middle);
     p.rect_filled(at(14.5, 14.0, 8.0, 2.0), CornerRadius::same(k as u8), line);
     p.rect_filled(at(14.5, 18.4, 5.0, 2.6), CornerRadius::same(k as u8), line);
+}
+
+pub fn network(p: &Painter, key: &str, center: Pos2, size: f32, color: Color32) {
+    if let Some(mark) = mark(p.ctx(), key) {
+        let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        p.image(mark.id(), Rect::from_center_size(center, vec2(size, size)), uv, color);
+    }
+}
+
+fn mark(ctx: &Context, key: &str) -> Option<TextureHandle> {
+    let id = Id::unique(("network", key));
+    if let Some(mark) = ctx.data(|d| d.get_temp(id)) {
+        return Some(mark);
+    }
+    let bytes: &[u8] = match key {
+        "x" => include_bytes!("../assets/networks/x.png"),
+        "reddit" => include_bytes!("../assets/networks/reddit.png"),
+        "hackernews" => include_bytes!("../assets/networks/hackernews.png"),
+        "bluesky" => include_bytes!("../assets/networks/bluesky.png"),
+        "instagram" => include_bytes!("../assets/networks/instagram.png"),
+        "facebook" => include_bytes!("../assets/networks/facebook.png"),
+        _ => return None,
+    };
+    let pixels = decode(bytes)?;
+    let image = ColorImage::from_rgba_unmultiplied([pixels.width as usize, pixels.height as usize], &pixels.rgba);
+    let options = TextureOptions::LINEAR.with_mipmap_mode(Some(TextureFilter::Linear));
+    let mark = ctx.load_texture(format!("network:{key}"), image, options);
+    ctx.data_mut(|d| d.insert_temp(id, mark.clone()));
+    Some(mark)
 }
 
 pub struct Pixels {

@@ -93,7 +93,7 @@ pub fn state() -> State {
             brand: "Time".into(),
             started_at: now - Duration::minutes(34),
             state: "done".into(),
-            summary: "Found 2 threads that fit. Skipped 5 where someone had already given the same answer.".into(),
+            summary: "Left out 5 where someone had already given the same answer.".into(),
             items: 2,
             steps: vec![
                 step(33, "Read the brief of Time."),

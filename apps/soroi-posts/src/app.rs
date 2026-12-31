@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, Event, Id, Key, Modifiers, Stroke, Ui};
+use eframe::egui::{self, Color32, Event, Id, Key, Modifiers, Stroke, Ui};
 use serde_json::{Value, json};
 
 use crate::account::Account;
@@ -170,6 +170,12 @@ impl App {
         }
         self.waiting += 1;
         let _ = self.jobs.send((self.account.clone(), change));
+    }
+
+    pub fn brand_color(&self, t: &Theme, brand: &str) -> Color32 {
+        let colors = [t.gold, t.foam, t.rose, t.iris, t.pine];
+        let at = self.state.iter().flat_map(|s| &s.brands).position(|b| b.name == brand).unwrap_or(0);
+        colors[at % colors.len()]
     }
 
     pub fn selected(&self) -> Option<Item> {
@@ -356,7 +362,7 @@ impl App {
         } else if !status.problem.is_empty() {
             (status.problem.clone(), next)
         } else {
-            ("Ready".into(), next)
+            (String::new(), next)
         }
     }
 
@@ -478,9 +484,9 @@ impl App {
             return;
         }
         let plain = |key: Key, held: bool| hit(Modifiers::NONE, key, held);
-        if plain(Key::ArrowDown, true) || plain(Key::J, true) {
+        if plain(Key::ArrowRight, true) || plain(Key::ArrowDown, true) || plain(Key::J, true) {
             self.step(1);
-        } else if plain(Key::ArrowUp, true) || plain(Key::K, true) {
+        } else if plain(Key::ArrowLeft, true) || plain(Key::ArrowUp, true) || plain(Key::K, true) {
             self.step(-1);
         } else if plain(Key::Enter, false) {
             self.enter(&item);

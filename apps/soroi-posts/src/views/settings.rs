@@ -1,9 +1,8 @@
-use eframe::egui::{self, Id, Margin, RichText, Ui};
+use eframe::egui::{self, Align, Id, Layout, Margin, Rect, RichText, Ui, UiBuilder, pos2, vec2};
 
 use super::{card, field, note, row, section_head};
 use crate::app::App;
 use crate::claude;
-use crate::model::network_name;
 use crate::theme::parts::{self, Btn};
 use crate::theme::{Choice, Palette, Theme, W, font};
 
@@ -42,21 +41,23 @@ fn brands(ui: &mut Ui, t: &Theme, app: &mut App) {
     if brands.is_empty() {
         return;
     }
-    section(ui, t, "Brands", |ui| {
-        for brand in &brands {
-            let names: Vec<&str> = brand.accounts.iter().map(|(network, _)| network_name(network)).collect();
-            let names = if names.is_empty() { "No accounts yet".to_string() } else { names.join(", ") };
-            row(ui, t, &brand.name, &names, |ui| {
-                if !brand.accounts.is_empty()
-                    && parts::button(ui, t, "Sign in", Btn::Secondary, None, None)
-                        .on_hover_text("Opens the brand's own Rove window. Your personal logins are not in it.")
-                        .clicked()
-                {
-                    app.sign_in(brand);
-                }
-            });
+    section_head(ui, t, "Brands", None);
+    for brand in &brands {
+        let color = app.brand_color(t, &brand.name);
+        let block = super::brand_block(ui, color, brand);
+        if brand.accounts.is_empty() {
+            continue;
         }
-    });
+        let button = Rect::from_min_max(pos2(block.max.x - 84.0, block.min.y), block.max - vec2(8.0, 0.0));
+        let mut over = ui.new_child(UiBuilder::new().max_rect(button).layout(Layout::right_to_left(Align::Center)));
+        if parts::ink_button(&mut over, parts::ink(color), "Sign in", "", 32.0)
+            .on_hover_text("Opens the brand's own Rove window. Your personal logins are not in it.")
+            .clicked()
+        {
+            app.sign_in(brand);
+        }
+    }
+    ui.add_space(10.0);
 }
 
 fn theme_picker(ui: &mut Ui, app: &mut App) {
