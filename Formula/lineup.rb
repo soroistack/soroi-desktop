@@ -3,24 +3,24 @@
 class Lineup < Formula
   desc "Arrange screens, set modes and see what is plugged in"
   homepage "https://desktop.soroi.dev/lineup"
-  version "0.7.1"
+  version "0.7.2"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/lineup-v0.7.1/lineup-v0.7.1-aarch64-apple-darwin.tar.gz"
-      sha256 "3460c069789e5fd8281964b1106d40ae0501484b51de7177539a33ef742e029b"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/lineup-v0.7.2/lineup-v0.7.2-aarch64-apple-darwin.tar.gz"
+      sha256 "e882fc446edebb5a22204562440851ecbe6dbbee0631ab1901dc81ecb253e5f8"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/lineup-v0.7.1/lineup-v0.7.1-x86_64-apple-darwin.tar.gz"
-      sha256 "d6b9fdaab399f1349aeb36b39d0f2eb8b6ce7f7a3439c44017a89d5f11074558"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/lineup-v0.7.2/lineup-v0.7.2-x86_64-apple-darwin.tar.gz"
+      sha256 "83b8ff482d39ae0d35c10fb7343aebd58ab7e911b13b1998e4fa5514d28c86f7"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/lineup-v0.7.1/lineup-v0.7.1-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "ce61d05f13d0599f62b45140bcefe7a56d6d249491d524068682be2b15656b78"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/lineup-v0.7.2/lineup-v0.7.2-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "d2821453ca4e0a1528302839e1f7c4ed29801e3635e16aef0414a7592b2ba042"
     end
   end
 
