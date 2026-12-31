@@ -3,24 +3,24 @@
 class SoroiSheets < Formula
   desc "Spreadsheets with formulas and tabs on this computer, with optional Soroi sync"
   homepage "https://desktop.soroi.dev/sheets"
-  version "0.8.1"
+  version "0.8.2"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-sheets-v0.8.1/soroi-sheets-v0.8.1-aarch64-apple-darwin.tar.gz"
-      sha256 "91360af6ee502cbb6654e3d13c9506316d3c379858bf6804fbf67ab64aab67a4"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-sheets-v0.8.2/soroi-sheets-v0.8.2-aarch64-apple-darwin.tar.gz"
+      sha256 "afa592687733184ad22891e99df02a1609c283a92cf7b63bac00c8e7e709101f"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-sheets-v0.8.1/soroi-sheets-v0.8.1-x86_64-apple-darwin.tar.gz"
-      sha256 "5bb75cbe3deb2f7fb9862d06e9854d08af23af9279e2ec17ee41da2e47711097"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-sheets-v0.8.2/soroi-sheets-v0.8.2-x86_64-apple-darwin.tar.gz"
+      sha256 "92bbbe25c9cd4a39e60d40facbaa42ffb830afbd09c91d346370f62c3164147e"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-sheets-v0.8.1/soroi-sheets-v0.8.1-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "df768999e9467d006838c431d11c308308924cfb0b6ae99dd61b5b25775f1ab7"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-sheets-v0.8.2/soroi-sheets-v0.8.2-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "8629739a14e10736738cb506578dc26febba9e84b4aa6b4e08cc0e27e5300322"
     end
   end
 
