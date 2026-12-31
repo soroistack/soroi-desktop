@@ -3,30 +3,29 @@
 class Latch < Formula
   desc "Lock screen with a blurred wallpaper, a clock and a quote of the day"
   homepage "https://desktop.soroi.dev/latch"
-  version "0.3.0"
+  version "0.3.1"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/latch-v0.3.0/latch-v0.3.0-aarch64-apple-darwin.tar.gz"
-      sha256 "598e0128efa3631f9f4198580c5768e3b6d3ec1dc0231881cebc2925c53183ff"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/latch-v0.3.1/latch-v0.3.1-aarch64-apple-darwin.tar.gz"
+      sha256 "7f43211ddac2ebaec48dd2f6d3bf8e3d7f7d6b8f655a1555ef1a1fcf6aa96080"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/latch-v0.3.0/latch-v0.3.0-x86_64-apple-darwin.tar.gz"
-      sha256 "5562d68e86504b9b25def76ff56d0ed4efda774114a9ee42d99589a203d52000"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/latch-v0.3.1/latch-v0.3.1-x86_64-apple-darwin.tar.gz"
+      sha256 "fbbc1a81a3ffcb3915a201e99bbd5329b16352b5eaa6fca3734be0282353b7f1"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/latch-v0.3.0/latch-v0.3.0-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "1496f1b7ff146d678fea634a926e58d95b822451836aa8b4d8a61da4f1add4d8"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/latch-v0.3.1/latch-v0.3.1-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "f5039dc00864e0a313a99370a2cf0483c642dc6de94174426353c717efab9982"
     end
   end
 
   def install
     bin.install "latch"
-    (share/"beacon/shortcuts").install "latch.shortcuts"
   end
 
   test do
