@@ -4128,6 +4128,18 @@
       ]
     }
   ],
+  "soroi-posts": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add posts, which fills in replies from your brands and sends them on Enter"
+        }
+      ]
+    }
+  ],
   "soroi-secrets": [
     {
       "version": "0.5.1",
