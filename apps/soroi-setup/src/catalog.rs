@@ -214,10 +214,26 @@ pub const APPS: &[App] = &[
     App {
         name: "latch",
         label: "Latch",
-        about: "Lock screen",
+        about: "Lock screen and password window",
         packaged: true,
         runs: Runs::Wlroots,
-        wire: &[bind("SUPER + L", "pidof latch || latch")],
+        wire: &[
+            bind("SUPER + L", "pidof latch || latch"),
+            Wire::Start {
+                cmd: "latch-agent",
+                on: Runs::Linux,
+                replaces: &[
+                    "polkit-kde-authentication-agent-1",
+                    "polkit-gnome-authentication-agent-1",
+                    "polkit-mate-authentication-agent-1",
+                    "hyprpolkitagent",
+                    "lxqt-policykit-agent",
+                    "lxpolkit",
+                    "xfce-polkit",
+                    "soteria",
+                ],
+            },
+        ],
         note: Some((
             Runs::Wlroots,
             "Latch: let your idle daemon lock with `pidof latch || latch` (hypridle: lock_cmd, swayidle: lock).",
