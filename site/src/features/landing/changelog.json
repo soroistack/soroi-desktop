@@ -1921,6 +1921,16 @@
   ],
   "nib": [
     {
+      "version": "0.3.0",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and feedback from every app"
+        }
+      ]
+    },
+    {
       "version": "0.2.8",
       "date": "2026-12-31",
       "changes": [
@@ -4200,12 +4210,7 @@
     {
       "version": "0.8.0",
       "date": "2026-12-31",
-      "changes": [
-        {
-          "kind": "new",
-          "text": "Start the Latch password window with your session"
-        }
-      ]
+      "changes": []
     },
     {
       "version": "0.7.0",
