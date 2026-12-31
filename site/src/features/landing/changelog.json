@@ -4230,7 +4230,12 @@
     {
       "version": "0.8.0",
       "date": "2026-12-31",
-      "changes": []
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Start the Latch password window with your session"
+        }
+      ]
     },
     {
       "version": "0.7.0",
