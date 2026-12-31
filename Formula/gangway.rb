@@ -3,24 +3,24 @@
 class Gangway < Formula
   desc "Your SSH hosts in one window: find one, see if it answers, and connect"
   homepage "https://desktop.soroi.dev/gangway"
-  version "0.5.1"
+  version "0.5.2"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/gangway-v0.5.1/gangway-v0.5.1-aarch64-apple-darwin.tar.gz"
-      sha256 "1cccd150a4022594b70fbfac1c5afcb3e78ac16c9333be6e0a56a5e90c03ef87"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/gangway-v0.5.2/gangway-v0.5.2-aarch64-apple-darwin.tar.gz"
+      sha256 "8ab57df41b3a9c65c3605bcb4a6a5ae6d072b6a27d68b92f89435bf3eeb48384"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/gangway-v0.5.1/gangway-v0.5.1-x86_64-apple-darwin.tar.gz"
-      sha256 "7e59272b6bafeca8e6a6b999d3ba83bbd4b1e28d1b9582d3362797ff8b416b80"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/gangway-v0.5.2/gangway-v0.5.2-x86_64-apple-darwin.tar.gz"
+      sha256 "22d210d064c2ab2cd5e6c6d14606b4f5fb24eea4747f6567e29a91e39738d87c"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/gangway-v0.5.1/gangway-v0.5.1-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "964f7f533d87f46fe8c7afcbaa2ee9baf2790100545ec570ded47c703d1b4717"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/gangway-v0.5.2/gangway-v0.5.2-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "10090a1b257eca29d25e2e6db8317ddfc1dd52d6bb2e50149bd8378dfb0a1bac"
     end
   end
 
