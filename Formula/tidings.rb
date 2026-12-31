@@ -3,24 +3,24 @@
 class Tidings < Formula
   desc "Notification history, do not disturb and per-app rules"
   homepage "https://desktop.soroi.dev/tidings"
-  version "0.5.0"
+  version "0.6.1"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/tidings-v0.5.0/tidings-v0.5.0-aarch64-apple-darwin.tar.gz"
-      sha256 "7744e366cad923c330fb9be13927731386e2399dcfc3238cec4601f0fde97b64"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/tidings-v0.6.1/tidings-v0.6.1-aarch64-apple-darwin.tar.gz"
+      sha256 "4dd9d6d55325b835d2037dce53ee1bced74e052a651e0410b5cc12e0248f45f7"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/tidings-v0.5.0/tidings-v0.5.0-x86_64-apple-darwin.tar.gz"
-      sha256 "06c8a749e7ae37700e187b04ca6f214190763575c99ed6316df941cc134cb937"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/tidings-v0.6.1/tidings-v0.6.1-x86_64-apple-darwin.tar.gz"
+      sha256 "5999921e52f853e8f31f35f3b5f650c3cd99be87048692c01b82c75c5ddafb34"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/tidings-v0.5.0/tidings-v0.5.0-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "eedeac438179b3ceb106887c8f719be5d88c4ba2a63527fd62a8908be056dcf3"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/tidings-v0.6.1/tidings-v0.6.1-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "8e5e91a8f299a8974e38b82e84a0bf37b4341a244051babbfd334066e3b3c31f"
     end
   end
 

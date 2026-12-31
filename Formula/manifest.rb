@@ -3,24 +3,24 @@
 class Manifest < Formula
   desc "Every piece of hardware and its live state on one screen"
   homepage "https://desktop.soroi.dev/manifest"
-  version "0.5.0"
+  version "0.6.1"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/manifest-v0.5.0/manifest-v0.5.0-aarch64-apple-darwin.tar.gz"
-      sha256 "eca6f502f50cf11b0da1b1559e99545ec482ed3f07bf663a7203b4d5cec121ae"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/manifest-v0.6.1/manifest-v0.6.1-aarch64-apple-darwin.tar.gz"
+      sha256 "a85b6e8689d3880bcee7c7ad104a9bb35c6af0a60b016164cefa2e24cb5167ac"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/manifest-v0.5.0/manifest-v0.5.0-x86_64-apple-darwin.tar.gz"
-      sha256 "7413ef44f97322bb9a652e19654ff1f6d59248fb10cac2b19d0b06634ef1da70"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/manifest-v0.6.1/manifest-v0.6.1-x86_64-apple-darwin.tar.gz"
+      sha256 "aa66e48f10cd0d22931503a5a4bdf671f9ab17a32c223cd14c0c890ef746ef44"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/manifest-v0.5.0/manifest-v0.5.0-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "72cd2ebef075dd1189ee2702706220d1dc1ddf197f50344b76b1f71bcd9d211c"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/manifest-v0.6.1/manifest-v0.6.1-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "9e04258f6b8563d2712e7f8f3957c5df5bdf8bdb3d6d9819945c212e4fe4336e"
     end
   end
 

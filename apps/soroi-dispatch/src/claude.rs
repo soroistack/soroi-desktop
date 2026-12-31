@@ -23,22 +23,31 @@ use crate::runner;
 pub const SYSTEM: &str = "You work inside Dispatch, a kanban board for Claude Code tasks. \
 The user sees one card per task and reads only the last line of your turn on that card. \
 End every turn with exactly one last line in one of these forms:\n\
-result: <one short line: what is done>\n\
+can close: <one short line: what is done>\n\
+not merged: <one short line: what is built and what to look at>\n\
+not released: <one short line: what is merged and what is left>\n\
+result: <one short line: what is done and what is still open>\n\
 needs input: <one short line: the decision, answer or action you need from the user>\n\
 failed: <one short line: why the task cannot be done>\n\
-Ask questions with a needs input line, not with a tool. The user reads a result line as \
-ready for a check and marks the task done only when all of it is ready, so name what is \
-still open (like the release) in the result line.\n\
+Ask questions with a needs input line, not with a tool. The words before the colon are the label on \
+the card, and the user closes the card when it says can close. When you need no answer and did not fail, \
+check git and take the first of these that is true:\n\
+1. not merged: this task changed files in a git repository and the change is not on the remote default \
+branch. Uncommitted edits, a local commit and a pushed branch all count, also when the user asked for no more.\n\
+2. not released: the change is on the remote default branch, but the project's release or deploy is still open.\n\
+3. result: something else is still open, like a draft to send or a check only the user can do. Name it.\n\
+4. can close: nothing is left.\n\
 When the user can look at what you made (a page, a UI change, a picture, a document), add one line \
 for each thing to look at, at most 3, just before the last line:\n\
 preview: <URL, absolute file path or shell command>\n\
 Give the URL of a running dev server or of the deployed page, or the path of the HTML file, \
 document or report, when there is one. For a desktop app, CLI or TUI, give the shell command that \
-starts it: Dispatch runs it in a terminal in the task's folder. Give a PNG screenshot only for a \
-small visual change with nothing else to open. Put the newest thing first: the user's preview key \
-opens the first line. Your newest preview lines replace all older ones, so repeat one that still \
-counts. Point only at what already exists: a preview line never needs an extra tool, skill or \
-review step. Leave it out when there is nothing to look at.\n\
+starts it: Dispatch runs it in the task's folder, an installed window app directly and anything \
+else in a terminal. Give a PNG screenshot only for a small visual change with nothing else to \
+open. Put the newest thing first: the user's preview key opens the first line. Your newest preview \
+lines replace all older ones, so repeat one that still counts. Point only at what already exists: \
+a preview line never needs an extra tool, skill or review step. Leave it out when there is nothing \
+to look at.\n\
 When you learn that the task belongs to an issue or ticket (from the user, a branch name, a commit, \
 Linear, GitHub or any other tracker), add one line with its id, like the id people say aloud:\n\
 ticket: <id, like KAA-50 or #123>\n\
@@ -56,11 +65,15 @@ pub enum Event {
     Session(String),
     /// The model id the turn runs on, like `claude-opus-5-5`.
     Model(String),
-    Text(String),
+    /// The time is when Claude wrote it: a window that was closed reads it later.
+    Text {
+        text: String,
+        at: i64,
+    },
     /// Tokens in the model's context after this reply: input plus cache reads and writes.
     /// Only the main conversation counts, not subagents.
     Context(u64),
-    /// The context window of a model the turn used, in tokens.
+    /// The size at which Claude Code compacts the context, in tokens. It can be below the model's window.
     Window {
         model: String,
         tokens: u64,
@@ -238,7 +251,7 @@ hand it to a browser chat with this command, with a brief on stdin:\n\
 EOF\n\
 It runs in the background, off the board, with Claude in Chrome and without Code Mode. It cannot see this chat, \
 so the brief must stand alone: the URLs, what to do or find, and exactly what to report back. Its last message comes \
-back to this chat as a message from the user once it ends with a result or failed line. Meanwhile go on with what \
+back to this chat as a message from the user once it is finished or failed. Meanwhile go on with what \
 does not need it, or end the turn with \"waiting: browser chat\". A login, CAPTCHA or question there shows up for \
 the user as its own card.",
         program.display()
@@ -516,6 +529,14 @@ impl Run {
         }))
     }
 
+    pub fn reconnect_mcp(&self, server: &str) -> bool {
+        self.write(json!({
+            "type": "control_request",
+            "request_id": format!("dispatch-mcp-{}", new_uuid()),
+            "request": { "subtype": "mcp_reconnect", "serverName": server },
+        }))
+    }
+
     pub fn answer(&self, ask: &Ask, a: Answer) -> bool {
         let response = match a {
             Answer::Allow => json!({ "behavior": "allow", "updatedInput": ask.input }),
@@ -651,9 +672,10 @@ pub fn parse(v: &Value, cwd: &Path) -> Vec<Event> {
                     out.push(Event::Context(used));
                 }
             }
+            let at = crate::tokens::unix(&s(v, "timestamp")).unwrap_or_else(crate::format::now);
             for b in v.pointer("/message/content").and_then(Value::as_array).into_iter().flatten() {
                 match b.get("type").and_then(Value::as_str) {
-                    Some("text") => out.push(Event::Text(s(b, "text"))),
+                    Some("text") => out.push(Event::Text { text: s(b, "text"), at }),
                     Some("tool_use") => {
                         let name = s(b, "name");
                         let input = b.get("input").cloned().unwrap_or(Value::Null);
@@ -713,19 +735,21 @@ pub fn parse(v: &Value, cwd: &Path) -> Vec<Event> {
                 }));
             }
         }
-        "result" if runner::empty_result(v) => {}
-        "result" => {
-            for (model, m) in v.get("modelUsage").and_then(Value::as_object).into_iter().flatten() {
-                if let Some(tokens) = m.get("contextWindow").and_then(Value::as_u64) {
-                    out.push(Event::Window { model: model.clone(), tokens });
-                }
+        "control_response" => {
+            let r = v.pointer("/response/response").unwrap_or(&Value::Null);
+            let n = |k: &str| r.get(k).and_then(Value::as_u64);
+            if let Some(max) = n("maxTokens") {
+                // A new chat still reports the model's full window, and the lower one it moves to later.
+                let tokens = n("autoWindowAhead").map_or(max, |ahead| ahead.min(max));
+                out.push(Event::Window { model: s(r, "model"), tokens });
             }
-            out.push(Event::Result {
-                text: s(v, "result"),
-                error: v.get("is_error").and_then(Value::as_bool).unwrap_or(false),
-                cost: v.get("total_cost_usd").and_then(Value::as_f64).unwrap_or(0.0),
-            })
         }
+        "result" if runner::empty_result(v) => {}
+        "result" => out.push(Event::Result {
+            text: s(v, "result"),
+            error: v.get("is_error").and_then(Value::as_bool).unwrap_or(false),
+            cost: v.get("total_cost_usd").and_then(Value::as_f64).unwrap_or(0.0),
+        }),
         "rate_limit_event" => {
             let w = |k: &str| {
                 v.pointer(&format!("/rate_limit_info/unifiedWindows/{k}/utilization")).and_then(Value::as_f64)
@@ -910,14 +934,14 @@ mod tests {
         let keyed =
             json!({"type": "system", "subtype": "init", "session_id": "s2", "apiKeySource": "ANTHROPIC_API_KEY"});
         assert_eq!(parse(&keyed, cwd), vec![Event::Session("s2".into()), Event::ApiKey("ANTHROPIC_API_KEY".into())]);
-        let tool = json!({"type": "assistant", "message": {"content": [
+        let tool = json!({"type": "assistant", "timestamp": "1970-01-02T00:00:01.5Z", "message": {"content": [
             {"type": "text", "text": "Looking."},
             {"type": "tool_use", "name": "Bash", "input": {"command": "ls"}},
         ]}});
         assert_eq!(
             parse(&tool, cwd),
             vec![
-                Event::Text("Looking.".into()),
+                Event::Text { text: "Looking.".into(), at: 86_401 },
                 Event::Tool { name: "Bash".into(), summary: "ls".into(), script: false }
             ]
         );
@@ -934,8 +958,17 @@ mod tests {
         let sub = json!({"type": "assistant", "parent_tool_use_id": "toolu_1", "message": {"content": [],
             "usage": {"input_tokens": 9}}});
         assert!(parse(&sub, cwd).is_empty());
-        let windowed = json!({"type": "result", "result": "result: ok", "modelUsage": {"claude-opus-5-5": {"contextWindow": 1000000}}});
-        assert_eq!(parse(&windowed, cwd)[0], Event::Window { model: "claude-opus-5-5".into(), tokens: 1_000_000 });
+        let window = |usage: Value| {
+            let answer = json!({"type": "control_response", "response": {"subtype": "success", "response": usage}});
+            parse(&answer, cwd)
+        };
+        let compacts_at = |tokens| vec![Event::Window { model: "claude-opus-5-6".into(), tokens }];
+        assert_eq!(window(json!({"model": "claude-opus-5-6", "maxTokens": 300000})), compacts_at(300_000));
+        assert_eq!(
+            window(json!({"model": "claude-opus-5-6", "maxTokens": 1000000, "autoWindowAhead": 400000})),
+            compacts_at(400_000)
+        );
+        assert!(window(json!({})).is_empty());
         let res = json!({"type": "result", "result": "result: ok", "is_error": false, "total_cost_usd": 0.5});
         assert_eq!(parse(&res, cwd), vec![Event::Result { text: "result: ok".into(), error: false, cost: 0.5 }]);
         let lim = json!({"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": {

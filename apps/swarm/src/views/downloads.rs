@@ -19,7 +19,7 @@ pub fn state_color(t: &Theme, s: State) -> Color32 {
         State::Downloading => t.iris,
         State::Seeding | State::Done => t.foam,
         State::Paused => t.muted,
-        State::Error => t.love,
+        State::Error | State::Missing => t.love,
     }
 }
 
@@ -28,6 +28,14 @@ pub fn status_line(x: &Torrent) -> String {
     let mut parts = vec![x.state.label().to_string()];
     match x.state {
         State::Error => parts.push(x.error.clone().unwrap_or_default()),
+        State::Missing => {
+            let deleted = x.files.iter().filter(|f| f.missing).count();
+            let chosen = x.files.iter().filter(|f| f.selected).count();
+            if deleted < chosen {
+                parts.push(format!("{deleted} of {chosen}"));
+            }
+            parts.push(fmt::size(x.total));
+        }
         State::Seeding | State::Done => {
             parts.push(fmt::size(x.total));
             if x.total > 0 {
@@ -42,6 +50,11 @@ pub fn status_line(x: &Torrent) -> String {
         }
     }
     parts.join(" \u{b7} ")
+}
+
+/// What Space and the button of a stopped torrent do.
+pub fn resume_label(x: &Torrent) -> &'static str {
+    if x.state == State::Missing { "Download again" } else { "Resume" }
 }
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
@@ -179,8 +192,12 @@ fn row(ui: &mut Ui, t: &Theme, app: &mut App, x: &Torrent) {
 
     let c = state_color(t, x.state);
     let tb = Rect::from_center_size(pos2(rect.min.x + 26.0, rect.center().y), vec2(30.0, 30.0));
-    let ic = if x.state.running() { Icon::Pause } else { Icon::Play };
-    let tip = if x.state.running() { "Pause (Space)" } else { "Resume (Space)" };
+    let ic = match x.state {
+        s if s.running() => Icon::Pause,
+        State::Missing => Icon::Down,
+        _ => Icon::Play,
+    };
+    let tip = format!("{} (Space)", if x.state.running() { "Pause" } else { resume_label(x) });
     let toggle = super::at(ui, tb, ("toggle", x.id), Layout::left_to_right(Align::Center), |ui| {
         parts::icon_button(ui, t, ic, Some(c))
     });
@@ -194,14 +211,16 @@ fn row(ui: &mut Ui, t: &Theme, app: &mut App, x: &Torrent) {
     let name = parts::fit(&p, &x.name, W::SemiBold, 13.5, name_w);
     parts::text(&p, pos2(x0, rect.min.y + 20.0), Align2::LEFT_CENTER, &name, W::SemiBold, 13.5, t.text);
     let status = parts::fit(&p, &status_line(x), W::Medium, 12.0, name_w);
-    let sc = if x.state == State::Error { t.love } else { t.muted };
+    let sc = if matches!(x.state, State::Error | State::Missing) { t.love } else { t.muted };
     parts::text(&p, pos2(x0, rect.min.y + 39.0), Align2::LEFT_CENTER, &status, W::Medium, 12.0, sc);
     let bar = Rect::from_min_size(pos2(x0, rect.max.y - 14.0), vec2(rect.max.x - x0 - 16.0, 4.0));
     parts::bar(&p, t, bar, x.progress(), c);
 
     let rx = rect.max.x - 16.0;
-    let pct = format!("{:.0}%", (x.progress() * 100.0).floor());
-    parts::text(&p, pos2(rx, rect.min.y + 20.0), Align2::RIGHT_CENTER, &pct, W::MonoMedium, 12.5, t.subtle);
+    if x.state != State::Missing {
+        let pct = format!("{:.0}%", (x.progress() * 100.0).floor());
+        parts::text(&p, pos2(rx, rect.min.y + 20.0), Align2::RIGHT_CENTER, &pct, W::MonoMedium, 12.5, t.subtle);
+    }
     let speed = match x.state {
         State::Downloading => Some((Icon::Down, x.down, t.iris)),
         State::Seeding => Some((Icon::Up, x.up, t.foam)),
@@ -218,11 +237,11 @@ fn row(ui: &mut Ui, t: &Theme, app: &mut App, x: &Torrent) {
 
 fn menu(ui: &mut Ui, app: &mut App, x: &Torrent) {
     let id = x.id;
-    if x.main_media().is_some() && ui.button("Play").clicked() {
+    if x.state != State::Missing && x.main_media().is_some() && ui.button("Play").clicked() {
         app.play(id, None);
         ui.close();
     }
-    let label = if x.state.running() { "Pause" } else { "Resume" };
+    let label = if x.state.running() { "Pause" } else { resume_label(x) };
     if ui.button(label).clicked() {
         app.toggle_pause(id);
         ui.close();

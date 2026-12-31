@@ -1,11 +1,12 @@
 //! The window: the timer, start-again shortcuts, today's entries and the week's total, plus Settings.
-//! It opens as a popover by default: Esc closes it, and so does a click on another window.
+//! It opens as a popover by default: Esc closes it, and so does a click outside it.
 
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 use eframe::egui::{self, Key, Modifiers, Stroke, Ui, ViewportCommand};
+use soroi_desktop_popover::Popover;
 
 use crate::account::Account;
 use crate::backend::{self, Backend, Cmd, Failure, Job, Reply};
@@ -57,7 +58,7 @@ pub struct App {
     /// Settings' billing form: the rule and each project's multiplier, saved with one button.
     pub billing: Option<Billing>,
     popover: bool,
-    had_focus: bool,
+    outside: Popover,
     /// The description field takes the keyboard focus once, when the window opens.
     pub focus_field: bool,
 }
@@ -122,7 +123,7 @@ impl App {
             notice: None,
             billing: None,
             popover: opts.popover,
-            had_focus: false,
+            outside: Popover::default(),
             focus_field: true,
         }
     }
@@ -269,20 +270,6 @@ impl App {
         }
     }
 
-    /// A popover closes when focus moves elsewhere, but not while the browser asks to confirm Connect.
-    fn close_on_blur(&mut self, ctx: &egui::Context) {
-        if !self.popover {
-            return;
-        }
-        match ctx.input(|i| i.viewport().focused) {
-            Some(true) => self.had_focus = true,
-            Some(false) if self.had_focus && self.connect.is_none() && !self.bug.is_open() => {
-                ctx.send_viewport_cmd(ViewportCommand::Close)
-            }
-            _ => {}
-        }
-    }
-
     /// One frame of the whole app. The window calls it, and so can an offscreen render.
     pub fn frame(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
@@ -298,7 +285,6 @@ impl App {
         }
         self.poll(&ctx);
         self.keys(&ctx);
-        self.close_on_blur(&ctx);
         crate::views::show(ui, &t, self);
         self.bug.show(&ctx, &t);
     }
@@ -317,8 +303,15 @@ fn visuals(t: &Theme) -> egui::Visuals {
 }
 
 impl eframe::App for App {
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         self.frame(ui);
+        if self.popover {
+            // The browser asks to confirm Connect.
+            let keep_open = self.connect.is_some() || self.bug.is_open();
+            if self.outside.clicked_outside(ui.ctx(), frame, keep_open) {
+                ui.ctx().send_viewport_cmd(ViewportCommand::Close);
+            }
+        }
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {

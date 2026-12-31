@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod app;
 mod backend;
 mod builtin;

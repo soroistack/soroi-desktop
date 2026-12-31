@@ -23,7 +23,9 @@ enum Do {
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let area = ui.max_rect();
     let pending = app.repo.as_ref().and_then(|r| r.state.pending.clone());
-    let list = Rect::from_min_max(area.min, pos2(area.max.x, area.max.y - BOX_H));
+    // A low window keeps room for the files over the message.
+    let box_h = if pending.is_some() { BOX_H } else { BOX_H.min(area.height() * 0.6) };
+    let list = Rect::from_min_max(area.min, pos2(area.max.x, area.max.y - box_h));
     let mut todo = None;
     at(ui, list, "files", |ui| {
         ScrollArea::vertical().id_salt("work").auto_shrink([false, false]).show(ui, |ui| {

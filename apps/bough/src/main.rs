@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod actions;
 mod app;
 mod ask;
@@ -59,7 +62,7 @@ fn main() -> Result<(), String> {
         .with_title("Bough")
         .with_app_id("bough")
         .with_inner_size([1360.0, 840.0])
-        .with_min_inner_size([1000.0, 560.0])
+        .with_min_inner_size([480.0, 480.0])
         .with_drag_and_drop(true);
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {

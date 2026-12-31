@@ -1,37 +1,41 @@
 //! A made-up upgrade for screenshots. It goes through the real rules, so the notes are real output.
 
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::check::{AurInfo, Disk, Helper, News, Pkg, Report};
+use crate::check::{After, AurInfo, Disk, Helper, News, Pkg, Report};
 use crate::date;
+use crate::progress::Item;
 use crate::risk;
 
 pub const HOST: &str = "workstation";
 
-/// Made-up yay output for `--demo --run`: PKGBUILDs, the AUR sources with curl's meter, the repo packages,
-/// then the AUR builds.
-/// It waits a moment after 14 installs, so a screenshot catches it running.
-pub const JOB_SCRIPT: &str = r#"P='openssl openssl-3 icu python pacman mkinitcpio wireplumber linux glibc systemd mesa hyprland linux-firmware linux-firmware-amdgpu coreutils curl fakeroot ffmpeg git docker github-cli go python-dateutil clang bluez dbus qt6-base vlc-plugin-ffmpeg vlc-plugin-pulse waybar lib32-mesa'
-A='brave-bin slack-desktop mailpit-bin sqlit'
-n=$(echo $P | wc -w)
-echo ':: Synchronizing package databases...'; echo ' core downloading...'; echo ' extra downloading...'
-i=0; for a in $A; do i=$((i+1)); echo ":: ($i/4) Downloaded PKGBUILD: $a"; done
-for a in $A; do echo "==> Making package: $a 1.0-1"; echo '==> Retrieving sources...'; echo "  -> Downloading $a-1.0.tar.gz..."
-echo '  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current'; for pc in 0 15 30 45 60 75 90 100; do printf '\r%3d  48.0M %3d  %d.0M   0      0  6.20M      0   00:08   00:02   00:06   7.10M' "$pc" "$pc" "$((pc*48/100))"; sleep 0.1; done; printf '\r\n'
+pub fn job_script(items: &[Item]) -> String {
+    let names = |aur: bool| items.iter().filter(|i| i.aur == aur).map(|i| i.name.as_str()).collect::<Vec<_>>().join(" ");
+    format!("P='{}'\nA='{}'\n{JOB}", names(false), names(true))
+}
+
+const JOB: &str = r#"count() { echo $#; }; n=$(count $P); a=$(count $A); bar='[######-----]'
+packages() { printf 'Packages (%s)' "$(count $@)"; for p in $@; do printf ' %s-1.0-1' "$p"; done; printf '\n\n'; }
+install() { t=$(count $@); i=0
+echo "($t/$t) checking package integrity"; echo ':: Processing package changes...'
+for p in $@; do i=$((i+1)); for pc in 0 50 100; do printf '(%d/%d) upgrading %s   %s %3d%%\r' "$i" "$t" "$p" "$bar" "$pc"; sleep 0.05; done; echo; [ $i -eq 14 ] && sleep 4; done
+echo ':: Running post-transaction hooks...'; echo '(1/2) Arming ConditionNeedsUpdate...'; sleep 0.5; echo '(2/2) Updating the desktop file MIME type cache...'; sleep 0.5; }
+echo ':: Synchronizing package databases...'; sleep 1.5
+[ $a -gt 0 ] && echo ':: Searching AUR for updates...' && sleep 0.5
+i=0; for p in $A; do i=$((i+1)); echo ":: ($i/$a) Downloaded PKGBUILD: $p"; done
+echo 'resolving dependencies...'; sleep 0.5; echo 'looking for conflicting packages...'
+for p in $A; do echo "==> Making package: $p 1.0-1"; echo '==> Retrieving sources...'; echo "  -> Downloading $p-1.0.tar.gz..."
+echo '  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current'
+for pc in 0 15 30 45 60 75 90 100; do printf '\r%3d  48.0M %3d  %d.0M   0      0  6.20M      0   00:08   00:02   00:06   7.10M' "$pc" "$pc" "$((pc*48/100))"; sleep 0.2; done; printf '\r\n'
 echo '==> Validating source files with sha256sums...'; done
-echo 'resolving dependencies...'; echo 'looking for conflicting packages...'
-printf 'Packages (%s)' "$n"; for p in $P; do printf ' %s-1.0-1' "$p"; done; echo
-echo ':: Retrieving packages...'
+if [ $n -gt 0 ]; then packages $P; echo ':: Retrieving packages...'
 set -- $P; i=0; while [ $# -gt 0 ]; do g=''; k=0; while [ $# -gt 0 ] && [ $k -lt 3 ]; do g="$g $1"; shift; k=$((k+1)); done
-for st in 1 2 3 4 5; do j=0; for p in $g; do j=$((j+1)); pc=$((st*25 - j*12)); [ $pc -lt 0 ] && pc=0; [ $st -eq 5 ] && pc=100; sz=$((4 + j*9)); printf ' %s-1.0-1-x86_64   %d.%d MiB  %d.%d MiB/s 00:0%d [######-----] %3d%%\r\n' "$p" "$((sz*pc/100))" "$((pc%10))" "$((2+j))" "$((st+j))" "$((5-st))" "$pc"; done
-printf ' Total (%2d/%d)   %d.0 MiB  11.4 MiB/s 00:%02d [####-------] %3d%%\r\n' "$i" "$n" "$((i*13 + st*5))" "$(( (n-i)/2 ))" "$(( (i*100 + st*k*20)/n ))"; sleep 0.12; done; i=$((i+k)); done; echo
-i=0; for p in $P; do i=$((i+1)); echo "($i/$n) checking package integrity"; done
-echo ':: Processing package changes...'
-i=0; for p in $P; do i=$((i+1)); echo "($i/$n) upgrading $p"; sleep 0.15; [ $i -eq 14 ] && sleep 4; done
-echo ':: Running post-transaction hooks...'; echo '(1/2) Arming ConditionNeedsUpdate...'
-for a in $A; do echo "==> Making package: $a 1.0-1"; echo '==> Checking runtime dependencies...'; echo '==> Retrieving sources...'; sleep 1; echo "==> Finished making: $a 1.0-1"; done
-i=0; for a in $A; do i=$((i+1)); echo "($i/4) upgrading $a"; done
-echo ':: Running post-transaction hooks...'; echo '(1/1) Updating desktop file MIME type cache...'"#;
+for st in 1 2 3 4 5; do j=0; for p in $g; do j=$((j+1)); pc=$((st*25 - j*12)); [ $pc -lt 0 ] && pc=0; [ $st -eq 5 ] && pc=100; sz=$((4 + j*9)); printf ' %s-1.0-1-x86_64   %d.%d MiB  %d.%d MiB/s 00:0%d %s %3d%%\r\n' "$p" "$((sz*pc/100))" "$((pc%10))" "$((2+j))" "$((st+j))" "$((5-st))" "$bar" "$pc"; done
+[ $n -gt 1 ] && printf ' Total (%2d/%d)   %d.0 MiB  11.4 MiB/s 00:%02d %s %3d%%\r\n' "$i" "$n" "$((i*13 + st*5))" "$(( (n-i)/2 ))" "$bar" "$(( (i*100 + st*k*20)/n ))"; sleep 0.12; done; i=$((i+k)); done
+install $P; fi
+for p in $A; do echo "==> Making package: $p 1.0-1"; echo '==> Checking runtime dependencies...'; echo '==> Retrieving sources...'; echo '==> Extracting sources...'; echo '==> Entering fakeroot environment...'; sleep 1; echo "==> Finished making: $p 1.0-1"; done
+[ $a -eq 0 ] || { packages $A; install $A; }"#;
 const MIB: u64 = 1024 * 1024;
 const DAY: i64 = 86_400;
 
@@ -58,10 +62,31 @@ fn aur(name: &str, old: &str, new: &str, desc: &str, maintainer: Option<&str>, v
     p
 }
 
+static UPGRADED: AtomicBool = AtomicBool::new(false);
+
+/// The made-up upgrade ran. The next check finds no updates, only what the upgrade left to do.
+pub fn upgraded() -> After {
+    UPGRADED.store(true, Ordering::Relaxed);
+    after()
+}
+
+fn after() -> After {
+    After {
+        reboot: Some(["glibc", "linux", "systemd"].map(String::from).to_vec()),
+        pacnew: vec!["/etc/pacman.conf.pacnew".into()],
+        ..After::default()
+    }
+}
+
 pub fn report() -> Report {
     let now = date::now();
     let mut r = Report::empty(Helper::Yay);
     r.checked = now;
+    if UPGRADED.load(Ordering::Relaxed) {
+        r.last_upgrade = Some(now);
+        r.after = after();
+        return r;
+    }
     r.last_upgrade = Some(now - 26 * DAY);
     r.disk = Some(Disk { free: 182 * 1024 * MIB, total: 476 * 1024 * MIB });
     r.pacnew = vec!["/etc/pacman.d/mirrorlist.pacnew".into()];

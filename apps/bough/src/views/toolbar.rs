@@ -9,10 +9,19 @@ use crate::keys::SEARCH_ID;
 use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Theme, W};
 
+/// Below this width there is no room for a search field next to the buttons.
+const TIGHT: f32 = 420.0;
+
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let branch = app.repo.as_ref().and_then(|r| r.state.current());
     let (ahead, behind) = branch.map_or((0, 0), |b| (b.ahead, b.behind));
     let area = ui.max_rect();
+    let tight = area.width() < TIGHT;
+    let searching = app.focus_search || app.search.on() || ui.memory(|m| m.has_focus(Id::unique(SEARCH_ID)));
+    if tight && searching {
+        ui.with_layout(Layout::left_to_right(Align::Center), |ui| search(ui, t, app, area.width()));
+        return busy(ui, t, app, area);
+    }
     // In a small window the buttons are icons only, so the search field keeps its place.
     let word = |w: &'static str| if area.width() < 700.0 { "" } else { w };
     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
@@ -47,11 +56,13 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
             if gear.clicked() {
                 app.theme_menu = !app.theme_menu;
             }
+            if tight {
+                app.focus_search |= parts::icon_button(ui, t, Icon::Search, 30.0).on_hover_text("Search (/)").clicked();
+                return;
+            }
             ui.add_space(6.0);
             let room = ui.cursor().max.x - left - 12.0;
-            if room > 110.0 {
-                search(ui, t, app, room.min(300.0));
-            }
+            search(ui, t, app, room.min(300.0));
         });
     });
     busy(ui, t, app, area);

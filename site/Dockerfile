@@ -1,4 +1,4 @@
-# Builds the pre-rendered site and serves the static files. Dokkr builds it with site/ as the root.
+# Builds the pre-rendered site and serves the static files. .github/workflows/site.yml builds it with site/ as the root.
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
 RUN corepack enable

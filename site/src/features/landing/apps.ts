@@ -2,6 +2,7 @@ import backdropIcon from "~/assets/icons/backdrop.svg";
 import beaconIcon from "~/assets/icons/beacon.svg";
 import boughIcon from "~/assets/icons/bough.svg";
 import burrowIcon from "~/assets/icons/burrow.svg";
+import chatIcon from "~/assets/icons/chat.svg";
 import tetherIcon from "~/assets/icons/tether.svg";
 import dayglassIcon from "~/assets/icons/dayglass.svg";
 import dispatchIcon from "~/assets/icons/dispatch.svg";
@@ -9,6 +10,7 @@ import docsIcon from "~/assets/icons/docs.svg";
 import earshotIcon from "~/assets/icons/earshot.svg";
 import gangwayIcon from "~/assets/icons/gangway.svg";
 import headroomIcon from "~/assets/icons/headroom.svg";
+import jukeboxIcon from "~/assets/icons/jukebox.svg";
 import latchIcon from "~/assets/icons/latch.svg";
 import lineupIcon from "~/assets/icons/lineup.svg";
 import lookoutIcon from "~/assets/icons/lookout.svg";
@@ -16,6 +18,8 @@ import mailroomIcon from "~/assets/icons/mailroom.svg";
 import mcpIcon from "~/assets/icons/mcp.svg";
 import manifestIcon from "~/assets/icons/manifest.svg";
 import mooringsIcon from "~/assets/icons/moorings.svg";
+import nibIcon from "~/assets/icons/nib.svg";
+import twofoldIcon from "~/assets/icons/twofold.svg";
 import notesIcon from "~/assets/icons/notes.svg";
 import pdfIcon from "~/assets/icons/pdf.svg";
 import photosIcon from "~/assets/icons/photos.svg";
@@ -23,6 +27,8 @@ import secretsIcon from "~/assets/icons/secrets.svg";
 import sheetsIcon from "~/assets/icons/sheets.svg";
 import matineeIcon from "~/assets/icons/matinee.svg";
 import pinholeIcon from "~/assets/icons/pinhole.svg";
+import roundtripIcon from "~/assets/icons/roundtrip.svg";
+import roveIcon from "~/assets/icons/rove.svg";
 import skylineIcon from "~/assets/icons/skyline.svg";
 import standbyIcon from "~/assets/icons/standby.svg";
 import swarmIcon from "~/assets/icons/swarm.svg";
@@ -35,6 +41,7 @@ import viewfinderIcon from "~/assets/icons/viewfinder.svg";
 import beaconShot from "~/assets/screenshots/beacon.png";
 import boughShot from "~/assets/screenshots/bough.png";
 import burrowShot from "~/assets/screenshots/burrow.png";
+import chatShot from "~/assets/screenshots/chat.png";
 import tetherShot from "~/assets/screenshots/tether.png";
 import dayglassShot from "~/assets/screenshots/dayglass.png";
 import dispatchShot from "~/assets/screenshots/dispatch.png";
@@ -42,12 +49,15 @@ import docsShot from "~/assets/screenshots/docs.png";
 import earshotShot from "~/assets/screenshots/earshot.png";
 import gangwayShot from "~/assets/screenshots/gangway.png";
 import headroomShot from "~/assets/screenshots/headroom.png";
+import jukeboxShot from "~/assets/screenshots/jukebox.png";
 import latchShot from "~/assets/screenshots/latch.png";
 import lineupShot from "~/assets/screenshots/lineup.png";
 import lookoutShot from "~/assets/screenshots/lookout.png";
 import mailroomShot from "~/assets/screenshots/mailroom.png";
 import manifestShot from "~/assets/screenshots/manifest.png";
 import mooringsShot from "~/assets/screenshots/moorings.png";
+import nibShot from "~/assets/screenshots/nib.png";
+import twofoldShot from "~/assets/screenshots/twofold.png";
 import notesShot from "~/assets/screenshots/notes.png";
 import pdfShot from "~/assets/screenshots/pdf.png";
 import photosShot from "~/assets/screenshots/photos.png";
@@ -55,6 +65,8 @@ import secretsShot from "~/assets/screenshots/secrets.png";
 import sheetsShot from "~/assets/screenshots/sheets.png";
 import matineeShot from "~/assets/screenshots/matinee.png";
 import pinholeShot from "~/assets/screenshots/pinhole.png";
+import roundtripShot from "~/assets/screenshots/roundtrip.png";
+import roveShot from "~/assets/screenshots/rove.png";
 import skylineShot from "~/assets/screenshots/skyline.png";
 import standbyShot from "~/assets/screenshots/standby.png";
 import swarmShot from "~/assets/screenshots/swarm.png";
@@ -89,7 +101,7 @@ export const GROUPS: { id: GroupId; title: string; platforms: string; note: stri
     id: "desktop",
     title: "Desktop",
     platforms: "Linux and macOS",
-    note: "The pieces around your windows: a status bar, a launcher, a terminal, notes, files, images, videos, torrents, screenshots, the lock screen and the wallpaper.",
+    note: "The pieces around your windows: a status bar, a launcher, a browser, a terminal, notes, files, images, videos, music, torrents, screenshots, the lock screen and the wallpaper.",
   },
 ];
 
@@ -328,6 +340,75 @@ export const APPS: DesktopApp[] = [
     systems: "Linux and macOS. It needs git.",
   },
   {
+    id: "nib",
+    name: "Nib",
+    job: "Code editor",
+    group: "system",
+    summary:
+      "Review the code your AI agent writes. See every change side by side, comment on the lines and paste the comments back to the agent. A small, fast editor with the Vim keys you know and nothing to set up.",
+    facts: [
+      ["Review", "Space g v shows all changes. Mark a file as reviewed and go to the next one. The diff follows along while the agent works."],
+      ["Comments", "Write them on a line or a selection. One key copies them all as a message for the agent, with the file, the line and the code."],
+      ["Nothing to memorize", "Press Space and Nib shows what comes next. The : box finds every command by its name. To quit, close the window."],
+      ["Vim keys", "Motions, operators, macros, registers, text objects and :s work as in Neovim."],
+      ["Worktrees", "Go to another project or worktree in the same window. The one that changed last comes first."],
+      ["Built in", "Language servers, search, a file tree, blame, staging, merge conflicts, a terminal and a Markdown preview. No plugins."],
+    ],
+    icon: nibIcon,
+    shot: {
+      src: nibShot,
+      alt: "Nib: the changed files of a café app on the left, the old and the new text of one file side by side, and a comment for the agent under a new line",
+      width: 1600,
+      height: 1000,
+    },
+    systems: "Linux and macOS. Text search needs ripgrep.",
+  },
+  {
+    id: "twofold",
+    name: "Twofold",
+    job: "Visual review",
+    group: "system",
+    summary:
+      "See what your AI agent changed. The old and the new version run next to each other, with the changed part marked: web pages, pictures, even two builds of a game. Go through the changes with the arrow keys.",
+    facts: [
+      ["Live", "Both sides run for real. Click, type and scroll, and open menus in each of them."],
+      ["Games", "Any Wayland program runs in the panes. Act on both sends your keys and mouse to both sides, so two builds play the same moves."],
+      ["Marked", "The agent names what changed and Twofold draws a box around it. In two pictures it finds the differences itself."],
+      ["Flip", "Space puts both versions in one place, one after the other. A shift of a few pixels jumps out."],
+      ["For the agent", "twofold --guide teaches it to write a review. --check opens every change without a window and says what is wrong before you see it."],
+    ],
+    icon: twofoldIcon,
+    shot: {
+      src: twofoldShot,
+      alt: "Twofold: the page of a café before and after a change, with a box around the order link on the left and around the new order button on the right",
+      width: 1600,
+      height: 1000,
+    },
+    systems: "Arch Linux. It uses the Chromium of Rove, which installs with it.",
+  },
+  {
+    id: "roundtrip",
+    name: "Roundtrip",
+    job: "API client",
+    group: "system",
+    summary:
+      "Try every endpoint of your project in one window, like in Postman, but you never fill in a collection. Your AI agent reads the code, writes the inputs and the flows, and updates them when the code changes.",
+    facts: [
+      ["Try it", "Each endpoint comes with cases: the input that works and the ones the code refuses. One key sends them all."],
+      ["Flows", "Watch a purchase go through the API call by call, with what happens in the database and the queue on the way."],
+      ["Up to date", "When a route file changes, Roundtrip says so until your agent looked at it. A hook makes that automatic."],
+      ["Start", "Copy the prompt from the first screen into Claude Code, or another agent, in your project folder. An OpenAPI file works too."],
+    ],
+    icon: roundtripIcon,
+    shot: {
+      src: roundtripShot,
+      alt: "Roundtrip: flows and endpoints of a café API on the left, the flow of buying a coffee as arrows between you, the API, the database and Stripe in the middle, and the answer of the last step on the right",
+      width: 1600,
+      height: 1000,
+    },
+    systems: "Linux and macOS",
+  },
+  {
     id: "gangway",
     name: "Gangway",
     job: "SSH hosts",
@@ -456,17 +537,17 @@ export const APPS: DesktopApp[] = [
     job: "Update manager",
     group: "system",
     summary:
-      "Before you upgrade, it shows what the upgrade changes and which parts need you: a news post to read, a config file the package manager will ask about, an AUR package to rebuild, a restart after.",
+      "It shows what an upgrade changes, and stops you only when a manual step comes first. After the upgrade, it says if you need to reboot or log out.",
     facts: [
       ["Safe", "The check syncs a private copy of the package lists, so it never touches the system's own."],
-      ["Arch", "Arch news, dropped libraries that AUR packages need, replaced packages, conflicts and .pacnew files."],
+      ["Arch", "Manual steps from Arch news, conflicts, AUR packages to rebuild and .pacnew files to merge."],
       ["Debian", "On Debian and Ubuntu: removed and held packages, changed config files, security and phased updates."],
-      ["After", "A restart for a new kernel or libc, and a log out for new drivers."],
+      ["After", "One line says what is left: a reboot for a new kernel or libc, a log out for new drivers."],
     ],
     icon: upkeepIcon,
     shot: {
       src: upkeepShot,
-      alt: "Upkeep: the packages in the upgrade with old and new versions, and a side panel with the items that need attention",
+      alt: "Upkeep: the packages in the upgrade with old and new versions, and the one manual step to do first",
       width: 1360,
       height: 860,
     },
@@ -690,6 +771,57 @@ export const APPS: DesktopApp[] = [
     web: "photos",
   },
   {
+    id: "chat",
+    name: "Chat",
+    job: "Team chat",
+    group: "both",
+    summary:
+      "The channels and direct messages of your Soroi workspace, in a window of their own instead of a browser tab. It needs a Soroi account, because the chats live on the server.",
+    facts: [
+      ["Live", "New messages, edits, reactions and unread counts show at once. What you send without a connection goes out when it is back, and drafts survive a restart."],
+      ["Notifications", "A desktop notification for mentions and direct messages. A click opens the message's channel."],
+      ["Keyboard", "Ctrl+K jumps to a channel or a person. Up picks a message, then one key reacts, replies, edits or copies."],
+      ["Files", "Drop, paste or pick files up to 50 MB. Pictures open large in the window, other files in their own app."],
+    ],
+    icon: chatIcon,
+    shot: {
+      src: chatShot,
+      alt: "Chat: a design channel with a screenshot, reactions, a numbered list, a file and a quote, next to the channels and direct messages",
+      width: 1600,
+      height: 1058,
+    },
+    systems: "Linux and macOS",
+    dir: "soroi-chat",
+    install: `git clone ${REPO}\ncd soroi-desktop\nscripts/install.sh soroi-chat`,
+    web: "chat",
+    },
+    {
+    id: "rove",
+    name: "Rove",
+    job: "Browser",
+    group: "desktop",
+    summary:
+      "A Chromium browser that keeps ads, trackers and cookie banners out. Chrome extensions work in it, and AI apps can use the same tabs as you.",
+    facts: [
+      ["Ads", "Ads and trackers are never downloaded. A new tab shows how many Rove blocked, day by day."],
+      ["Banners", "Rove answers cookie banners with reject, or with essential only. It never presses accept. Offers that open by themselves are closed."],
+      ["YouTube", "Plays videos without ads, skips sponsors and replaces clickbait titles and thumbnails, with data that viewers send to SponsorBlock and DeArrow. You choose what to skip."],
+      ["Theme", "Rove takes the colors of your GTK theme, or light and dark from your desktop. Websites get the same choice."],
+      ["Translate", "Right-click a page to read it in your language, in place. Its text goes to Google Translate, only after that click."],
+      ["Extensions", "Install them from the Chrome Web Store. Rove saves no passwords, so add the password manager you use."],
+      ["AI apps", "Connect Claude Code or any app that supports MCP in the settings. A purple ring marks the tabs it uses, and a cursor shows where it reads, clicks and types. It works with your logins, so connect only apps you trust. Disconnect stops it at once."],
+      ["Left out", "Google sign-in, sync, usage reports and Safe Browsing. So Rove does not warn about known fake sites."],
+    ],
+    icon: roveIcon,
+    shot: {
+      src: roveShot,
+      alt: "Rove: a new tab with the number of blocked ads and trackers, and a column of dots for each of the last 30 days",
+      width: 1280,
+      height: 800,
+    },
+    systems: "Arch Linux. It brings its own build of Chromium.",
+  },
+  {
     id: "tether",
     name: "Tether",
     job: "Terminal",
@@ -777,6 +909,33 @@ export const APPS: DesktopApp[] = [
     systems: "Linux and macOS",
   },
   {
+    id: "jukebox",
+    name: "Jukebox",
+    job: "Music player",
+    group: "desktop",
+    summary:
+      "Play your Spotify music from a small, fast window instead of the big Spotify app. Your playlists, liked songs, search and the queue are one key away, and the sound comes from this computer or any Spotify device you have.",
+    facts: [
+      ["Play", "Pick a playlist, an album or a song and press Enter. Q puts a song in the queue, D moves the music to another device."],
+      ["Mixes", "Your liked songs and playlists, sorted into mixes that fit together. Every song has a score. Play it to the end and it rises, skip it and it falls, and a song with a low score leaves the mix until you want it back."],
+      ["Cleaner playlists", "Turn on a switch, and a song you keep skipping leaves that playlist on Spotify. One key puts it back. It is off until you want it."],
+      ["New for you", "Songs you do not have yet, from public playlists with the artists you play most. Jukebox picks them on your computer and shows the reason for each one."],
+      ["Radio", "Press F on a song. It plays, and then come songs like it that Spotify picks. L on a new one keeps it in your liked songs."],
+      ["No Spotify app", "The sound comes from Soloist, Spotify's own player without a window. Jukebox gets it from Spotify, starts it and stops it."],
+      ["Your key", "You need Spotify Premium and your own free Spotify key. The first start shows how to make it, step by step."],
+      ["Private", "The sign-in, the mixes and the scores stay on your computer. Jukebox talks only to Spotify, with your own key."],
+      ["Not Spotify", "Jukebox is not made or approved by Spotify. Music, names and covers come from Spotify, under its terms."],
+    ],
+    icon: jukeboxIcon,
+    shot: {
+      src: jukeboxShot,
+      alt: "Jukebox: the home page with what played lately, the mixes and the top songs, playlists on the left and the player bar at the bottom",
+      width: 1600,
+      height: 1058,
+    },
+    systems: "Linux and macOS. It needs Spotify Premium.",
+  },
+  {
     id: "swarm",
     name: "Swarm",
     job: "Torrents",
@@ -858,7 +1017,6 @@ export const APPS: DesktopApp[] = [
 
 export const appDir = (app: DesktopApp) => app.dir ?? app.id;
 
-/** The one landing page of an app that is also on the web, at its downloads. */
 export const sharedLanding = (app: DesktopApp) => app.web && `https://${app.web}.soroi.dev/?about=1#download`;
 
 /** The released version, or undefined for an app without a package. */
@@ -869,6 +1027,8 @@ export const appHasDeb = (app: DesktopApp) => appVersion(app) !== undefined && d
 
 /** True when a release wrote the app's Homebrew formula, so `brew install` finds it. */
 export const appHasBrew = (app: DesktopApp) => brews.includes(appDir(app));
+
+export const runsOnMac = (app: DesktopApp) => app.systems.includes("macOS");
 
 export const SETUP_VERSION = versions["soroi-setup"];
 export const MCP_VERSION = versions["soroi-mcp"];

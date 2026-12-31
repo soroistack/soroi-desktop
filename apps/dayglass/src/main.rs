@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod account;
 mod app;
 mod demo;
@@ -33,7 +36,7 @@ const USAGE: &str = "usage: dayglass [--toggle | --popover] [--theme <name>] [--
   calendar.
 
   --toggle    Opens the calendar as a popover, or closes it when it is open. Bind it to a bar click.
-  --popover   Opens the calendar as a popover. It closes when it loses focus.
+  --popover   Opens the calendar as a popover. Esc or a click outside closes it.
   --window    Opens the full calendar: a large month with the events in it, and the day beside it.
   --waybar    Prints JSON for a waybar custom module: the next event, today and tomorrow in the tooltip.
   --remind    Sends the desktop notifications for Remind me, from events and from pages in Notes. It keeps

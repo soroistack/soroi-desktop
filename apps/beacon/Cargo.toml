@@ -1,6 +1,6 @@
 [package]
 name = "beacon"
-version = "0.8.0"
+version = "0.8.2"
 edition.workspace = true
 description = "A fast keyboard launcher for Linux: apps, calculator, system commands and Claude, in the Lookout look"
 license.workspace = true
@@ -11,6 +11,7 @@ categories = ["gui"]
 
 [dependencies]
 soroi-desktop-terminal.workspace = true
+soroi-desktop-popover.workspace = true
 soroi-desktop-report = { workspace = true, features = ["ui"] }
 soroi-desktop-theme.workspace = true
 soroi-desktop-mac.workspace = true

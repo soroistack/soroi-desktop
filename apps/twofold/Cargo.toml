@@ -1,0 +1,32 @@
+[package]
+name = "twofold"
+version = "0.3.0"
+edition.workspace = true
+description = "Shows what a change did: before and after side by side, for web pages, pictures and running apps"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["review", "diff", "visual", "wayland", "gui"]
+categories = ["gui", "development-tools::testing"]
+
+[[bin]]
+name = "twofold"
+path = "src/main.rs"
+
+# Only this program loads Chromium, so Twofold itself starts at once.
+[[bin]]
+name = "twofold-web"
+path = "src/web/main.rs"
+
+[dependencies]
+soroi-desktop-theme.workspace = true
+# The engine of Rove. "dox" turns off its own download, and build.rs links the library.
+cef = { version = "=158.1.1", default-features = false, features = ["dox"] }
+dirs.workspace = true
+eframe.workspace = true
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+khronos-egl = { version = "6.0.0", features = ["dynamic"] }
+libc.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
+smithay = { version = "0.7.1", default-features = false, features = ["desktop", "wayland_frontend"] }
+wayland-client = "0.31.15"

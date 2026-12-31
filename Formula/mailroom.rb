@@ -3,24 +3,24 @@
 class Mailroom < Formula
   desc "Catches the mail your local apps send over SMTP, like Mailpit"
   homepage "https://desktop.soroi.dev/mailroom"
-  version "0.6.0"
+  version "0.7.1"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/mailroom-v0.6.0/mailroom-v0.6.0-aarch64-apple-darwin.tar.gz"
-      sha256 "bafef1423baf6df00c19dc68ddad4f8784d88b2e7b1d9e384a097d5357c39124"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/mailroom-v0.7.1/mailroom-v0.7.1-aarch64-apple-darwin.tar.gz"
+      sha256 "b26d7ea9bda5f6956844ce64a409720bd012d473a498d7fc507f3fd4124bfa24"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/mailroom-v0.6.0/mailroom-v0.6.0-x86_64-apple-darwin.tar.gz"
-      sha256 "0e29ed4b41a9c66f22ad80de55a6bb02b7fafadd0a363a0e3bc00c836b94347b"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/mailroom-v0.7.1/mailroom-v0.7.1-x86_64-apple-darwin.tar.gz"
+      sha256 "1ba8336f58033bfb4955cb91c97b07286a9888e9ea8de838672f321497d20c39"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/mailroom-v0.6.0/mailroom-v0.6.0-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "aea589eade822add30aeae89bd3702da1823c3ee1a54683b85fc98afcc23ab1e"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/mailroom-v0.7.1/mailroom-v0.7.1-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "c01995cefd7e99a93c75370d0ecf5bbe81304abfbf4e04946f98fecbaaabc742"
     end
   end
 

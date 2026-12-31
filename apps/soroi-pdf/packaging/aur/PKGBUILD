@@ -2,7 +2,7 @@
 # Builds soroi-pdf from the Soroi Desktop monorepo. Updated by .github/workflows/release.yml.
 pkgname=soroi-pdf
 _app=soroi-pdf
-pkgver=0.3.0
+pkgver=0.5.0
 pkgrel=1
 pkgdesc="PDF: read, mark up, fill in and rearrange PDFs on this computer, with optional Soroi sync"
 arch=('x86_64' 'aarch64')
@@ -11,6 +11,7 @@ license=('MIT' 'BSD-3-Clause' 'Apache-2.0')
 depends=('gcc-libs' 'glibc' 'libglvnd' 'libxkbcommon' 'wayland' 'libx11' 'libxcursor' 'libxi' 'libxrandr')
 optdepends=('xdg-utils: open the Soroi sign-in in the browser'
             'zenity: open and save PDF files'
+            'wl-clipboard: copy a PDF as a file'
             'cups: print')
 makedepends=('cargo')
 # PDF renders and writes PDFs with PDFium. pdfium-render expects the API of this build.

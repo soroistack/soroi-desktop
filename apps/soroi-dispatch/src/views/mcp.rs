@@ -6,8 +6,15 @@ use crate::mcp::Server;
 use crate::theme::parts;
 use crate::theme::{Theme, W};
 
+const ROW_H: f32 = 38.0;
+const GAP: f32 = 4.0;
+
 pub fn add_id() -> Id {
     Id::unique("dispatch-mcp-add")
+}
+
+pub fn search_id() -> Id {
+    Id::unique("dispatch-mcp-search")
 }
 
 /// The state word on the right of a row and its color.
@@ -29,7 +36,13 @@ fn state(t: &Theme, s: &Server, signing_in: bool, reconnecting: bool) -> (String
 }
 
 /// The keys for the selected server.
-pub fn hints(s: Option<&Server>, several: bool, adding: bool) -> Vec<(&'static str, &'static str)> {
+pub fn hints(
+    s: Option<&Server>,
+    several: bool,
+    adding: bool,
+    searching: bool,
+    typing: bool,
+) -> Vec<(&'static str, &'static str)> {
     if adding {
         return vec![("Enter", "Add"), ("Esc", "Cancel")];
     }
@@ -40,6 +53,12 @@ pub fn hints(s: Option<&Server>, several: bool, adding: bool) -> Vec<(&'static s
             "disabled" => {}
             _ => v.push(("Enter", "Reconnect")),
         }
+    }
+    if typing {
+        v.extend([("\u{2191}\u{2193}", "Choose"), ("Tab", "To the servers"), ("Esc", "Close search")]);
+        return v;
+    }
+    if let Some(s) = s {
         v.push(("Space", if s.disabled() { "Turn on" } else { "Turn off" }));
         if s.signs_out() {
             v.push(("i", "Sign in"));
@@ -50,10 +69,11 @@ pub fn hints(s: Option<&Server>, several: bool, adding: bool) -> Vec<(&'static s
         }
     }
     v.push(("a", "Add"));
+    v.push(("/", "Search"));
     if several {
         v.push(("Tab", "Other login"));
     }
-    v.push(("Esc", "Close"));
+    v.push(("Esc", if searching { "Close search" } else { "Close" }));
     v
 }
 
@@ -66,18 +86,9 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
     let exited = m.exited();
     let login = shown(&m.account);
     let folder = crate::format::tilde(&m.folder);
-    let flags: Vec<(bool, bool)> = servers.iter().map(|s| (m.signing_in(&s.name), m.reconnecting(&s.name))).collect();
     let Some(f) = &mut app.mcp_form else { return };
-    // The list is empty while a new process starts. Keep the row for when it comes back.
-    if let Some(i) = f.select.as_ref().and_then(|n| servers.iter().position(|s| s.name == *n)) {
-        f.row = i;
-        f.scroll = true;
-        f.select = None;
-    } else if !servers.is_empty() {
-        f.row = f.row.min(servers.len() - 1);
-    }
     let mut clicked = None;
-    modal::show(ctx, t, "mcp", 680.0, |ui| {
+    modal::show(ctx, t, "mcp", 860.0, |ui| {
         let note =
             format!("{login}  \u{00b7}  {folder}  \u{00b7}  the same list as /mcp in Claude Code. New turns use it.");
         modal::heading(ui, t, "MCP servers", &note);
@@ -88,12 +99,39 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         } else if servers.is_empty() {
             modal::label(ui, t, "No MCP servers yet. Press a to add one.");
         }
+        let all = servers.len();
+        let mut servers = servers;
+        if let Some(q) = &mut f.query {
+            let before = q.clone();
+            let focus = f.adding.is_none() && std::mem::take(&mut f.focus);
+            modal::line(ui, t, search_id(), q, "Words from the name or address", false, focus);
+            ui.add_space(10.0);
+            if *q != before {
+                f.row = 0;
+                f.scroll = true;
+                f.confirm_remove = None;
+                f.message = None;
+            }
+            servers = crate::mcp::matching(&servers, q);
+        }
+        // The list is empty while a new process starts. Keep the row for when it comes back.
+        if let Some(i) = f.select.as_ref().and_then(|n| servers.iter().position(|s| s.name == *n)) {
+            f.row = i;
+            f.scroll = true;
+            f.select = None;
+        } else if !servers.is_empty() {
+            f.row = f.row.min(servers.len() - 1);
+        }
         let max = (ctx.content_rect().height() - 330.0).clamp(120.0, 440.0);
+        let top = ui.cursor().top();
+        if all > 0 && servers.is_empty() {
+            modal::label(ui, t, "No server has all these words");
+        }
         ScrollArea::vertical().id_salt("mcp-list").max_height(max).auto_shrink([false, true]).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 4.0;
+            ui.spacing_mut().item_spacing.y = GAP;
             for (i, s) in servers.iter().enumerate() {
                 let on = f.row == i;
-                if row(ui, t, s, on, flags[i]) {
+                if row(ui, t, s, on, (m.signing_in(&s.name), m.reconnecting(&s.name))) {
                     clicked = Some(i);
                 }
                 if on && std::mem::take(&mut f.scroll) {
@@ -101,6 +139,8 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
                 }
             }
         });
+        let unfiltered = (all as f32 * (ROW_H + GAP) - GAP).min(max);
+        ui.add_space((top + unfiltered - ui.cursor().top()).max(0.0));
         let selected = servers.get(f.row);
         let detail = selected.filter(|s| !s.error.is_empty()).map(|s| format!("{}: {}", s.name, s.error));
         if let Some(adding) = &mut f.adding {
@@ -115,7 +155,8 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
             Some(n) => modal::error(ui, t, Some(&n.text)),
             None => modal::error(ui, t, detail.as_deref()),
         }
-        modal::hints(ui, t, &hints(selected, several, f.adding.is_some()));
+        let typing = ui.memory(|m| m.has_focus(search_id()));
+        modal::hints(ui, t, &hints(selected, several, f.adding.is_some(), f.query.is_some(), typing));
     });
     if let Some(i) = clicked {
         f.row = i;
@@ -124,7 +165,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
 
 /// One server: state dot, name, where it runs, and its state on the right. Returns true when clicked.
 fn row(ui: &mut Ui, t: &Theme, s: &Server, on: bool, (signing_in, reconnecting): (bool, bool)) -> bool {
-    let (r, resp) = modal::frame(ui, t, 38.0, on);
+    let (r, resp) = modal::frame(ui, t, ROW_H, on);
     let p = ui.painter().with_clip_rect(r.shrink(1.0));
     let (word, color) = state(t, s, signing_in, reconnecting);
     let y = r.center().y;

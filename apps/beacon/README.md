@@ -105,7 +105,7 @@ apart on Hyprland and X11 only. On X11, the paste needs `xdotool`.
 | `Ctrl Shift D`        | Clear the clipboard history                    |
 | `Esc`                 | Stop an answer, go back, clear, then close     |
 
-Beacon also closes when another window takes the focus.
+Beacon also closes on a click outside it.
 
 ## Settings
 

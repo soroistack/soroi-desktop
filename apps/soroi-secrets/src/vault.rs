@@ -4,8 +4,8 @@
 use std::collections::HashMap;
 
 use soroi_secrets_crypto::{
-    self as crypto, Code, CodeKind, Key, Keyset, Zeroizing, b64, hkdf, open_sealed, open_sym,
-    open_with, seal_sym, seal_to, unb64,
+    self as crypto, Code, CodeKind, Key, Keyset, Recipient, Zeroizing, b64, hkdf, open_sealed,
+    open_sym, open_with, seal_sym, seal_to, unb64,
 };
 
 use crate::keystore;
@@ -53,13 +53,6 @@ fn local_key(k1: &[u8; 32], account_id: &str) -> Key {
         account_id.as_bytes(),
         "soroi-secrets/desktop/v1/local-secret-key",
     )
-}
-
-fn arr32(text: &str) -> Result<[u8; 32], String> {
-    let raw = Zeroizing::new(unb64(text).map_err(|e| e.to_string())?);
-    raw.as_slice()
-        .try_into()
-        .map_err(|_| "a key is not 32 bytes".to_string())
 }
 
 fn err(e: crypto::Error) -> String {
@@ -193,7 +186,8 @@ impl Session {
         seal_recovery(&mut a, &keyset, &recovery_code)?;
 
         let mut copy = LocalCopy::default();
-        new_vault(&mut copy, &a, "personal", "Personal")?;
+        let me = keyset.recipient();
+        new_vault(&mut copy, &a.account_id, &me, "personal", "Personal")?;
         store.save_copy(&copy)?;
         store.save_account(&a)?;
         let _ = keystore::put(&a.account_id, &auk, &secret_key.bytes);
@@ -349,9 +343,10 @@ impl Session {
         self.inbox_keys.clear();
         self.vault_names.clear();
         let me = self.account.account_id.clone();
+        let kem_seed = self.keyset.kem_seed();
         for g in self.copy.grants.iter().filter(|g| g.user_id == me) {
             let context = format!("vault-key:{}:{}", g.vault_id, g.key_version);
-            if let Ok(raw) = open_sealed(&self.keyset.enc_private, &g.grant, &context)
+            if let Ok(raw) = open_sealed(&self.keyset.enc_private, &kem_seed, &g.grant, &context)
                 && let Ok(key) = <[u8; 32]>::try_from(raw.as_slice())
             {
                 self.vault_keys
@@ -402,6 +397,16 @@ impl Session {
         }
     }
 
+    /// Where this account's own vault keys go. Another device may be too old for ML-KEM until the
+    /// server has the key.
+    pub(crate) fn me(&self) -> Recipient {
+        let mut me = self.keyset.recipient();
+        if !self.account.local && !self.copy.kem_sent {
+            me.kem = None;
+        }
+        me
+    }
+
     /// True when the vault is on the server and this account may change it.
     pub fn can_edit(&self, vault_id: &str) -> bool {
         self.copy
@@ -428,9 +433,10 @@ impl Session {
             .get(&(vault_id.to_string(), key_version))
             .ok_or("No key for this vault version")?;
         let inbox = self.inbox_keys.get(&(vault_id.to_string(), key_version));
+        let kem_seed = crypto::inbox_kem_seed(key, vault_id, key_version);
         let json = open_with(
             key,
-            inbox.map(|k| &**k),
+            inbox.map(|k| (&**k, &*kem_seed)),
             blob,
             &item_context(vault_id, item_id, version),
         )
@@ -451,7 +457,7 @@ impl Session {
                 &row.blob,
             ) {
                 Ok(data) => {
-                    if row.blob.starts_with("s1.") {
+                    if crypto::is_sealed(&row.blob) {
                         agent_writes.push(row.id.clone());
                     }
                     self.entries.push(Entry { row, data });
@@ -807,14 +813,14 @@ pub(crate) fn version_row(row: &ItemRow) -> VersionRow {
 /// A vault with key version 1, a grant for the account and an inbox key for agent writes.
 pub(crate) fn new_vault(
     copy: &mut LocalCopy,
-    a: &AccountFile,
+    account_id: &str,
+    me: &Recipient,
     kind: &str,
     name: &str,
 ) -> Result<String, String> {
     let id = new_id();
     let key = crypto::random_key().map_err(err)?;
     let inbox_private = crypto::random_key().map_err(err)?;
-    let enc_public = arr32(&a.enc_public)?;
     copy.vaults.push(VaultRow {
         id: id.clone(),
         kind: kind.into(),
@@ -827,10 +833,10 @@ pub(crate) fn new_vault(
     });
     copy.grants.push(GrantRow {
         vault_id: id.clone(),
-        user_id: a.account_id.clone(),
+        user_id: account_id.into(),
         key_version: 1,
         role: "edit".into(),
-        grant: seal_to(&enc_public, &key[..], &format!("vault-key:{id}:1")).map_err(err)?,
+        grant: seal_to(me, &key[..], &format!("vault-key:{id}:1")).map_err(err)?,
     });
     Ok(id)
 }
@@ -909,10 +915,16 @@ pub mod tests {
         let (s, _) = Session::create(store.clone(), "correct horse battery", None).unwrap();
         let v = s.personal_vault().unwrap().clone();
         let mut copy = s.copy.clone();
+        let vault_key = &s.vault_keys[&(v.id.clone(), 1)];
+        let inbox = Recipient {
+            public: unb64(&v.inbox_public).unwrap().try_into().unwrap(),
+            kem: Some(crypto::kem_public(&crypto::inbox_kem_seed(
+                vault_key, &v.id, 1,
+            ))),
+        };
         drop(s);
         let id = new_id();
         let data = login("AWS", "https://aws.amazon.com", "root", "agent-made");
-        let inbox = arr32(&v.inbox_public).unwrap();
         let blob = seal_to(
             &inbox,
             data.to_json().as_bytes(),

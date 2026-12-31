@@ -3,24 +3,24 @@
 class Upkeep < Formula
   desc "See what an upgrade changes before you run it"
   homepage "https://desktop.soroi.dev/upkeep"
-  version "0.14.0"
+  version "0.18.0"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/upkeep-v0.14.0/upkeep-v0.14.0-aarch64-apple-darwin.tar.gz"
-      sha256 "cab77cf4bc3dd16197ad41d3ef4273a6430ec03733173455d77164601ac09ade"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/upkeep-v0.18.0/upkeep-v0.18.0-aarch64-apple-darwin.tar.gz"
+      sha256 "4abd5ed1140e1079c91c11cc52c9ab764eadce3dbc5efbe85be28b334a8731e8"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/upkeep-v0.14.0/upkeep-v0.14.0-x86_64-apple-darwin.tar.gz"
-      sha256 "f39163e27e3e669508e551578b58767a35ccbc0377d9c80c1b4656b7ebbe82f7"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/upkeep-v0.18.0/upkeep-v0.18.0-x86_64-apple-darwin.tar.gz"
+      sha256 "8611706a9de7ac0eda8e647346fc10632235a672119a925f922f2ba491a4a2df"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/upkeep-v0.14.0/upkeep-v0.14.0-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "233b247a513ca890a3dd2a227e252cf6432504cf8f72fd0187d8a570216102f5"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/upkeep-v0.18.0/upkeep-v0.18.0-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "432b6c69edb5e85e6083e8a6e8294e7460bdbfcf3d3cf0cbf425e889cf5a7926"
     end
   end
 

@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod accounts;
 mod app;
 mod claude;
@@ -28,6 +31,8 @@ use eframe::egui;
 const USAGE: &str = "usage: soroi-dispatch [--theme <name>] [--demo] [--open <task>] [--new] [--resets]
        soroi-dispatch --list
        soroi-dispatch --spawn [--browser] [--title <title>] [<prompt>]
+       soroi-dispatch --archive <task>...
+       soroi-dispatch --done <task>...
 
   --theme    system (default), rose-pine, rose-pine-moon, rose-pine-dawn, catppuccin-mocha,
              catppuccin-latte, tokyo-night, gruvbox-dark, nord or dracula
@@ -40,6 +45,8 @@ const USAGE: &str = "usage: soroi-dispatch [--theme <name>] [--demo] [--open <ta
              argument or stdin. Claude uses it for \"make another chat for this\".
              --browser makes it a browser chat: Claude in Chrome on, Code Mode off. Its
              result goes back to the chat that made it.
+  --archive  Archives these tasks, like Delete on a card. Search still finds them.
+  --done     Marks these tasks done, like Ctrl+Enter in a task.
 
 Board keys: n new task, arrows or hjkl move, Enter open, Tab next card that needs you,
 y allow, a always allow, d deny, s start, x stop or archive, Shift+arrows move a card, t theme.
@@ -72,6 +79,11 @@ fn main() -> Result<(), String> {
     if has("--spawn") {
         return spawn(&args);
     }
+    for verb in ["archive", "done"] {
+        if has(&format!("--{verb}")) {
+            return close(&args, verb);
+        }
+    }
     if has("--list") {
         list(&if has("--demo") { demo::board() } else { store::load() });
         return Ok(());
@@ -91,7 +103,7 @@ fn main() -> Result<(), String> {
         .with_title("Dispatch")
         .with_app_id("soroi-dispatch")
         .with_inner_size([1280.0, 800.0])
-        .with_min_inner_size([900.0, 560.0]);
+        .with_min_inner_size([480.0, 480.0]);
     // X11 shows it in the task bar. Wayland reads the icon from the desktop file.
     if let Some(icon) = icon() {
         viewport = viewport.with_icon(icon);
@@ -148,16 +160,42 @@ fn spawn(args: &[String]) -> Result<(), String> {
     if let Some(from) = std::env::var("DISPATCH_TASK").ok().and_then(|v| v.parse::<u64>().ok()) {
         task["from"] = from.into();
     }
+    send(&task)?;
+    println!("Sent \"{}\" to Dispatch. It starts as a new card when Dispatch is open.", title.trim());
+    Ok(())
+}
+
+/// `--archive` and `--done`: asks the window to close these cards. It owns the board, so it does the work.
+fn close(args: &[String], verb: &str) -> Result<(), String> {
+    let board = store::load();
+    let mut ids = Vec::new();
+    for a in args.iter().filter(|a| **a != format!("--{verb}")) {
+        let id: u64 = a.trim_start_matches('#').parse().map_err(|_| format!("{a} is not a task number"))?;
+        let t = board.tasks.iter().find(|t| t.id == id && !t.archived).ok_or(format!("no open task #{id}"))?;
+        if t.column == model::Column::Working || t.ask.is_some() {
+            return Err(format!("#{id} still works or waits for a permission. Nothing was closed."));
+        }
+        ids.push(id);
+    }
+    if ids.is_empty() {
+        return Err(format!("--{verb} needs a task number"));
+    }
+    send(&serde_json::json!({ verb: ids }))?;
+    let list = ids.iter().map(|i| format!("#{i}")).collect::<Vec<_>>().join(", ");
+    println!("Asked Dispatch to {} {list}.", if verb == "done" { "mark done" } else { verb });
+    Ok(())
+}
+
+/// Puts one JSON file in the inbox. The window reads it.
+fn send(v: &serde_json::Value) -> Result<(), String> {
     let dir = dirs::data_dir().ok_or("no data folder")?.join("soroi-dispatch").join("inbox");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
     let name = format!("{stamp}-{}", std::process::id());
     // The window reads only .json files, so it never sees a half-written one.
     let tmp = dir.join(format!("{name}.tmp"));
-    std::fs::write(&tmp, task.to_string()).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, dir.join(format!("{name}.json"))).map_err(|e| e.to_string())?;
-    println!("Sent \"{}\" to Dispatch. It starts as a new card when Dispatch is open.", title.trim());
-    Ok(())
+    std::fs::write(&tmp, v.to_string()).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, dir.join(format!("{name}.json"))).map_err(|e| e.to_string())
 }
 
 /// `--list`: one block per column, one line per card.

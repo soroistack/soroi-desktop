@@ -1,7 +1,7 @@
 use eframe::egui::{Align, Align2, CornerRadius, CursorIcon, Id, Layout, Rect, ScrollArea, Sense, Ui, UiBuilder, pos2, vec2};
 
 use crate::app::{App, Ask};
-use crate::files::{self, Purpose};
+use crate::files::Purpose;
 use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{Theme, W, font, layout};
 use crate::util::{format_bytes, when};
@@ -11,7 +11,8 @@ const ROW_H: f32 = 52.0;
 
 enum Act {
     Open(String),
-    Reveal(String),
+    Copy(String),
+    Show(String),
     Delete(String),
     OpenFile(std::path::PathBuf),
     Pick,
@@ -49,7 +50,6 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         parts::text(&p, r.center() + vec2(0.0, 6.0), Align2::CENTER_CENTER, "No PDFs yet.", W::SemiBold, 14.0, t.text);
         parts::text(&p, r.center() + vec2(0.0, 28.0), Align2::CENTER_CENTER, "Open a PDF file, or drop one on this window.", W::Regular, 13.0, t.subtle);
     } else {
-        let reveal_tip = if cfg!(target_os = "macos") { "Show in Finder" } else { "Show in Files" };
         ui.scope_builder(UiBuilder::new().max_rect(list), |ui| {
             ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 if !app.lib.entries.is_empty() {
@@ -61,7 +61,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                         let row = Rect::from_min_size(frame.min + vec2(0.0, ROW_H * i as f32), vec2(w, ROW_H));
                         let bin = Rect::from_center_size(pos2(row.max.x - 30.0, row.center().y), vec2(29.0, 29.0));
                         let folder = Rect::from_center_size(pos2(bin.min.x - 20.0, row.center().y), vec2(29.0, 29.0));
-                        let main = Rect::from_min_max(row.min, pos2(folder.min.x - 6.0, row.max.y));
+                        let copy = Rect::from_center_size(pos2(folder.min.x - 20.0, row.center().y), vec2(29.0, 29.0));
+                        let main = Rect::from_min_max(row.min, pos2(copy.min.x - 6.0, row.max.y));
                         let resp = ui.interact(main, Id::unique(("pdf", &e.id)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
                         if resp.hovered() {
                             let round = CornerRadius { nw: if i == 0 { 12 } else { 0 }, sw: if i == n - 1 { 12 } else { 0 }, ne: 0, se: 0 };
@@ -71,7 +72,7 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                             act = Some(Act::Open(e.id.clone()));
                         }
                         parts::icon(&p, pos2(row.min.x + 26.0, row.center().y), Icon::Page, 16.0, t.love);
-                        let time = parts::text(&p, pos2(folder.min.x - 14.0, row.center().y), Align2::RIGHT_CENTER, &when(e.updated), W::Medium, 12.0, t.muted);
+                        let time = parts::text(&p, pos2(copy.min.x - 14.0, row.center().y), Align2::RIGHT_CENTER, &when(e.updated), W::Medium, 12.0, t.muted);
                         let unsynced = e.base.is_none() && app.account.is_some();
                         let room = time.min.x - row.min.x - 58.0 - if unsynced { 120.0 } else { 0.0 };
                         let title = layout::cut(&p, &e.name, W::Medium, 14.0, t.text, room);
@@ -82,15 +83,19 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
                         if unsynced {
                             parts::tag(&p, t, pos2(name.max.x + 10.0, name.center().y), "Not synced yet", t.gold, false);
                         }
-                        for (r, ic, tip, kind) in [(folder, Icon::Folder, reveal_tip, 0), (bin, Icon::Trash, "Delete this PDF", 1)] {
-                            let b = ui.interact(r, Id::unique((kind, &e.id)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+                        for (r, ic, tip, pick) in [
+                            (copy, Icon::Copy, "Copy the file", Act::Copy as fn(String) -> Act),
+                            (folder, Icon::Folder, super::SAVE_AND_SHOW, Act::Show),
+                            (bin, Icon::Trash, "Delete this PDF", Act::Delete),
+                        ] {
+                            let b = ui.interact(r, Id::unique((tip, &e.id)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
                             if b.hovered() {
                                 p.rect_filled(r, CornerRadius::same(8), t.overlay);
                             }
-                            let c = if !b.hovered() { t.muted } else if kind == 1 { t.love } else { t.text };
+                            let c = if !b.hovered() { t.muted } else if ic == Icon::Trash { t.love } else { t.text };
                             parts::icon(&p, r.center(), ic, 15.0, c);
                             if b.on_hover_text(tip).clicked() {
-                                act = Some(if kind == 0 { Act::Reveal(e.id.clone()) } else { Act::Delete(e.id.clone()) });
+                                act = Some(pick(e.id.clone()));
                             }
                         }
                     }
@@ -134,13 +139,8 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let ctx = ui.ctx().clone();
     match act {
         Some(Act::Open(id)) => app.open_entry(&id),
-        Some(Act::Reveal(id)) => {
-            if let Some(path) = app.lib.path(&id)
-                && let Err(e) = files::reveal(&path)
-            {
-                app.toast(false, e);
-            }
-        }
+        Some(Act::Copy(id)) => app.copy_entry(&id),
+        Some(Act::Show(id)) => app.show_entry(&id),
         Some(Act::Delete(id)) => app.ask = Some(Ask::Delete(id)),
         Some(Act::OpenFile(p)) => app.open_file(&p),
         Some(Act::Pick) => app.pick_file(&ctx, Purpose::Open),

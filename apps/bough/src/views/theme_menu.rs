@@ -1,4 +1,6 @@
-use eframe::egui::{self, Align2, CornerRadius, CursorIcon, Id, Margin, Order, Rect, Sense, Stroke, Ui, pos2, vec2};
+use eframe::egui::{
+    self, Align2, CornerRadius, CursorIcon, Id, Margin, Order, Rect, ScrollArea, Sense, Stroke, Ui, pos2, vec2,
+};
 
 use crate::app::App;
 use crate::theme::parts::{self, Icon};
@@ -22,37 +24,42 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         .show(ctx, |ui| {
             parts::float_frame(t).inner_margin(Margin::same(6)).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
-                let p = ui.painter().clone();
-                let (head, _) = ui.allocate_exact_size(vec2(300.0, 30.0), Sense::hover());
-                parts::text(
-                    &p,
-                    head.left_center() + vec2(10.0, 0.0),
-                    Align2::LEFT_CENTER,
-                    "Theme",
-                    W::SemiBold,
-                    13.0,
-                    t.text,
-                );
-                let note = if detected {
-                    format!("{}, from GTK", system.label())
-                } else {
-                    format!("{} for {} mode", system.label(), if system.theme().dark { "dark" } else { "light" })
-                };
-                if row(ui, t, &system.theme(), "System", &note, current == Choice::System).clicked() {
-                    pick = Some(Choice::System);
-                }
-                let (sep, _) = ui.allocate_exact_size(vec2(300.0, 9.0), Sense::hover());
-                p.hline(sep.x_range().shrink(8.0), sep.center().y, Stroke::new(1.0, t.hl_med));
-                for palette in Palette::ALL {
-                    let note = if palette.theme().dark { "Dark" } else { "Light" };
-                    if row(ui, t, &palette.theme(), palette.label(), note, current == Choice::Fixed(palette)).clicked()
-                    {
-                        pick = Some(Choice::Fixed(palette));
+                let room = ctx.content_rect().bottom() - anchor.bottom() - 32.0;
+                ui.set_max_height(room);
+                ScrollArea::vertical().max_height(room).show(ui, |ui| {
+                    let p = ui.painter().clone();
+                    let (head, _) = ui.allocate_exact_size(vec2(300.0, 30.0), Sense::hover());
+                    parts::text(
+                        &p,
+                        head.left_center() + vec2(10.0, 0.0),
+                        Align2::LEFT_CENTER,
+                        "Theme",
+                        W::SemiBold,
+                        13.0,
+                        t.text,
+                    );
+                    let note = if detected {
+                        format!("{}, from GTK", system.label())
+                    } else {
+                        format!("{} for {} mode", system.label(), if system.theme().dark { "dark" } else { "light" })
+                    };
+                    if row(ui, t, &system.theme(), "System", &note, current == Choice::System).clicked() {
+                        pick = Some(Choice::System);
                     }
-                }
-                let (sep, _) = ui.allocate_exact_size(vec2(300.0, 9.0), Sense::hover());
-                p.hline(sep.x_range().shrink(8.0), sep.center().y, Stroke::new(1.0, t.hl_med));
-                reports = soroi_desktop_report::rows(ui, t, &mut crash, 300.0);
+                    let (sep, _) = ui.allocate_exact_size(vec2(300.0, 9.0), Sense::hover());
+                    p.hline(sep.x_range().shrink(8.0), sep.center().y, Stroke::new(1.0, t.hl_med));
+                    for palette in Palette::ALL {
+                        let note = if palette.theme().dark { "Dark" } else { "Light" };
+                        if row(ui, t, &palette.theme(), palette.label(), note, current == Choice::Fixed(palette))
+                            .clicked()
+                        {
+                            pick = Some(Choice::Fixed(palette));
+                        }
+                    }
+                    let (sep, _) = ui.allocate_exact_size(vec2(300.0, 9.0), Sense::hover());
+                    p.hline(sep.x_range().shrink(8.0), sep.center().y, Stroke::new(1.0, t.hl_med));
+                    reports = soroi_desktop_report::rows(ui, t, &mut crash, 300.0);
+                });
             });
         });
     if let Some(c) = pick {

@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, ColorImage, Event, Key, Modifiers, Rect, Ui, UiBuilder, ViewportCommand, pos2};
+use soroi_desktop_popover::Popover;
 
 use crate::features::apps::icons::Icons;
 use crate::features::claude::{self, Chat};
@@ -109,7 +110,7 @@ pub struct App {
     system_palette: Option<Palette>,
     applied: Option<Theme>,
     instance: Option<Receiver<String>>,
-    had_focus: bool,
+    outside: Popover,
     stay: bool,
     tab: bool,
     close: bool,
@@ -167,7 +168,7 @@ impl App {
             system_palette,
             applied: None,
             instance: listener.map(|l| instance::listen(l, ctx.clone())),
-            had_focus: false,
+            outside: Popover::default(),
             stay: opts.stay || shot,
             tab: false,
             close: false,
@@ -642,14 +643,6 @@ impl App {
                 }
             }
         }
-        // Closes when another window takes the focus, like a menu.
-        match ctx.input(|i| i.viewport().focused) {
-            Some(true) => self.had_focus = true,
-            Some(false) if self.had_focus && !self.stay && self.confirm.is_none() && !self.bug.is_open() => {
-                self.close = true
-            }
-            _ => {}
-        }
         if let View::Chat(chat) = &mut self.view {
             chat.poll();
         }
@@ -911,7 +904,7 @@ impl eframe::App for App {
         });
     }
 
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let t = self.palette(&ctx).theme();
         if self.applied != Some(t) {
@@ -921,6 +914,8 @@ impl eframe::App for App {
             self.applied = Some(t);
         }
         self.take_messages(&ctx);
+        let keep_open = self.stay || self.confirm.is_some() || self.bug.is_open();
+        self.close |= self.outside.clicked_outside(&ctx, frame, keep_open);
         self.keys(&ctx);
         if self.dirty {
             self.rebuild();

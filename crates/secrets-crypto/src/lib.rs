@@ -9,11 +9,14 @@ mod seal;
 
 pub use codes::{Code, CodeKind, b64, crockford, unb64};
 pub use keys::{
-    Keyset, auk, fingerprint, hkdf, kdf, key_bundle_message, recovery_key, secret_key_part, sign,
-    unlock_key, verify, x25519_public,
+    KemSeed, Keyset, auk, fingerprint, hkdf, inbox_kem_seed, kdf, kem_bundle_message, kem_public,
+    key_bundle_message, recovery_key, secret_key_part, sign, unlock_key, verify, x25519_public,
 };
 pub use passkey::PasskeyKey;
-pub use seal::{open_sealed, open_sym, open_with, seal_sym, seal_sym_with, seal_to, seal_to_with};
+pub use seal::{
+    Recipient, SealRandom, is_hybrid, is_sealed, open_sealed, open_sym, open_with, seal_sym,
+    seal_sym_with, seal_to, seal_to_with,
+};
 pub use zeroize::Zeroizing;
 
 pub type Key = Zeroizing<[u8; 32]>;

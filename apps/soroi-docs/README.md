@@ -18,9 +18,13 @@ and on your other computers.
   headings, lists, fonts, colours, tables, links and images. Download saves a .docx file that Word
   and LibreOffice open with the same styles.
 - **Markdown files**: open a .md file the same way, with headings, lists, quotes, code, tables and
-  links. Docs becomes the app for .md files, unless you already chose one (Tailor, Default apps).
+  links.
+- **Text files**: open .txt, .json, .yaml, .toml, .xml, .log and code files the same way. A .txt file
+  becomes normal text, the others keep their spaces in code blocks. The file itself never changes.
 - **PDF**: Ctrl+P saves a PDF with the same pages and line breaks you see. The text stays text,
   so you can search and copy it.
+- **Copy and show**: the download menu also copies the document as a Word or PDF file, to paste in a
+  folder, mail or chat, or saves it in Downloads and shows it in the file manager.
 - **Share**: when connected, Share copies a public read-only link to the document.
 - **Sync**: off until you connect. Docs syncs whole documents every minute and a few seconds after
   you type. A document changed here and on the web keeps both: the copy from this computer gets
@@ -38,6 +42,7 @@ soroi-docs                      # the newest document, or a new one on the first
 soroi-docs --list               # the list of documents
 soroi-docs offer.docx           # open a Word file as a new document
 soroi-docs notes.md             # open a Markdown file as a new document
+soroi-docs data.json            # open a text file as a new document
 soroi-docs --doc "Offer"        # open a document by its title or id
 ```
 
@@ -52,7 +57,7 @@ soroi-docs --doc "Offer"        # open a document by its title or id
 | Shift+Enter, Ctrl+Enter           | Line break, page break                 |
 | Ctrl+\\                           | Clear formatting                       |
 | Ctrl+Z, Ctrl+Y                    | Undo, redo                             |
-| Ctrl+N, Ctrl+O, Ctrl+P            | New document, open a .docx or .md file, save as PDF |
+| Ctrl+N, Ctrl+O, Ctrl+P            | New document, open a file, save as PDF |
 | Ctrl+click                        | Open a link                            |
 
 ## Fonts
@@ -67,6 +72,7 @@ files embed the fonts used, so they look the same on every computer.
 - `~/.local/share/soroi-docs/documents/<id>.json`: one file per document.
 - `~/.local/share/soroi-docs/deleted`: synced documents deleted here, for the next sync.
 - `~/.cache/soroi-docs/files/`: images from the server, kept for offline use.
+- `~/.cache/soroi-docs/copied/`: the last document you copied as a file.
 - `~/.config/soroi-docs/settings`: `theme` and `server`.
 - `~/.config/soroi-docs/account`: the Soroi server and API token, readable only by you.
 

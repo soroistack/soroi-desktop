@@ -131,6 +131,8 @@ pub fn look_up(api: &Api, local_account: Option<&str>) -> Result<(String, Found)
 }
 
 enum Step {
+    /// The account's ML-KEM key, for an account from before it.
+    Kem(Result<bool, ApiError>),
     /// The new keyset after a password change or a new recovery kit.
     Keyset(Result<(), ApiError>),
     /// Vaults made here and created on the server now.
@@ -204,10 +206,20 @@ impl Cloud {
         self.step = Some(rx);
     }
 
-    /// Starts a sync round: the keyset and new vaults go up first, then the pull.
+    /// Starts a sync round: the ML-KEM key goes up first when the server has none.
     fn start(&mut self, ctx: &egui::Context, s: &Session) {
         self.status = Status::Syncing;
         self.last_try = Some(Instant::now());
+        match s.kem_due() {
+            Some((public, sig)) => {
+                self.run(ctx, move |api| Step::Kem(api.add_kem(&public, &sig)));
+            }
+            None => self.send(ctx, s),
+        }
+    }
+
+    /// The keyset and new vaults go up, then the pull.
+    fn send(&mut self, ctx: &egui::Context, s: &Session) {
         if let Some((keyset, recovery)) = s.keyset_due() {
             return self.run(ctx, move |api| {
                 Step::Keyset(api.account_update_keyset(&keyset, Some(&recovery)))
@@ -302,8 +314,12 @@ impl Cloud {
 
     fn handle(&mut self, ctx: &egui::Context, s: &mut Session, step: Step) {
         match step {
+            Step::Kem(answer) => match s.kem_answer(answer) {
+                Ok(()) => self.send(ctx, s),
+                Err(e) => self.fail(e),
+            },
             Step::Keyset(Ok(())) => match s.keyset_sent() {
-                Ok(()) => self.start(ctx, s),
+                Ok(()) => self.send(ctx, s),
                 Err(e) => self.fail(ApiError::Server(e)),
             },
             Step::Published(Ok(ids)) => match s.published(&ids) {
@@ -336,6 +352,7 @@ impl Cloud {
                                 key_version,
                                 grants,
                             } => api.grant_keys(&vault_id, key_version, &grants).map(|_| ()),
+                            Upkeep::Upgrade(u) => api.upgrade_key(&u),
                             Upkeep::Rotate {
                                 vault_id,
                                 member_ids,

@@ -156,6 +156,58 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       { key: "recent", default: "", meaning: "One line per repository you opened, newest first. Bough keeps the last 12." },
     ],
   },
+  roundtrip: {
+    file: "~/.config/roundtrip/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      CRASH_REPORTS,
+      { key: "project", default: "", meaning: "The project that was open last." },
+    ],
+    files: [
+      {
+        paths: ["~/.local/share/roundtrip/"],
+        holds: "A folder per project: its description, your values and own cases, and the last calls.",
+      },
+    ],
+  },
+  twofold: {
+    file: "~/.config/twofold/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      { key: "boxes", default: "true", meaning: "`false` hides the boxes around what changed." },
+      { key: "scroll_together", default: "true", meaning: "`false` lets each page scroll alone." },
+      { key: "width", default: "1280", meaning: "How wide a page is laid out, in pixels. `pane` is the width of the pane." },
+    ],
+    files: [
+      { paths: ["~/.local/share/twofold/recent.json"], holds: "The reviews you opened, for the start page." },
+      { paths: ["~/.local/share/twofold/web/"], holds: "The cookies and logins of the pages, for each side." },
+    ],
+  },
+  nib: {
+    file: "~/.config/nib/settings",
+    keys: [
+      { key: "theme", default: "system" },
+      { key: "font_size", default: "14", meaning: "The size of the text." },
+      { key: "relative_numbers", default: "on", meaning: "`off` counts the lines from the top of the file." },
+      { key: "scroll_off", default: "15", meaning: "Lines that stay visible above and below the cursor." },
+      { key: "wrap", default: "on", meaning: "`off` cuts long lines at the edge of the window." },
+      { key: "autosave", default: "on", meaning: "`on` saves when you leave insert mode, the file or the window." },
+      { key: "format_on_save", default: "on", meaning: "Formats with the project's own formatter, else with the language server." },
+      { key: "blame", default: "on", meaning: "`on` shows who changed the line, after its end." },
+      { key: "inlay_hints", default: "off", meaning: "`on` shows types and parameter names between the code." },
+      { key: "sessions", default: "on", meaning: "`on` opens the files of last time in the same folder." },
+      { key: "tree_width", default: "34", meaning: "Columns of the file tree." },
+      { key: "map <keys>", default: "", meaning: "Your own key: `map` in normal mode, `vmap` with a selection, `imap` while you type." },
+      { key: "server.<name>", default: "", meaning: "Another command for a language server. `off` turns it off." },
+      { key: "formatter.<language>", default: "", meaning: "Another formatter, like `ruff format -`. `off` turns it off." },
+    ],
+    example: "theme = nord\nscroll_off = 5\nmap <leader>w = :w<CR>\nserver.eslint = off",
+    writes: true,
+    note: "In Nib, type `:` and pick Settings to open the file. A save there works at once.",
+    files: [{ paths: ["~/.local/state/nib/"], holds: "Sessions, undo history, review marks and comments, and unsaved text after a crash." }],
+  },
   moorings: {
     file: "~/.config/moorings/settings",
     writes: true,
@@ -464,6 +516,10 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
         holds: "The sync state: synced PDFs you deleted here, and the server they synced with. Empty until you connect Soroi.",
       },
       {
+        paths: ["~/.cache/soroi-pdf/copied/"],
+        holds: "The last PDF you copied as a file, until you copy another one.",
+      },
+      {
         paths: ["~/.config/soroi-pdf/account"],
         holds: "The Soroi server and API token, after you connect. Only you can read it.",
       },
@@ -493,6 +549,10 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       {
         paths: ["~/.cache/soroi-docs/files/"],
         holds: "Images from the server, kept so documents show them offline.",
+      },
+      {
+        paths: ["~/.cache/soroi-docs/copied/"],
+        holds: "The last document you copied as a file, until you copy another one.",
       },
       {
         paths: ["~/.config/soroi-docs/account"],
@@ -527,6 +587,34 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       {
         paths: ["~/.config/hypr/hyprland.lua"],
         holds: "Settings > Fill shortcut adds the Ctrl+Shift+L line that runs `soroi-secrets fill`.",
+      },
+    ],
+  },
+  chat: {
+    file: "~/.config/soroi-chat/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      CRASH_REPORTS,
+      { key: "notifications", default: "true", meaning: "`true` shows a desktop notification for mentions and direct messages while Chat runs." },
+      {
+        key: "server",
+        default: "https://chat.soroi.dev",
+        meaning: "The Soroi Chat server that Connect uses. Set it in the window before you connect.",
+      },
+    ],
+    files: [
+      {
+        paths: ["~/.config/soroi-chat/account"],
+        holds: "The Soroi server and API token, after you connect. Only you can read it.",
+      },
+      {
+        paths: ["~/.config/soroi-chat/drafts"],
+        holds: "Your drafts and unsent messages, until you send them. Only you can read it. Signing out removes it.",
+      },
+      {
+        paths: ["~/.cache/soroi-chat/"],
+        holds: "Pictures, emojis and opened files from the server. Signing out removes them.",
       },
     ],
   },
@@ -678,6 +766,30 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       { paths: ["~/Pictures/"], holds: "Frames saved with S, named by the time, the file and the position." },
     ],
   },
+  jukebox: {
+    file: "~/.config/jukebox/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      CRASH_REPORTS,
+      { key: "client_id", default: "", meaning: "Your client ID from the Spotify dashboard. The first start shows how to make it." },
+      { key: "sound", default: "false", meaning: "`true` plays on this computer: it runs Spotify's Soloist player while Jukebox is open." },
+      { key: "loudness", default: "auto", meaning: "How Soloist evens out loud and quiet songs: `auto`, `quiet`, `normal`, `loud` or `off`." },
+      { key: "exclusive", default: "false", meaning: "`true` gives Soloist the sound card for itself. Other apps stay silent." },
+      { key: "volume", default: "40", meaning: "Soloist's volume at the next start, 0 to 100. Jukebox saves the last one." },
+      { key: "skip_guide", default: "false", meaning: "`true` after Not now in the first-start guide. Settings opens the guide again." },
+    ],
+    files: [
+      { paths: ["~/.local/share/jukebox/token"], holds: "The Spotify sign-in, readable only by you. Disconnect deletes it." },
+      {
+        paths: ["~/.local/share/jukebox/mixes.json", "~/.local/share/jukebox/together.json", "~/.local/share/jukebox/new.json"],
+        holds: "Your mixes with their scores, which artists fit together, and the songs of New for you. Disconnect deletes all three.",
+      },
+      { paths: ["~/.local/share/jukebox/removed.json"], holds: "The playlists that drop the songs you skip, and the songs that left, so you can put them back." },
+      { paths: ["~/.local/share/jukebox/kept.json"], holds: "The playlists, albums and podcasts you put in the sidebar." },
+      { paths: ["~/.local/share/jukebox/soloist/", "~/.cache/jukebox/"], holds: "Spotify's Soloist player with its key and sign-in, and its cache of up to 1 GB." },
+    ],
+  },
   swarm: {
     file: "~/.config/swarm/settings",
     writes: true,
@@ -721,6 +833,14 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     writes: false,
     keys: [CRASH_REPORTS],
     note: "Screenshots go to your Pictures folder with names like `2026-12-02T14:05:09-screenshot.png`, and recordings to your Videos folder as `…-recording.mp4`. `xdg-user-dir` names both folders. `--theme <key>` picks a theme for one start.",
+  },
+  rove: {
+    note: "The settings are the page `rove://settings` in the browser.",
+    files: [
+      { paths: ["~/.local/share/rove/chromium/"], holds: "History, cookies, extensions and the numbers on the new tab." },
+      { paths: ["~/.config/rove/ai-apps.json"], holds: "The AI apps you connected and their keys. Only you can read it." },
+      { paths: ["~/.cache/rove/"], holds: "The block lists." },
+    ],
   },
   latch: {
     file: "~/.config/latch/settings",

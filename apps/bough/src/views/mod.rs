@@ -8,7 +8,8 @@ mod toolbar;
 mod work;
 
 use eframe::egui::{
-    Align2, Color32, CornerRadius, Id, Margin, Rect, Response, RichText, Sense, TextEdit, Ui, UiBuilder, pos2, vec2,
+    Align2, Color32, CornerRadius, Id, Margin, Rect, Response, RichText, ScrollArea, Sense, TextEdit, Ui, UiBuilder,
+    pos2, vec2,
 };
 
 use crate::app::{App, Sel};
@@ -18,6 +19,13 @@ use crate::theme::{Theme, W, font, motion};
 
 const TOOLS_H: f32 = 54.0;
 const HINTS_H: f32 = 32.0;
+const HEAD_H: f32 = 68.0;
+/// Below this width there is no room for the branches, the graph and the detail side by side.
+const WIDE: f32 = 1000.0;
+/// Below this width the branch list takes turns with the graph, and the detail goes under it.
+const NARROW: f32 = 720.0;
+/// Below this height a detail under the graph leaves too few commits.
+const TALL: f32 = 700.0;
 
 pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     let rect = ui.available_rect_before_wrap();
@@ -25,23 +33,44 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     if app.repo.is_none() {
         return welcome(ui, t, app, rect);
     }
+    let (wide, tall) = (rect.width() >= WIDE, rect.height() >= TALL);
+    // A low window of middle width keeps the detail at the side, and the branch list gives up its place.
+    let stacked = !wide && (tall || rect.width() < NARROW);
+    let narrow = !wide && (!tall || rect.width() < NARROW);
+    // The keys for the search and the message lead back to the graph.
+    app.refs_open &= !app.focus_search && !app.focus_message;
     let (side_w, detail_w) = if rect.width() < 1340.0 { (204.0, 308.0) } else { (232.0, 364.0) };
-    let side = Rect::from_min_size(rect.min, vec2(side_w, rect.height()));
-    let detail = Rect::from_min_max(pos2(rect.max.x - detail_w, rect.min.y), rect.max);
-    let mid = Rect::from_min_max(pos2(side.max.x, rect.min.y), pos2(detail.min.x, rect.max.y));
-    for r in [side, detail] {
-        ui.painter().rect_filled(r, CornerRadius::ZERO, t.surface);
+    let side = if !narrow {
+        Rect::from_min_size(rect.min, vec2(side_w, rect.height()))
+    } else if app.refs_open {
+        rect
+    } else {
+        Rect::from_min_size(rect.min, vec2(rect.width(), HEAD_H))
+    };
+    ui.painter().rect_filled(side, CornerRadius::ZERO, t.surface);
+    at(ui, side, "side", |ui| sidebar::show(ui, t, app, narrow));
+    if narrow && app.refs_open {
+        return;
     }
-    at(ui, side, "side", |ui| sidebar::show(ui, t, app));
+    let main = Rect::from_min_max(if narrow { side.left_bottom() } else { side.right_top() }, rect.max);
+    let (mid, detail) = if stacked {
+        main.split_top_bottom_at_fraction(0.56)
+    } else {
+        main.split_left_right_at_x(main.max.x - detail_w)
+    };
+    ui.painter().rect_filled(detail, CornerRadius::ZERO, t.surface);
     let tools = Rect::from_min_size(mid.min, vec2(mid.width(), TOOLS_H));
     at(ui, tools.shrink2(vec2(12.0, 0.0)), "tools", |ui| toolbar::show(ui, t, app));
-    let body = Rect::from_min_max(pos2(mid.min.x, tools.max.y), pos2(mid.max.x, mid.max.y - HINTS_H));
+    let hints_h = if narrow { 0.0 } else { HINTS_H };
+    let body = Rect::from_min_max(pos2(mid.min.x, tools.max.y), pos2(mid.max.x, mid.max.y - hints_h));
     at(ui, body, "body", |ui| {
         ui.set_clip_rect(body);
         if app.open.is_some() { diff::show(ui, t, app) } else { graph::show(ui, t, app) }
     });
-    let hints = Rect::from_min_max(pos2(mid.min.x + 14.0, body.max.y), mid.max);
-    parts::hints(&ui.painter().with_clip_rect(hints), t, hints.left_center(), &app.key_hints());
+    if !narrow {
+        let hints = Rect::from_min_max(pos2(mid.min.x + 14.0, body.max.y), mid.max);
+        parts::hints(&ui.painter().with_clip_rect(hints), t, hints.left_center(), &app.key_hints());
+    }
     at(ui, detail, "detail", |ui| match app.sel {
         Some(Sel::Wip) => work::show(ui, t, app),
         _ => detail::show(ui, t, app),
@@ -51,13 +80,14 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
 /// The start page, when no repository is open.
 fn welcome(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
     let p = ui.painter().clone();
-    let c = pos2(rect.center().x, rect.center().y - 120.0);
+    let c = pos2(rect.center().x, (rect.center().y - 120.0).max(rect.min.y + 56.0));
     parts::brand(&p, t, Rect::from_center_size(c, vec2(64.0, 64.0)));
     let head = "Open a git repository";
     parts::text(&p, c + vec2(0.0, 62.0), Align2::CENTER_CENTER, head, W::Bold, 18.0, t.text);
     let line = "Drop a folder here, or start bough in one";
     parts::text(&p, c + vec2(0.0, 88.0), Align2::CENTER_CENTER, line, W::Medium, 13.0, t.muted);
-    let list = Rect::from_min_size(c + vec2(-220.0, 118.0), vec2(440.0, rect.max.y - c.y - 130.0));
+    let w = (rect.width() - 32.0).min(440.0);
+    let list = Rect::from_min_size(c + vec2(-w / 2.0, 118.0), vec2(w, rect.max.y - c.y - 130.0));
     at(ui, list, "recent", |ui| {
         ui.vertical_centered(|ui| {
             if parts::button(ui, t, "Pick a folder", Btn::Primary, Some(Icon::Folder), None).clicked() {
@@ -65,7 +95,8 @@ fn welcome(ui: &mut Ui, t: &Theme, app: &mut App, rect: Rect) {
             }
         });
         ui.add_space(12.0);
-        if let Some(path) = modal::recent(ui, t, app, "") {
+        let hit = ScrollArea::vertical().show(ui, |ui| modal::recent(ui, t, app, "")).inner;
+        if let Some(path) = hit {
             app.open_repo(&path);
         }
     });

@@ -5,7 +5,7 @@ use eframe::egui::{
     vec2,
 };
 
-use super::{card, change_color, level_color, repo_color, side, table_and_side, tag_color, version_job};
+use super::{card, change_color, level_color, repo_color, side, steps, table_and_side, tag_color, version_job};
 use crate::app::{App, Page, Run, SEARCH_ID};
 use crate::check::{Level, Pkg};
 use crate::date;
@@ -76,17 +76,32 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
     ui.add_space(16.0);
     cards(ui, t, app);
     ui.add_space(8.0);
+    todo(ui, t, app);
     toolbar(ui, t, app);
     ui.add_space(6.0);
     let rect = ui.available_rect_before_wrap();
     ui.allocate_rect(rect, Sense::hover());
-    let (table_r, side_r) = table_and_side(rect, app.table.selected.is_some());
+    let (table_r, side_r) = if app.selected_pkg().is_some() { table_and_side(rect, true) } else { (Some(rect), None) };
     if let Some(r) = table_r {
         table(ui, t, app, r);
     }
     if let Some(r) = side_r {
         side::show(ui, t, app, r);
     }
+}
+
+/// The steps by hand, when there are any.
+fn todo(ui: &mut Ui, t: &Theme, app: &mut App) {
+    let Some(r) = &app.report else { return };
+    let mut todo = steps::before(r);
+    todo.extend(steps::after(&r.after));
+    if todo.is_empty() {
+        return;
+    }
+    ui.add_space(4.0);
+    let act = steps::show(ui, t, &todo);
+    ui.add_space(4.0);
+    app.step(ui.ctx(), act);
 }
 
 pub fn topbar(ui: &mut Ui, t: &Theme, app: &mut App) {
@@ -153,6 +168,8 @@ fn pages(ui: &mut Ui, t: &Theme, app: &mut App) {
 
 fn status(ui: &mut Ui, t: &Theme, app: &App) {
     let (dot, label) = match &app.run {
+        // A search does not need the check.
+        Run::Checking { .. } if app.page == Page::Packages => return,
         Run::Checking { step, since, .. } => {
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
             (None, format!("{step} · {} s", since.elapsed().as_secs()))
@@ -309,7 +326,7 @@ fn cards(ui: &mut Ui, t: &Theme, app: &mut App) {
          The longer the gap, the more changes come at once."
     } else {
         "The last full system upgrade that changed packages, from /var/log/pacman.log.\n\
-         The longer the gap, the more changes come at once, and the more news posts can apply."
+         The longer the gap, the more changes come at once."
     };
     ui.interact(rects[3], Id::unique("last-card"), Sense::hover()).on_hover_text(hover);
 }
@@ -332,19 +349,9 @@ fn verdict_text(t: &Theme, app: &App) -> Verdict {
     if r.pkgs.is_empty() {
         return v("Up to date", "Nothing to upgrade.".into(), t.foam);
     }
-    let count = |l: Level| r.notes.iter().filter(|n| n.level == l).count();
-    match r.verdict {
-        Level::Attention => {
-            let n = count(Level::Attention).max(1);
-            v("Needs attention", format!("{} to read or decide before you upgrade", format::count(n, "thing", "things")), t.love)
-        }
-        Level::Caution => {
-            let mut tags: Vec<&str> = r.notes.iter().filter(|n| n.level == Level::Caution).map(|n| n.tag.as_str()).collect();
-            tags.dedup();
-            let title = if tags.contains(&"reboot") { "Restart after" } else { "Check after" };
-            v(title, format!("Safe to start. Then: {}", tags.join(" · ")), t.gold)
-        }
-        Level::Routine => v("Routine upgrade", format!("{} handles everything. No manual steps.", pm::title()), t.foam),
+    match steps::before(r).len() {
+        0 => v("Ready to upgrade", "Nothing to do by hand.".into(), t.foam),
+        n => v("Manual step first", format!("{} to do before you upgrade", format::count(n, "thing", "things")), t.love),
     }
 }
 

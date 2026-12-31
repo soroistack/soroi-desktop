@@ -15,7 +15,7 @@ TARGET="x86_64-unknown-linux-gnu"
 APT_REPO="https://apt.soroi.dev"
 KEYRING="/usr/share/keyrings/soroi-archive-keyring.gpg"
 SOURCES="/etc/apt/sources.list.d/soroi.sources"
-APPS="backdrop beacon bough burrow dayglass earshot gangway headroom lineup lookout mailroom manifest matinee moorings pinhole skyline soroi-dispatch soroi-docs soroi-mcp soroi-notes soroi-pdf soroi-photos soroi-secrets soroi-sheets soroi-time swarm tailor tether tidings uplink viewfinder"
+APPS="backdrop beacon bough burrow dayglass earshot gangway headroom jukebox lineup lookout mailroom manifest matinee moorings nib pinhole roundtrip skyline soroi-chat soroi-dispatch soroi-docs soroi-mcp soroi-notes soroi-pdf soroi-photos soroi-secrets soroi-sheets soroi-time swarm tailor tether tidings uplink viewfinder"
 # A package can write files only root may write, and apt brings the dependencies.
 DEB_APPS="$APPS latch standby upkeep soroi-setup"
 deb=0
@@ -101,7 +101,6 @@ install_app() {
     done
     install -Dm644 "$from/icon.svg" "$data/icons/hicolor/scalable/apps/$app.svg"
   fi
-  # PDF loads PDFium from ../lib/<app>, and Secrets finds its browser extension in ../share/<app>.
   if [ -d "$from/lib" ]; then
     mkdir -p "$HOME/.local/lib/$app"
     cp -R "$from/lib/." "$HOME/.local/lib/$app/"
@@ -163,7 +162,7 @@ main() {
   wanted_apps=""
   for app in "$@"; do
     # The website calls these by their short names. Their packages and binaries keep the soroi- prefix.
-    case "$app" in dispatch | docs | mcp | notes | pdf | photos | secrets | sheets | time) app="soroi-$app" ;; esac
+    case "$app" in chat | dispatch | docs | mcp | notes | pdf | photos | secrets | sheets | time) app="soroi-$app" ;; esac
     why=$(refusal "$app")
     if [ -n "$why" ]; then
       refused="$refused

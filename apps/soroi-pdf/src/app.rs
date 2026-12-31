@@ -212,6 +212,8 @@ enum Job {
     Export,
     Extract(String),
     Print,
+    Copy,
+    Show,
 }
 
 /// A question that blocks the window until it is answered.
@@ -835,6 +837,68 @@ impl App {
         self.start_save(Job::Export, plan);
     }
 
+    /// Copies the open PDF as a file, with the changes that are not saved yet.
+    pub fn copy_file(&mut self) {
+        let Some(d) = &self.doc else { return };
+        if d.dirty() {
+            let plan = d.plan().clone();
+            return self.start_save(Job::Copy, plan);
+        }
+        match d.origin.clone() {
+            Origin::Library(id) => self.copy_entry(&id),
+            Origin::File(path) => {
+                let name = d.name.clone();
+                self.copied(&name, soroi_desktop_files::copy(&path));
+            }
+        }
+    }
+
+    /// Shows the open file in the file manager. A PDF from the list has no named file of its own,
+    /// so it goes to Downloads first.
+    pub fn show_file(&mut self) {
+        let Some(d) = &self.doc else { return };
+        match d.origin.clone() {
+            Origin::File(path) => {
+                if let Err(e) = soroi_desktop_files::reveal(&path) {
+                    self.toast(false, e);
+                }
+            }
+            Origin::Library(_) if d.dirty() => {
+                let plan = d.plan().clone();
+                self.start_save(Job::Show, plan);
+            }
+            Origin::Library(id) => self.show_entry(&id),
+        }
+    }
+
+    pub fn copy_entry(&mut self, id: &str) {
+        let Some(name) = self.lib.get(id).map(|e| e.name.clone()) else { return };
+        let result = self.lib.read(id).and_then(|b| soroi_desktop_files::copy_bytes("soroi-pdf", &name, &b));
+        self.copied(&name, result);
+    }
+
+    pub fn show_entry(&mut self, id: &str) {
+        let Some(name) = self.lib.get(id).map(|e| e.name.clone()) else { return };
+        match self.lib.read(id) {
+            Ok(b) => self.show_in_downloads(&name, &b),
+            Err(e) => self.toast(false, e),
+        }
+    }
+
+    fn copied(&mut self, name: &str, result: Result<(), String>) {
+        match result {
+            Ok(()) => self.toast(true, format!("Copied {name}. Paste it in a folder, mail or chat.")),
+            Err(e) => self.toast(false, e),
+        }
+    }
+
+    fn show_in_downloads(&mut self, name: &str, bytes: &[u8]) {
+        match soroi_desktop_files::save_in(&soroi_desktop_files::downloads(), name, bytes).and_then(|p| soroi_desktop_files::reveal(&p).map(|()| p)) {
+            Ok(p) => self.toast(true, format!("Saved {}.", p.display())),
+            Err(e) => self.toast(false, e),
+        }
+    }
+
     pub fn print(&mut self) {
         let Some(d) = &self.doc else { return };
         let plan = d.plan().clone();
@@ -915,6 +979,8 @@ impl App {
                     Err(e) => self.toast(false, e),
                 }
             }
+            Job::Copy => self.copied(&name, soroi_desktop_files::copy_bytes("soroi-pdf", &name, &bytes)),
+            Job::Show => self.show_in_downloads(&name, &bytes),
             Job::Print => match files::print(&bytes, &name) {
                 Ok(()) => self.toast(true, "Sent to the printer."),
                 Err(e) => self.toast(false, format!("Cannot print: {e}")),

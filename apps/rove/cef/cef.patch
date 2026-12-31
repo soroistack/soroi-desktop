@@ -1,0 +1,187 @@
+diff --git a/libcef/browser/browser_info_manager.cc b/libcef/browser/browser_info_manager.cc
+index 0ad39d1..9aa0558 100644
+--- a/libcef/browser/browser_info_manager.cc
++++ b/libcef/browser/browser_info_manager.cc
+@@ -26,6 +26,8 @@
+ #include "content/public/browser/web_ui.h"
+ #include "content/public/browser/web_ui_controller.h"
+ #include "content/public/common/url_constants.h"
++#include "extensions/browser/view_type_utils.h"
++#include "extensions/common/mojom/view_type.mojom.h"
+ 
+ namespace {
+ 
+@@ -642,6 +644,13 @@ bool CefBrowserInfoManager::IsExcludedFrameHost(content::RenderFrameHost* rfh) {
+     return true;
+   }
+ 
++  if (extensions::GetViewType(web_contents) ==
++          extensions::mojom::ViewType::kExtensionPopup &&
++      !CefBrowserHostBase::GetBrowserForHost(rfh)) {
++    // Chrome owns extension action popups without creating a CefBrowser.
++    return true;
++  }
++
+   const bool is_browser_process_guest = IsBrowserPluginGuest(web_contents);
+   if (is_browser_process_guest) {
+     return true;
+diff --git a/libcef/browser/chrome/chrome_browser_delegate.cc b/libcef/browser/chrome/chrome_browser_delegate.cc
+index d1a4f47..f14db97 100644
+--- a/libcef/browser/chrome/chrome_browser_delegate.cc
++++ b/libcef/browser/chrome/chrome_browser_delegate.cc
+@@ -365,7 +365,7 @@ bool ChromeBrowserDelegate::IsToolbarButtonVisible(
+           static_cast<cef_chrome_toolbar_button_type_t>(button_type));
+     }
+   }
+-  return true;
++  return false;
+ }
+ 
+ void ChromeBrowserDelegate::UpdateFindBarBoundingBox(gfx::Rect* bounds) {
+diff --git a/libcef/browser/net_service/resource_request_handler_wrapper.cc b/libcef/browser/net_service/resource_request_handler_wrapper.cc
+index efabfd2..908fa81 100644
+--- a/libcef/browser/net_service/resource_request_handler_wrapper.cc
++++ b/libcef/browser/net_service/resource_request_handler_wrapper.cc
+@@ -203,7 +203,7 @@ class InterceptedRequestHandlerWrapper : public InterceptedRequestHandler {
+       browser->RemoveObserver(this);
+       registered_ = false;
+       browser_info_ = nullptr;
+-      NotifyOnDestroyed();
++      // The requests go on: Chromium closes the empty tab of a download itself.
+     }
+ 
+     void OnContextDestroyed() override {
+diff --git a/patch/patch.cfg b/patch/patch.cfg
+index bf9fbb4..25f3d15 100644
+--- a/patch/patch.cfg
++++ b/patch/patch.cfg
+@@ -928,5 +928,8 @@ patches = [
+     # mac: Fix NOTREACHED with ViewsTextfieldTest.TextfieldKeyEvent.
+     # https://bugs.chromium.org/p/chromium/issues/detail?id=1467329
+     'name': 'keyboard_input',
++  },
++  {
++    'name': 'rove',
+   }
+ ]
+diff --git a/patch/patches/rove.patch b/patch/patches/rove.patch
+new file mode 100644
+index 0000000..c453944
+--- /dev/null
++++ b/patch/patches/rove.patch
+@@ -0,0 +1,115 @@
++diff --git chrome/browser/devtools/devtools_window.cc chrome/browser/devtools/devtools_window.cc
++index ba77837..2f28cc8 100644
++--- chrome/browser/devtools/devtools_window.cc
+++++ chrome/browser/devtools/devtools_window.cc
++@@ -1432,12 +1432,6 @@ DevToolsWindow* DevToolsWindow::Create(
++       can_dock = false;
++     }
++ 
++-#if BUILDFLAG(ENABLE_CEF)
++-    if (can_dock && browser && browser->cef_delegate()) {
++-      // Don't dock DevTools for CEF-managed browsers.
++-      can_dock = false;
++-    }
++-#endif
++   }
++ #endif  // !BUILDFLAG(IS_ANDROID)
++ 
++diff --git chrome/browser/ui/layout_constants.cc chrome/browser/ui/layout_constants.cc
++index d3bf327..9b1146b 100644
++--- chrome/browser/ui/layout_constants.cc
+++++ chrome/browser/ui/layout_constants.cc
++@@ -160,15 +160,15 @@ int GetLayoutConstant(LayoutConstant constant) {
++     case LayoutConstant::kVerticalTabCornerRadius:
++       return 8;
++     case LayoutConstant::kVerticalTabHeight:
++-      return 30;
+++      return 34;
++     case LayoutConstant::kVerticalTabPinnedHeight:
++       return 32;
++     case LayoutConstant::kVerticalTabMinWidth:
++       return 32;
++     case LayoutConstant::kVerticalTabStripHorizontalPadding:
++-      return 12;
+++      return 8;
++     case LayoutConstant::kVerticalTabStripUncollapsedVerticalPadding:
++-      return 12;
+++      return 8;
++     case LayoutConstant::kVerticalTabStripCollapsedVerticalPadding:
++       return 8;
++     case LayoutConstant::kVerticalTabStripComboButtonIconSize:
++diff --git chrome/browser/ui/tabs/recent_tabs_sub_menu_model.cc chrome/browser/ui/tabs/recent_tabs_sub_menu_model.cc
++index 49f438d..ef2b8bf 100644
++--- chrome/browser/ui/tabs/recent_tabs_sub_menu_model.cc
+++++ chrome/browser/ui/tabs/recent_tabs_sub_menu_model.cc
++@@ -420,29 +420,6 @@ void RecentTabsSubMenuModel::Build() {
++                  features::IsRoundedIconsEnabled()
++                      ? vector_icons::kHistoryIcon
++                      : vector_icons::kHistoryChromeRefreshOldIcon);
++-  if (SidePanelUI::From(browser_)) {
++-    if (HistoryClustersSidePanelCoordinator::IsSupported(
++-            browser_->GetProfile())) {
++-      InsertItemWithStringIdAt(next_command_id++,
++-                               IDC_SHOW_HISTORY_CLUSTERS_SIDE_PANEL,
++-                               IDS_HISTORY_CLUSTERS_SHOW_SIDE_PANEL);
++-      SetCommandIcon(this, IDC_SHOW_HISTORY_CLUSTERS_SIDE_PANEL,
++-                     features::IsRoundedIconsEnabled()
++-                         ? vector_icons::kHistoryIcon
++-                         : vector_icons::kHistoryChromeRefreshOldIcon);
++-    }
++-    if (TabsFromOtherDevicesSidePanelCoordinator::IsSupported(
++-            browser_->GetProfile())) {
++-      InsertItemWithStringIdAt(next_command_id++,
++-                               IDC_SHOW_TABS_FROM_OTHER_DEVICES_SIDE_PANEL,
++-                               IDS_SIDE_PANEL_SHOW_TABS_FROM_OTHER_DEVICES);
++-      SetCommandIcon(this, IDC_SHOW_TABS_FROM_OTHER_DEVICES_SIDE_PANEL,
++-                     features::IsRoundedIconsEnabled()
++-                         ? kDevicesIcon
++-                         : kDevicesChromeRefreshOldIcon);
++-    }
++-  }
++-
++   history_separator_index_ = GetItemCount();
++   last_local_model_index_ = history_separator_index_;
++ 
++@@ -455,7 +432,6 @@ void RecentTabsSubMenuModel::Build() {
++ 
++   AddSeparator(ui::NORMAL_SEPARATOR);
++   BuildLocalEntries();
++-  BuildTabsFromOtherDevices();
++   is_dynamic_section_built_ = true;
++ }
++ 
++@@ -1069,7 +1045,6 @@ void RecentTabsSubMenuModel::OnForeignSessionUpdated() {
++   }
++ 
++   ClearTabsFromOtherDevices();
++-  BuildTabsFromOtherDevices();
++ 
++   ui::MenuModelDelegate* delegate = menu_model_delegate();
++   if (delegate) {
++diff --git chrome/browser/ui/tabs/tab_menu_model.cc chrome/browser/ui/tabs/tab_menu_model.cc
++index c896514..2f86b15 100644
++--- chrome/browser/ui/tabs/tab_menu_model.cc
+++++ chrome/browser/ui/tabs/tab_menu_model.cc
++@@ -614,7 +614,7 @@ void TabMenuModel::Build(int index) {
++     glic_displayed = true;
++   }
++ 
++-  const bool display_read_later = tab_strip_->delegate()->SupportsReadLater();
+++  const bool display_read_later = false;
++   const bool display_send_to_self = send_tab_to_self::ShouldDisplayEntryPoint(
++       tab_strip_->GetWebContentsAt(index));
++ 
++diff --git chrome/browser/ui/views/tabs/tab/tab_title.cc chrome/browser/ui/views/tabs/tab/tab_title.cc
++index d106141..a4fc663 100644
++--- chrome/browser/ui/views/tabs/tab/tab_title.cc
+++++ chrome/browser/ui/views/tabs/tab/tab_title.cc
++@@ -20,6 +20,7 @@ TabTitle::TabTitle() {
++   SetSkipSubpixelRenderingOpacityCheck(true);
++   SetCanProcessEventsWithinSubtree(false);
++   SetCollapseWhenHidden(true);
+++  SetTextStyle(views::style::STYLE_BODY_2);
++ }
++ 
++ BEGIN_METADATA(TabTitle)

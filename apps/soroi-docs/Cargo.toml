@@ -1,6 +1,6 @@
 [package]
 name = "soroi-docs"
-version = "0.7.0"
+version = "0.9.0"
 edition.workspace = true
 description = "Docs: documents on real pages on this computer, .docx and PDF, with optional Soroi sync"
 license.workspace = true
@@ -11,6 +11,7 @@ keywords = ["documents", "docx", "word", "soroi", "egui"]
 categories = ["gui", "text-editors"]
 
 [dependencies]
+soroi-desktop-files.workspace = true
 soroi-desktop-report = { workspace = true, features = ["ui"] }
 soroi-desktop-theme.workspace = true
 crc32fast = "1.5"

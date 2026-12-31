@@ -1,6 +1,6 @@
 //! Searches the AUR web API and reads the details of one AUR package.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::process::Command;
 
 use serde_json::Value;
@@ -11,8 +11,8 @@ use crate::date;
 
 const SEARCH: &str = "https://aur.archlinux.org/rpc/?v=5&type=search&by=name-desc";
 
-/// `installed` holds the versions of foreign packages only, so a repo package never marks an AUR row.
-pub fn search(words: &[String], installed: &HashMap<String, String>) -> Result<Vec<Found>, String> {
+/// The replies have no installed versions.
+pub fn search(words: &[String]) -> Result<Vec<Found>, String> {
     // The AUR takes one keyword. The longest word gives the shortest list. The other words filter it here.
     let Some(key) = words.iter().max_by_key(|w| w.len()) else { return Ok(Vec::new()) };
     if key.chars().count() < 2 {
@@ -31,10 +31,10 @@ pub fn search(words: &[String], installed: &HashMap<String, String>) -> Result<V
         return Err(if e.starts_with("Too many") { "too many matches, type a longer word".into() } else { e.to_lowercase() });
     }
     let results = v["results"].as_array().cloned().unwrap_or_default();
-    Ok(parse(&results, words, installed))
+    Ok(parse(&results, words))
 }
 
-fn parse(results: &[Value], words: &[String], installed: &HashMap<String, String>) -> Vec<Found> {
+fn parse(results: &[Value], words: &[String]) -> Vec<Found> {
     let mut seen = HashSet::new();
     results
         .iter()
@@ -47,7 +47,6 @@ fn parse(results: &[Value], words: &[String], installed: &HashMap<String, String
             }
             let mut f = Found::new(name, "aur", v["Version"].as_str().unwrap_or_default());
             f.desc = desc.to_string();
-            f.installed = installed.get(name).cloned();
             f.aur = Some(info(v));
             Some(f)
         })
@@ -102,12 +101,9 @@ mod tests {
                 {"Name":"aptyay-git","Version":"r2-1","Description":"Changes yay syntax","NumVotes":2,"Popularity":0}]"#,
         )
         .unwrap();
-        let installed = HashMap::from([("yay".to_string(), "12.4-1".to_string())]);
         let words = vec!["yay".to_string(), "go".to_string()];
-        let v = parse(&results, &words, &installed);
+        let v = parse(&results, &words);
         assert_eq!(v.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["yay", "yay-bin"]);
-        assert_eq!(v[0].installed.as_deref(), Some("12.4-1"));
         assert_eq!(v[0].aur.as_ref().unwrap().votes, 2500);
-        assert!(v[1].installed.is_none());
     }
 }

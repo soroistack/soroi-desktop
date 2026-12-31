@@ -20,9 +20,21 @@ enum Do {
     Worktree(std::path::PathBuf),
 }
 
-pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
+/// In a narrow window a button next to the repository opens and closes the list.
+pub fn show(ui: &mut Ui, t: &Theme, app: &mut App, narrow: bool) {
     let area = ui.max_rect();
-    header(ui, t, app);
+    header(ui, t, app, if narrow { 48.0 } else { 0.0 });
+    if narrow {
+        let r = Rect::from_center_size(pos2(area.max.x - 32.0, area.min.y + 34.0), vec2(32.0, 32.0));
+        let ic = if app.refs_open { Icon::X } else { Icon::Branch };
+        let tip = if app.refs_open { "Back to the graph" } else { "Branches, tags and stashes" };
+        if at(ui, r, "refs-button", |ui| parts::icon_button(ui, t, ic, 32.0)).on_hover_text(tip).clicked() {
+            app.refs_open = !app.refs_open;
+        }
+        if !app.refs_open {
+            return;
+        }
+    }
     let body = Rect::from_min_max(pos2(area.min.x, area.min.y + 76.0), area.max);
     let mut todo = None;
     let mut fold = None;
@@ -38,7 +50,10 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
         app.folded[i] = !app.folded[i];
     }
     match todo {
-        Some(Do::Select(sha)) => app.go_to(&sha),
+        Some(Do::Select(sha)) => {
+            app.refs_open = false;
+            app.go_to(&sha);
+        }
         Some(Do::Checkout(b)) => app.ask_checkout(&b),
         Some(Do::Merge(b)) => app.ask_merge(&b),
         Some(Do::Rebase(b)) => app.picked(crate::ask::PickFor::Rebase, &b),
@@ -54,9 +69,9 @@ pub fn show(ui: &mut Ui, t: &Theme, app: &mut App) {
 }
 
 /// The app mark with the repository and its branch. A click opens the list of repositories.
-fn header(ui: &mut Ui, t: &Theme, app: &mut App) {
+fn header(ui: &mut Ui, t: &Theme, app: &mut App, right: f32) {
     let Some(repo) = &app.repo else { return };
-    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 68.0), Sense::click());
+    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width() - right, 68.0), Sense::click());
     let resp = resp.on_hover_cursor(CursorIcon::PointingHand).on_hover_text("Open another repository (Ctrl O)");
     let p = ui.painter().clone();
     row_fill(ui, t, r.shrink2(vec2(8.0, 8.0)), &resp, false);

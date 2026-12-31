@@ -4,7 +4,7 @@ Small, fast desktop apps for Linux and macOS, from [Soroi](https://soroi.dev). E
 opens at once and follows your GTK theme, or uses one of the shared palettes: Rosé Pine (main,
 moon, dawn), Catppuccin Mocha and Latte, Tokyo Night, Gruvbox Dark, Nord and Dracula.
 
-No app needs an account. Apps that hold your data, like the calendar, work with local files and
+Only Chat and Photos need an account. Apps that hold your data, like the calendar, work with local files and
 other services on their own. Sign in with Soroi to sync them with your Soroi workspace.
 
 | App                             | What it does                                                      |
@@ -21,13 +21,18 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [Burrow](apps/burrow)           | File browser: previews, drives, trash with undo, keyboard first   |
 | [Pinhole](apps/pinhole)         | Image viewer: zoom, filmstrip, photo details and slideshows       |
 | [Matinee](apps/matinee)         | Video player: every format mpv plays, resume, subtitles, MPRIS    |
+| [Jukebox](apps/jukebox)         | Player for Spotify: search, playlists, mixes that sort your songs |
 | [Latch](apps/latch)             | Lock screen: blurred wallpaper, clock and a quote of the day      |
 | [Manifest](apps/manifest)       | Device manager: every device, its driver and its live state       |
 | [Tidings](apps/tidings)         | Notifications: popups, history, do not disturb, app rules         |
 | [Lineup](apps/lineup)           | Display manager: arrange screens, modes, scale and brightness     |
 | [Tailor](apps/tailor)           | Settings: themes, fonts, cursor, keyboard, touchpad, night light  |
+| [Nib](apps/nib)                 | Minimal code editor with Vim keys to review what AI agents write  |
+| [Twofold](apps/twofold)         | Visual review: pages, pictures and games before and after (Arch)  |
 | [Bough](apps/bough)             | Git graph: branches, diffs, staging and the everyday git actions  |
+| [Roundtrip](apps/roundtrip)     | API client: endpoints, cases and flows that your AI agent writes  |
 | [Moorings](apps/moorings)       | Dev servers: what runs on which port, from which worktree         |
+| [Rove](apps/rove)               | Browser: no ads, Chrome extensions, AI apps can use it (Arch)     |
 | [Swarm](apps/swarm)             | Torrents: magnet links, search, play videos while they download   |
 | [Gangway](apps/gangway)         | SSH hosts: find one, see if it answers, connect                   |
 | [Mailroom](apps/mailroom)       | Mail catcher: read the mail local apps send, Mailpit API          |
@@ -41,10 +46,11 @@ other services on their own. Sign in with Soroi to sync them with your Soroi wor
 | [PDF](apps/soroi-pdf)           | PDFs: read, mark up, fill in forms, rearrange pages, Soroi sync   |
 | [Time](apps/soroi-time)         | A timer for your hours in the tray or menu bar, Soroi Time sync   |
 | [Photos](apps/soroi-photos)     | Backs up photo folders to Soroi Photos from the tray, upload only |
+| [Chat](apps/soroi-chat)         | Channels and direct messages of your Soroi workspace, live        |
 | [Secrets](apps/soroi-secrets)   | Passwords and API keys, end-to-end encrypted, fill on request     |
 | [soroi-setup](apps/soroi-setup) | First-run setup: apps, desktop shortcuts and autostart, a theme   |
 
-Every app runs on Linux and macOS. On macOS the system tools drive the macOS parts: Core Audio,
+Every app but Rove and Twofold runs on Linux and macOS. On macOS the system tools drive the macOS parts: Core Audio,
 CoreGraphics, pmset, networksetup, system_profiler and `defaults`. Dayglass lives in the menu
 bar, Skyline is a bar window under it, Tidings keeps the history of Notification Center, and
 Latch locks every screen with a kiosk window and the account password. The apps come as packages
@@ -119,6 +125,7 @@ scripts/install.sh uplink      # binary in ~/.local/bin, desktop file and icons
 ```
 apps/<app>/        one app: its code, assets, README and AUR/Debian/Homebrew packaging
 crates/keys/       soroi-desktop-keys: key combos and the binds in a Hyprland Lua config
+crates/popover/    soroi-desktop-popover: closes a popover on a click outside it
 crates/theme/      soroi-desktop-theme: palettes, fonts, motion and the GTK theme lookup
 scripts/           install, release and packaging scripts for every app
 site/              the Soroi Desktop landing page (TanStack Start, pre-rendered)

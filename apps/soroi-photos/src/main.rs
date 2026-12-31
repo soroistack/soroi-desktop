@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod account;
 mod api;
 mod app;
@@ -44,6 +47,11 @@ fn fail(e: impl std::fmt::Display) -> ! {
     std::process::exit(1);
 }
 
+fn bad_usage(e: impl std::fmt::Display) -> ! {
+    eprintln!("soroi-photos: {e}\n\n{USAGE}");
+    std::process::exit(2);
+}
+
 /// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://de8578247db47c7661384a20cc393370@errors.soroi.dev/desktop-photos";
 
@@ -77,15 +85,15 @@ fn main() {
             "--theme" => {
                 i += 1;
                 let key = args.get(i).map(String::as_str).unwrap_or_default();
-                theme = Some(theme::Choice::from_key(key).unwrap_or_else(|| fail(format!("unknown theme {key}\n\n{USAGE}"))));
+                theme = Some(theme::Choice::from_key(key).unwrap_or_else(|| bad_usage(format!("unknown theme {key}"))));
             }
             "--screenshot" => {
                 i += 1;
-                let path = args.get(i).unwrap_or_else(|| fail(format!("--screenshot needs a file\n\n{USAGE}")));
+                let path = args.get(i).unwrap_or_else(|| bad_usage("--screenshot needs a file"));
                 screenshot = Some(std::path::PathBuf::from(path));
             }
             "--tray" | "--sync-once" | "--status" | "--demo" | "--settings" => {}
-            other => fail(format!("unknown argument {other}\n\n{USAGE}")),
+            other => bad_usage(format!("unknown argument {other}")),
         }
         i += 1;
     }

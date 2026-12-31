@@ -45,6 +45,8 @@ enum Act {
     PageSize(PageSize),
     Import,
     Export(bool),
+    CopyFile(bool),
+    ShowFile,
     Share(bool),
 }
 
@@ -134,6 +136,8 @@ fn run(ctx: &egui::Context, app: &mut App, a: Act) {
     match a {
         Act::Import => return app.pick_file(ctx),
         Act::Export(pdf) => return app.export(ctx, pdf),
+        Act::CopyFile(pdf) => return app.copy_file(ctx, pdf),
+        Act::ShowFile => return app.show_file(ctx),
         Act::Share(on) => return app.share(ctx, on),
         Act::PageSize(s) => return app.set_page_size(s),
         _ => {}
@@ -413,18 +417,24 @@ fn file_tools(ui: &mut Ui, t: &Theme, c: &Current, app: &App) -> Option<Act> {
     if let Some(on) = share_menu(ui, t, app, c.shared) {
         set(Act::Share(on));
     }
-    let resp = ui.add(|ui: &mut Ui| parts::icon_button(ui, t, Icon::Export, false)).on_hover_text("Download");
-    if let Some(pdf) = menu(&resp, t, |ui| {
+    let resp = ui.add(|ui: &mut Ui| parts::icon_button(ui, t, Icon::Export, false)).on_hover_text("Save, copy or show the file");
+    let files = if cfg!(target_os = "macos") { "Save and show in Finder" } else { "Save and show in Files" };
+    if let Some(a) = menu(&resp, t, |ui| {
         let mut out = None;
-        if menu_row(ui, t, "Word (.docx)", false, None).clicked() {
-            out = Some(false);
-        }
-        if menu_row(ui, t, &format!("PDF ({})", k("Ctrl+P")), false, None).clicked() {
-            out = Some(true);
+        for (label, a) in [
+            ("Save as Word (.docx)", Act::Export(false)),
+            (&format!("Save as PDF ({})", k("Ctrl+P")), Act::Export(true)),
+            ("Copy as Word file", Act::CopyFile(false)),
+            ("Copy as PDF file", Act::CopyFile(true)),
+            (files, Act::ShowFile),
+        ] {
+            if menu_row(ui, t, label, false, None).clicked() {
+                out = Some(a);
+            }
         }
         out
     }) {
-        set(Act::Export(pdf));
+        set(a);
     }
     if tool(ui, t, Icon::Import, false, true, &format!("Open a Word or Markdown file as a new document ({})", k("Ctrl+O"))) {
         set(Act::Import);

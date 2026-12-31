@@ -1,3 +1,6 @@
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod account;
 mod app;
 mod autostart;
@@ -63,6 +66,11 @@ fn fail(e: impl std::fmt::Display) -> ! {
     std::process::exit(1);
 }
 
+fn bad_usage(e: impl std::fmt::Display) -> ! {
+    eprintln!("soroi-time: {e}\n\n{USAGE}");
+    std::process::exit(2);
+}
+
 /// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str = "https://0b131ef2bcbf2e76e8168f694311bb7e@errors.soroi.dev/desktop-time";
 
@@ -87,15 +95,15 @@ fn main() {
             "--theme" => {
                 i += 1;
                 let key = args.get(i).map(String::as_str).unwrap_or_default();
-                theme = Some(theme::Choice::from_key(key).unwrap_or_else(|| fail(format!("unknown theme {key}\n\n{USAGE}"))));
+                theme = Some(theme::Choice::from_key(key).unwrap_or_else(|| bad_usage(format!("unknown theme {key}"))));
             }
             "--start" => {
                 i += 1;
-                start = Some(args.get(i).cloned().unwrap_or_else(|| fail(format!("--start needs a value\n\n{USAGE}"))));
+                start = Some(args.get(i).cloned().unwrap_or_else(|| bad_usage("--start needs a value")));
             }
             "--tray" | "--status" | "--toggle" | "--projects" | "--demo" | "--settings" | "--popover" | "--window"
             | "--hyprland" => {}
-            other => fail(format!("unknown argument {other}\n\n{USAGE}")),
+            other => bad_usage(format!("unknown argument {other}")),
         }
         i += 1;
     }

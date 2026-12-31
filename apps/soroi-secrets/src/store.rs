@@ -59,6 +59,9 @@ pub struct LocalCopy {
     /// The first `sigPublic` seen for each person (trust on first use). A changed key is refused.
     #[serde(default)]
     pub pins: BTreeMap<String, String>,
+    /// The server has the account's ML-KEM key, so every device of this person opens `s2.` boxes.
+    #[serde(default)]
+    pub kem_sent: bool,
 }
 
 /// What the last pull said about a vault, past the fields a backup keeps.
@@ -83,6 +86,10 @@ pub struct Member {
     pub enc_public: String,
     pub sig_public: String,
     pub key_bundle_sig: String,
+    #[serde(default)]
+    pub kem_public: Option<String>,
+    #[serde(default)]
+    pub kem_sig: Option<String>,
 }
 
 #[derive(Clone, Debug)]

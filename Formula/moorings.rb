@@ -3,24 +3,24 @@
 class Moorings < Formula
   desc "Every dev server on this computer: project, port, page title and state"
   homepage "https://desktop.soroi.dev/moorings"
-  version "0.5.0"
+  version "0.6.0"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/moorings-v0.5.0/moorings-v0.5.0-aarch64-apple-darwin.tar.gz"
-      sha256 "cc5fbae0fbe90d21acb561fe1dd4641495ebfaebd5441666c723841334fc9a3d"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/moorings-v0.6.0/moorings-v0.6.0-aarch64-apple-darwin.tar.gz"
+      sha256 "cff4682cafb11039c0db398a15022d0187e1e03b81829168fb7cb481634ad29b"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/moorings-v0.5.0/moorings-v0.5.0-x86_64-apple-darwin.tar.gz"
-      sha256 "d7a068fddef40b619f0a6cbc27a5b067d8e5bdb25b03e5c584807c559714e89e"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/moorings-v0.6.0/moorings-v0.6.0-x86_64-apple-darwin.tar.gz"
+      sha256 "ec095058ab7a027760ddcbb3d9e90d6133c269cbfc1e04fc6e8843b686aec8cb"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/moorings-v0.5.0/moorings-v0.5.0-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "d6b673ee86c0daf0d59da1cf21eed65d02fd338f240f826f8a8c86c6aae77f44"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/moorings-v0.6.0/moorings-v0.6.0-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "96954ec7f452c70fb5e692a5e41ee72aac8feaf68a92c145f35dd26f7dab210f"
     end
   end
 

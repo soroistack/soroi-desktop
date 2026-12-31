@@ -3,24 +3,24 @@
 class Lookout < Formula
   desc "Fast, good-looking system monitor with Rosé Pine themes"
   homepage "https://lookout.kaarel.dev"
-  version "0.7.0"
+  version "0.8.1"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/lookout-v0.7.0/lookout-v0.7.0-aarch64-apple-darwin.tar.gz"
-      sha256 "f93cdaa10037db7bdf994f96d4444b2f215da914ad38d8dd9dc995ac566719cb"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/lookout-v0.8.1/lookout-v0.8.1-aarch64-apple-darwin.tar.gz"
+      sha256 "8726bc9aa18a01a69fa75be8893a3f8815896b8dd0f0039f667b44637fc8858a"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/lookout-v0.7.0/lookout-v0.7.0-x86_64-apple-darwin.tar.gz"
-      sha256 "f367850cc86ec8c62d71047f174473584b2c8165cfbe7eb753f124c6b5d93b06"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/lookout-v0.8.1/lookout-v0.8.1-x86_64-apple-darwin.tar.gz"
+      sha256 "10ef6e6585b1fc2c61d027e6e4d2b66890043e5206f07b9301be99545a31bd63"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/lookout-v0.7.0/lookout-v0.7.0-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "3d60fcca825a0cb94881f852f14cfd239e91dac9614453b3b17b1e3d23aa10fd"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/lookout-v0.8.1/lookout-v0.8.1-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "a1ec55e673d6b959a8e0e5a5e1a345f749b5589cf86f107e19950788ab17b767"
     end
   end
 

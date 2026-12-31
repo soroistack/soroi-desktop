@@ -1,6 +1,16 @@
 {
   "backdrop": [
     {
+      "version": "0.9.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
       "version": "0.9.0",
       "date": "2026-12-24",
       "changes": [
@@ -118,6 +128,26 @@
   ],
   "beacon": [
     {
+      "version": "0.8.2",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Close Beacon on esc or a click outside, not when the mouse leaves"
+        }
+      ]
+    },
+    {
+      "version": "0.8.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
       "version": "0.8.0",
       "date": "2026-12-23",
       "changes": [
@@ -234,6 +264,36 @@
   ],
   "bough": [
     {
+      "version": "0.3.2",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.3.1",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Fit Bough to low and tiny windows"
+        }
+      ]
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Bough work in narrow windows"
+        }
+      ]
+    },
+    {
       "version": "0.2.0",
       "date": "2026-12-23",
       "changes": [
@@ -255,6 +315,35 @@
     }
   ],
   "burrow": [
+    {
+      "version": "0.17.3",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Name the Downloads folder in both lines of the Burrow cleanup switch"
+        },
+        {
+          "kind": "fix",
+          "text": "Say in Burrow settings that the cleanup takes only the Downloads folder"
+        }
+      ]
+    },
+    {
+      "version": "0.17.2",
+      "date": "2026-12-25",
+      "changes": []
+    },
+    {
+      "version": "0.17.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
     {
       "version": "0.17.0",
       "date": "2026-12-24",
@@ -508,6 +597,31 @@
   ],
   "dayglass": [
     {
+      "version": "0.7.3",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Close Dayglass on esc or a click outside, not when the mouse leaves"
+        }
+      ]
+    },
+    {
+      "version": "0.7.2",
+      "date": "2026-12-25",
+      "changes": []
+    },
+    {
+      "version": "0.7.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
       "version": "0.7.0",
       "date": "2026-12-24",
       "changes": [
@@ -699,6 +813,16 @@
   ],
   "earshot": [
     {
+      "version": "0.7.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
       "version": "0.7.0",
       "date": "2026-12-24",
       "changes": [
@@ -791,6 +915,16 @@
   ],
   "gangway": [
     {
+      "version": "0.5.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
       "version": "0.5.0",
       "date": "2026-12-24",
       "changes": [
@@ -867,6 +1001,16 @@
     }
   ],
   "headroom": [
+    {
+      "version": "0.7.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
     {
       "version": "0.7.0",
       "date": "2026-12-24",
@@ -971,7 +1115,93 @@
       ]
     }
   ],
+  "jukebox": [
+    {
+      "version": "0.2.1",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show the Spotify logo next to songs and covers"
+        }
+      ]
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Fit the skip switch note in narrow Jukebox windows"
+        },
+        {
+          "kind": "new",
+          "text": "Drop skipped songs from chosen spotify playlists"
+        },
+        {
+          "kind": "new",
+          "text": "Suggest new songs from public spotify playlists"
+        },
+        {
+          "kind": "new",
+          "text": "Add song radio, artist pages and full search to Jukebox, and drop ListenBrainz"
+        }
+      ]
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Package Jukebox and add it to the site"
+        },
+        {
+          "kind": "fix",
+          "text": "Find a mix for songs with guests and make new song search clear"
+        },
+        {
+          "kind": "new",
+          "text": "Count playlist songs in the mixes"
+        },
+        {
+          "kind": "new",
+          "text": "Add mixes with scores, similar songs and direct sound controls"
+        },
+        {
+          "kind": "new",
+          "text": "Play on this computer without the spotify app"
+        },
+        {
+          "kind": "fix",
+          "text": "Show whole theme names in narrow Jukebox windows"
+        },
+        {
+          "kind": "new",
+          "text": "Guide the first Jukebox start to a client id"
+        },
+        {
+          "kind": "new",
+          "text": "Add a home page to Jukebox"
+        },
+        {
+          "kind": "new",
+          "text": "Rename bandstand to Jukebox and color the now playing page"
+        }
+      ]
+    }
+  ],
   "latch": [
+    {
+      "version": "0.3.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
     {
       "version": "0.3.0",
       "date": "2026-12-09",
@@ -1032,6 +1262,16 @@
     }
   ],
   "lineup": [
+    {
+      "version": "0.7.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
     {
       "version": "0.7.0",
       "date": "2026-12-24",
@@ -1160,6 +1400,16 @@
   ],
   "lookout": [
     {
+      "version": "0.8.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
       "version": "0.8.0",
       "date": "2026-12-24",
       "changes": [
@@ -1274,6 +1524,16 @@
   ],
   "mailroom": [
     {
+      "version": "0.7.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
       "version": "0.7.0",
       "date": "2026-12-24",
       "changes": [
@@ -1386,6 +1646,16 @@
   ],
   "manifest": [
     {
+      "version": "0.6.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
       "version": "0.6.0",
       "date": "2026-12-24",
       "changes": [
@@ -1487,6 +1757,16 @@
   ],
   "matinee": [
     {
+      "version": "0.2.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
       "version": "0.2.0",
       "date": "2026-12-23",
       "changes": [
@@ -1523,6 +1803,16 @@
     }
   ],
   "moorings": [
+    {
+      "version": "0.6.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
     {
       "version": "0.6.0",
       "date": "2026-12-24",
@@ -1609,7 +1899,120 @@
       ]
     }
   ],
+  "nib": [
+    {
+      "version": "0.2.7",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Stage and unstage a whole folder with s in the Nib diff"
+        }
+      ]
+    },
+    {
+      "version": "0.2.6",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Nib the app for markdown, JSON and code files"
+        }
+      ]
+    },
+    {
+      "version": "0.2.5",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Edit the current file on the new side of every diff in Nib"
+        },
+        {
+          "kind": "fix",
+          "text": "Make the selection in Nib stand out on added and removed lines"
+        }
+      ]
+    },
+    {
+      "version": "0.2.4",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Move between the code and the files in Nib with one key when a file has one side"
+        }
+      ]
+    },
+    {
+      "version": "0.2.3",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make the review in Nib one place to go into and back from, and show its files as a tree"
+        }
+      ]
+    },
+    {
+      "version": "0.2.2",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Speed up the file search in Nib, select all with Ctrl+a in search fields and make the sidebar text larger"
+        },
+        {
+          "kind": "fix",
+          "text": "Keep the block cursor in Nib while keys for a jump are typed"
+        },
+        {
+          "kind": "new",
+          "text": "Add a close project command to Nib"
+        }
+      ]
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-29",
+      "changes": []
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Open Nib in its own window, with a review of agent changes, comments to paste back and a command palette"
+        }
+      ]
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add a terminal, markdown preview, merge conflicts and tag rename to Nib"
+        },
+        {
+          "kind": "new",
+          "text": "Add Nib, a code editor for the terminal with vim keys"
+        }
+      ]
+    }
+  ],
   "pinhole": [
+    {
+      "version": "0.7.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
     {
       "version": "0.7.0",
       "date": "2026-12-23",
@@ -1720,7 +2123,219 @@
       ]
     }
   ],
+  "roundtrip": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add Roundtrip, an API client that AI agents keep up to date"
+        }
+      ]
+    }
+  ],
+  "rove": [
+    {
+      "version": "0.11.0",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Open a new window when Rove starts again, and keep reopened tabs in it"
+        }
+      ]
+    },
+    {
+      "version": "0.10.0",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Collapse and expand the side tabs of Rove with Ctrl+q"
+        }
+      ]
+    },
+    {
+      "version": "0.9.0",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Translate a page in place from the right-click menu in Rove"
+        },
+        {
+          "kind": "new",
+          "text": "Play youtube videos without ads in Rove"
+        }
+      ]
+    },
+    {
+      "version": "0.8.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show larger tab titles and roomier side tabs in Rove, and ship it with its own chromium"
+        }
+      ]
+    },
+    {
+      "version": "0.7.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Keep signals between Rove and ai apps hidden from websites"
+        },
+        {
+          "kind": "new",
+          "text": "Let ai apps scroll, hover, press keys and take pictures in Rove"
+        }
+      ]
+    },
+    {
+      "version": "0.6.4",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Mark tabs that ai apps use in Rove with a purple ring"
+        }
+      ]
+    },
+    {
+      "version": "0.6.3",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Finish downloads in Rove when their tab closes"
+        }
+      ]
+    },
+    {
+      "version": "0.6.2",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Take the window buttons out of Rove on tiling desktops"
+        }
+      ]
+    },
+    {
+      "version": "0.6.1",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Let AI apps open a page in Rove and get only the facts they look for"
+        }
+      ]
+    },
+    {
+      "version": "0.6.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Let AI apps read pages in Rove faster and with fewer tokens, and mark the tabs they use"
+        }
+      ]
+    },
+    {
+      "version": "0.5.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Skip sponsors and replace clickbait titles on youtube in Rove"
+        }
+      ]
+    },
+    {
+      "version": "0.4.1",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Grow the dots on Rove's new tab in place and light up one day on hover"
+        }
+      ]
+    },
+    {
+      "version": "0.4.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Reopen the tabs of the last time from Rove's new tab"
+        }
+      ]
+    },
+    {
+      "version": "0.3.1",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Count blocked files again after an update of Rove"
+        }
+      ]
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Let AI apps make links that open a page signed in"
+        }
+      ]
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show larger tab titles and roomier side tabs in Rove"
+        }
+      ]
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Follow the theme of the desktop, light or dark"
+        }
+      ]
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-27",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add Rove, a browser without ads and cookie banners"
+        }
+      ]
+    }
+  ],
   "skyline": [
+    {
+      "version": "0.5.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
     {
       "version": "0.5.0",
       "date": "2026-12-22",
@@ -1867,7 +2482,225 @@
       ]
     }
   ],
+  "soroi-chat": [
+    {
+      "version": "0.1.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Keep Chat drafts, end the sign-in on the server and draw only visible messages"
+        },
+        {
+          "kind": "fix",
+          "text": "Sign in with a one-time code and notice sleep at once"
+        },
+        {
+          "kind": "fix",
+          "text": "Open only files that are what they say and leave none after sign-out"
+        },
+        {
+          "kind": "fix",
+          "text": "Send, load and mark read again after a lost connection"
+        },
+        {
+          "kind": "fix",
+          "text": "Send offline messages when back online and escape notifications"
+        },
+        {
+          "kind": "new",
+          "text": "Add Soroi Chat desktop app"
+        }
+      ]
+    }
+  ],
   "soroi-dispatch": [
+    {
+      "version": "0.41.0",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Resume a cut-off Dispatch chat without a continue message"
+        }
+      ]
+    },
+    {
+      "version": "0.40.0",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Count code mode calls on one row in the Dispatch live graph"
+        }
+      ]
+    },
+    {
+      "version": "0.39.1",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Keep a done Dispatch card in done when a background command ends"
+        }
+      ]
+    },
+    {
+      "version": "0.39.0",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Use a server in the open Dispatch chat right after you sign in to it"
+        },
+        {
+          "kind": "new",
+          "text": "Search the servers in the Dispatch MCP window"
+        }
+      ]
+    },
+    {
+      "version": "0.38.5",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Open window app previews in Dispatch without a terminal"
+        }
+      ]
+    },
+    {
+      "version": "0.38.4",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Stop at the ends of a Dispatch column before going round"
+        }
+      ]
+    },
+    {
+      "version": "0.38.3",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Measure Dispatch context against the auto-compact window"
+        }
+      ]
+    },
+    {
+      "version": "0.38.2",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "End the branch of a Dispatch chat that waits for you after 5 minutes"
+        }
+      ]
+    },
+    {
+      "version": "0.38.1",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Keep Dispatch card labels inside narrow cards"
+        }
+      ]
+    },
+    {
+      "version": "0.38.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Filter the Dispatch board from a search field at the top"
+        }
+      ]
+    },
+    {
+      "version": "0.37.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Open the chat's worktree in a terminal with t"
+        }
+      ]
+    },
+    {
+      "version": "0.36.0",
+      "date": "2026-12-27",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show the message time in Dispatch chats only on hover"
+        },
+        {
+          "kind": "new",
+          "text": "Show the date and time above each message in Dispatch chats"
+        }
+      ]
+    },
+    {
+      "version": "0.35.0",
+      "date": "2026-12-27",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show on Dispatch cards if you can close them, or if they are not merged or not released"
+        }
+      ]
+    },
+    {
+      "version": "0.34.0",
+      "date": "2026-12-26",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Archive Dispatch cards from the command line and MCP"
+        }
+      ]
+    },
+    {
+      "version": "0.33.0",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Move the Dispatch live graph only on news, with one row per event like a git graph"
+        }
+      ]
+    },
+    {
+      "version": "0.32.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.32.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Let the Dispatch window get as narrow as its layout"
+        },
+        {
+          "kind": "new",
+          "text": "Show what each limit reset refills, when it expires and extra usage"
+        },
+        {
+          "kind": "new",
+          "text": "Send bug reports and ideas to Soroi Issues"
+        }
+      ]
+    },
     {
       "version": "0.31.3",
       "date": "2026-12-23",
@@ -2773,6 +3606,45 @@
   ],
   "soroi-docs": [
     {
+      "version": "0.9.0",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Open JSON, text and code files in docs"
+        }
+      ]
+    },
+    {
+      "version": "0.8.0",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Copy the document as a word or PDF file, show it in files and start saves in downloads"
+        },
+        {
+          "kind": "new",
+          "text": "Copy the PDF as a file, show it in files and start saves in downloads"
+        }
+      ]
+    },
+    {
+      "version": "0.7.2",
+      "date": "2026-12-25",
+      "changes": []
+    },
+    {
+      "version": "0.7.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
       "version": "0.7.0",
       "date": "2026-12-24",
       "changes": [
@@ -2845,6 +3717,26 @@
   ],
   "soroi-mcp": [
     {
+      "version": "0.4.0",
+      "date": "2026-12-28",
+      "changes": []
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-26",
+      "changes": []
+    },
+    {
+      "version": "0.2.2",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
       "version": "0.2.1",
       "date": "2026-12-15",
       "changes": [
@@ -2876,6 +3768,16 @@
     }
   ],
   "soroi-notes": [
+    {
+      "version": "0.8.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
     {
       "version": "0.8.0",
       "date": "2026-12-24",
@@ -3006,6 +3908,26 @@
   ],
   "soroi-pdf": [
     {
+      "version": "0.5.0",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Copy the PDF as a file, show it in files and start saves in downloads"
+        }
+      ]
+    },
+    {
+      "version": "0.4.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
       "version": "0.4.0",
       "date": "2026-12-24",
       "changes": [
@@ -3053,6 +3975,16 @@
   ],
   "soroi-photos": [
     {
+      "version": "0.3.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
       "version": "0.3.0",
       "date": "2026-12-23",
       "changes": [
@@ -3093,6 +4025,20 @@
     }
   ],
   "soroi-secrets": [
+    {
+      "version": "0.5.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Seal secrets vault keys with post-quantum encryption"
+        },
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
     {
       "version": "0.5.0",
       "date": "2026-12-23",
@@ -3198,6 +4144,11 @@
   ],
   "soroi-setup": [
     {
+      "version": "0.7.0",
+      "date": "2026-12-28",
+      "changes": []
+    },
+    {
       "version": "0.6.0",
       "date": "2026-12-11",
       "changes": [
@@ -3300,6 +4251,16 @@
     }
   ],
   "soroi-sheets": [
+    {
+      "version": "0.8.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
     {
       "version": "0.8.0",
       "date": "2026-12-24",
@@ -3425,6 +4386,26 @@
   ],
   "soroi-time": [
     {
+      "version": "0.7.2",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Close time on esc or a click outside, not when the mouse leaves"
+        }
+      ]
+    },
+    {
+      "version": "0.7.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
       "version": "0.7.0",
       "date": "2026-12-23",
       "changes": [
@@ -3486,6 +4467,16 @@
     }
   ],
   "standby": [
+    {
+      "version": "0.7.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
     {
       "version": "0.7.0",
       "date": "2026-12-24",
@@ -3584,6 +4575,26 @@
   ],
   "swarm": [
     {
+      "version": "0.6.2",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.6.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Stop Swarm downloading deleted files again by itself"
+        }
+      ]
+    },
+    {
       "version": "0.6.0",
       "date": "2026-12-24",
       "changes": [
@@ -3650,6 +4661,26 @@
     }
   ],
   "tailor": [
+    {
+      "version": "0.11.0",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Choose the app for code files in Tailor"
+        }
+      ]
+    },
+    {
+      "version": "0.10.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
     {
       "version": "0.10.0",
       "date": "2026-12-24",
@@ -3826,6 +4857,16 @@
   ],
   "tether": [
     {
+      "version": "0.2.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
       "version": "0.2.0",
       "date": "2026-12-14",
       "changes": [
@@ -3893,6 +4934,16 @@
     }
   ],
   "tidings": [
+    {
+      "version": "0.6.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
     {
       "version": "0.6.0",
       "date": "2026-12-24",
@@ -3988,7 +5039,103 @@
       ]
     }
   ],
+  "twofold": [
+    {
+      "version": "0.3.0",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Go back and forward in the pages of Twofold, by hand and as a step"
+        }
+      ]
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Show pages in Twofold while their steps run"
+        }
+      ]
+    },
+    {
+      "version": "0.2.0",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Keep the keys of Twofold working after a click in a page"
+        },
+        {
+          "kind": "new",
+          "text": "Copy the title, description and page address in Twofold with a click"
+        }
+      ]
+    },
+    {
+      "version": "0.1.0",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Add Twofold, a before and after review for pages, pictures and games"
+        }
+      ]
+    }
+  ],
   "upkeep": [
+    {
+      "version": "0.18.0",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show Upkeep updates as one bar with a ring per package, and open on updates"
+        }
+      ]
+    },
+    {
+      "version": "0.17.1",
+      "date": "2026-12-29",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Find Upkeep in the launcher by install and uninstall"
+        }
+      ]
+    },
+    {
+      "version": "0.17.0",
+      "date": "2026-12-28",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show only manual steps before an Upkeep upgrade, and reboot or log out after it"
+        }
+      ]
+    },
+    {
+      "version": "0.16.0",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Open Upkeep on a package search that answers at once"
+        }
+      ]
+    },
+    {
+      "version": "0.15.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
     {
       "version": "0.15.0",
       "date": "2026-12-24",
@@ -4271,6 +5418,16 @@
   ],
   "uplink": [
     {
+      "version": "0.8.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
       "version": "0.8.0",
       "date": "2026-12-24",
       "changes": [
@@ -4376,6 +5533,30 @@
     }
   ],
   "viewfinder": [
+    {
+      "version": "0.7.1",
+      "date": "2026-12-25",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe, code 2 on unknown arguments"
+        }
+      ]
+    },
+    {
+      "version": "0.7.0",
+      "date": "2026-12-24",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Keep the Viewfinder color picker inside a narrow window"
+        },
+        {
+          "kind": "new",
+          "text": "Make Viewfinder work in narrow windows"
+        }
+      ]
+    },
     {
       "version": "0.6.0",
       "date": "2026-12-15",

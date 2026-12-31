@@ -21,8 +21,9 @@ The tag starts `.github/workflows/release.yml`, which checks that the tag names 
   Debian 12 has glibc 2.36, the oldest one we support. So the binary runs on Debian 12 and 13,
   Ubuntu 24.04 and newer, and every newer distribution. `scripts/package-deb.sh` builds the
   `.deb` from the same files as the archive: the dependencies of the linked libraries come
-  from `dpkg-shlibdeps`, the rest from `apps/<app>/packaging/deb/control`.
-- **macOS**, for apps with `packaging/homebrew/<app>.rb.tmpl` (every app since the macOS port): build
+  from `dpkg-shlibdeps`, the rest from `apps/<app>/packaging/deb/control`. Rove has no `.deb`,
+  because it uses the `cef` package of Arch.
+- **macOS**, for apps with `packaging/homebrew/<app>.rb.tmpl` (every app but Rove): build
   Apple silicon and Intel in one job, add both archives to the same release, write
   `Formula/<app>.rb` and commit it to `main`.
 
@@ -59,14 +60,19 @@ one prefix: `soroi-setup`, `soroi-notes`.
 | Standby     | `soroi-standby`, `soroi-standby-bin`       | `standby`     |
 | Backdrop    | `soroi-backdrop`, `soroi-backdrop-bin`     | `backdrop`    |
 | Moorings    | `soroi-moorings`, `soroi-moorings-bin`     | `moorings`    |
+| Jukebox     | `soroi-jukebox`, `soroi-jukebox-bin`       | `jukebox`     |
 | Bough       | `soroi-bough`, `soroi-bough-bin`           | `bough`       |
+| Nib         | `soroi-nib`, `soroi-nib-bin`               | `nib`         |
+| Roundtrip   | `soroi-roundtrip`, `soroi-roundtrip-bin`   | `roundtrip`   |
 | Gangway     | `soroi-gangway`, `soroi-gangway-bin`       | `gangway`     |
+| Rove        | `soroi-rove`, `soroi-rove-bin`             | none          |
 | Swarm       | `soroi-swarm`, `soroi-swarm-bin`           | `swarm`       |
 | Mailroom    | `soroi-mailroom`, `soroi-mailroom-bin`     | `mailroom`    |
 | Skyline     | `soroi-skyline`, `soroi-skyline-bin`       | `skyline`     |
 | Tidings     | `soroi-tidings`, `soroi-tidings-bin`       | `tidings`     |
 | Soroi Setup | `soroi-setup`, `soroi-setup-bin`           | `soroi-setup` |
 | Notes       | `soroi-notes`, `soroi-notes-bin`           | `soroi-notes` |
+| Chat        | `soroi-chat`, `soroi-chat-bin`             | `soroi-chat`  |
 | Dispatch    | `soroi-dispatch`, `soroi-dispatch-bin`     | `soroi-dispatch` |
 | Soroi MCP   | `soroi-mcp`, `soroi-mcp-bin`               | `soroi-mcp`   |
 

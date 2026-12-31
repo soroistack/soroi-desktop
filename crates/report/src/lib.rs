@@ -28,6 +28,36 @@ fn environment() -> &'static str {
     if cfg!(debug_assertions) { "development" } else { "production" }
 }
 
+/// Like `std::println!`, but a reader that is gone (`lookout --list | head`) is no panic and no crash report.
+///
+/// Every app takes these macros over the ones in `std` for all its modules, at the top of `main.rs`:
+/// `#[macro_use] extern crate soroi_desktop_report;`
+#[macro_export]
+macro_rules! println {
+    ($($arg:tt)*) => {{
+        use ::std::io::Write as _;
+        let _ = ::std::writeln!(::std::io::stdout(), $($arg)*);
+    }};
+}
+
+/// Like `std::print!`, but a reader that is gone is no panic.
+#[macro_export]
+macro_rules! print {
+    ($($arg:tt)*) => {{
+        use ::std::io::Write as _;
+        let _ = ::std::write!(::std::io::stdout(), $($arg)*);
+    }};
+}
+
+/// Like `std::eprintln!`, but a reader that is gone is no panic.
+#[macro_export]
+macro_rules! eprintln {
+    ($($arg:tt)*) => {{
+        use ::std::io::Write as _;
+        let _ = ::std::writeln!(::std::io::stderr(), $($arg)*);
+    }};
+}
+
 /// Where the panic hook keeps reports until the next start sends them: `~/.local/state/<app>/`.
 fn state_dir(app: &str) -> Option<PathBuf> {
     Some(dirs::state_dir().or_else(dirs::data_local_dir)?.join(app))
@@ -35,7 +65,10 @@ fn state_dir(app: &str) -> Option<PathBuf> {
 
 /// Starts crash reporting. Call it first in `main`, with the app's folder name (`lookout`, `soroi-notes`)
 /// and its version. Reports from an earlier crash go out now when `enabled` is on.
+/// Also picks the TLS provider for every connection the app makes.
 pub fn init(app: &str, dsn: &str, version: &str, enabled: bool) {
+    // ureq falls back to ring, which has no post-quantum key exchange. It uses the process default when one is set.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     #[cfg(feature = "ui")]
     let _ = APP.set((app.into(), version.into()));
     // Debug builds only: lets a test send to a local server.

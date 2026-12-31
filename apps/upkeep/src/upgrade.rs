@@ -153,6 +153,7 @@ struct Splitter {
     logged: std::collections::HashSet<String>,
     /// The file of makepkg's last `-> Downloading` line. curl's meter for it follows.
     source: Option<String>,
+    step: String,
 }
 
 impl Splitter {
@@ -184,6 +185,11 @@ impl Splitter {
                 _ => self.seg.push(b),
             }
         }
+        if let Some(file) = &self.source
+            && let Some(bar) = crate::progress::parse_curl(&String::from_utf8_lossy(&self.seg), file)
+        {
+            out.push(Out::Bar(bar));
+        }
         out
     }
 
@@ -208,6 +214,11 @@ impl Splitter {
                 out.push(Out::Line(format!(" {} downloaded, {}", bar.name, crate::format::size(bar.done))));
             }
             out.push(Out::Bar(bar));
+        } else if let Some(step) = crate::progress::before_meter(&s) {
+            if step != self.step {
+                self.step = step.to_string();
+                out.push(Out::Line(self.step.clone()));
+            }
         } else if !s.trim().is_empty() {
             self.last = s;
         }
@@ -283,6 +294,21 @@ mod tests {
         assert_eq!(names, [("a-1-1-x86_64".to_string(), 50), ("Total ( 0/2)".to_string(), 25), ("a-1-1-x86_64".to_string(), 100)]);
         assert_eq!(lines(out), [" a-1-1-x86_64 downloaded, 2.0 MiB"]);
         assert!(lines(s.finish()).is_empty());
+    }
+
+    #[test]
+    fn curl_states_come_at_once() {
+        let mut s = Splitter::default();
+        s.feed(b"  -> Downloading nib.tar.gz...\r\n");
+        let out = s.feed(b"\r 71  8.02M  71  5.75M   0      0  5.69M      0   00:01   00:01              5.69M");
+        assert!(matches!(out.as_slice(), [Out::Bar(b)] if b.pct == 71));
+    }
+
+    #[test]
+    fn install_steps_come_without_their_bars() {
+        let mut s = Splitter::default();
+        let out = s.feed(b"(1/2) installing glib2   [----]   0%\r(1/2) installing glib2   [##--]  50%\r(1/2) installing glib2   [####] 100%\r\r\n(2/2) installing lsof   [----]   0%\r");
+        assert_eq!(lines(out), ["(1/2) installing glib2", "(2/2) installing lsof"]);
     }
 
     /// makepkg's own output, from a pseudo terminal, with curl 8.23's meter.

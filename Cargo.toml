@@ -9,8 +9,10 @@ repository = "https://github.com/soroistack/soroi-desktop"
 
 [workspace.dependencies]
 soroi-desktop-brightness = { path = "crates/brightness" }
+soroi-desktop-files = { path = "crates/files" }
 soroi-desktop-keys = { path = "crates/keys" }
 soroi-desktop-mac = { path = "crates/mac" }
+soroi-desktop-popover = { path = "crates/popover" }
 soroi-desktop-report = { path = "crates/report" }
 soroi-desktop-terminal = { path = "crates/terminal" }
 soroi-desktop-theme = { path = "crates/theme" }

@@ -16,5 +16,6 @@ dirs.workspace = true
 eframe = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 soroi-desktop-theme = { workspace = true, optional = true }
+rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "logging", "prefer-post-quantum", "std", "tls12"] }
 soroi-errors.workspace = true
 ureq = { version = "3.5.2", default-features = false, features = ["rustls"], optional = true }

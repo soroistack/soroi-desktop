@@ -1,0 +1,4 @@
+Section: sound
+Depends: ${gui:Depends}
+Recommends: xdg-utils, procps, libatomic1
+Description: small player for Spotify with search, playlists, mixes and devices

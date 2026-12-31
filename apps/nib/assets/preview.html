@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Preview</title>
+<style>
+:root { {{colours}} color-scheme: {{scheme}}; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--base); color: var(--text); font: 17px/1.65 Geist, system-ui, sans-serif; }
+main { max-width: 47rem; margin: 0 auto; padding: 4rem 1.5rem 50vh; overflow-wrap: break-word; }
+h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 2.2em 0 0.6em; text-wrap: balance; }
+h1 { font-size: 2.1rem; letter-spacing: -0.02em; }
+h2 { font-size: 1.5rem; letter-spacing: -0.01em; }
+h3 { font-size: 1.2rem; }
+h4, h5, h6 { font-size: 1rem; }
+main > :first-child, main > i:first-child + * { margin-top: 0; }
+p, ul, ol, dl, table, pre, blockquote { margin: 0 0 1.1em; }
+ul, ol { padding-left: 1.5em; }
+li { margin: 0.25em 0; }
+li > ul, li > ol { margin-bottom: 0; }
+li:has(> input[type=checkbox]), li:has(> p > input[type=checkbox]) { list-style: none; margin-left: -1.4em; }
+a { color: var(--link); text-underline-offset: 0.2em; text-decoration-thickness: 1px; transition: color 150ms; }
+a:hover { color: var(--text); }
+img, video { max-width: 100%; height: auto; border-radius: 6px; }
+code, pre { font-family: "Geist Mono", ui-monospace, monospace; }
+code { font-size: 0.88em; background: var(--surface); padding: 0.15em 0.35em; border-radius: 5px; }
+pre { background: var(--surface); padding: 1rem 1.2rem; border-radius: 8px; overflow-x: auto; font-size: 0.86rem; line-height: 1.6; }
+pre code { background: none; padding: 0; font-size: inherit; }
+blockquote { padding: 0.8em 1.1em; border-radius: 8px; background: var(--surface); color: var(--subtle); }
+blockquote > :last-child { margin-bottom: 0; }
+[class^=markdown-alert] { color: var(--text); background: color-mix(in srgb, var(--tone) 12%, var(--base)); }
+[class^=markdown-alert]::before { font-weight: 600; color: var(--tone); }
+.markdown-alert-note { --tone: var(--foam); } .markdown-alert-note::before { content: "Note"; }
+.markdown-alert-tip { --tone: var(--pine); } .markdown-alert-tip::before { content: "Tip"; }
+.markdown-alert-important { --tone: var(--iris); } .markdown-alert-important::before { content: "Important"; }
+.markdown-alert-warning { --tone: var(--gold); } .markdown-alert-warning::before { content: "Warning"; }
+.markdown-alert-caution { --tone: var(--love); } .markdown-alert-caution::before { content: "Caution"; }
+table { display: block; overflow-x: auto; border-collapse: collapse; }
+th, td { padding: 0.5em 1em; vertical-align: top; }
+th { text-align: left; background: var(--overlay); }
+tbody tr:nth-child(odd) { background: var(--surface); }
+hr { border: 0; height: 1px; background: var(--high); margin: 2.5em 0; }
+.footnote-definition { display: flex; gap: 0.6em; font-size: 0.9em; color: var(--subtle); }
+#end { position: fixed; inset: auto 0 1.5rem; text-align: center; color: var(--subtle); font-size: 0.9rem; }
+#end span { background: var(--overlay); padding: 0.5rem 1rem; border-radius: 999px; }
+</style>
+</head>
+<body>
+<main></main>
+<p id="end" hidden><span></span></p>
+<script nonce="{{nonce}}">
+const main = document.querySelector("main"), end = document.querySelector("#end");
+let place = -1;
+function follow(line) {
+  if (line === place) return;
+  const first = place < 0;
+  place = line;
+  let hit = null;
+  for (const m of main.querySelectorAll("i[data-line]")) {
+    if (+m.dataset.line > line) break;
+    hit = m;
+  }
+  const at = hit?.nextElementSibling ?? hit?.parentElement;
+  if (!at) return scrollTo({ top: 0 });
+  const box = at.getBoundingClientRect();
+  if (first ? line === 0 : box.top > 60 && box.bottom < innerHeight * 0.8) return;
+  scrollTo({ top: box.top + scrollY - innerHeight * 0.3, behavior: first ? "instant" : "smooth" });
+}
+function say(text) {
+  end.hidden = !text;
+  end.firstChild.textContent = text;
+}
+const events = new EventSource("events");
+events.onopen = () => say("");
+events.onerror = () => say("Nib is closed");
+events.onmessage = (e) => {
+  const m = JSON.parse(e.data);
+  if (m.end) return say("The preview has ended");
+  say("");
+  if (m.html !== undefined) {
+    document.title = m.name;
+    main.innerHTML = m.html;
+  }
+  follow(m.line);
+};
+main.addEventListener("click", (e) => {
+  const a = e.target.closest("a");
+  const to = a?.getAttribute("href") ?? "#";
+  if (to.startsWith("#")) return;
+  e.preventDefault();
+  if (/^(https?|mailto):/.test(to)) open(to, "_blank", "noopener,noreferrer");
+});
+</script>
+</body>
+</html>

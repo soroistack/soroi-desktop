@@ -311,13 +311,35 @@ impl App {
         files::open(self.picked_tx.clone(), ctx.clone());
     }
 
-    pub fn export(&mut self, ctx: &egui::Context, pdf: bool) {
+    /// The open document as a PDF or Word file: its file name and its bytes.
+    fn exported(&mut self, ctx: &egui::Context, pdf: bool) -> Result<(String, Vec<u8>), String> {
         self.rename();
-        let Some(d) = self.doc() else { return };
-        let name = d.shown_title();
-        let bytes = if pdf { crate::pdf::export(ctx, d, &self.images) } else { crate::docx::export(d, &self.images) };
-        match bytes {
-            Ok(b) => files::save(name, if pdf { "pdf" } else { "docx" }, b, self.picked_tx.clone(), ctx.clone()),
+        let d = self.doc().ok_or("No document is open.")?;
+        let name = format!("{}.{}", d.shown_title().replace(['/', '\\'], "-"), if pdf { "pdf" } else { "docx" });
+        let bytes = if pdf { crate::pdf::export(ctx, d, &self.images)? } else { crate::docx::export(d, &self.images)? };
+        Ok((name, bytes))
+    }
+
+    pub fn export(&mut self, ctx: &egui::Context, pdf: bool) {
+        match self.exported(ctx, pdf) {
+            Ok((name, b)) => files::save(name, if pdf { "pdf" } else { "docx" }, b, self.picked_tx.clone(), ctx.clone()),
+            Err(e) => self.toast(false, e),
+        }
+    }
+
+    pub fn copy_file(&mut self, ctx: &egui::Context, pdf: bool) {
+        let copied = self.exported(ctx, pdf).and_then(|(name, b)| soroi_desktop_files::copy_bytes("soroi-docs", &name, &b).map(|()| name));
+        match copied {
+            Ok(name) => self.toast(true, format!("Copied {name}. Paste it in a folder, mail or chat.")),
+            Err(e) => self.toast(false, e),
+        }
+    }
+
+    /// Saves the document as a Word file in Downloads and shows it in the file manager.
+    pub fn show_file(&mut self, ctx: &egui::Context) {
+        let saved = self.exported(ctx, false).and_then(|(name, b)| soroi_desktop_files::save_in(&soroi_desktop_files::downloads(), &name, &b));
+        match saved.and_then(|p| soroi_desktop_files::reveal(&p).map(|()| p)) {
+            Ok(p) => self.toast(true, format!("Saved {}.", p.display())),
             Err(e) => self.toast(false, e),
         }
     }

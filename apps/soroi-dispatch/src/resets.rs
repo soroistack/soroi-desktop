@@ -160,9 +160,17 @@ pub fn terminal(line: &str) -> Result<String, String> {
     run(&argv[0], &argv[1..]).map(|()| term.name().to_string())
 }
 
+/// Runs `line` in `folder` with no terminal, for an app that has its own window.
+pub fn window(line: &str, folder: &Path) -> Result<(), String> {
+    spawn(std::process::Command::new("sh").args(["-c", line]).current_dir(folder))
+}
+
 fn run(program: &str, args: &[String]) -> Result<(), String> {
-    std::process::Command::new(program)
-        .args(args)
+    spawn(std::process::Command::new(program).args(args))
+}
+
+fn spawn(command: &mut std::process::Command) -> Result<(), String> {
+    command
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())

@@ -1,0 +1,750 @@
+{
+ "name": "Kohvik API",
+ "about": "Menu, orders and payments of a small café.",
+ "servers": [
+  {
+   "name": "Local",
+   "url": "http://127.0.0.1:PORT"
+  },
+  {
+   "name": "Live",
+   "url": "https://api.kohvik.example",
+   "live": true
+  }
+ ],
+ "headers": {
+  "Authorization": "Bearer {{token}}"
+ },
+ "values": [
+  {
+   "name": "token",
+   "about": "Log in fills it",
+   "secret": true
+  },
+  {
+   "name": "orderId",
+   "about": "The order made last"
+  }
+ ],
+ "endpoints": [
+  {
+   "method": "POST",
+   "path": "/login",
+   "name": "Log in",
+   "group": "Account",
+   "about": "Gives a token for all the other calls. It works for 30 days.",
+   "source": "src/routes/account.ts:12",
+   "body": {
+    "type": "json",
+    "fields": [
+     {
+      "name": "email",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "password",
+      "type": "string",
+      "required": true,
+      "about": "8 characters or more"
+     }
+    ],
+    "example": {
+     "email": "mari@kohvik.example",
+     "password": "flat-white"
+    }
+   },
+   "responses": [
+    {
+     "status": 200,
+     "about": "The token and the person",
+     "example": {
+      "token": "kv_8f2c1a",
+      "user": {
+       "id": 1,
+       "name": "Mari",
+       "email": "mari@kohvik.example"
+      }
+     }
+    },
+    {
+     "status": 401,
+     "about": "Wrong e-mail or password"
+    },
+    {
+     "status": 422,
+     "about": "A field is missing"
+    }
+   ],
+   "cases": [
+    {
+     "name": "Right password",
+     "expect": 200
+    },
+    {
+     "name": "Wrong password",
+     "body": {
+      "email": "mari@kohvik.example",
+      "password": "americano"
+     },
+     "expect": 401
+    },
+    {
+     "name": "No password",
+     "body": {
+      "email": "mari@kohvik.example"
+     },
+     "expect": 422
+    }
+   ],
+   "save": {
+    "token": "body.token"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/me",
+   "name": "Who am I",
+   "group": "Account",
+   "source": "src/routes/account.ts:48",
+   "auth": true,
+   "responses": [
+    {
+     "status": 200,
+     "example": {
+      "id": 1,
+      "name": "Mari",
+      "email": "mari@kohvik.example"
+     }
+    },
+    {
+     "status": 401,
+     "about": "No token, or an old one"
+    }
+   ],
+   "cases": [
+    {
+     "name": "Signed in",
+     "expect": 200
+    },
+    {
+     "name": "No token",
+     "auth": false,
+     "expect": 401
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/menu",
+   "name": "List the menu",
+   "group": "Menu",
+   "about": "Everything the café sells today, also what is sold out.",
+   "source": "src/routes/menu.ts:9",
+   "params": [
+    {
+     "name": "kind",
+     "in": "query",
+     "type": "string",
+     "about": "Only this kind",
+     "options": [
+      "coffee",
+      "tea",
+      "food"
+     ]
+    },
+    {
+     "name": "available",
+     "in": "query",
+     "type": "boolean",
+     "about": "Leaves out what is sold out",
+     "example": "true"
+    }
+   ],
+   "responses": [
+    {
+     "status": 200,
+     "example": [
+      {
+       "id": 3,
+       "name": "Flat white",
+       "kind": "coffee",
+       "price": 380,
+       "left": 12
+      }
+     ]
+    },
+    {
+     "status": 422,
+     "about": "There is no such kind"
+    }
+   ],
+   "cases": [
+    {
+     "name": "Everything",
+     "expect": 200
+    },
+    {
+     "name": "Only food",
+     "params": {
+      "kind": "food"
+     },
+     "expect": 200
+    },
+    {
+     "name": "Unknown kind",
+     "params": {
+      "kind": "pizza"
+     },
+     "expect": 422
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/menu/{id}",
+   "name": "One product",
+   "group": "Menu",
+   "source": "src/routes/menu.ts:31",
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "integer",
+     "required": true,
+     "example": 3
+    }
+   ],
+   "responses": [
+    {
+     "status": 200,
+     "example": {
+      "id": 3,
+      "name": "Flat white",
+      "kind": "coffee",
+      "price": 380,
+      "left": 12
+     }
+    },
+    {
+     "status": 404,
+     "about": "There is no such product"
+    }
+   ],
+   "cases": [
+    {
+     "name": "Flat white",
+     "expect": 200
+    },
+    {
+     "name": "Not on the menu",
+     "params": {
+      "id": 99
+     },
+     "expect": 404
+    }
+   ]
+  },
+  {
+   "method": "PATCH",
+   "path": "/menu/{id}",
+   "name": "Change the stock",
+   "group": "Menu",
+   "about": "For the staff. Zero shows the product as sold out.",
+   "source": "src/routes/menu.ts:44",
+   "auth": true,
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "integer",
+     "required": true,
+     "example": 5
+    }
+   ],
+   "body": {
+    "type": "json",
+    "fields": [
+     {
+      "name": "left",
+      "type": "integer",
+      "required": true,
+      "about": "0 to 500"
+     }
+    ],
+    "example": {
+     "left": 20
+    }
+   },
+   "responses": [
+    {
+     "status": 200,
+     "example": {
+      "id": 5,
+      "name": "Cinnamon bun",
+      "kind": "food",
+      "price": 290,
+      "left": 20
+     }
+    },
+    {
+     "status": 422,
+     "about": "left is not a number from 0 to 500"
+    }
+   ],
+   "cases": [
+    {
+     "name": "Twenty more",
+     "expect": 200
+    },
+    {
+     "name": "Below zero",
+     "body": {
+      "left": -1
+     },
+     "expect": 422
+    }
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/orders",
+   "name": "Create an order",
+   "group": "Orders",
+   "about": "Takes the stock at once. The order waits 15 minutes for its payment.",
+   "source": "src/routes/orders.ts:42",
+   "auth": true,
+   "body": {
+    "type": "json",
+    "fields": [
+     {
+      "name": "items[].productId",
+      "type": "integer",
+      "required": true
+     },
+     {
+      "name": "items[].count",
+      "type": "integer",
+      "required": true,
+      "about": "1 to 20"
+     },
+     {
+      "name": "table",
+      "type": "integer",
+      "about": "Empty for takeaway"
+     }
+    ],
+    "example": {
+     "items": [
+      {
+       "productId": 3,
+       "count": 2
+      },
+      {
+       "productId": 5,
+       "count": 1
+      }
+     ],
+     "table": 7
+    }
+   },
+   "responses": [
+    {
+     "status": 201,
+     "about": "The new order",
+     "example": {
+      "id": 118,
+      "status": "waiting",
+      "total": 1050,
+      "table": 7
+     }
+    },
+    {
+     "status": 401,
+     "about": "No token"
+    },
+    {
+     "status": 409,
+     "about": "Not enough of a product is left"
+    },
+    {
+     "status": 422,
+     "about": "No items, or an unknown product"
+    }
+   ],
+   "cases": [
+    {
+     "name": "Two coffees and a bun",
+     "expect": 201
+    },
+    {
+     "name": "Empty order",
+     "body": {
+      "items": []
+     },
+     "expect": 422
+    },
+    {
+     "name": "More than is left",
+     "body": {
+      "items": [
+       {
+        "productId": 4,
+        "count": 20
+       }
+      ]
+     },
+     "expect": 409
+    },
+    {
+     "name": "Unknown product",
+     "body": {
+      "items": [
+       {
+        "productId": 99,
+        "count": 1
+       }
+      ]
+     },
+     "expect": 422
+    },
+    {
+     "name": "No token",
+     "auth": false,
+     "expect": 401
+    }
+   ],
+   "save": {
+    "orderId": "body.id"
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/orders",
+   "name": "My orders",
+   "group": "Orders",
+   "source": "src/routes/orders.ts:18",
+   "auth": true,
+   "params": [
+    {
+     "name": "status",
+     "in": "query",
+     "type": "string",
+     "options": [
+      "waiting",
+      "paid",
+      "cancelled"
+     ]
+    },
+    {
+     "name": "limit",
+     "in": "query",
+     "type": "integer",
+     "about": "1 to 100",
+     "example": 20
+    }
+   ],
+   "responses": [
+    {
+     "status": 200,
+     "example": [
+      {
+       "id": 118,
+       "status": "waiting",
+       "total": 1050,
+       "table": 7
+      }
+     ]
+    }
+   ],
+   "cases": [
+    {
+     "name": "All of them",
+     "expect": 200
+    },
+    {
+     "name": "Only paid",
+     "params": {
+      "status": "paid"
+     },
+     "expect": 200
+    }
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/orders/{id}/pay",
+   "name": "Pay an order",
+   "group": "Orders",
+   "about": "Charges the card. The kitchen starts when it goes through.",
+   "source": "src/routes/orders.ts:97",
+   "auth": true,
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "integer",
+     "required": true,
+     "example": "{{orderId}}"
+    }
+   ],
+   "body": {
+    "type": "json",
+    "fields": [
+     {
+      "name": "card",
+      "type": "string",
+      "required": true,
+      "about": "A card token from the payment form"
+     }
+    ],
+    "example": {
+     "card": "tok_visa"
+    }
+   },
+   "responses": [
+    {
+     "status": 200,
+     "about": "Paid",
+     "example": {
+      "id": 118,
+      "status": "paid",
+      "total": 1050,
+      "table": 7
+     }
+    },
+    {
+     "status": 402,
+     "about": "The bank said no"
+    },
+    {
+     "status": 404,
+     "about": "There is no such order"
+    },
+    {
+     "status": 409,
+     "about": "It is paid already"
+    }
+   ],
+   "cases": [
+    {
+     "name": "Good card",
+     "expect": 200
+    },
+    {
+     "name": "Card declined",
+     "body": {
+      "card": "tok_declined"
+     },
+     "expect": 402
+    },
+    {
+     "name": "Somebody else's order",
+     "params": {
+      "id": 1
+     },
+     "expect": 404
+    }
+   ]
+  },
+  {
+   "method": "DELETE",
+   "path": "/orders/{id}",
+   "name": "Cancel an order",
+   "group": "Orders",
+   "about": "Puts the stock back. A paid order cannot be cancelled here.",
+   "source": "src/routes/orders.ts:131",
+   "auth": true,
+   "params": [
+    {
+     "name": "id",
+     "in": "path",
+     "type": "integer",
+     "required": true,
+     "example": "{{orderId}}"
+    }
+   ],
+   "responses": [
+    {
+     "status": 204,
+     "about": "Cancelled"
+    },
+    {
+     "status": 409,
+     "about": "It is paid already"
+    }
+   ],
+   "cases": [
+    {
+     "name": "No such order",
+     "params": {
+      "id": 99999
+     },
+     "expect": 404
+    }
+   ]
+  }
+ ],
+ "flows": [
+  {
+   "id": "buy",
+   "name": "Buy a coffee",
+   "about": "From the menu to a paid order.",
+   "steps": [
+    {
+     "call": "POST /login",
+     "note": "Mari signs in",
+     "expect": 200,
+     "inside": [
+      {
+       "to": "Database",
+       "does": "Finds the person and checks the password"
+      }
+     ]
+    },
+    {
+     "call": "GET /menu",
+     "note": "What is there today?",
+     "params": {
+      "available": "true"
+     },
+     "expect": 200,
+     "inside": [
+      {
+       "to": "Cache",
+       "does": "Reads the menu, kept for a minute"
+      }
+     ]
+    },
+    {
+     "call": "POST /orders",
+     "note": "The basket becomes an order",
+     "expect": 201,
+     "inside": [
+      {
+       "to": "Database",
+       "does": "Locks the stock and adds the order"
+      },
+      {
+       "to": "Queue",
+       "does": "Cancels it in 15 minutes when nobody pays"
+      }
+     ]
+    },
+    {
+     "call": "POST /orders/{id}/pay",
+     "note": "The card is charged",
+     "expect": 200,
+     "inside": [
+      {
+       "to": "Stripe",
+       "does": "Charges the card"
+      },
+      {
+       "to": "Database",
+       "does": "Marks the order paid"
+      },
+      {
+       "to": "Queue",
+       "does": "Prints the ticket in the kitchen"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "declined",
+   "name": "The card is declined",
+   "about": "The order stays open, and the person can try another card.",
+   "steps": [
+    {
+     "call": "POST /login",
+     "note": "Mari signs in",
+     "expect": 200
+    },
+    {
+     "call": "POST /orders",
+     "note": "A new order",
+     "expect": 201,
+     "inside": [
+      {
+       "to": "Database",
+       "does": "Locks the stock and adds the order"
+      }
+     ]
+    },
+    {
+     "call": "POST /orders/{id}/pay",
+     "note": "The bank says no",
+     "body": {
+      "card": "tok_declined"
+     },
+     "expect": 402,
+     "inside": [
+      {
+       "to": "Stripe",
+       "does": "Tries the card"
+      }
+     ]
+    },
+    {
+     "call": "POST /orders/{id}/pay",
+     "note": "Another card works",
+     "expect": 200,
+     "inside": [
+      {
+       "to": "Stripe",
+       "does": "Charges the card"
+      },
+      {
+       "to": "Database",
+       "does": "Marks the order paid"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cancel",
+   "name": "Change of mind",
+   "about": "An order that is not paid gives its stock back.",
+   "steps": [
+    {
+     "call": "POST /login",
+     "note": "Mari signs in",
+     "expect": 200
+    },
+    {
+     "call": "POST /orders",
+     "note": "A new order",
+     "expect": 201,
+     "inside": [
+      {
+       "to": "Database",
+       "does": "Locks the stock and adds the order"
+      }
+     ]
+    },
+    {
+     "call": "DELETE /orders/{id}",
+     "note": "No coffee after all",
+     "expect": 204,
+     "inside": [
+      {
+       "to": "Database",
+       "does": "Puts the stock back"
+      }
+     ]
+    },
+    {
+     "call": "GET /orders",
+     "note": "It shows as cancelled",
+     "params": {
+      "status": "cancelled"
+     },
+     "expect": 200
+    }
+   ]
+  }
+ ]
+}

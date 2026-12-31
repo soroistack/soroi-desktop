@@ -1,0 +1,43 @@
+[package]
+name = "nib"
+version = "0.2.7"
+edition.workspace = true
+description = "A small code editor with Vim keys, made to review the code an AI agent writes. Git, search and language servers are built in"
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["editor", "vim", "review", "lsp", "egui"]
+categories = ["text-editors", "gui"]
+
+[dependencies]
+soroi-desktop-theme.workspace = true
+dirs.workspace = true
+eframe.workspace = true
+libc.workspace = true
+png.workspace = true
+serde_json.workspace = true
+alacritty_terminal = "0.26.0"
+imara-diff = "0.2.0"
+nucleo-matcher = "0.3.1"
+regex = "1.13.2"
+sha2 = "0.11.3"
+tree-sitter = "0.27.3"
+tree-sitter-bash = "0.25.1"
+tree-sitter-c = "0.24.2"
+tree-sitter-css = "0.25.0"
+tree-sitter-diff = "0.1.0"
+tree-sitter-go = "0.25.0"
+tree-sitter-html = "0.23.2"
+tree-sitter-javascript = "0.25.0"
+tree-sitter-json = "0.24.8"
+tree-sitter-lua = "0.5.0"
+tree-sitter-md = "0.5.4"
+tree-sitter-php = "0.26.0"
+tree-sitter-python = "0.25.0"
+tree-sitter-rust = "0.24.2"
+tree-sitter-toml-ng = "0.7.0"
+tree-sitter-typescript = "0.23.2"
+tree-sitter-yaml = "0.7.2"
+unicode-segmentation = "1.14.0"
+unicode-width = "0.2.3"
+pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }

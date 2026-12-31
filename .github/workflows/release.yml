@@ -80,8 +80,10 @@ jobs:
       - run: cargo test -p "$APP" -p soroi-desktop-theme --locked
       - name: Build and package
         run: |
+          # Rove links Chromium. The tests above run without it.
+          if [ -x "apps/$APP/scripts/fetch-cef.sh" ]; then "apps/$APP/scripts/fetch-cef.sh" /usr/lib/rove; fi
           scripts/package-release.sh "$APP" x86_64-unknown-linux-gnu
-          scripts/package-deb.sh "$APP" x86_64-unknown-linux-gnu
+          if [ -f "apps/$APP/packaging/deb/control" ]; then scripts/package-deb.sh "$APP" x86_64-unknown-linux-gnu; fi
       - uses: actions/upload-artifact@v7
         with:
           name: linux

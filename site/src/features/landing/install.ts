@@ -1,5 +1,5 @@
 import type { AurHelper } from "./aur-helper";
-import { type DesktopApp, APPS, appDir, appHasBrew, appHasDeb, appVersion } from "./apps";
+import { type DesktopApp, APPS, appDir, appHasBrew, appHasDeb, appVersion, runsOnMac } from "./apps";
 import { APT_REPO, REPO, SITE } from "./links";
 
 export type InstallMethod = { id: string; label: string; note: string; command: string | null };
@@ -7,8 +7,11 @@ export type InstallMethod = { id: string; label: string; note: string; command: 
 const PER_LINE = 2;
 
 // install.sh cannot install these to ~/.local: they need files that only root can write, or the
-// package manager. Its --deb mode installs them as packages.
-const ROOT_OR_ARCH = ["latch", "standby", "upkeep"];
+// package manager. Its --deb mode installs them as packages. Rove and Twofold are packaged for Arch only.
+const ROOT_OR_ARCH = ["latch", "rove", "standby", "twofold", "upkeep"];
+
+// soroi-setup does not know the apps that are for Arch only.
+const inSetup = (app: DesktopApp) => appVersion(app) !== undefined && app.id !== "rove" && app.id !== "twofold";
 
 // Long package lists span lines with a trailing backslash.
 function wrap(start: string, words: string[]) {
@@ -39,11 +42,12 @@ export function installMethods(picked: ReadonlySet<string>, helper: AurHelper): 
   const packaged = apps.filter((app) => appVersion(app));
   const unpackaged = apps.filter((app) => !appVersion(app));
   const mac = apps.filter(appHasBrew);
-  const noBrew = apps.filter((app) => !appHasBrew(app));
+  const noBrew = apps.filter((app) => !appHasBrew(app) && runsOnMac(app));
+  const setup = apps.filter(inSetup);
   const fromSource = unpackaged.length > 0 ? ` ${names(unpackaged)} has no package yet, so it installs from source.` : "";
   const portable = packaged.filter((app) => !ROOT_OR_ARCH.includes(app.id));
   const left = apps.filter((app) => !portable.includes(app));
-  const everyPackage = packaged.length === APPS.filter((app) => appVersion(app)).length;
+  const everyPackage = setup.length === APPS.filter(inSetup).length;
   const debs = packaged.filter(appHasDeb);
   const noDeb = packaged.filter((app) => !appHasDeb(app));
   const hyprland = debs.filter((app) => app.systems.includes("Hyprland"));
@@ -71,8 +75,8 @@ export function installMethods(picked: ReadonlySet<string>, helper: AurHelper): 
       label: "Setup",
       note: `Installs your picks, adds their autostart and shortcuts to your desktop, and sets one theme. It shows the plan and asks first.${fromSource}`,
       command:
-        packaged.length > 0
-          ? `${helper} -S soroi-setup-bin\nsoroi-setup ${everyPackage ? "--all" : `--apps ${packaged.map((app) => app.id).join(",")}`}`
+        setup.length > 0
+          ? `${helper} -S soroi-setup-bin\nsoroi-setup ${everyPackage ? "--all" : `--apps ${setup.map((app) => app.id).join(",")}`}`
           : null,
     },
     {

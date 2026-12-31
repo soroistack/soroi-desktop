@@ -19,21 +19,23 @@ pub enum Cat {
     Sheets,
     Docs,
     Markdown,
+    Code,
 }
 
 impl Cat {
-    pub const ALL: [Cat; 12] = [
+    pub const ALL: [Cat; 13] = [
         Cat::Browser,
         Cat::Files,
         Cat::Terminal,
         Cat::Text,
+        Cat::Code,
+        Cat::Markdown,
         Cat::Images,
         Cat::Video,
         Cat::Music,
         Cat::Pdf,
         Cat::Sheets,
         Cat::Docs,
-        Cat::Markdown,
         Cat::Mail,
     ];
 
@@ -51,6 +53,7 @@ impl Cat {
             Cat::Sheets => "Spreadsheets",
             Cat::Docs => "Documents",
             Cat::Markdown => "Markdown",
+            Cat::Code => "Code",
         }
     }
 
@@ -68,6 +71,7 @@ impl Cat {
             Cat::Sheets => "XLSX, ODS, CSV, TSV",
             Cat::Docs => "Word files (.docx)",
             Cat::Markdown => "Markdown files (.md)",
+            Cat::Code => "JSON, YAML, TOML, XML and source code",
         }
     }
 
@@ -92,6 +96,35 @@ impl Cat {
             ],
             Cat::Docs => &["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
             Cat::Markdown => &["text/markdown"],
+            Cat::Code => &[
+                "application/json",
+                "application/yaml",
+                "application/toml",
+                "application/xml",
+                "application/sql",
+                "text/javascript",
+                "text/vnd.trolltech.linguist",
+                "application/x-tiled-tsx",
+                "text/css",
+                "text/x-scss",
+                "text/x-sass",
+                "application/x-php",
+                "text/rust",
+                "text/x-go",
+                "text/x-python",
+                "application/x-ruby",
+                "text/x-lua",
+                "text/x-shellscript",
+                "text/x-csrc",
+                "text/x-chdr",
+                "text/x-c++src",
+                "text/x-c++hdr",
+                "text/x-csharp",
+                "text/x-java",
+                "text/x-patch",
+                "text/x-makefile",
+                "text/x-dockerfile",
+            ],
         }
     }
 }
@@ -245,6 +278,8 @@ mod tests {
         let sheets = parse("soroi-sheets.desktop", include_str!("../../../soroi-sheets/assets/soroi-sheets.desktop")).unwrap();
         let docs = parse("soroi-docs.desktop", include_str!("../../../soroi-docs/assets/soroi-docs.desktop")).unwrap();
         assert!(fits(&sheets, Cat::Sheets) && !fits(&sheets, Cat::Docs));
+        let nib = parse("nib.desktop", include_str!("../../../nib/assets/nib.desktop")).unwrap();
+        assert!(fits(&nib, Cat::Text) && fits(&nib, Cat::Markdown) && Cat::Code.mimes().iter().all(|m| nib.mimes.iter().any(|x| x == m)));
         assert!(fits(&docs, Cat::Docs) && fits(&docs, Cat::Markdown) && !fits(&docs, Cat::Sheets));
 
         let dir = std::env::temp_dir().join(format!("tailor-apps-{}", std::process::id()));
