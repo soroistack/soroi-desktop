@@ -4068,7 +4068,7 @@
       "changes": [
         {
           "kind": "new",
-          "text": "Edit checklists in soroi-notes"
+          "text": "Checklists: write - [ ] for an open item and - [x] for a done one"
         }
       ]
     },
@@ -4078,7 +4078,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
