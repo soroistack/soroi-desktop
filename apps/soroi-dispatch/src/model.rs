@@ -728,20 +728,20 @@ pub fn opens_window(command: &str) -> bool {
 }
 
 pub struct Look {
-    pub name: &'static str,
+    pub name: String,
     pub detail: String,
-    pub line: String,
-    pub worktree: Option<PathBuf>,
+    pub open: Open,
 }
 
-pub fn looks(previews: &[String], diffs: Vec<(PathBuf, String)>) -> Vec<Look> {
+pub enum Open {
+    Preview(String),
+    Window(String, PathBuf),
+    Terminal(String),
+}
+
+pub fn looks(previews: &[String], worktrees: Vec<Look>) -> Vec<Look> {
     let (mut looks, rest): (Vec<Look>, Vec<Look>) = previews.iter().map(|p| look(p)).partition(|l| l.name == "Twofold");
-    looks.extend(diffs.into_iter().map(|(dir, base)| Look {
-        name: "Nib diff",
-        detail: format::folder_name(&dir),
-        line: format!("nib --review {base}"),
-        worktree: Some(dir),
-    }));
+    looks.extend(worktrees);
     looks.extend(rest);
     looks
 }
@@ -759,7 +759,7 @@ fn look(preview: &str) -> Look {
     } else {
         ("File", short())
     };
-    Look { name, detail, line: preview.to_string(), worktree: None }
+    Look { name: name.to_string(), detail, open: Open::Preview(preview.to_string()) }
 }
 
 pub fn is_image(path: &str) -> bool {
@@ -883,10 +883,10 @@ mod tests {
         assert!(is_command("/bin/sh --demo") && !is_command("/etc/passwd") && !is_command("/tmp"));
         let shown = looks(
             &["https://a.dev/p".into(), "twofold ~/reviews/fix-cart.json".into()],
-            vec![("/code/shop/fix-cart".into(), "abc".into())],
+            vec![Look { name: "Nib diff".into(), detail: "fix-cart".into(), open: Open::Terminal(String::new()) }],
         );
         assert_eq!(
-            shown.iter().map(|l| (l.name, l.detail.as_str())).collect::<Vec<_>>(),
+            shown.iter().map(|l| (l.name.as_str(), l.detail.as_str())).collect::<Vec<_>>(),
             [("Twofold", "fix-cart"), ("Nib diff", "fix-cart"), ("Page", "a.dev/p")]
         );
         let text = "Fixed.\n**Ticket:** `KAA-50` Dispatch\nresult: done";

@@ -236,7 +236,7 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
     let y = r.center().y + 3.0;
     let ask = app.selected.and_then(|id| app.task(id)).is_some_and(|t| t.ask.is_some());
     let preview = app.selected.and_then(|id| app.task(id)).is_some_and(|t| {
-        !t.previews.is_empty() || (app.has_nib && !t.worktrees.is_empty())
+        !t.previews.is_empty() || (app.editor.is_some() && !t.worktrees.is_empty())
     });
     let held = app.selected.and_then(|id| app.task(id)).is_some_and(|t| !t.job.is_empty());
     let done = app.selected.and_then(|id| app.task(id)).is_none_or(|t| t.column == Column::Done);

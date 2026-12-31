@@ -3,11 +3,12 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Event, Key as K, Margin, Modifiers, Ui};
+use soroi_desktop_terminal::CodeEditor;
 
 use crate::accounts::{self, Account};
 use crate::claude::{self, Answer, Run, Spec};
 use crate::cleanup;
-use crate::model::{Column, Kind, Look, Need, Outcome, Task};
+use crate::model::{Column, Kind, Look, Need, Open, Outcome, Task};
 use crate::settings::{CLEANUP_DAYS, EFFORTS, MODELS, MODES, Settings};
 use crate::store::{self, Board, Usage};
 use crate::theme::{self, Choice, Palette, Theme};
@@ -189,6 +190,28 @@ pub struct AgentsForm {
     pub row: usize,
 }
 
+pub enum Editor {
+    Nib,
+    Default(CodeEditor),
+}
+
+impl Editor {
+    fn look(&self, worktree: std::path::PathBuf) -> Option<Look> {
+        let base = crate::sweep::diff_base(&worktree)?;
+        let detail = format::folder_name(&worktree);
+        Some(match self {
+            Editor::Nib => {
+                Look { name: "Nib diff".into(), detail, open: Open::Window(format!("nib --review {base}"), worktree) }
+            }
+            Editor::Default(app) => {
+                let line = app.command(&crate::resets::quote(&worktree.to_string_lossy()));
+                let open = if app.terminal { Open::Terminal(line) } else { Open::Window(line, worktree) };
+                Look { name: app.name.clone(), detail, open }
+            }
+        })
+    }
+}
+
 pub struct LooksForm {
     pub task: u64,
     pub looks: Vec<Look>,
@@ -263,7 +286,7 @@ pub struct App {
     pub stats: StatsView,
     pub agents_form: Option<AgentsForm>,
     pub looks_form: Option<LooksForm>,
-    pub has_nib: bool,
+    pub editor: Option<Editor>,
     /// The Claude Code process that lists the MCP servers. It stays after the view closes only
     /// while a sign-in waits for the browser.
     pub mcp: Option<crate::mcp::Manager>,
@@ -479,7 +502,11 @@ impl App {
             stats: StatsView::default(),
             agents_form: None,
             looks_form: None,
-            has_nib: soroi_desktop_terminal::installed("nib"),
+            editor: if soroi_desktop_terminal::installed("nib") {
+                Some(Editor::Nib)
+            } else {
+                soroi_desktop_terminal::default_code_editor().map(Editor::Default)
+            },
             mcp: None,
             drafts: HashMap::new(),
             focus_reply: false,
@@ -609,9 +636,8 @@ impl App {
 
     pub fn open_preview(&mut self, id: u64) {
         let Some(t) = self.task(id) else { return };
-        let worktrees = t.worktrees.iter().rev().filter(|_| self.has_nib).map(std::path::PathBuf::from);
-        let diffs = worktrees.filter_map(|w| crate::sweep::diff_base(&w).map(|base| (w, base))).collect();
-        let looks = crate::model::looks(&t.previews, diffs);
+        let worktrees = t.worktrees.iter().rev().filter_map(|w| self.editor.as_ref()?.look(w.into())).collect();
+        let looks = crate::model::looks(&t.previews, worktrees);
         match looks.as_slice() {
             [] => self.say("Nothing to look at in this task yet"),
             [only] => self.open_look(id, only),
@@ -620,12 +646,16 @@ impl App {
     }
 
     fn open_look(&mut self, id: u64, look: &Look) {
-        let Some(dir) = &look.worktree else {
-            let shots = self.task(id).map(|t| t.previews.clone()).unwrap_or_default();
-            return self.open_shot(id, &look.line, &shots);
+        let opened = match &look.open {
+            Open::Preview(p) => {
+                let shots = self.task(id).map(|t| t.previews.clone()).unwrap_or_default();
+                return self.open_shot(id, p, &shots);
+            }
+            Open::Window(line, folder) => crate::resets::window(line, folder),
+            Open::Terminal(line) => crate::resets::terminal(line).map(|_| ()),
         };
-        match crate::resets::window(&look.line, dir) {
-            Ok(()) => self.say(&format!("Opening the diff of {} in Nib", look.detail)),
+        match opened {
+            Ok(()) => self.say(&format!("Opening {}: {}", look.name, look.detail)),
             Err(e) => self.say(&e),
         }
     }

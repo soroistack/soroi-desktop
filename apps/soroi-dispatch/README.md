@@ -37,8 +37,9 @@ and says in one line what it needs from you. Keyboard only.
 - **Previews**: Claude ends visible work with a `preview:` link or screenshot. The card shows a
   preview tag, the task view shows the picture or link, and `p` (`Ctrl+P` in the task view)
   opens it. A command runs in a terminal, or directly when it starts an installed window app.
-  With Nib installed, each worktree of the chat with changes adds its diff against the default branch.
-  With more than one thing to open you pick from a list: a Twofold review first, then the diffs, then
+  Each worktree of the chat with changes is there too: as a diff against the default branch in Nib, or
+  without Nib as a folder in your default code editor (Linux).
+  With more than one thing to open you pick from a list: a Twofold review first, then the worktrees, then
   the rest. A number or `Enter` opens one.
 - **Inbox**: other programs add cards by putting a task JSON file (the same form as in
   `tasks.json`, without `id`) in `~/.local/share/soroi-dispatch/inbox/`. With a `session` and an
