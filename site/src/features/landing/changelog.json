@@ -6,7 +6,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -143,7 +143,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -289,7 +289,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -351,7 +351,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -642,7 +642,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -878,7 +878,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -990,7 +990,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -1087,7 +1087,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -1288,7 +1288,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -1378,7 +1378,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -1525,7 +1525,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -1659,7 +1659,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -1791,7 +1791,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -1912,7 +1912,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -1969,7 +1969,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -2199,7 +2199,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -2562,7 +2562,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -2761,7 +2761,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -3885,7 +3885,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -4227,7 +4227,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -4304,7 +4304,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -4375,7 +4375,7 @@
       "changes": [
         {
           "kind": "new",
-          "text": "Add posts, which fills in replies from your brands and sends them on Enter"
+          "text": "The first version: Claude fills in replies from your brands, and Enter posts them"
         }
       ]
     }
@@ -4387,7 +4387,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -4515,14 +4515,19 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
     {
       "version": "0.8.0",
       "date": "2026-12-31",
-      "changes": []
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Start the Latch password window with your session"
+        }
+      ]
     },
     {
       "version": "0.7.0",
@@ -4638,7 +4643,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -4782,7 +4787,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -4874,15 +4879,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
-        },
-        {
-          "kind": "fix",
-          "text": "Standby says when no password window is running"
-        },
-        {
-          "kind": "new",
-          "text": "Standby sets the CPU power limit and zram swap settings"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -5110,7 +5107,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -5403,7 +5400,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -5595,7 +5592,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -5936,7 +5933,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
@@ -6062,7 +6059,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi monitor address"
+          "text": "Send crash reports to the new Soroi Monitor address"
         }
       ]
     },
