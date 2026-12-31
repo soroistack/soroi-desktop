@@ -11,7 +11,7 @@ use soroi_desktop_theme::{Palette, window};
 
 use crate::access::{self, Access};
 use crate::pages::{self, Instead};
-use crate::settings::{self, Dirs};
+use crate::settings::{self, Dirs, Run};
 use crate::{apps, demo, extension, links, lists, names, plain, search, tabs, theme, tools, trim};
 
 const NEW_TAB: &str = "chrome://newtab/";
@@ -21,7 +21,7 @@ const LISTS_TIME: Duration = Duration::from_secs(10);
 
 pub struct Start {
     pub dirs: Dirs,
-    pub demo: bool,
+    pub run: Run,
     pub url: Option<String>,
 }
 
@@ -61,8 +61,9 @@ pub fn run(start: Start) -> Result<(), String> {
     api_hash(sys::CEF_API_VERSION_LAST, 0);
     let lists_ready = lists::are_ready(&start.dirs.lists) || get_first_lists(&start.dirs.lists);
     let palette = soroi_desktop_theme::detect_system();
-    let (token, signal) = extension::write(&start.dirs.extension, &start.dirs.lists, palette)
-        .map_err(|e| format!("cannot start: {e}"))?;
+    let (token, signal) =
+        extension::write(&start.dirs.extension, &start.dirs.lists, palette, matches!(start.run, Run::Space(_)))
+            .map_err(|e| format!("cannot start: {e}"))?;
     // Chromium takes the icon and the name of its windows from here.
     unsafe { std::env::set_var("CHROME_DESKTOP", "rove.desktop") };
     // Chromium hides "Translate" when it has no key for the services of Google. The translation itself needs none.
@@ -146,7 +147,7 @@ wrap_app! {
                 Some(&"optimization-guide-service-get-models-url".into()),
                 Some(&"https://localhost:1/".into()),
             );
-            if app().start.demo {
+            if app().start.run == Run::Demo {
                 // The demo must not ask for the passwords of the desktop.
                 line.append_switch_with_value(Some(&"password-store".into()), Some(&"basic".into()));
             }
@@ -168,7 +169,7 @@ wrap_browser_process_handler! {
                 set_first_choices();
             }
             trim::apply();
-            theme::apply(app().palette);
+            theme::apply(app().palette, space().is_some());
             // On tiling desktops this takes away the window buttons, because these desktops draw no title bar.
             if !window::own_bar(&window::load()) {
                 set_preference("browser.custom_chrome_frame", &json!(false));
@@ -179,7 +180,7 @@ wrap_browser_process_handler! {
             links::load(&dirs.links);
             // For the test, which cannot press the buttons in the settings.
             if let Ok(key) = std::env::var("ROVE_DEMO_KEY")
-                && app().start.demo
+                && app().start.run == Run::Demo
             {
                 apps::add("Test", key);
             }
@@ -276,12 +277,19 @@ pub fn signal() -> &'static str {
 
 /// What the demo shows as blocked on the last days.
 pub fn sample() -> Option<Vec<u32>> {
-    app().start.demo.then(|| demo::BLOCKED.to_vec())
+    (app().start.run == Run::Demo).then(|| demo::BLOCKED.to_vec())
 }
 
 /// In milliseconds, like the clock of the extension.
 pub fn started() -> u64 {
     app().started.duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
+}
+
+pub fn space() -> Option<&'static str> {
+    match &app().start.run {
+        Run::Space(name) => Some(name),
+        _ => None,
+    }
 }
 
 pub fn palette() -> Option<Palette> {
@@ -294,8 +302,12 @@ pub fn lists_ready() -> bool {
 
 /// What an AI app has to start. Its key comes after it.
 pub fn mcp_command() -> Vec<String> {
-    let demo = app().start.demo.then_some("--demo");
-    [&*app().program.to_string_lossy(), "mcp"].into_iter().chain(demo).map(Into::into).collect()
+    let which = match &app().start.run {
+        Run::Main => None,
+        Run::Space(name) => Some(format!("--space={name}")),
+        Run::Demo => Some("--demo".into()),
+    };
+    [&*app().program.to_string_lossy(), "mcp"].into_iter().map(Into::into).chain(which).collect()
 }
 
 pub fn connect_app(name: &str) {
@@ -319,7 +331,7 @@ fn update_ai_access() {
     }
     ACCESS.take();
     let access = if on {
-        let access = access::socket_path(app().start.demo).and_then(Access::start);
+        let access = access::socket_path(&app().start.run).and_then(Access::start);
         access.inspect_err(|e| eprintln!("rove: AI access did not start: {e}")).ok()
     } else {
         None
@@ -396,7 +408,7 @@ pub fn open_pages() {
     if let Some(palette) = app().palette {
         theme::tint_menus(palette);
     }
-    let mut urls = if start.demo { demo::start() } else { start.url.iter().cloned().collect() };
+    let mut urls = if start.run == Run::Demo { demo::start() } else { start.url.iter().cloned().collect() };
     if WINDOW_IS_OPEN.get() {
         for (at, url) in urls.iter().enumerate() {
             open_tab(url, at > 0);

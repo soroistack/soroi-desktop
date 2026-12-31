@@ -3,7 +3,18 @@ use std::io::{Read, Result, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
-/// Where this run keeps its files. The demo has its own data and socket, and shares only the block lists.
+#[derive(Clone, PartialEq)]
+pub enum Run {
+    Main,
+    Space(String),
+    Demo,
+}
+
+pub fn is_space(name: &str) -> bool {
+    (1..=40).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// Where this run keeps its files. The demo shares only the block lists.
 #[derive(Clone)]
 pub struct Dirs {
     /// The profile of Chromium: cookies, logins, extensions, history.
@@ -17,16 +28,17 @@ pub struct Dirs {
 }
 
 impl Dirs {
-    pub fn new(demo: bool) -> Dirs {
+    pub fn new(run: &Run) -> Dirs {
         let home = PathBuf::from(".");
-        let (data, config) = if demo {
-            let dir = std::env::temp_dir().join(format!("rove-demo-{}", std::process::id()));
-            (dir.clone(), dir)
-        } else {
-            (
-                dirs::data_dir().unwrap_or(home.clone()).join("rove"),
-                dirs::config_dir().unwrap_or(home.clone()).join("rove"),
-            )
+        let data = dirs::data_dir().unwrap_or(home.clone()).join("rove");
+        let config = dirs::config_dir().unwrap_or(home.clone()).join("rove");
+        let (data, config) = match run {
+            Run::Main => (data, config),
+            Run::Space(name) => (data.join("spaces").join(name), config),
+            Run::Demo => {
+                let dir = std::env::temp_dir().join(format!("rove-demo-{}", std::process::id()));
+                (dir.clone(), dir)
+            }
         };
         let lists = dirs::cache_dir().unwrap_or(home).join("rove");
         let extension = data.join("extension");

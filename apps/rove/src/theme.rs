@@ -8,6 +8,7 @@ use crate::browser;
 
 /// Without a theme, the window gets shades of this color, light or dark like the desktop.
 const COLOR: u32 = 0xff7d6699;
+const SPACE_COLOR: u32 = 0xff3c7a85;
 
 /// The names of the colors in style.css.
 fn colors(theme: &Theme) -> [(&'static str, [u8; 3]); 8] {
@@ -31,18 +32,19 @@ pub fn css(palette: Palette) -> String {
 }
 
 /// Chromium takes a theme only as an extension of its own.
-pub fn manifest(palette: Palette) -> String {
+pub fn manifest(palette: Palette, space: bool) -> String {
     let theme = palette.theme();
-    let [base, surface, overlay, _, subtle, text, ..] = colors(&theme).map(|(_, color)| color);
+    let [base, surface, overlay, _, subtle, text, _, foam] = colors(&theme).map(|(_, color)| color);
+    let frame = if space { mix(overlay, foam) } else { overlay };
     json!({
         "manifest_version": 3,
         "name": palette.label(),
         "version": "1",
         "theme": { "colors": {
-            "frame": overlay,
-            "frame_inactive": surface,
-            "background_tab": overlay,
-            "background_tab_inactive": surface,
+            "frame": frame,
+            "frame_inactive": if space { frame } else { surface },
+            "background_tab": frame,
+            "background_tab_inactive": if space { frame } else { surface },
             "tab_background_text": subtle,
             "tab_background_text_inactive": subtle,
             "tab_text": text,
@@ -58,15 +60,19 @@ pub fn manifest(palette: Palette) -> String {
     .to_string()
 }
 
+fn mix(a: [u8; 3], b: [u8; 3]) -> [u8; 3] {
+    std::array::from_fn(|i| ((u16::from(a[i]) * 2 + u16::from(b[i])) / 3) as u8)
+}
+
 /// Tells Chromium if it is light or dark. Chromium tells the websites.
-pub fn apply(palette: Option<Palette>) {
+pub fn apply(palette: Option<Palette>, space: bool) {
     let Some(context) = request_context_get_global_context() else { return };
     match palette {
         Some(palette) if palette.theme().dark => context.set_chrome_color_scheme(ColorVariant::DARK, 0),
         Some(_) => context.set_chrome_color_scheme(ColorVariant::LIGHT, 0),
         None => {
             context.set_chrome_color_scheme(ColorVariant::SYSTEM, 0);
-            context.set_chrome_color_scheme(ColorVariant::NEUTRAL, COLOR);
+            context.set_chrome_color_scheme(ColorVariant::NEUTRAL, if space { SPACE_COLOR } else { COLOR });
         }
     }
 }

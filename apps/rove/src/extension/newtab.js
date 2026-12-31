@@ -26,7 +26,10 @@ for (const { url, title } of sites.slice(0, 8)) {
 }
 
 const isNewTab = (url) => url === "chrome://newtab/" || url === chrome.runtime.getURL("newtab.html");
-const { started } = await ask("state");
+const { started, space } = await ask("state");
+const label = document.getElementById("space");
+label.hidden = !space;
+label.textContent = `Logins of ${space}`;
 
 // The tabs of the last time. Chromium keeps a window with one tab as a tab. The time is in seconds, and 0 after a crash.
 async function lastTabs() {

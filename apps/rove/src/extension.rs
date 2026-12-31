@@ -42,7 +42,7 @@ const FILES: [(&str, &[u8]); 25] = [
 ];
 
 /// Writes the extension to the disk, where Chromium loads it from, and gives its token and its signal.
-pub fn write(dir: &Path, lists_dir: &Path, palette: Option<Palette>) -> Result<(String, String)> {
+pub fn write(dir: &Path, lists_dir: &Path, palette: Option<Palette>, space: bool) -> Result<(String, String)> {
     let token = secret(&dir.with_file_name("token"))?;
     // Websites could listen to the events of the scripts, and see Rove and its AI apps, if they knew the names.
     let signal = secret(&dir.with_file_name("signal"))?;
@@ -61,7 +61,7 @@ pub fn write(dir: &Path, lists_dir: &Path, palette: Option<Palette>) -> Result<(
     if let Some(palette) = palette {
         let dir = theme_dir(dir);
         fs::create_dir_all(&dir)?;
-        put(&dir.join("manifest.json"), theme::manifest(palette).as_bytes())?;
+        put(&dir.join("manifest.json"), theme::manifest(palette, space).as_bytes())?;
     }
     copy_lists(dir, lists_dir)?;
     Ok((token, signal))

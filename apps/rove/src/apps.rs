@@ -25,27 +25,35 @@ struct Apps {
 static APPS: Mutex<Apps> = Mutex::new(Apps { path: PathBuf::new(), all: Vec::new() });
 
 fn apps() -> MutexGuard<'static, Apps> {
-    APPS.lock().unwrap_or_else(|e| e.into_inner())
+    let mut apps = APPS.lock().unwrap_or_else(|e| e.into_inner());
+    apps.all = read(&apps.path);
+    apps
 }
 
 impl Apps {
     fn save(&self) {
         let all: Vec<Value> =
             self.all.iter().map(|a| json!({ "key": a.key, "name": a.name, "connected": a.connected })).collect();
-        if let Err(e) = settings::save_secret(&self.path, &json!(all).to_string()) {
+        let draft = self.path.with_extension(std::process::id().to_string());
+        let saved = settings::save_secret(&draft, &json!(all).to_string());
+        if let Err(e) = saved.and_then(|()| std::fs::rename(&draft, &self.path)) {
             eprintln!("rove: cannot save {}: {e}", self.path.display());
         }
     }
 }
 
 pub fn load(path: &Path) {
+    apps().path = path.to_path_buf();
+}
+
+fn read(path: &Path) -> Vec<App> {
     let text = std::fs::read_to_string(path).unwrap_or_default();
     let all: Vec<Value> = serde_json::from_str(&text).unwrap_or_default();
-    let read = |app: &Value| {
+    let app = |app: &Value| {
         let key = app["key"].as_str().filter(|key| !key.is_empty())?.to_string();
         Some(App { key, name: clean(app["name"].as_str()?), connected: app["connected"] == true })
     };
-    *apps() = Apps { path: path.to_path_buf(), all: all.iter().filter_map(read).collect() };
+    all.iter().filter_map(app).collect()
 }
 
 pub fn list() -> Vec<App> {
