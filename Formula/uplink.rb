@@ -3,24 +3,24 @@
 class Uplink < Formula
   desc "Network manager for Wi-Fi, wired and VPN connections"
   homepage "https://desktop.soroi.dev/uplink"
-  version "0.8.1"
+  version "0.8.2"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/uplink-v0.8.1/uplink-v0.8.1-aarch64-apple-darwin.tar.gz"
-      sha256 "072aab848fca0b4fcd51524aa6a55c034aaa97da3949d5b42c472632f1ebfe64"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/uplink-v0.8.2/uplink-v0.8.2-aarch64-apple-darwin.tar.gz"
+      sha256 "7d3d7d21f70966327b3b1bb5af3290ac207acd1935aada19cce8adba7a379d73"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/uplink-v0.8.1/uplink-v0.8.1-x86_64-apple-darwin.tar.gz"
-      sha256 "a52686679879efc89f1f4638dcba693ea097379b2bac1b8f6b6b8c412002d772"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/uplink-v0.8.2/uplink-v0.8.2-x86_64-apple-darwin.tar.gz"
+      sha256 "94d747d606bda0df4fee6d4b0f97ed63f6e4fcc2ba0b6af6c514355eb3f62226"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/uplink-v0.8.1/uplink-v0.8.1-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "918da8975d780d6e294c227039517911ec68d2ba7cffba20aa241980901f2047"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/uplink-v0.8.2/uplink-v0.8.2-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "beb42c1c6f49f2a9e6e5f8832d0125d0ed31e1220593266350071a164432d231"
     end
   end
 
