@@ -2546,6 +2546,20 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.42.0",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Open Dispatch worktrees in the default code editor without Nib"
+        },
+        {
+          "kind": "new",
+          "text": "Choose which preview or Nib diff to open in Dispatch"
+        }
+      ]
+    },
+    {
       "version": "0.41.0",
       "date": "2026-12-31",
       "changes": [
