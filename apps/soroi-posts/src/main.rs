@@ -58,7 +58,7 @@ fn bad_usage(e: impl std::fmt::Display) -> ! {
     std::process::exit(2);
 }
 
-const ERRORS_DSN: &str = "";
+const ERRORS_DSN: &str = "https://278712268b0dc4101a91937e8eeef2ea@monitor.soroi.dev/desktop-posts";
 
 fn main() {
     let crash_reports = settings::Settings::load().crash_reports;
