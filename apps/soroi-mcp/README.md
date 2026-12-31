@@ -39,6 +39,9 @@ Other apps: add a stdio server with the command `soroi-mcp`.
 
 The video tools need `ffmpeg`.
 
+After a crash, the next start sends a report to the Soroi team. `crash_reports = false` in
+`~/.config/soroi-mcp/settings` turns that off.
+
 ## A new app
 
 Add its tools to `TOOLS` in `src/tools.rs` and a branch to `call`. A tool that needs a flag the

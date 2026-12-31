@@ -5,7 +5,7 @@ use eframe::egui::{Align2, Color32, CursorIcon, Id, Mesh, Painter, Pos2, Rect, S
 use super::color_of;
 use crate::app::App;
 use crate::graph::{End, EndKind, Ev, EvKind, FADE, Graph, Lane, ROW};
-use crate::model::{Column, Need};
+use crate::model::{Column, Need, by_tool};
 use crate::theme::parts;
 use crate::theme::{Theme, W};
 
@@ -198,8 +198,8 @@ impl Draw<'_> {
                 p.circle_stroke(c, (3.0 + 10.0 * ease_out(k)) * self.k, (1.4, tint.gamma_multiply(0.8 * (1.0 - k))));
                 p.circle_filled(c, 4.0 * pop, tint);
             }
-            EvKind::Call => {
-                let k = ramp(age, 0.7);
+            EvKind::Call | EvKind::Script => {
+                let k = ramp(self.g.now - e.grown, 0.7);
                 p.circle_stroke(c, (3.0 + 6.0 * ease_out(k)) * self.k, (1.2, tint.gamma_multiply(0.6 * (1.0 - k))));
                 p.circle_filled(c, 3.0 * pop, tint);
             }
@@ -218,7 +218,7 @@ impl Draw<'_> {
             }
         }
         if e.failed {
-            let r = if e.kind == EvKind::Call { 5.2 } else { 6.3 };
+            let r = if matches!(e.kind, EvKind::Call | EvKind::Script) { 5.2 } else { 6.3 };
             p.circle_stroke(c, r * self.k, (1.4, t.love));
         }
     }
@@ -249,7 +249,7 @@ impl Draw<'_> {
             return None;
         }
         let from = pos2(self.ev_x(e, lane) + 7.0, y);
-        let fresh = 1.0 - ramp(age - 1.5, 2.5);
+        let fresh = 1.0 - ramp(self.g.now - e.grown - 1.5, 2.5);
         let line = t.muted.gamma_multiply(a * (0.1 + 0.2 * fresh));
         self.p.line_segment([from, pos2(self.text_x - 5.0, y)], (1.0, line));
 
@@ -288,7 +288,7 @@ impl Draw<'_> {
         let (w, size, c) = match e.kind {
             EvKind::Fork => (W::SemiBold, 13.0, t.text),
             EvKind::File | EvKind::Back => (W::Medium, 12.0, t.subtle),
-            EvKind::Call => (W::Medium, 12.0, t.muted),
+            EvKind::Call | EvKind::Script => (W::Medium, 12.0, t.muted),
             EvKind::Closed => (W::Medium, 12.5, t.muted),
             _ => (W::Medium, 12.5, t.text.lerp_to_gamma(t.subtle, 0.3)),
         };
@@ -299,6 +299,16 @@ impl Draw<'_> {
         let text = match e.kind {
             EvKind::Back => format!("{} done", e.text),
             EvKind::You if !wide => format!("You: {}", e.text),
+            EvKind::Script => {
+                let n = e.shown().len();
+                let count = format!("{n} tool{}", if n == 1 { "" } else { "s" });
+                let ink = if on { t.text } else { t.subtle }.gamma_multiply(a);
+                let g = parts::cut(&self.p, &count, W::MonoMedium, 12.0, ink, (self.right - x).max(0.0));
+                self.p.galley(pos2(x, y - g.size().y / 2.0), g.clone(), ink);
+                x += g.size().x + 8.0;
+                let tools = by_tool(e.shown().iter().map(String::as_str));
+                tools.iter().map(|(name, n)| format!("{name} {n}")).collect::<Vec<_>>().join(" \u{00b7} ")
+            }
             _ => e.text.clone(),
         };
         let g = parts::cut(&self.p, &text, w, size, c, (self.right - x).max(0.0));

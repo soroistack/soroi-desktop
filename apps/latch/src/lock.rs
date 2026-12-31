@@ -2,8 +2,6 @@
 //! hyprlock does, and only its rectangle is sent as damage. A timer drives the animations, so they
 //! do not depend on frame callbacks.
 
-mod keys;
-
 use std::time::{Duration, Instant};
 
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState};
@@ -31,6 +29,7 @@ use wayland_client::{Connection, QueueHandle};
 use crate::auth::{self, Outcome};
 use crate::clock;
 use crate::field::{Action, Field};
+use crate::keys;
 use crate::layout::box_origin;
 use crate::render::paint::{over_argb, to_argb};
 use crate::render::{self, Assets};

@@ -35,6 +35,41 @@
     addEventListener(type, () => (touched = true), { capture: true, passive: true });
   }
 
+  // Back puts a page where it was. Each side shows its own place then, so nobody scrolls it.
+  const cameBack = () => {
+    touched = true;
+    quietUntil = Date.now() + 1000;
+  };
+  const cameBy = performance.getEntriesByType('navigation')[0]?.type;
+  if (cameBy === 'back_forward') cameBack();
+  addEventListener('pageshow', (event) => event.persisted && cameBack());
+  navigation.addEventListener('navigate', (event) => event.navigationType === 'traverse' && cameBack());
+
+  // The steps go on in the next page when one of them opens it. A reload plays them again.
+  let played = 0;
+  const setPlayed = (count) => {
+    played = count;
+    try {
+      sessionStorage.setItem('twofold-steps', `${SETUP.visit} ${count}`);
+    } catch {}
+  };
+  const nextStep = () => {
+    try {
+      const [visit, count] = (sessionStorage.getItem('twofold-steps') ?? '').split(' ');
+      if (visit === SETUP.visit) return Number(count);
+    } catch {}
+    return played;
+  };
+  if (cameBy === 'reload') setPlayed(0);
+
+  // The person can watch the steps, so Twofold takes the spinner away when the page shows up.
+  if (SETUP.steps.length) {
+    new PerformanceObserver((list) => list.getEntriesByName('first-contentful-paint').length && tell({ painted: true })).observe({
+      type: 'paint',
+      buffered: true,
+    });
+  }
+
   const all = (css) => {
     try {
       return [...document.querySelectorAll(css)];
@@ -109,15 +144,28 @@
     }
   }
 
-  async function play(steps) {
-    for (const step of steps) {
-      if (step.wait) {
-        await sleep(step.wait);
+  /** False when there is no page to go back to. */
+  function goBack() {
+    const left = ['popstate', 'pagehide'].map((type) => new Promise((done) => addEventListener(type, () => done(true), { once: true })));
+    history.back();
+    return Promise.race([...left, sleep(10000)]);
+  }
+
+  async function play() {
+    for (let at = nextStep(); at < SETUP.steps.length; at = nextStep()) {
+      const step = SETUP.steps[at];
+      if (step.back) {
+        setPlayed(at + 1);
+        if (!(await goBack())) return tell({ missing: 'page to go back to' });
+        await sleep(300);
         continue;
       }
       const css = step.click || step.fill || step.blur || step.waitFor;
-      const element = await find(css, step.text, step.optional ? 2000 : 10000);
-      if (!element && step.optional) continue;
+      const element = step.wait ? await sleep(step.wait) : await find(css, step.text, step.optional ? 2000 : 10000);
+      // This page can sleep while the steps go on in another one, and wake up when a step goes back to it.
+      if (nextStep() !== at) continue;
+      setPlayed(at + 1);
+      if (step.wait || (!element && step.optional)) continue;
       if (!element) return tell({ missing: css + (step.text ? ` "${step.text}"` : '') });
       if (step.click) element.click();
       if (step.fill) {
@@ -205,10 +253,10 @@
       tell({ loggedOut: true });
     }
     // A click on a page that is not ready yet does nothing, so the steps wait.
-    if (SETUP.steps.length) {
+    if (nextStep() < SETUP.steps.length) {
       await loaded();
       await sleep(1000);
-      await play(SETUP.steps);
+      await play();
     }
     ready = true;
     readyAt = Date.now();

@@ -6,7 +6,7 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::model::{LID_VALID, Lid, Limit, LimitRange, Profile};
-use crate::sys::{battery, logind, tlp};
+use crate::sys::{battery, cpu, logind, memory, tlp};
 
 /// Both profiles, then the battery and its limit (None charges to full).
 pub type TlpPart = (Profile, Profile, Option<(String, Option<Limit>)>);
@@ -16,6 +16,8 @@ pub struct Request {
     /// The TLP drop-in: both profiles and the limit for one battery (None charges to full).
     pub tlp: Option<TlpPart>,
     pub lid: Option<Lid>,
+    pub cpu_watts: Option<Option<u32>>,
+    pub zram_tuned: Option<bool>,
     /// Switch the profile now, until the next plug or unplug.
     pub now: Option<Profile>,
     /// Charge this battery to full once.
@@ -48,6 +50,12 @@ impl Request {
             a.push(format!("lid={}", l.battery));
             a.push(format!("lid-ac={}", l.plugged));
             a.push(format!("lid-docked={}", l.docked));
+        }
+        if let Some(w) = self.cpu_watts {
+            a.push(w.map_or("cpu-watts=firmware".into(), |w| format!("cpu-watts={w}")));
+        }
+        if let Some(on) = self.zram_tuned {
+            a.push(format!("zram-tuned={on}"));
         }
         if let Some(p) = self.now {
             a.push(format!("now={}", p.key()));
@@ -87,6 +95,12 @@ impl Request {
                     charge = Some((b.to_string(), limit));
                 }
                 "fullcharge" if battery_ok(v) => r.fullcharge = Some(v.to_string()),
+                "cpu-watts" if v == "firmware" => r.cpu_watts = Some(None),
+                "cpu-watts" => {
+                    let watts = cpu::WATTS.into_iter().find(|w| w.to_string() == v).ok_or(format!("unknown CPU limit {v}"))?;
+                    r.cpu_watts = Some(Some(watts));
+                }
+                "zram-tuned" => r.zram_tuned = Some(v.parse().map_err(|_| format!("bad argument {a}"))?),
                 "lid" => lb = Some(lid_ok(v)?),
                 "lid-ac" => lp = Some(lid_ok(v)?),
                 "lid-docked" => ld = Some(lid_ok(v)?),
@@ -197,6 +211,44 @@ pub fn apply(r: &Request, dry: bool) -> Result<Vec<String>, String> {
         }
         done.push("lid actions".to_string());
     }
+    if let Some(watts) = r.cpu_watts {
+        let firmware = cpu::read().ok_or("this CPU has no power limit to change")?.firmware;
+        let limit = format!("{}000000", watts.unwrap_or(firmware));
+        if let Some(w) = watts {
+            put(cpu::RULE, &cpu::render(firmware, w), dry)?;
+        }
+        if dry {
+            println!("write {limit} to {}", cpu::LIMIT_FILE);
+        } else {
+            fs::write(cpu::LIMIT_FILE, limit).map_err(|e| format!("CPU power limit: {e}"))?;
+        }
+        if watts.is_none() && Path::new(cpu::RULE).exists() {
+            if dry {
+                println!("remove {}", cpu::RULE);
+            } else {
+                fs::remove_file(cpu::RULE).map_err(|e| format!("{}: {e}", cpu::RULE))?;
+            }
+        }
+        done.push("CPU power limit".to_string());
+    }
+    if let Some(on) = r.zram_tuned {
+        if on {
+            put(memory::DROP_IN, &memory::render(), dry)?;
+        } else if dry {
+            println!("remove {}", memory::DROP_IN);
+        } else {
+            fs::remove_file(memory::DROP_IN).map_err(|e| format!("{}: {e}", memory::DROP_IN))?;
+        }
+        for k in &memory::KEYS {
+            let pair = format!("{}={}", k.name, if on { k.zram } else { k.kernel });
+            if dry {
+                println!("run sysctl -w {pair}");
+            } else {
+                run(&["sysctl", "-w", &pair])?;
+            }
+        }
+        done.push("swap settings".to_string());
+    }
     if let Some(p) = r.now {
         if dry {
             println!("run {tlp} {}", p.command());
@@ -254,6 +306,8 @@ mod tests {
         let r = Request {
             tlp: Some((Profile::Performance, Profile::PowerSaver, None)),
             lid: Some(Lid { battery: "suspend".into(), plugged: "lock".into(), docked: "ignore".into() }),
+            cpu_watts: Some(Some(35)),
+            zram_tuned: Some(true),
             now: Some(Profile::Balanced),
             fullcharge: None,
         };
@@ -269,6 +323,7 @@ mod tests {
         assert!(Request::parse(&args("now=PRF;reboot")).is_err());
         assert!(Request::parse(&args("fullcharge=../../x")).is_err());
         assert!(Request::parse(&args("charge=BAT0:90-80 profile-ac=PRF profile-bat=BAL")).is_err());
+        assert!(Request::parse(&args("cpu-watts=200")).is_err());
         assert!(Request::parse(&args("extra=1")).is_err());
     }
 }

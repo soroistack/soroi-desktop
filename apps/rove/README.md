@@ -11,8 +11,11 @@ A Chromium browser that keeps ads, trackers and cookie banners out. AI apps can 
   happens with each part in the settings. The data comes from viewers, through [SponsorBlock](https://sponsor.ajay.app/) and
   [DeArrow](https://dearrow.ajay.app/), under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). They
   get four characters of a hash, which fit many videos. For a frame that a viewer picked, DeArrow gets the ID of the video.
-  Rove sends no votes, no views and no user ID. It works in private windows too, and does not remove the ads of YouTube
-  inside videos.
+  Rove sends no votes, no views and no user ID. It works in private windows too.
+- **Ads in YouTube videos**: videos start without ads, also on YouTube Music. "Block ads and trackers" turns this on and off.
+  `src/extension/ads.js` does it. YouTube changes its player often, so look there first when an ad comes back.
+- **Translate**: right-click a page and choose "Translate to English". The page changes in place, and the bar at the top has
+  the other languages. The text of the page goes to Google Translate, only after this click.
 - **New tab**: a dot chart of what was blocked on each of the last 30 days, and the sites you open most. Only the counts
   are saved, on this computer. After a restart, a button opens the tabs of the last time in the same window, with their
   groups and their history.
@@ -27,13 +30,17 @@ A Chromium browser that keeps ads, trackers and cookie banners out. AI apps can 
   one, for example one for each brand you post for. Its window has another color, and the new tab shows its name. The AI
   apps you connected work there with `--space=work` after `rove mcp`.
 - **Its own pages**: `rove://settings`, `rove://extensions`, `rove://history` and `rove://downloads`. Tabs are on top or on
-  the side. The number on the Rove button is how many files were blocked on the page.
+  the side, where Ctrl+Q makes them small or wide. The number on the Rove button is how many files were blocked on the
+  page.
 - **Developer tools** open at the right side of the page.
 
 What Rove takes out of Chromium: bookmarks, profiles and sign-in, the password manager, saved addresses and cards,
-translation, casting, the reading list, Google Lens and Gemini, usage reports, and Safe Browsing. So Rove does
+casting, the reading list, Google Lens and Gemini, usage reports, and Safe Browsing. So Rove does
 not warn about known fake sites. DuckDuckGo is the first search engine, and the settings have six others, including Google. For passwords,
 add the password manager you use as an extension.
+
+After a crash, the next start sends a report to the Soroi team: the error, the place in the code, the version and your
+system. The settings turn it off, and they have a form for bugs and ideas.
 
 What still comes from servers of Google: extensions and their updates, the spelling dictionary, and Chromium's own
 security lists and video protection module.

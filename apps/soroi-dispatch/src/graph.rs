@@ -16,8 +16,10 @@ const QUIET: i64 = 3600;
 const WAITING: i64 = 300;
 /// Seconds the top of a quiet lane takes to fade out.
 pub const FADE: f64 = 1.2;
-/// The most rows one card adds at once. One Code Mode script can make many calls.
+/// The most rows one sub-agent adds at once.
 const BURST: usize = 40;
+/// The slowest a script's row counts up to its new tool calls, in calls per second.
+const COUNT: f32 = 10.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum EvKind {
@@ -27,6 +29,8 @@ pub enum EvKind {
     File,
     /// Any other tool call, like a read or a command.
     Call,
+    /// Code Mode scripts in a row. The row counts their tool calls.
+    Script,
     /// A message of yours.
     You,
     State(Need),
@@ -45,6 +49,19 @@ pub struct Ev {
     pub kind: EvKind,
     pub text: String,
     pub failed: bool,
+    /// The tools a script called, oldest first.
+    pub calls: Vec<String>,
+    /// How many of `calls` the row has counted so far.
+    pub counted: f32,
+    /// When the last call came in.
+    pub grown: f64,
+}
+
+impl Ev {
+    /// The calls the row shows now. It counts up to new ones one by one.
+    pub fn shown(&self) -> &[String] {
+        &self.calls[..(self.counted.ceil() as usize).max(1).min(self.calls.len())]
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -79,6 +96,8 @@ pub struct Lane {
     pub marks: Vec<(f64, Column, Need)>,
     /// The last tool call on the lane, which an error that comes next belongs to.
     call: Option<u64>,
+    /// The row that counts the script calls that come next.
+    script: Option<u64>,
     seen: usize,
 }
 
@@ -112,8 +131,25 @@ pub struct Graph {
 
 enum News {
     Tool(EvKind, String),
+    Script(String),
     Failed,
     You(String),
+    /// Claude wrote a message, so its next script gets a row of its own.
+    Said,
+}
+
+/// A row a card's log had before Dispatch started.
+struct Row {
+    kind: EvKind,
+    text: String,
+    failed: bool,
+    calls: Vec<String>,
+}
+
+impl Row {
+    fn new(kind: EvKind, text: String) -> Row {
+        Row { kind, text, failed: false, calls: Vec::new() }
+    }
 }
 
 /// What a card's log says since `n` pushes ago, oldest first.
@@ -128,14 +164,21 @@ fn news(t: &Task, n: usize) -> Vec<News> {
         })
         .take(n)
         .filter_map(|(k, s)| match k {
-            Kind::Tool | Kind::Script => Some(tool_call(s)).map(|(k, s)| News::Tool(k, s)),
+            Kind::Tool => Some(tool_call(s)).map(|(k, s)| News::Tool(k, s)),
+            Kind::Script => Some(News::Script(tool_name(s.split("  ").next().unwrap_or(s)))),
             Kind::Error => Some(News::Failed),
             Kind::You => s.lines().find(|l| !l.trim().is_empty()).map(|l| News::You(format::line(l.trim(), 160))),
-            Kind::Claude | Kind::Note | Kind::Outcome => None,
+            Kind::Claude => Some(News::Said),
+            Kind::Note | Kind::Outcome => None,
         })
         .collect();
     v.reverse();
     v
+}
+
+/// `mcp__rove__open_tab` as `open tab`.
+fn tool_name(tool: &str) -> String {
+    tool.rsplit("__").next().unwrap_or(tool).replace('_', " ")
 }
 
 /// A tool line in a few words. A changed file shows with its folder: `views/board.rs`.
@@ -159,7 +202,7 @@ fn tool_call(line: &str) -> (EvKind, String) {
             }
             c.to_string()
         }
-        _ => format!("{} {rest}", tool.rsplit("__").next().unwrap_or(tool).replace('_', " ")),
+        _ => format!("{} {rest}", tool_name(tool)),
     };
     (EvKind::Call, format::line(text.trim(), 160))
 }
@@ -210,13 +253,17 @@ impl Graph {
             self.pack();
         }
         self.pulses.retain(|p| now - p.1 < 1.6);
+        for e in &mut self.evs {
+            let all = e.calls.len() as f32;
+            e.counted = (e.counted + ((all - e.counted) * 1.5).max(COUNT) * dt as f32).min(all);
+        }
     }
 
     /// Something on the graph still glides, fades or lights up.
     pub fn moving(&self) -> bool {
         let fades = |l: &Lane| l.end.as_ref().is_some_and(|e| e.kind == EndKind::Quiet && self.now - e.time < FADE);
         self.pos != self.tail
-            || self.evs.last().is_some_and(|e| self.now - e.time < 4.0)
+            || self.evs.iter().any(|e| self.now - e.grown < 4.0 || e.counted < e.calls.len() as f32)
             || self.lanes.iter().any(|l| fades(l) || (l.at - l.slot as f32).abs() > 0.02)
     }
 
@@ -269,6 +316,7 @@ impl Graph {
             end: None,
             marks: vec![(LONG_AGO, Column::Working, Need::None)],
             call: None,
+            script: None,
             seen: 0,
         });
         self.lanes.len() - 1
@@ -279,9 +327,11 @@ impl Graph {
         self.tail += ROW as f64;
         let id = self.id();
         let l = &mut self.lanes[lane];
+        l.script = None;
         match kind {
             EvKind::Fork => l.born = self.tail,
             EvKind::File | EvKind::Call => l.call = Some(id),
+            EvKind::Script => (l.call, l.script) = (Some(id), Some(id)),
             _ => {}
         }
         self.evs.push(Ev {
@@ -293,7 +343,23 @@ impl Graph {
             kind,
             text: text.to_string(),
             failed: false,
+            calls: Vec::new(),
+            counted: 0.0,
+            grown: self.now,
         });
+    }
+
+    /// Counts a script's call on the lane's script row, or starts one.
+    fn script(&mut self, lane: usize, tool: String) {
+        let row = self.lanes[lane].script;
+        if !self.evs.iter().any(|e| Some(e.id) == row) {
+            self.event(lane, EvKind::Script, "");
+        }
+        let row = self.lanes[lane].script;
+        if let Some(e) = self.evs.iter_mut().rev().find(|e| Some(e.id) == row) {
+            e.calls.push(tool);
+            e.grown = self.now;
+        }
     }
 
     /// Ends a lane at its last row.
@@ -351,11 +417,13 @@ impl Graph {
             i
         });
         self.lanes[i].name = name(t);
-        let new = t.pushed.saturating_sub(self.lanes[i].seen).min(BURST);
+        let new = t.pushed.saturating_sub(self.lanes[i].seen);
         self.lanes[i].seen = t.pushed;
         for n in if new > 0 { news(t, new) } else { Vec::new() } {
             match n {
                 News::Tool(kind, s) => self.event(i, kind, &s),
+                News::Script(s) => self.script(i, s),
+                News::Said => self.lanes[i].script = None,
                 News::You(s) => self.event(i, EvKind::You, &s),
                 News::Failed => self.fail(i),
             }
@@ -395,30 +463,46 @@ impl Graph {
     /// spread between its start and its last change, at most 40 seconds apart.
     fn seed(&mut self, tasks: &[&Task]) {
         self.started = true;
-        let mut items: Vec<(i64, usize, EvKind, String, bool)> = Vec::new();
+        let mut items: Vec<(i64, usize, Row)> = Vec::new();
+        let mut open_script = vec![false; tasks.len()];
         for (n, t) in tasks.iter().enumerate() {
             let end = if t.column == Column::Working { t.updated } else { t.entered };
-            let mut calls: Vec<(EvKind, String, bool)> = Vec::new();
-            let mut failed = false;
-            for x in news(t, usize::MAX).into_iter().rev() {
+            let mut rows: Vec<Row> = Vec::new();
+            let mut open = false;
+            for x in news(t, usize::MAX) {
+                let more = std::mem::replace(&mut open, matches!(x, News::Script(_)));
                 match x {
-                    News::Failed => failed = true,
-                    News::Tool(kind, s) => calls.push((kind, s, std::mem::take(&mut failed))),
-                    News::You(s) => calls.push((EvKind::You, s, false)),
-                }
-                if calls.len() == self.rows {
-                    break;
+                    News::Failed => {
+                        open = more;
+                        if let Some(r) = rows.iter_mut().rev().find(|r| r.kind != EvKind::You) {
+                            r.failed = true;
+                        }
+                    }
+                    News::Said => {}
+                    News::Tool(kind, s) => rows.push(Row::new(kind, s)),
+                    News::You(s) => rows.push(Row::new(EvKind::You, s)),
+                    News::Script(tool) => {
+                        if !more {
+                            rows.push(Row::new(EvKind::Script, String::new()));
+                        }
+                        if let Some(r) = rows.last_mut() {
+                            r.calls.push(tool);
+                        }
+                    }
                 }
             }
-            let gap = ((end - t.created) / (calls.len() as i64 + 1)).clamp(0, 40);
-            items.push((t.created.min(end), n, EvKind::Fork, t.title.clone(), false));
-            for (back, (kind, s, failed)) in calls.into_iter().enumerate().rev() {
-                items.push((end - gap * (back as i64 + 1), n, kind, s, failed));
+            open_script[n] = open;
+            rows.drain(..rows.len().saturating_sub(self.rows));
+            let gap = ((end - t.created) / (rows.len() as i64 + 1)).clamp(0, 40);
+            items.push((t.created.min(end), n, Row::new(EvKind::Fork, t.title.clone())));
+            let count = rows.len();
+            for (i, r) in rows.into_iter().enumerate() {
+                items.push((end - gap * (count - i) as i64, n, r));
             }
             match t.column {
                 Column::Working => {}
-                Column::NeedsYou => items.push((end, n, EvKind::State(t.need), t.title.clone(), false)),
-                Column::Done => items.push((end, n, EvKind::Done, t.title.clone(), false)),
+                Column::NeedsYou => items.push((end, n, Row::new(EvKind::State(t.need), t.title.clone()))),
+                Column::Done => items.push((end, n, Row::new(EvKind::Done, t.title.clone()))),
             }
         }
         items.sort_by_key(|x| x.0);
@@ -439,14 +523,18 @@ impl Graph {
             }
         }
         self.tail = self.pos - items.len() as f64 * ROW as f64;
-        for (_, n, kind, text, failed) in items {
+        for (_, n, row) in items {
             let Some(i) = lanes[n] else { continue };
-            self.event(i, kind, &text);
+            self.event(i, row.kind, &row.text);
             if let Some(e) = self.evs.last_mut() {
-                (e.time, e.failed) = (past, failed);
+                (e.time, e.grown, e.failed) = (past, past, row.failed);
+                (e.counted, e.calls) = (row.calls.len() as f32, row.calls);
             }
             let l = &mut self.lanes[i];
-            match kind {
+            if !open_script[n] {
+                l.script = None;
+            }
+            match row.kind {
                 EvKind::State(need) => {
                     l.marks = vec![(LONG_AGO, Column::Working, Need::None), (self.tail, Column::NeedsYou, need)];
                 }
@@ -504,11 +592,11 @@ mod tests {
 
         let mut t = task(2, Column::Working, Need::None);
         g.tick(1.1, &[&other, &t]);
-        t.push_script("Bash  cd /tmp && cargo test");
-        t.push_script("Edit  src/views/board.rs");
+        t.push(Kind::Tool, "Bash  cd /tmp && cargo test");
+        t.push(Kind::Tool, "Edit  src/views/board.rs");
         t.push(Kind::Error, "String to replace not found");
-        t.push_script("Edit  src/app.rs");
-        t.push_script("Bash  cargo test");
+        t.push(Kind::Tool, "Edit  src/app.rs");
+        t.push(Kind::Tool, "Bash  cargo test");
         t.push(Kind::Error, "Exit code 1");
         run(&mut g, &[&other, &t]);
         assert!(g.evs.windows(2).all(|w| w[1].pos - w[0].pos == ROW as f64));
@@ -542,8 +630,8 @@ mod tests {
         let at = g.pos;
         run(&mut g, &[&t]);
         assert_eq!(g.pos, at);
-        t.push_script("Read  src/a.rs");
-        t.push_script("Read  src/b.rs");
+        t.push(Kind::Tool, "Read  src/a.rs");
+        t.push(Kind::Tool, "Read  src/b.rs");
         g.tick(g.now + 20.0, &[&t]);
         run(&mut g, &[&t]);
         assert_eq!(g.pos - at, 2.0 * ROW as f64);
@@ -551,11 +639,47 @@ mod tests {
     }
 
     #[test]
+    fn scripts_in_a_row_are_one_row_that_counts_up() {
+        let mut g = Graph { rows: 40, ..Default::default() };
+        let mut t = task(1, Column::Working, Need::None);
+        g.tick(1.0, &[&t]);
+        for i in 0..12 {
+            t.push_script(if i % 3 == 0 { "Edit  src/app.rs" } else { "mcp__rove__open_tab  x" });
+        }
+        let mut seen = Vec::new();
+        for _ in 0..80 {
+            g.tick(g.now + 0.03, &[&t]);
+            seen.extend(g.evs.last().map(|e| e.shown().len()));
+        }
+        seen.dedup();
+        assert_eq!(seen, (1..=12).collect::<Vec<_>>());
+
+        t.push(Kind::Error, "Exit code 1");
+        t.push_script("Bash  cargo test");
+        run(&mut g, &[&t]);
+        assert_eq!(kinds(&g, 1), [EvKind::Fork, EvKind::Script]);
+        assert!(g.evs.last().is_some_and(|e| e.failed && e.shown().len() == 13));
+
+        let mut restarted = Graph { rows: 40, ..Default::default() };
+        restarted.tick(1.0, &[&t]);
+        for g in [&mut g, &mut restarted] {
+            assert_eq!(g.evs.last().map(|e| e.shown().len()), Some(13));
+        }
+        t.push_script("Bash  cargo test");
+        run(&mut restarted, &[&t]);
+        assert_eq!(restarted.evs.last().map(|e| e.shown().len()), Some(14));
+        t.push(Kind::Claude, "Now the tests.");
+        t.push_script("Bash  cargo test");
+        run(&mut restarted, &[&t]);
+        assert!(kinds(&restarted, 1).ends_with(&[EvKind::Script, EvKind::Script]));
+    }
+
+    #[test]
     fn a_restart_fills_the_graph_from_the_logs() {
         let mut done = task(1, Column::Done, Need::None);
         let mut old = task(2, Column::NeedsYou, Need::Review);
         for t in [&mut done, &mut old] {
-            (0..30).for_each(|_| t.push_script("Edit  src/app.rs"));
+            (0..30).for_each(|_| t.push(Kind::Tool, "Edit  src/app.rs"));
         }
         for at in [&mut old.created, &mut old.updated, &mut old.entered] {
             *at -= 2 * QUIET;

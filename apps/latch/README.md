@@ -13,6 +13,7 @@ quote of the day. A password field fades in when you type. A drop-in for a simpl
 - **Light on the CPU**: the blurred screen is drawn once a minute and cached. A field animation
   sends only the field's rectangle, at 30 frames per second. With nothing to animate, Latch wakes
   four times a second to check the clock.
+- **Password window** in the same look for every app that asks for admin rights, with `latch-agent`.
 - **Fails closed**: if Latch crashes, the compositor keeps the session locked.
 
 ## Use
@@ -34,6 +35,25 @@ general {
 
 In Hyprland, bind a key to `loginctl lock-session`. Set `misc:allow_session_lock_restore = true`,
 so you can start Latch again from a TTY if it ever crashes.
+
+## Password window
+
+![The password window](docs/agent.png)
+
+`latch-agent` is a polkit agent. It runs in the background and opens a window when an app asks for
+admin rights, for example through `pkexec`. The window shows which app asks and what it wants to run.
+Enter confirms and Escape cancels. The password goes to polkit's own helper, which checks it.
+
+Start it with your session, instead of another agent like polkit-kde-agent or hyprpolkitagent. In
+Hyprland:
+
+```lua
+hl.on("hyprland.start", function()
+  hl.exec_cmd("latch-agent")
+end)
+```
+
+It needs Linux, polkit and a compositor with the layer shell protocol (`wlr-layer-shell`).
 
 ## Settings
 

@@ -100,10 +100,14 @@ struct Conversation<'a> {
 }
 
 pub fn current_user() -> Option<String> {
-    // getpwuid_r would be cleaner, but this runs once before any thread starts.
-    let pw = unsafe { libc::getpwuid(libc::getuid()) };
+    user_name(unsafe { libc::getuid() }).or_else(|| std::env::var("USER").ok())
+}
+
+pub fn user_name(uid: u32) -> Option<String> {
+    // getpwuid_r would be cleaner, but each program calls this from one thread only.
+    let pw = unsafe { libc::getpwuid(uid) };
     if pw.is_null() {
-        return std::env::var("USER").ok();
+        return None;
     }
     let name = unsafe { CStr::from_ptr((*pw).pw_name) };
     Some(name.to_string_lossy().into_owned())

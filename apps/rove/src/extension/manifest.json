@@ -21,6 +21,7 @@
     "scripting",
     "sessions",
     "storage",
+    "tabGroups",
     "tabs",
     "topSites",
     "webNavigation",
@@ -42,6 +43,12 @@
   ],
   "action": {
     "default_title": "Blocked on this page"
+  },
+  "commands": {
+    "side-tabs": {
+      "suggested_key": "Ctrl+Q",
+      "description": "Make the side tabs small or wide"
+    }
   },
   "chrome_url_overrides": {
     "newtab": "newtab.html"

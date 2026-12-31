@@ -44,7 +44,7 @@ Give the URL of a running dev server or of the deployed page, or the path of the
 document or report, when there is one. For a desktop app, CLI or TUI, give the shell command that \
 starts it: Dispatch runs it in the task's folder, an installed window app directly and anything \
 else in a terminal. Give a PNG screenshot only for a small visual change with nothing else to \
-open. Put the newest thing first: the user's preview key opens the first line. Your newest preview \
+open. Put the newest thing first. Your newest preview \
 lines replace all older ones, so repeat one that still counts. Point only at what already exists: \
 a preview line never needs an extra tool, skill or review step. Leave it out when there is nothing \
 to look at.\n\
@@ -54,7 +54,9 @@ ticket: <id, like KAA-50 or #123>\n\
 When you end a turn only to wait for a background command (a test run, a build, a sleep before \
 you check a deploy) and you go on by yourself when it finishes, end with this line instead:\n\
 waiting: <what you wait for>\n\
-Never write a needs input line when you need nothing from the user.";
+Never write a needs input line when you need nothing from the user.\n\
+Cards have numbers for commands and for briefs to other chats, but Dispatch never shows them to the user. \
+When you tell the user about another card, write its title in quotes, shortened when it is long, never its number.";
 
 /// Added when Dispatch sets the ticket to Done itself, so Claude leaves the status alone.
 const ISSUES_RULE: &str = "\nNever move a Soroi Issues issue to In Review or Done yourself. When the user marks \
@@ -526,6 +528,14 @@ impl Run {
             "type": "control_request",
             "request_id": format!("dispatch-withdraw-{uuid}"),
             "request": { "subtype": "cancel_async_message", "message_uuid": uuid },
+        }))
+    }
+
+    pub fn reconnect_mcp(&self, server: &str) -> bool {
+        self.write(json!({
+            "type": "control_request",
+            "request_id": format!("dispatch-mcp-{}", new_uuid()),
+            "request": { "subtype": "mcp_reconnect", "serverName": server },
         }))
     }
 

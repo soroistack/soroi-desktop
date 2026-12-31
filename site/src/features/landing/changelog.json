@@ -597,6 +597,16 @@
   ],
   "dayglass": [
     {
+      "version": "0.7.4",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Save a new event once when its answer gets lost"
+        }
+      ]
+    },
+    {
       "version": "0.7.3",
       "date": "2026-12-29",
       "changes": [
@@ -1192,6 +1202,16 @@
     }
   ],
   "latch": [
+    {
+      "version": "0.4.0",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Password window for apps that need admin rights"
+        }
+      ]
+    },
     {
       "version": "0.3.1",
       "date": "2026-12-25",
@@ -1901,6 +1921,70 @@
   ],
   "nib": [
     {
+      "version": "0.3.0",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and feedback from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.2.8",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe in Nib, Rove and Twofold"
+        }
+      ]
+    },
+    {
+      "version": "0.2.7",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Stage and unstage a whole folder with s in the Nib diff"
+        }
+      ]
+    },
+    {
+      "version": "0.2.6",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Make Nib the app for markdown, JSON and code files"
+        }
+      ]
+    },
+    {
+      "version": "0.2.5",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Edit the current file on the new side of every diff in Nib"
+        },
+        {
+          "kind": "fix",
+          "text": "Make the selection in Nib stand out on added and removed lines"
+        }
+      ]
+    },
+    {
+      "version": "0.2.4",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Move between the code and the files in Nib with one key when a file has one side"
+        }
+      ]
+    },
+    {
       "version": "0.2.3",
       "date": "2026-12-29",
       "changes": [
@@ -2092,6 +2176,60 @@
     }
   ],
   "rove": [
+    {
+      "version": "0.12.0",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and feedback from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.11.1",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe in Nib, Rove and Twofold"
+        }
+      ]
+    },
+    {
+      "version": "0.11.0",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Open a new window when Rove starts again, and keep reopened tabs in it"
+        }
+      ]
+    },
+    {
+      "version": "0.10.0",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Collapse and expand the side tabs of Rove with Ctrl+q"
+        }
+      ]
+    },
+    {
+      "version": "0.9.0",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Translate a page in place from the right-click menu in Rove"
+        },
+        {
+          "kind": "new",
+          "text": "Play youtube videos without ads in Rove"
+        }
+      ]
+    },
     {
       "version": "0.8.0",
       "date": "2026-12-28",
@@ -2437,6 +2575,74 @@
     }
   ],
   "soroi-dispatch": [
+    {
+      "version": "0.42.1",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Name other Dispatch cards by title, not number"
+        }
+      ]
+    },
+    {
+      "version": "0.42.0",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Open Dispatch worktrees in the default code editor without Nib"
+        },
+        {
+          "kind": "new",
+          "text": "Choose which preview or Nib diff to open in Dispatch"
+        }
+      ]
+    },
+    {
+      "version": "0.41.0",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Resume a cut-off Dispatch chat without a continue message"
+        }
+      ]
+    },
+    {
+      "version": "0.40.0",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Count code mode calls on one row in the Dispatch live graph"
+        }
+      ]
+    },
+    {
+      "version": "0.39.1",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Keep a done Dispatch card in done when a background command ends"
+        }
+      ]
+    },
+    {
+      "version": "0.39.0",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Use a server in the open Dispatch chat right after you sign in to it"
+        },
+        {
+          "kind": "new",
+          "text": "Search the servers in the Dispatch MCP window"
+        }
+      ]
+    },
     {
       "version": "0.38.5",
       "date": "2026-12-29",
@@ -3484,6 +3690,16 @@
   ],
   "soroi-docs": [
     {
+      "version": "0.9.0",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Open JSON, text and code files in docs"
+        }
+      ]
+    },
+    {
       "version": "0.8.0",
       "date": "2026-12-29",
       "changes": [
@@ -3584,6 +3800,16 @@
     }
   ],
   "soroi-mcp": [
+    {
+      "version": "0.5.0",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and feedback from every app"
+        }
+      ]
+    },
     {
       "version": "0.4.0",
       "date": "2026-12-28",
@@ -4012,6 +4238,16 @@
   ],
   "soroi-setup": [
     {
+      "version": "0.8.0",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Start the Latch password window with your session"
+        }
+      ]
+    },
+    {
       "version": "0.7.0",
       "date": "2026-12-28",
       "changes": []
@@ -4336,6 +4572,20 @@
   ],
   "standby": [
     {
+      "version": "0.8.0",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Standby says when no password window is running"
+        },
+        {
+          "kind": "new",
+          "text": "Standby sets the CPU power limit and zram swap settings"
+        }
+      ]
+    },
+    {
       "version": "0.7.1",
       "date": "2026-12-25",
       "changes": [
@@ -4443,6 +4693,16 @@
   ],
   "swarm": [
     {
+      "version": "0.6.3",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and feedback from every app"
+        }
+      ]
+    },
+    {
       "version": "0.6.2",
       "date": "2026-12-25",
       "changes": [
@@ -4529,6 +4789,16 @@
     }
   ],
   "tailor": [
+    {
+      "version": "0.11.0",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Choose the app for code files in Tailor"
+        }
+      ]
+    },
     {
       "version": "0.10.1",
       "date": "2026-12-25",
@@ -4715,6 +4985,16 @@
   ],
   "tether": [
     {
+      "version": "0.3.0",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and feedback from every app"
+        }
+      ]
+    },
+    {
       "version": "0.2.1",
       "date": "2026-12-25",
       "changes": [
@@ -4899,6 +5179,56 @@
   ],
   "twofold": [
     {
+      "version": "0.4.0",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Send crash reports and feedback from every app"
+        }
+      ]
+    },
+    {
+      "version": "0.3.2",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Show the original page again when you come back to a change in Twofold"
+        }
+      ]
+    },
+    {
+      "version": "0.3.1",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe in Nib, Rove and Twofold"
+        }
+      ]
+    },
+    {
+      "version": "0.3.0",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Go back and forward in the pages of Twofold, by hand and as a step"
+        }
+      ]
+    },
+    {
+      "version": "0.2.1",
+      "date": "2026-12-30",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Show pages in Twofold while their steps run"
+        }
+      ]
+    },
+    {
       "version": "0.2.0",
       "date": "2026-12-29",
       "changes": [
@@ -4924,6 +5254,16 @@
     }
   ],
   "upkeep": [
+    {
+      "version": "0.18.0",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Show Upkeep updates as one bar with a ring per package, and open on updates"
+        }
+      ]
+    },
     {
       "version": "0.17.1",
       "date": "2026-12-29",

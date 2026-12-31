@@ -1,6 +1,6 @@
 [package]
 name = "tether"
-version = "0.2.1"
+version = "0.3.0"
 edition.workspace = true
 description = "A fast GPU terminal: tabs, splits, Kitty protocols, keyboard first"
 license.workspace = true
@@ -10,8 +10,7 @@ keywords = ["terminal", "emulator", "gpu", "wgpu", "kitty"]
 categories = ["command-line-utilities", "gui"]
 
 [dependencies]
-# Only for its print macros.
-soroi-desktop-report.workspace = true
+soroi-desktop-report = { workspace = true, features = ["ui"] }
 soroi-desktop-theme.workspace = true
 dirs.workspace = true
 eframe = { workspace = true, features = ["wgpu"] }

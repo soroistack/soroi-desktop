@@ -106,6 +106,10 @@ impl App {
         if press(Key::R) {
             self.reload();
         }
+        if press(Key::B) {
+            let sides = self.focus.map_or(Side::BOTH.to_vec(), |side| self.sides_for(side));
+            self.turn_page(&sides, -1);
+        }
     }
 
     pub fn next_width(&mut self) {

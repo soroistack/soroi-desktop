@@ -316,7 +316,11 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
         mine
     });
     let offset = out.state.clamped_offset().y;
-    let dialog = app.settings_form.is_some() || app.rename.is_some() || app.new.is_some() || app.agents_form.is_some();
+    let dialog = app.settings_form.is_some()
+        || app.rename.is_some()
+        || app.new.is_some()
+        || app.agents_form.is_some()
+        || app.looks_form.is_some();
     // The pin shows the message whose replies you read now: the last one above the view.
     let above = out.inner.iter().rev().find(|(at, _)| at.min.y + 12.0 < out.inner_rect.min.y);
     if let Some((at, text)) = above
@@ -357,7 +361,7 @@ fn previews(ui: &mut Ui, t: &Theme, shots: &[String], app: &mut App, id: u64) {
         ui.spacing_mut().item_spacing.y = 8.0;
         ui.horizontal(|ui| {
             ui.label(RichText::new("Preview").font(font(W::SemiBold, 13.0)).color(t.text));
-            ui.label(RichText::new("Ctrl P opens the newest").font(font(W::Medium, 12.0)).color(t.muted));
+            ui.label(RichText::new("Ctrl P").font(font(W::Medium, 12.0)).color(t.muted));
         });
         for p in shots {
             if let Some(tex) = app.preview_image(ui.ctx(), p) {
@@ -404,14 +408,7 @@ fn tool(ui: &mut Ui, t: &Theme, text: &str) {
 /// The tool calls of one script in one row: `12 tools  Edit 5 · Bash 5 · Read 2`.
 fn script(ui: &mut Ui, t: &Theme, text: &str) {
     let lines: Vec<&str> = text.lines().collect();
-    let mut counts: Vec<(&str, usize)> = Vec::new();
-    for l in &lines {
-        let name = l.split_once("  ").map_or(*l, |(n, _)| n);
-        match counts.iter_mut().find(|(n, _)| *n == name) {
-            Some(c) => c.1 += 1,
-            None => counts.push((name, 1)),
-        }
-    }
+    let mut counts = crate::model::by_tool(lines.iter().map(|l| l.split_once("  ").map_or(*l, |(n, _)| n)));
     counts.sort_by_key(|c| std::cmp::Reverse(c.1));
     let n = lines.len();
     let by_tool = counts.iter().map(|(name, c)| format!("{name} {c}")).collect::<Vec<_>>().join(" · ");

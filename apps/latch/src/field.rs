@@ -102,6 +102,10 @@ impl Field {
         Action::Redraw
     }
 
+    pub fn ask_again(&mut self) {
+        self.checking = None;
+    }
+
     pub fn finish(&mut self, outcome: Outcome, now: Instant) {
         self.checking = None;
         if outcome.ok {

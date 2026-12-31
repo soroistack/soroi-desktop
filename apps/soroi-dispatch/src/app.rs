@@ -3,11 +3,12 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Event, Key as K, Margin, Modifiers, Ui};
+use soroi_desktop_terminal::CodeEditor;
 
 use crate::accounts::{self, Account};
 use crate::claude::{self, Answer, Run, Spec};
 use crate::cleanup;
-use crate::model::{Column, Kind, Need, Outcome, Task};
+use crate::model::{Column, Kind, Look, Need, Open, Outcome, Task};
 use crate::settings::{CLEANUP_DAYS, EFFORTS, MODELS, MODES, Settings};
 use crate::store::{self, Board, Usage};
 use crate::theme::{self, Choice, Palette, Theme};
@@ -189,9 +190,38 @@ pub struct AgentsForm {
     pub row: usize,
 }
 
+pub enum Editor {
+    Nib,
+    Default(CodeEditor),
+}
+
+impl Editor {
+    fn look(&self, worktree: std::path::PathBuf) -> Option<Look> {
+        let base = crate::sweep::diff_base(&worktree)?;
+        let detail = format::folder_name(&worktree);
+        Some(match self {
+            Editor::Nib => {
+                Look { name: "Nib diff".into(), detail, open: Open::Window(format!("nib --review {base}"), worktree) }
+            }
+            Editor::Default(app) => {
+                let line = app.command(&crate::resets::quote(&worktree.to_string_lossy()));
+                let open = if app.terminal { Open::Terminal(line) } else { Open::Window(line, worktree) };
+                Look { name: app.name.clone(), detail, open }
+            }
+        })
+    }
+}
+
+pub struct LooksForm {
+    pub task: u64,
+    pub looks: Vec<Look>,
+    pub row: usize,
+}
+
 /// The MCP servers view while it is open. The servers come from `App::mcp`.
 pub struct McpForm {
     pub row: usize,
+    pub query: Option<String>,
     /// The "add a server" line while you type it.
     pub adding: Option<String>,
     /// The server Del asked about. A second Del on it removes it.
@@ -218,6 +248,9 @@ pub const CRASH_ROW: usize = 10;
 pub const SETTINGS_ROWS: usize = 11;
 /// A stop that Claude Code does not answer with a result in this time ends the process.
 const STOP_WAIT: Duration = Duration::from_secs(5);
+/// Claude Code's own words when it resumes a cut-off turn.
+const RESUME: &str = "Continue from where you left off.";
+const RESUMED: &str = "Resumed";
 
 /// Rows picked with Left and Right. The others are text fields.
 pub fn is_picker(row: usize) -> bool {
@@ -252,6 +285,8 @@ pub struct App {
     pub resets_form: Option<ResetsForm>,
     pub stats: StatsView,
     pub agents_form: Option<AgentsForm>,
+    pub looks_form: Option<LooksForm>,
+    pub editor: Option<Editor>,
     /// The Claude Code process that lists the MCP servers. It stays after the view closes only
     /// while a sign-in waits for the browser.
     pub mcp: Option<crate::mcp::Manager>,
@@ -466,6 +501,12 @@ impl App {
             resets_form: None,
             stats: StatsView::default(),
             agents_form: None,
+            looks_form: None,
+            editor: if soroi_desktop_terminal::installed("nib") {
+                Some(Editor::Nib)
+            } else {
+                soroi_desktop_terminal::default_code_editor().map(Editor::Default)
+            },
             mcp: None,
             drafts: HashMap::new(),
             focus_reply: false,
@@ -593,12 +634,64 @@ impl App {
             .clone()
     }
 
-    /// Opens the first of Claude's newest preview lines. Claude puts the newest thing first.
     pub fn open_preview(&mut self, id: u64) {
-        let shots = self.task(id).map(|t| t.previews.clone()).unwrap_or_default();
-        match shots.first() {
-            Some(p) => self.open_shot(id, p, &shots),
-            None => self.say("Claude gave no preview for this task"),
+        let Some(t) = self.task(id) else { return };
+        let worktrees = t.worktrees.iter().rev().filter_map(|w| self.editor.as_ref()?.look(w.into())).collect();
+        let looks = crate::model::looks(&t.previews, worktrees);
+        match looks.as_slice() {
+            [] => self.say("Nothing to look at in this task yet"),
+            [only] => self.open_look(id, only),
+            _ => self.looks_form = Some(LooksForm { task: id, looks, row: 0 }),
+        }
+    }
+
+    fn open_look(&mut self, id: u64, look: &Look) {
+        let opened = match &look.open {
+            Open::Preview(p) => {
+                let shots = self.task(id).map(|t| t.previews.clone()).unwrap_or_default();
+                return self.open_shot(id, p, &shots);
+            }
+            Open::Window(line, folder) => crate::resets::window(line, folder),
+            Open::Terminal(line) => crate::resets::terminal(line).map(|_| ()),
+        };
+        match opened {
+            Ok(()) => self.say(&format!("Opening {}: {}", look.name, look.detail)),
+            Err(e) => self.say(&e),
+        }
+    }
+
+    pub fn pick_look(&mut self, row: usize) {
+        if let Some(f) = self.looks_form.take_if(|f| row < f.looks.len()) {
+            self.open_look(f.task, &f.looks[row]);
+        }
+    }
+
+    fn looks_keys(&mut self, ctx: &egui::Context) {
+        let Some(f) = &mut self.looks_form else { return };
+        let n = f.looks.len();
+        if take(ctx, K::Escape, Modifiers::NONE)
+            || take(ctx, K::P, Modifiers::NONE)
+            || take(ctx, K::P, Modifiers::COMMAND)
+        {
+            self.looks_form = None;
+            return;
+        }
+        for (k, d) in [(K::ArrowUp, n - 1), (K::K, n - 1), (K::ArrowDown, 1), (K::J, 1), (K::Tab, 1)] {
+            if take(ctx, k, Modifiers::NONE) {
+                f.row = (f.row + d) % n;
+            }
+        }
+        let mut picked = take(ctx, K::Enter, Modifiers::NONE).then_some(f.row);
+        for (i, k) in
+            [K::Num1, K::Num2, K::Num3, K::Num4, K::Num5, K::Num6, K::Num7, K::Num8, K::Num9].into_iter().enumerate()
+        {
+            if take(ctx, k, Modifiers::NONE) || take(ctx, k, Modifiers::COMMAND) {
+                picked = Some(i);
+            }
+        }
+        drop_text(ctx);
+        if let Some(row) = picked {
+            self.pick_look(row);
         }
     }
 
@@ -1143,6 +1236,7 @@ impl App {
     fn show_mcp(&mut self, account: &Account, folder: &std::path::Path) {
         self.mcp_form = Some(McpForm {
             row: 0,
+            query: None,
             adding: None,
             confirm_remove: None,
             message: None,
@@ -1182,8 +1276,16 @@ impl App {
         }
         let restart = m.take_restart();
         let message = m.take_message();
+        let signed_in = m.take_signed_in();
         let done = self.mcp_form.is_none() && !m.any_signing_in();
         let (name, folder) = (m.account.clone(), m.folder.clone());
+        for server in signed_in {
+            for (id, run) in &self.runs {
+                if self.task(*id).is_some_and(|t| self.account_of(t).name == name) {
+                    run.reconnect_mcp(&server);
+                }
+            }
+        }
         if let Some(msg) = message {
             match &mut self.mcp_form {
                 Some(f) => f.message = Some(msg),
@@ -1209,6 +1311,7 @@ impl App {
                     Some(Ok(())) => {
                         f.select = line.split_whitespace().next().map(str::to_string);
                         f.adding = None;
+                        f.query = None;
                         f.message = Some(crate::mcp::info("Adding\u{2026}"));
                         ctx.memory_mut(|m| m.stop_text_input());
                     }
@@ -1218,15 +1321,33 @@ impl App {
             }
             return;
         }
+        if ctx.memory(|m| m.has_focus(views::mcp::search_id())) {
+            let tab = take(ctx, K::Tab, Modifiers::NONE) || take(ctx, K::Tab, Modifiers::SHIFT);
+            if tab {
+                ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+            }
+            let act = ctx.input(|i| [K::ArrowUp, K::ArrowDown, K::Enter].into_iter().any(|k| i.key_pressed(k)));
+            if tab || act {
+                ctx.memory_mut(|m| m.surrender_focus(views::mcp::search_id()));
+            }
+            if !act {
+                return;
+            }
+        }
+        let servers = self.mcp.as_ref().map(|m| m.servers()).unwrap_or_default();
+        let servers = crate::mcp::matching(&servers, f.query.as_deref().unwrap_or_default());
         if take(ctx, K::Escape, Modifiers::NONE) {
-            self.close_mcp();
+            if f.query.take().is_some() {
+                f.select = servers.get(f.row).map(|s| s.name.clone());
+            } else {
+                self.close_mcp();
+            }
             return;
         }
         let Some(m) = &mut self.mcp else {
             drop_text(ctx);
             return;
         };
-        let servers = m.servers();
         let n = servers.len();
         let mut mv = 0isize;
         for (k, d) in [(K::ArrowUp, -1), (K::K, -1), (K::ArrowDown, 1), (K::J, 1)] {
@@ -1245,6 +1366,9 @@ impl App {
             f.adding = Some(String::new());
             f.focus = true;
             f.message = None;
+        } else if take(ctx, K::Slash, Modifiers::NONE) || take(ctx, K::F, Modifiers::COMMAND) {
+            f.query.get_or_insert_default();
+            f.focus = true;
         } else if take(ctx, K::Tab, Modifiers::NONE) || take(ctx, K::Tab, Modifiers::SHIFT) {
             let names: Vec<String> = self.accounts.iter().map(|a| a.name.clone()).collect();
             if names.len() > 1 {
@@ -1648,7 +1772,11 @@ impl App {
             return;
         }
         let (job, account) = (t.job.clone(), self.account_of(t).clone());
-        let last = t.log.iter().rev().find(|e| e.kind == Kind::You).map(|e| e.text.clone());
+        let last = t.log.iter().rev().find_map(|e| match e.kind {
+            Kind::You => Some(e.text.clone()),
+            Kind::Note if e.text == RESUMED => Some(RESUME.into()),
+            _ => None,
+        });
         let mut cmd = std::process::Command::new(self.settings.program());
         match &account.dir {
             Some(d) => cmd.env("CLAUDE_CONFIG_DIR", d),
@@ -1675,7 +1803,7 @@ impl App {
         }
     }
 
-    /// Sends "continue" to a turn that stopped early, for example on the usage limit or a lost connection.
+    /// Resumes a turn that stopped early, for example on the usage limit or a lost connection.
     /// On a done card whose issue is still open, it tries to set that issue to Done again.
     pub fn go_on(&mut self, id: u64) {
         let Some(t) = self.task(id) else { return };
@@ -1695,9 +1823,9 @@ impl App {
             self.say("Claude still works on it");
         } else {
             if let Some(t) = self.task_mut(id) {
-                t.push(Kind::You, "continue");
+                t.push(Kind::Note, RESUMED);
             }
-            self.deliver(id, "continue".into());
+            self.deliver(id, RESUME.into());
         }
     }
 
@@ -2005,10 +2133,10 @@ impl App {
         for (id, from, title) in spawned {
             if let Some(parent) = from.and_then(|p| self.task(p)).map(|p| (p.id, p.title.clone())) {
                 if let Some(t) = self.task_mut(parent.0) {
-                    t.push(Kind::Note, &format!("Made a new chat: #{id} {title}"));
+                    t.push(Kind::Note, &format!("Made a new chat: {title}"));
                 }
                 if let Some(t) = self.task_mut(id) {
-                    t.push(Kind::Note, &format!("Made from #{} {}", parent.0, parent.1));
+                    t.push(Kind::Note, &format!("Made from: {}", parent.1));
                     if t.browser {
                         t.push(Kind::Note, "Browser chat: Claude in Chrome on. Its result goes back there.");
                     }
@@ -2285,6 +2413,25 @@ impl App {
             E::Result { .. } => self.quiet_exit.remove(&id),
             _ => false,
         };
+        let of_turn = matches!(
+            e,
+            E::Session(_)
+                | E::Model(_)
+                | E::ApiKey(_)
+                | E::Text { .. }
+                | E::Tool { .. }
+                | E::ToolError(_)
+                | E::Ask(_)
+                | E::Result { .. }
+        );
+        if of_turn && self.task(id).is_some_and(|t| t.column == Column::Done) {
+            if matches!(e, E::Session(_))
+                && let Some(run) = self.runs.get(&id)
+            {
+                run.interrupt();
+            }
+            return;
+        }
         // Your message waits for this run to end and then starts the next one.
         let exited = matches!(e, E::Exit { .. });
         let ended = exited || matches!(e, E::Result { .. });
@@ -2412,7 +2559,7 @@ impl App {
                         cleaned = true;
                     } else {
                         if t.browser && t.from != 0 && matches!(outcome, Outcome::Done(..) | Outcome::Failed(_)) {
-                            report = Some((t.from, format!("Browser chat #{} ({}) ended:\n\n{text}", t.id, t.title)));
+                            report = Some((t.from, format!("Browser chat \"{}\" ended:\n\n{text}", t.title)));
                         }
                         t.finish_turn(&text);
                     }
@@ -2548,6 +2695,11 @@ impl App {
         if self.agents_form.is_some() {
             self.agents_keys(ctx);
             self.focus_reply |= in_task && self.agents_form.is_none();
+            return;
+        }
+        if self.looks_form.is_some() {
+            self.looks_keys(ctx);
+            self.focus_reply |= in_task && self.looks_form.is_none();
             return;
         }
         if self.screen == Screen::Stats && self.rename.is_none() && self.new.is_none() {
@@ -2844,6 +2996,7 @@ impl App {
             || self.mcp_form.is_some()
             || self.resets_form.is_some()
             || self.agents_form.is_some()
+            || self.looks_form.is_some()
         {
             return None;
         }
@@ -3492,6 +3645,9 @@ impl eframe::App for App {
         }
         if self.agents_form.is_some() {
             views::agents::show(&ctx, &t, self);
+        }
+        if self.looks_form.is_some() {
+            views::looks::show(&ctx, &t, self);
         }
         self.show_toast(&ctx, &t);
     }

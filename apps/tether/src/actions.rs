@@ -39,6 +39,7 @@ pub enum Action {
     Settings,
     EditConfig,
     ReloadConfig,
+    Feedback,
     Fullscreen,
     NewWindow,
     ClearScrollback,
@@ -132,6 +133,7 @@ impl Action {
             "settings" => Action::Settings,
             "edit_config_file" => Action::EditConfig,
             "load_config_file" => Action::ReloadConfig,
+            "send_feedback" => Action::Feedback,
             "toggle_fullscreen" => Action::Fullscreen,
             "new_os_window" | "new_os_window_with_cwd" => Action::NewWindow,
             "clear_terminal" => match arg {
@@ -170,6 +172,7 @@ impl Action {
         ("Settings", "settings"),
         ("Edit config file", "edit_config_file"),
         ("Reload config file", "load_config_file"),
+        ("Send feedback", "send_feedback"),
         ("Clear scrollback", "clear_terminal scrollback"),
         ("Reset terminal", "clear_terminal reset"),
         ("Toggle fullscreen", "toggle_fullscreen"),

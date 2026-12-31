@@ -66,7 +66,7 @@ const OFF: [&str; 14] = [
 ];
 
 /// Taken out of the menu of the right mouse button.
-const CONTEXT_MENU: [&str; 36] = [
+const CONTEXT_MENU: [&str; 35] = [
     "IDC_SEND_TAB_TO_SELF",
     "IDC_QRCODE_GENERATOR",
     "IDC_ROUTE_MEDIA",
@@ -100,7 +100,6 @@ const CONTEXT_MENU: [&str; 36] = [
     "IDC_CONTENT_CONTEXT_SEARCHWEBFORVIDEOFRAME",
     "IDC_CONTENT_CONTEXT_SHARING_SUBMENU",
     "IDC_CONTENT_CONTEXT_SHOWALLSAVEDPASSWORDS",
-    "IDC_CONTENT_CONTEXT_TRANSLATE",
     "IDC_CONTENT_CONTEXT_WEB_REGION_SEARCH",
     "IDC_WRITING_DIRECTION_MENU",
 ];
@@ -110,7 +109,7 @@ fn ids(names: &[&str]) -> HashSet<i32> {
 }
 
 /// The numbers of the commands change between versions of Chromium, the names do not.
-fn id(name: &str) -> i32 {
+pub fn id(name: &str) -> i32 {
     let name = std::ffi::CString::new(name).expect("a command name has no zero byte");
     unsafe { sys::cef_id_for_command_id_name(name.as_ptr()) }
 }

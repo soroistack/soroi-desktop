@@ -6,7 +6,8 @@ side, comment on lines, and paste the comments back to the agent.
 ![Nib with the changes of a project side by side and a comment for the agent](docs/editor.png)
 
 - **Review**: `Space g v` opens every change of the project side by side. Mark a file as reviewed and Nib goes to
-  the next one. When the agent changes a file again, its mark goes away and the diff updates by itself.
+  the next one. When the agent changes a file again, its mark goes away and the diff updates by itself. The new
+  side is the file itself, so you can edit it right there.
 - **Comments**: `Space a` writes a comment on a line or a selection. `Space y` copies them all as one message for
   the agent, with the file, the line and the code.
 - **Nothing to memorize**: Space shows what comes next, and `:` finds every command by its name. Vim commands
@@ -41,7 +42,8 @@ git diff | nib -    # text from a pipe
 ```
 
 Nib opens its own window and gives the shell back. As `$EDITOR` it waits for files of git and temporary files;
-`nib --wait file` always waits.
+`nib --wait file` always waits. Nib becomes the app for Markdown, JSON and code files, unless you
+already chose one (Tailor, Default apps).
 
 | Keys                    | What they do                                      |
 | ----------------------- | ------------------------------------------------- |
@@ -66,7 +68,7 @@ On a Mac, Cmd does what Ctrl does in the last rows.
 ## Settings
 
 `~/.config/nib/settings` has one `name = value` per line. "Settings" in the `:` box opens it, with every
-option written out. Nib reads it again when you save.
+option written out. Nib reads it again when you save. "Send feedback" in the `:` box sends a bug or an idea.
 
 ```
 theme = rose-pine-moon

@@ -90,6 +90,8 @@ pub const COMMANDS: &[(&str, Run)] = &[
     ("Blame text on or off", Do("", |ed| ed.toggle("blame"))),
     ("Save automatically on or off", Do("", |ed| ed.toggle("autosave"))),
     ("Format on save on or off", Do("", |ed| ed.toggle("format_on_save"))),
+    ("Crash reports on or off", Do("", |ed| ed.toggle("crash_reports"))),
+    ("Send feedback…", Do("", |ed| ed.feedback = true)),
     ("Inlay hints on or off", Keys("<leader>th")),
     ("Markdown preview", Keys("<leader>tm")),
     ("Language servers", Line("LspInfo", "")),
@@ -253,6 +255,7 @@ impl Editor {
             "relative_numbers" => s.relative_numbers,
             "blame" => s.blame,
             "autosave" => s.autosave,
+            "crash_reports" => s.crash_reports,
             _ => s.format_on_save,
         };
         self.keep_setting(name, if on { "off" } else { "on" });

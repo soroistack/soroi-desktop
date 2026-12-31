@@ -1,6 +1,6 @@
 [package]
 name = "twofold"
-version = "0.2.0"
+version = "0.4.0"
 edition.workspace = true
 description = "Shows what a change did: before and after side by side, for web pages, pictures and running apps"
 license.workspace = true
@@ -19,6 +19,7 @@ name = "twofold-web"
 path = "src/web/main.rs"
 
 [dependencies]
+soroi-desktop-report = { workspace = true, features = ["ui"] }
 soroi-desktop-theme.workspace = true
 # The engine of Rove. "dox" turns off its own download, and build.rs links the library.
 cef = { version = "=158.1.1", default-features = false, features = ["dox"] }

@@ -19,6 +19,8 @@ async function applyChoices() {
     allFrames: true,
     runAt: "document_start",
   };
+  const music = "https://music.youtube.com/*";
+  if (block_ads) wanted.push({ ...youtube, matches: [...youtube.matches, music], id: "ads", js: ["ads.js"], world: "MAIN" });
   if (skip_parts) wanted.push({ ...youtube, id: "sponsors", js: ["sponsors.js"] });
   if (new_titles || new_thumbnails) wanted.push({ ...youtube, id: "titles", js: ["titles.js"] });
   const now = (await chrome.scripting.getRegisteredContentScripts()).map((script) => script.id);
@@ -106,6 +108,11 @@ chrome.tabs.onUpdated.addListener(async (id, change) => {
 // This also wakes the script while the page loads, so the hiding rules of the site are there in time.
 chrome.webNavigation.onBeforeNavigate.addListener(({ frameId }) => {
   if (!frameId) markAiTabs();
+});
+
+chrome.commands.onCommand.addListener(async (_command, tab) => {
+  const target = (await chrome.debugger.getTargets()).find(({ tabId }) => tabId === tab.id);
+  await ask(`side-tabs/${target.id}`);
 });
 
 // The names of a host in the lists: a.b.ee, b.ee and ee.

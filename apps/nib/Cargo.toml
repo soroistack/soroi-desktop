@@ -1,6 +1,6 @@
 [package]
 name = "nib"
-version = "0.2.3"
+version = "0.3.0"
 edition.workspace = true
 description = "A small code editor with Vim keys, made to review the code an AI agent writes. Git, search and language servers are built in"
 license.workspace = true
@@ -10,6 +10,7 @@ keywords = ["editor", "vim", "review", "lsp", "egui"]
 categories = ["text-editors", "gui"]
 
 [dependencies]
+soroi-desktop-report = { workspace = true, features = ["ui"] }
 soroi-desktop-theme.workspace = true
 dirs.workspace = true
 eframe.workspace = true

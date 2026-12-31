@@ -3,16 +3,13 @@ use std::io::{Read, Result, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
-/// Which Rove this is. Each kind has its own logins, window and socket, and works at the same time as the others.
 #[derive(Clone, PartialEq)]
 pub enum Run {
     Main,
-    /// A second Rove with its own logins, like one for each brand. It lets in the same AI apps as the first one.
     Space(String),
     Demo,
 }
 
-/// The name becomes the name of a folder.
 pub fn is_space(name: &str) -> bool {
     (1..=40).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
@@ -70,4 +67,22 @@ pub fn random_key() -> Result<String> {
     let mut bytes = [0u8; 16];
     File::open("/dev/urandom")?.read_exact(&mut bytes)?;
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn file() -> Option<PathBuf> {
+    Some(dirs::config_dir()?.join("rove").join("settings"))
+}
+
+pub fn crash_reports() -> bool {
+    let text = file().and_then(|path| std::fs::read_to_string(path).ok()).unwrap_or_default();
+    !text.lines().any(|line| line.replace(' ', "") == "crash_reports=false")
+}
+
+pub fn set_crash_reports(on: bool) {
+    soroi_desktop_report::set_enabled(on);
+    let Some(path) = file() else { return };
+    let folder = path.parent().map_or(Ok(()), std::fs::create_dir_all);
+    if let Err(e) = folder.and_then(|()| std::fs::write(&path, format!("crash_reports={on}\n"))) {
+        eprintln!("rove: cannot save {}: {e}", path.display());
+    }
 }

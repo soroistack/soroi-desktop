@@ -14,7 +14,7 @@ use crate::browse::{self, Browse, Found, Scope, Update};
 use crate::check::{self, After, Helper, Level, Msg, Note, Pkg, Report};
 use crate::list::{self, SortKey, Tab};
 use crate::pm;
-use crate::progress::{Plan, Progress};
+use crate::progress::{Item, Progress};
 use crate::settings::Settings;
 use crate::theme::parts::{self, Btn, Icon};
 use crate::theme::{self, Choice, Palette, Theme, W};
@@ -149,7 +149,8 @@ pub struct JobLog {
     pub details: bool,
     /// Folded into a small card in the corner, so the person can use the window.
     pub hidden: bool,
-    /// After a good exit: when the view last moved a stage on.
+    pub shown: f32,
+    pub board: Vec<String>,
     pub finished: Option<Instant>,
     /// What the job left to do by hand.
     pub after: After,
@@ -288,23 +289,7 @@ fn to_rebuild(r: Option<&Report>) -> Vec<String> {
     v
 }
 
-/// The stage order for a job: pacman installs the repo packages first, then the AUR ones build.
-fn plan(aur: impl Iterator<Item = bool>) -> Plan {
-    let (mut repo, mut built) = (false, false);
-    for a in aur {
-        if a { built = true } else { repo = true }
-    }
-    match (repo, built) {
-        (true, true) => Plan::Mixed,
-        (false, true) => Plan::Aur,
-        _ => Plan::Repo,
-    }
-}
-
-/// A finished job's view shows each stage it skipped for this long. Then the result of a full upgrade stays until
-/// the person closes it, because they are often away by then. Smaller jobs close after `FINISH_HOLD`.
-const FINISH_STEP: Duration = Duration::from_millis(220);
-const FINISH_HOLD: Duration = Duration::from_millis(2600);
+const FINISH_HOLD: Duration = Duration::from_millis(3000);
 
 pub const SEARCH_ID: &str = "upkeep-search";
 
@@ -342,7 +327,7 @@ impl App {
             image: Arc::new(Mutex::new(None)),
             started: Instant::now(),
         });
-        let upgrade = opts.demo || opts.confirm || opts.tab.is_some() || opts.filter.is_some() || opts.select.is_some();
+        let packages = opts.query.is_some() || opts.scope.is_some() || matches!(opts.ask, Some(Ask::Install | Ask::Remove));
         let host = if opts.demo { crate::demo::HOST.to_string() } else { hostname() };
         let mut app = App {
             run: Run::Idle,
@@ -390,8 +375,7 @@ impl App {
         if opts.confirm {
             app.confirm = Some(Job::Upgrade);
         }
-        // Most of the time the person comes to find one package. The other options are about the upgrade.
-        app.set_page(opts.page.unwrap_or(if upgrade { Page::Updates } else { Page::Packages }));
+        app.set_page(opts.page.unwrap_or(if packages { Page::Packages } else { Page::Updates }));
         app.browse.preload(&cc.egui_ctx);
         app.check(&cc.egui_ctx);
         app
@@ -1167,7 +1151,8 @@ impl App {
                     log.ok = Some(true);
                     log.title = format!("{what} finished");
                     log.took = Some(log.started.elapsed());
-                    log.finished = Some(Instant::now() - FINISH_STEP);
+                    log.finished = Some(Instant::now());
+                    log.progress.finish();
                     log.after = after;
                 }
                 _ => {
@@ -1217,26 +1202,33 @@ impl App {
         }
     }
 
-    /// Moves a finished job's view through its last stages, then closes it unless it was a full upgrade or left
-    /// something to do.
     fn finish_tick(&mut self, ctx: &egui::Context) {
-        let Some(log) = &mut self.log else { return };
+        let Some(log) = &self.log else { return };
         let Some(at) = log.finished else { return };
-        let wait = if log.progress.complete { FINISH_HOLD } else { FINISH_STEP };
-        if let Some(left) = wait.checked_sub(at.elapsed()) {
-            ctx.request_repaint_after(left);
-        } else if log.progress.finish_step() {
-            log.finished = Some(Instant::now());
-            ctx.request_repaint_after(FINISH_STEP);
-        } else if !matches!(log.job, Job::Upgrade) && log.after == After::default() {
-            self.log = None;
+        if matches!(log.job, Job::Upgrade) || log.after != After::default() {
+            return;
+        }
+        match FINISH_HOLD.checked_sub(at.elapsed()) {
+            Some(left) => ctx.request_repaint_after(left),
+            None => self.log = None,
+        }
+    }
+
+    fn job_items(&self, job: &Job) -> Vec<Item> {
+        let base = |aur: &Option<check::AurInfo>, name: &str| aur.as_ref().map(|a| a.base.clone()).filter(|b| !b.is_empty()).unwrap_or_else(|| name.into());
+        match job {
+            Job::Upgrade => self.report.iter().flat_map(|r| &r.pkgs).map(|p| Item::new(&p.name, &base(&p.aur, &p.name), p.is_aur())).collect(),
+            Job::Install(fs) => fs.iter().map(|f| Item::new(&f.name, &base(&f.aur, &f.name), f.is_aur())).collect(),
+            Job::Remove(f) => vec![Item::new(&f.name, &f.name, false)],
+            Job::Update(us) => us.iter().map(|u| Item::new(&u.name, &u.base, u.aur)).collect(),
         }
     }
 
     fn start_background(&mut self, ctx: &egui::Context, job: Job, cmd: &str) {
         self.confirm = None;
         self.clear_marks();
-        let script = if self.demo { crate::demo::JOB_SCRIPT } else { cmd };
+        let items = self.job_items(&job);
+        let script = if self.demo { &crate::demo::job_script(&items) } else { cmd };
         // Homebrew needs no root. Every other job gets Upkeep's sudo.
         if self.auth.is_none() && self.helper() != Helper::Brew && !self.demo && let Some(root) = &self.root {
             match auth::Auth::start(root, ctx.clone()) {
@@ -1252,12 +1244,6 @@ impl App {
                 if let Some(a) = &self.auth {
                     a.begin(pid);
                 }
-                let plan = match &job {
-                    Job::Upgrade if self.report.as_ref().is_some_and(|r| r.pkgs.iter().any(Pkg::is_aur)) => Plan::Mixed,
-                    Job::Install(fs) => plan(fs.iter().map(Found::is_aur)),
-                    Job::Update(us) => plan(us.iter().map(|u| u.aur)),
-                    _ => Plan::Repo,
-                };
                 let mut versions: HashMap<_, _> = self
                     .report
                     .iter()
@@ -1271,17 +1257,23 @@ impl App {
                     Job::Update(us) => versions.extend(us.iter().map(|u| (u.name.clone(), (u.old.clone(), u.new.clone())))),
                     Job::Upgrade | Job::Remove(_) => {}
                 }
+                let title = match &job {
+                    Job::Upgrade => format!("Upgrading {}", crate::format::count(items.len(), "package", "packages")),
+                    _ => job.doing(),
+                };
                 self.log = Some(JobLog {
                     job: job.clone(),
-                    title: job.doing(),
+                    title,
                     versions,
                     started: Instant::now(),
                     took: None,
                     lines: vec![format!("$ {cmd}")],
                     ok: None,
-                    progress: Progress::new(plan),
+                    progress: Progress::new(items),
                     details: false,
                     hidden: false,
+                    shown: 0.0,
+                    board: Vec::new(),
                     finished: None,
                     after: After::default(),
                 });

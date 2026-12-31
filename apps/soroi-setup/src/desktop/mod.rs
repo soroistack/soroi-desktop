@@ -348,8 +348,9 @@ pub fn remove(d: Desktop) -> Result<Vec<String>, String> {
 }
 
 fn runs_now(program: &str) -> bool {
+    let kernel_name = &program[..program.len().min(15)];
     std::process::Command::new("pgrep")
-        .args(["-x", "--", program])
+        .args(["-x", "--", kernel_name])
         .stdout(std::process::Stdio::null())
         .status()
         .is_ok_and(|s| s.success())
@@ -547,6 +548,19 @@ mod tests {
         let p = plan(&bar, Desktop::Sway, &wayland(), &with("exec skyline"));
         assert_eq!(p.skip[0].2, "your config starts it already");
         assert_eq!(plan(&bar, Desktop::Gnome, &wayland(), &Existing::default()).skip[0].2, needs(Runs::Wlroots));
+    }
+
+    #[test]
+    fn the_password_agent_starts_alone_and_only_on_linux() {
+        let latch = apps(&["latch"]);
+        let kde = Existing {
+            starts: vec!["hl.exec_cmd(\"/usr/lib/polkit-kde-authentication-agent-1\")".into()],
+            ..Default::default()
+        };
+        let starts = |p: &Plan| p.keep.iter().any(|(_, i)| describe(*i) == "start latch-agent");
+        assert!(starts(&plan(&latch, Desktop::Hyprland, &wayland(), &Existing::default())));
+        assert!(!starts(&plan(&latch, Desktop::Hyprland, &wayland(), &kde)));
+        assert!(!starts(&plan(&latch, Desktop::MacOs, &wayland(), &Existing::default())));
     }
 
     #[test]

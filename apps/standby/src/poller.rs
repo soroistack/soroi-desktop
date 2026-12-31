@@ -9,7 +9,7 @@ use eframe::egui;
 use crate::demo;
 use crate::model::Config;
 use crate::sys::battery::{self, Battery};
-use crate::sys::{awake, hypridle, logind, tlp};
+use crate::sys::{awake, cpu, hypridle, logind, memory, tlp};
 use crate::theme::{self, Palette};
 
 /// Battery numbers change slowly. Settings change only through Standby or by hand.
@@ -26,6 +26,8 @@ pub struct Snapshot {
     pub idle_running: bool,
     pub awake: bool,
     pub platform_profile: Option<String>,
+    pub cpu: Option<cpu::State>,
+    pub memory: Option<memory::State>,
     /// The settings in force now.
     pub config: Config,
     /// Some when this tick checked the GTK theme.
@@ -52,6 +54,7 @@ fn read(_slow: Option<&Snapshot>) -> Snapshot {
 fn read(slow: Option<&Snapshot>) -> Snapshot {
     let (battery, on_ac) = battery::scan();
     let tlp = tlp::read(battery.as_ref().map(|b| b.name.as_str()));
+    let cpu = cpu::read();
     let file = hypridle::read();
     let (logind, idle_running, awake) = match slow {
         Some(s) => (s.logind.clone(), s.idle_running, s.awake),
@@ -61,11 +64,15 @@ fn read(slow: Option<&Snapshot>) -> Snapshot {
         profile_ac: tlp.profile_ac,
         profile_bat: tlp.profile_bat,
         limit: battery.as_ref().and_then(Battery::live_limit),
+        cpu_watts: cpu.and_then(|c| c.chosen),
+        zram_tuned: memory::is_tuned(),
         idle: file.idle,
         lid: logind.lid.clone().unwrap_or_default(),
     };
     Snapshot {
         platform_profile: std::fs::read_to_string("/sys/firmware/acpi/platform_profile").ok().map(|s| s.trim().to_string()),
+        cpu,
+        memory: memory::read(),
         battery,
         on_ac,
         tlp,

@@ -51,13 +51,16 @@ pub fn spawn(ctx: egui::Context, tx: Sender<Outcome>, job: Job, demo: Option<dem
 #[cfg(not(target_os = "macos"))]
 fn as_root(r: &Request) -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let out = Command::new("pkexec").arg(exe).arg("--apply-system").args(r.to_args()).output().map_err(|e| format!("pkexec: {e}"))?;
+    let out = Command::new("pkexec").arg("--disable-internal-agent").arg(exe).arg("--apply-system").args(r.to_args()).output().map_err(|e| format!("pkexec: {e}"))?;
     let stdout = String::from_utf8_lossy(&out.stdout).trim().to_string();
     match out.status.code() {
         Some(0) => Ok(stdout),
         Some(126) => Err("The password prompt was closed".into()),
         code => {
             let err = String::from_utf8_lossy(&out.stderr);
+            if err.contains("No authentication agent") {
+                return Err("No password window is running. Start your polkit agent and try again".into());
+            }
             let line = err.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
             Err(if line.is_empty() { format!("pkexec exited with {code:?}") } else { line.trim_start_matches("standby: ").to_string() })
         }
@@ -106,6 +109,8 @@ fn run(job: Job) -> Outcome {
                 let r = Request {
                     tlp: profiles.map(|(ac, bat)| (ac, bat, charge)),
                     lid: (draft.lid != live.lid).then(|| draft.lid.clone()),
+                    cpu_watts: (draft.cpu_watts != live.cpu_watts).then_some(draft.cpu_watts),
+                    zram_tuned: (draft.zram_tuned != live.zram_tuned).then_some(draft.zram_tuned),
                     ..Default::default()
                 };
                 if let Err(e) = as_root(&r) {
@@ -144,6 +149,10 @@ fn run_demo(d: &demo::Shared, job: Job) -> Outcome {
                 if let Some((_, mode)) = &mut b.charge_types {
                     *mode = if draft.limit.is_some() { "Custom" } else { "Standard" }.into();
                 }
+            }
+            if let Some(c) = &mut s.cpu {
+                c.chosen = draft.cpu_watts;
+                c.now = draft.cpu_watts.unwrap_or(c.firmware);
             }
             s.config = *draft;
             Outcome::ok("Applied", "Demo: nothing on this machine changed")

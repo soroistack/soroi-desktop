@@ -24,6 +24,7 @@ pub enum Icon {
     Laptop,
     Plug,
     Battery,
+    Memory,
     Moon,
     Minus,
     Plus,
@@ -74,6 +75,12 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
         Icon::Battery => {
             boxed(1.5, 4.5, 13.0, 11.5, 1.5);
             line(&[(14.5, 6.5), (14.5, 9.5)]);
+        }
+        Icon::Memory => {
+            boxed(1.5, 4.5, 14.5, 10.5, 1.0);
+            for x in [4.0, 6.7, 9.3, 12.0] {
+                line(&[(x, 10.5), (x, 13.0)]);
+            }
         }
         Icon::Moon => {
             // A thin crescent: the outer arc and an inner arc that meets it at both tips.

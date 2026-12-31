@@ -119,13 +119,51 @@ fn opens_window(text: &str, program: &str) -> bool {
         && !entry(text).any(|l| l == "Terminal=true")
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct CodeEditor {
+    pub name: String,
+    pub terminal: bool,
+    exec: String,
+}
+
+impl CodeEditor {
+    pub fn command(&self, quoted_folder: &str) -> String {
+        let words = self.exec.split_whitespace().filter(|w| !matches!(*w, "%i" | "%c" | "%k"));
+        let is_target = |w: &str| matches!(w, "%f" | "%F" | "%u" | "%U");
+        let mut line: Vec<&str> = words.map(|w| if is_target(w) { quoted_folder } else { w }).collect();
+        if !line.contains(&quoted_folder) {
+            line.push(quoted_folder);
+        }
+        line.join(" ")
+    }
+}
+
+pub fn default_code_editor() -> Option<CodeEditor> {
+    ["text/x-python", "text/javascript", "text/plain"].iter().find_map(|kind| {
+        let out = std::process::Command::new("xdg-mime").args(["query", "default", kind]).output().ok()?;
+        let id = String::from_utf8(out.stdout).ok()?;
+        let file = |d: PathBuf| std::fs::read_to_string(d.join("applications").join(id.trim())).ok();
+        code_editor(&data_dirs().into_iter().find_map(file)?)
+    })
+}
+
+fn code_editor(text: &str) -> Option<CodeEditor> {
+    let value = |key: &str| entry(text).find_map(|l| l.strip_prefix(key)?.strip_prefix('='));
+    let takes_a_folder = value("Categories")?.split(';').any(|c| c == "Development");
+    takes_a_folder.then_some(CodeEditor {
+        name: value("Name")?.to_string(),
+        terminal: value("Terminal") == Some("true"),
+        exec: value("Exec")?.to_string(),
+    })
+}
+
 fn data_dirs() -> Vec<PathBuf> {
     let system = std::env::var("XDG_DATA_DIRS").ok().filter(|d| !d.is_empty());
     let system = system.unwrap_or_else(|| "/usr/local/share:/usr/share".into());
     dirs::data_dir().into_iter().chain(std::env::split_paths(&system)).collect()
 }
 
-fn installed(program: &str) -> bool {
+pub fn installed(program: &str) -> bool {
     if program.contains('/') {
         return Path::new(program).is_file();
     }
@@ -160,6 +198,18 @@ mod tests {
         assert_eq!(desktop_exec("tether.desktop:new-window").as_deref(), Some("tether"));
         assert_eq!(desktop_exec("# a comment"), None);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn opens_a_folder_in_the_code_editor() {
+        let app = |exec: &str, categories: &str| {
+            code_editor(&format!("[Desktop Entry]\nName=App\nExec={exec}\nCategories={categories}\n"))
+        };
+        let command = |exec| app(exec, "TextEditor;Development;IDE;").unwrap().command("'/my shop'");
+        assert_eq!(command("/usr/bin/code %F"), "/usr/bin/code '/my shop'");
+        assert_eq!(command("flatpak run dev.zed.Zed @@u %U @@"), "flatpak run dev.zed.Zed @@u '/my shop' @@");
+        assert_eq!(command("idea"), "idea '/my shop'");
+        assert_eq!(app("gnome-text-editor %U", "GNOME;GTK;Utility;TextEditor;"), None);
     }
 
     #[test]

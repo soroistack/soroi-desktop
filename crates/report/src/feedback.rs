@@ -124,24 +124,9 @@ pub fn send(feedback: &Feedback, context: &Context) -> Result<(), String> {
     let test_url = std::env::var("SOROI_ISSUES_URL").ok().filter(|_| cfg!(debug_assertions));
     match post(test_url.as_deref().unwrap_or(ISSUES_URL), feedback, context) {
         Ok(Answer::Stored) => Ok(()),
-        Ok(Answer::NoEndpoint) => send_to_errors(feedback),
         Ok(Answer::Refused(status)) => Err(refused(status)),
-        Err(_) => Err(UNREACHABLE.into()),
+        Ok(Answer::NoEndpoint) | Err(_) => Err(UNREACHABLE.into()),
     }
-}
-
-/// The way before Soroi Issues took feedback. Remove it when issues.soroi.dev has the endpoint.
-fn send_to_errors(feedback: &Feedback) -> Result<(), String> {
-    let message = match feedback.kind {
-        Kind::Bug => feedback.message.clone(),
-        Kind::Idea => format!("Idea: {}", feedback.message),
-    };
-    let report = soroi_errors::Report { message, email: Some(feedback.email.clone()) };
-    soroi_errors::send_report(report).map_err(|e| match e {
-        soroi_errors::ReportError::Rejected(status) => refused(status),
-        soroi_errors::ReportError::RateLimited => refused(429),
-        _ => UNREACHABLE.into(),
-    })
 }
 
 fn draft_file() -> Option<PathBuf> {

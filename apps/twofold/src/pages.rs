@@ -19,13 +19,19 @@ const PHONE: i32 = 500;
 #[derive(Default)]
 pub struct Page {
     pub url: String,
+    home: String,
     pub loading: bool,
+    /// The page is on the screen, and its steps still run.
+    pub painted: bool,
     pub ready: bool,
     pub error: Option<String>,
     /// A step of the change that found no element.
     pub missing: Option<String>,
     /// How many elements each selector found. -1 is a selector that is not valid.
     pub found: Vec<i64>,
+    /// There is a page to go back or forward to.
+    pub back: bool,
+    pub forward: bool,
     order: Value,
     auth: Option<Auth>,
     logged_in_again: bool,
@@ -114,6 +120,10 @@ impl Pages {
         self.pages.get(&slot)
     }
 
+    pub fn has_left_home(&self, slot: u32) -> bool {
+        self.get(slot).is_some_and(|page| page.ready && page.url != page.home)
+    }
+
     pub fn open(&mut self, slot: u32, spec: &PageSpec, marks: &[Mark], title: &str, style: &Style, view: Option<View>) {
         self.visits += 1;
         let boxes = marks.iter().filter_map(|m| match m {
@@ -151,7 +161,7 @@ impl Pages {
     /// Cookies are read each time, because the login command writes new ones.
     fn start_page(&mut self, slot: u32) {
         let Some(page) = self.pages.get_mut(&slot) else { return };
-        page.logs_in = false;
+        (page.logs_in, page.painted) = (false, false);
         let cookies = page.auth.as_ref().and_then(|a| std::fs::read_to_string(&a.cookies).ok());
         page.order["cookies"] = cookies.map(|text| read_cookies(&text)).unwrap_or_default().into();
         page.order["view"] = page.view.map_or(Value::Null, View::order);
@@ -184,6 +194,11 @@ impl Pages {
 
     pub fn scroll(&mut self, slot: u32, at: f64, part: &str) {
         self.run(slot, &format!("window.__twofold?.scroll({at}, {})", json!(part)));
+    }
+
+    /// -1 is one page back, 1 is one forward.
+    pub fn turn(&mut self, slot: u32, by: i32) {
+        self.run(slot, &format!("history.go({by})"));
     }
 
     fn run(&mut self, slot: u32, code: &str) {
@@ -228,7 +243,14 @@ impl Pages {
             if let Some(found) = event["found"].as_array() {
                 page.found = found.iter().filter_map(Value::as_i64).collect();
             }
-            page.ready |= event["ready"] == json!(true);
+            if let (Some(back), Some(forward)) = (event["back"].as_bool(), event["forward"].as_bool()) {
+                (page.back, page.forward) = (back, forward);
+            }
+            page.painted |= event["painted"] == json!(true);
+            if event["ready"] == json!(true) && !page.ready {
+                page.ready = true;
+                page.home = page.url.clone();
+            }
             if let Some(at) = event["scroll"]["at"].as_f64() {
                 let part = event["scroll"]["in"].as_str().unwrap_or_default().into();
                 out.push(Event::Scroll { slot, at, part });
@@ -239,7 +261,7 @@ impl Pages {
             if event["loggedOut"] == json!(true) && !page.logged_in_again {
                 page.logged_in_again = true;
                 if let Some(Auth { cookies, refresh: Some(refresh), .. }) = page.auth.clone() {
-                    page.logs_in = true;
+                    (page.logs_in, page.painted) = (true, false);
                     let (send, repaint) = (self.logins.0.clone(), self.repaint.clone());
                     std::thread::spawn(move || {
                         let status = Command::new("sh")

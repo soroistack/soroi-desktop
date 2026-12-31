@@ -416,12 +416,16 @@ impl DiffView {
         match &self.what {
             What::Work(None) => "Changes".into(),
             What::Work(Some(b)) => format!("Changes since {b}"),
-            What::Commits(a, b) if a == EMPTY || a.strip_suffix('^') == Some(b) => short(b).into(),
+            What::Commits(a, b) if one_commit(a, b) => short(b).into(),
             What::Commits(a, b) => format!("{}..{}", short(a), short(b)),
             What::History(None, _) => "History".into(),
             What::History(Some(p), _) => format!("History of {}", p.file_name().unwrap_or_default().to_string_lossy()),
         }
     }
+}
+
+fn one_commit(a: &str, b: &str) -> bool {
+    a == EMPTY || a.strip_suffix('^') == Some(b)
 }
 
 fn short(rev: &str) -> &str {
@@ -510,8 +514,9 @@ impl Editor {
         self.load_why();
         self.load_review(&root);
         let history = matches!(what, What::History(..));
+        let hash = |rev: &str| git::text(&root, &["rev-parse", rev]).ok().map(|s| s.trim().to_string());
         let tip = match &what {
-            What::Commits(_, b) => git::text(&root, &["rev-parse", b]).ok().map(|s| s.trim().into()),
+            What::Commits(a, b) => hash(b).filter(|t| one_commit(a, b) || hash("HEAD").as_ref() != Some(t)),
             _ => None,
         };
         let empty = |ed: &mut Editor| ed.add_buffer(|id| Buffer::new(id, Role::Scratch, "", ""));
@@ -776,7 +781,7 @@ impl Editor {
         // An empty name is the index.
         let (old, new) = match (&what, commit) {
             (_, Some(h)) => (Some(format!("{h}^")), Some(h)),
-            (What::Commits(a, b), _) => (Some(a.clone()), Some(b.clone())),
+            (What::Commits(a, b), _) => (Some(a.clone()), d.tip.as_ref().map(|_| b.clone())),
             (What::Work(None), _) if f.staged => (Some("HEAD".into()), Some(String::new())),
             (What::Work(b), _) => (Some(b.clone().unwrap_or_default()), None),
             _ => (None, None),
@@ -785,19 +790,17 @@ impl Editor {
         let fresh = matches!(f.status, 'A' | '?');
         let old_text = old.as_ref().filter(|_| !fresh).and_then(|r| git::show(&before, r)).unwrap_or_default();
         let left = self.side_buffer(&full, old.as_deref().unwrap_or(""), &old_text);
-        let right = match &new {
-            Some(r) => {
-                let text = if gone { String::new() } else { git::show(&full, r).unwrap_or_default() };
-                self.side_buffer(&full, r, &text)
-            }
-            None if gone || !full.is_file() => self.side_buffer(&full, "", ""),
-            None => match self.load(&full) {
-                Some(id) => {
-                    self.lsp_open(id);
-                    id
-                }
-                None => return,
-            },
+        let new_text = new.as_ref().filter(|_| !gone).and_then(|r| git::show(&full, r));
+        let current = match &new {
+            Some(_) => new_text.is_some() && new_text == std::fs::read_to_string(&full).ok(),
+            None => !gone && full.is_file(),
+        };
+        let right = if current {
+            let Some(id) = self.load(&full) else { return };
+            self.lsp_open(id);
+            id
+        } else {
+            self.side_buffer(&full, new.as_deref().unwrap_or(""), &new_text.unwrap_or_default())
         };
         for (w, b) in wins.into_iter().zip([left, right]) {
             let Some(x) = self.wins.get_mut(&w) else { continue };
@@ -1244,9 +1247,11 @@ impl Editor {
                 let place = ed.cur();
                 let old = ed.diff().filter(|d| d.what == what).and_then(|d| d.file().cloned());
                 let Some(d) = ed.diff_mut().filter(|d| d.what == what) else { return };
-                let same =
-                    old.as_ref().and_then(|o| files.iter().position(|f| f.path == o.path && f.staged == o.staged));
-                let near = d.at.map_or(0, |a| a.1).min(files.len().saturating_sub(1));
+                let find = |o: &DiffFile| files.iter().position(|f| f.path == o.path && f.staged == o.staged);
+                let same = old.as_ref().and_then(find);
+                let at = d.at.map_or(0, |a| a.1);
+                let next = d.files.iter().skip(at).find_map(find);
+                let near = next.unwrap_or(at.min(files.len().saturating_sub(1)));
                 d.files = files;
                 d.at = (!d.files.is_empty()).then_some((None, same.unwrap_or(near)));
                 if ed.diff().is_some_and(|d| d.files.is_empty()) {
@@ -1414,6 +1419,15 @@ impl Editor {
             _ => None,
         };
         let work = d.what == What::Work(None);
+        let picked: Vec<usize> = match entry {
+            Entry::File(None, i) => vec![i],
+            Entry::Dir(i, n) => {
+                let dir: PathBuf = d.files[i].path.components().take(n).collect();
+                let inside = |f: &DiffFile| f.staged == d.files[i].staged && f.path.starts_with(&dir);
+                (0..d.files.len()).filter(|j| inside(&d.files[*j])).collect()
+            }
+            _ => vec![],
+        };
         let git_do = |ed: &mut Editor, args: &[&str]| match git::run(&root, args) {
             Ok(_) => {
                 for id in ed.bufs.values().filter(|b| b.is_file()).map(|b| b.id).collect::<Vec<_>>() {
@@ -1468,17 +1482,19 @@ impl Editor {
                 }
                 self.win_mut().cur = pos(line, 0);
             }
-            ('-' | 's', _) if work && file.is_some() => {
-                let Some(f) = file else { return true };
-                let path = f.path.display().to_string();
-                if f.staged {
-                    let mut args = vec!["reset", "-q", "--", &path];
-                    let from = f.from.map(|p| p.display().to_string());
-                    args.extend(from.as_deref());
-                    git_do(self, &args);
-                } else {
-                    git_do(self, &["add", "-A", "--", &path]);
-                }
+            ('-' | 's', _) if work && !picked.is_empty() => {
+                let Some(d) = self.diff_mut() else { return true };
+                let staged = d.files[picked[0]].staged;
+                let paths: Vec<String> = picked
+                    .iter()
+                    .map(|i| &d.files[*i])
+                    .flat_map(|f| [Some(&f.path), f.from.as_ref().filter(|_| staged)])
+                    .flatten()
+                    .map(|p| p.display().to_string())
+                    .collect();
+                let mut args = if staged { vec!["reset", "-q", "--"] } else { vec!["add", "-A", "--"] };
+                args.extend(paths.iter().map(String::as_str));
+                git_do(self, &args);
             }
             ('S', _) if work => git_do(self, &["add", "-A"]),
             ('U', _) if work => git_do(self, &["reset", "-q"]),
@@ -1616,6 +1632,113 @@ mod tests {
         };
         assert_eq!(rows(&[]), "docs/in/\n  n.md\nsrc/\n  a/deep/\n    x.rs\n    Y.rs\n  z.rs\nb.rs");
         assert_eq!(rows(&["docs/in", "src/a/deep"]), "docs/in/\nsrc/\n  a/deep/\n  z.rs\nb.rs");
+    }
+
+    #[test]
+    fn window_keys_go_past_the_empty_side() {
+        let (to, _rx) = std::sync::mpsc::channel();
+        let tx = crate::editor::Tx { to, window: Default::default() };
+        let root = std::env::temp_dir().join("nib-no-such-repo");
+        let mut ed = Editor::new((120, 20), Default::default(), root.clone(), tx);
+        let files = name_status("A\0a_new\0D\0b_deleted\0M\0c_changed\0", false);
+        ed.diff_tab(root, What::Work(None), files, vec![], None, 0);
+        let sides = |ed: &mut Editor, keys: &str| -> Vec<Option<usize>> {
+            let press = |k| {
+                ed.key(k);
+                ed.win().side
+            };
+            crate::key::parse_keys(keys).into_iter().map(press).collect()
+        };
+        assert_eq!(sides(&mut ed, "<C-h><C-l>"), [None, Some(1)]);
+        ed.step_file(true);
+        ed.focus_files();
+        assert_eq!(sides(&mut ed, "<C-l><C-l><C-h>"), [Some(0), Some(0), None]);
+        ed.step_file(true);
+        assert_eq!(sides(&mut ed, "<C-l><C-l><C-h><C-h>"), [Some(0), Some(1), Some(0), None]);
+    }
+
+    #[test]
+    fn the_new_side_can_be_edited_when_it_is_the_current_file() {
+        let root = std::env::temp_dir().join(format!("nib-edit-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let git = |args: &str| {
+            let who = ["-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false"];
+            git::run(&root, &who.into_iter().chain(args.split(' ')).collect::<Vec<_>>()).unwrap();
+        };
+        let write = |text: &str| std::fs::write(root.join("a"), text).unwrap();
+        git("init -q");
+        for text in ["one\n", "two\n", "three\n"] {
+            write(text);
+            git("add a");
+            git("commit -qm x");
+        }
+        let (to, _rx) = std::sync::mpsc::channel();
+        let tx = crate::editor::Tx { to, window: Default::default() };
+        let mut ed = Editor::new((120, 20), Default::default(), root.clone(), tx);
+        let new_side = |ed: &mut Editor, what: What, staged: bool| {
+            let files = name_status("M\0a\0", staged);
+            ed.diff_tab(root.clone(), what, files, vec![], None, 0);
+            let b = &ed.bufs[&ed.wins[&ed.diff().unwrap().wins[1]].buf];
+            (b.text.text().trim().to_string(), !b.readonly)
+        };
+        let commits = |a: &str, b: &str| What::Commits(a.into(), b.into());
+        assert_eq!(new_side(&mut ed, commits("HEAD~2", "HEAD"), false), ("three".into(), true));
+        assert_eq!(new_side(&mut ed, commits("HEAD~2", "HEAD~1"), false), ("two".into(), false));
+        assert_eq!(new_side(&mut ed, commits("HEAD^", "HEAD"), false), ("three".into(), true));
+        write("four\n");
+        git("add a");
+        ed.check_disk();
+        assert_eq!(new_side(&mut ed, What::Work(None), true), ("four".into(), true));
+        assert_eq!(new_side(&mut ed, commits("HEAD^", "HEAD"), false), ("three".into(), false));
+        assert_eq!(new_side(&mut ed, commits("HEAD~2", "HEAD"), false), ("four".into(), true));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn s_on_a_folder_stages_and_unstages_all_files_in_it() {
+        let root = std::env::temp_dir().join(format!("nib-stage-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("src/deep")).unwrap();
+        let git = |args: &str| {
+            let who = ["-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false"];
+            git::run(&root, &who.into_iter().chain(args.split(' ')).collect::<Vec<_>>()).unwrap();
+        };
+        let write = |name: &str, text: &str| std::fs::write(root.join(name), text).unwrap();
+        git("init -q");
+        ["src/deep/gone", "src/edited", "src2", "top"].iter().for_each(|n| write(n, &format!("{n}\n")));
+        git("add -A");
+        git("commit -qm x");
+        std::fs::remove_file(root.join("src/deep/gone")).unwrap();
+        ["src/deep/new", "src/edited", "src2", "top"].iter().for_each(|n| write(n, "changed\n"));
+        git("mv top src/moved");
+        git("reset -q");
+        let (to, rx) = std::sync::mpsc::channel();
+        let tx = crate::editor::Tx { to, window: Default::default() };
+        let mut ed = Editor::new((120, 20), Default::default(), root.clone(), tx);
+        ed.diff_tab(root.clone(), What::Work(None), work_files(&root, &None), vec![], None, 0);
+        ed.focus_files();
+        let mut press = |staged: bool| {
+            let d = ed.diff().unwrap();
+            let hit = |e: &Entry| matches!(e, Entry::Dir(i, 1) if d.files[*i].staged == staged);
+            let line = d.entries.iter().position(hit).unwrap();
+            ed.set_cur(pos(line, 0));
+            let before = d_files(&ed);
+            ed.key(crate::key::parse_keys("s")[0]);
+            while d_files(&ed) == before {
+                if let crate::editor::Msg::Job(job) = rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap() {
+                    job(&mut ed);
+                }
+            }
+            let open = ed.diff().unwrap().file().unwrap().path.display().to_string();
+            (git::text(&root, &["diff", "--cached", "--name-only", "--no-renames"]).unwrap(), open)
+        };
+        let all = "src/deep/gone\nsrc/deep/new\nsrc/edited\nsrc/moved\n";
+        assert_eq!(press(false), (all.into(), "src2".into()));
+        assert_eq!(press(true).0, "");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    fn d_files(ed: &Editor) -> Vec<DiffFile> {
+        ed.diff().unwrap().files.clone()
     }
 
     #[test]

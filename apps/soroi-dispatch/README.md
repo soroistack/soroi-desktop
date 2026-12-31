@@ -37,6 +37,10 @@ and says in one line what it needs from you. Keyboard only.
 - **Previews**: Claude ends visible work with a `preview:` link or screenshot. The card shows a
   preview tag, the task view shows the picture or link, and `p` (`Ctrl+P` in the task view)
   opens it. A command runs in a terminal, or directly when it starts an installed window app.
+  Each worktree of the chat with changes is there too: as a diff against the default branch in Nib, or
+  without Nib as a folder in your default code editor (Linux).
+  With more than one thing to open you pick from a list: a Twofold review first, then the worktrees, then
+  the rest. A number or `Enter` opens one.
 - **Inbox**: other programs add cards by putting a task JSON file (the same form as in
   `tasks.json`, without `id`) in `~/.local/share/soroi-dispatch/inbox/`. With a `session` and an
   `account`, a reply goes on in that Claude Code session. `"start": true` sends the prompt at once.
@@ -83,13 +87,13 @@ the letter also work on the board.
 | `s`          | `Ctrl+S`     | Start a card that has not started                               |
 | `e`          | `Ctrl+E`     | Rename the card                                                 |
 | `u`          | `Ctrl+U`     | Move the card to your other Claude login                        |
-| `p`          | `Ctrl+P`     | Open the card's newest preview                                  |
+| `p`          | `Ctrl+P`     | Open the card's preview or worktree diff, from a list when there are several |
 | `t`          | `Ctrl+T`     | Open a terminal in the chat's newest worktree, or in its start folder when it has none |
 | `x`          | `Ctrl+X`     | Stop a running task; between turns, end its Claude Code process |
 | `Delete`     | `Ctrl+Delete`| Archive the card (task: reply box empty)                        |
 | `Shift+X`    |              | Clean up after the task, then delete the card                   |
 | `k`          | `Ctrl+K`     | Stop the Claude Code background job that holds the card's session, go on here |
-| `Ctrl+R`     | `Ctrl+R`     | Continue: send "continue" to a turn that stopped early (usage limit, lost connection). On a done card whose issue is still open: set it to Done again |
+| `Ctrl+R`     | `Ctrl+R`     | Resume a turn that stopped early (usage limit, lost connection), with no message from you in the chat. On a done card whose issue is still open: set it to Done again |
 | `Ctrl+C`     | `Ctrl+C`     | Copy the card's title                                           |
 | `Ctrl+Enter` | `Ctrl+Enter` | Mark the task done                                              |
 | `m`          | `Ctrl+M`     | MCP servers                                                     |
@@ -120,8 +124,9 @@ works: a column changes order only when a card comes in or goes out.
 ## Live graph
 
 `v` on the board, or a click on Graph over the Done column, swaps the done cards for a live git graph.
-Every open task is a branch that forks from main. Each tool call adds a row on top with a dot on its branch, also
-each call inside a Code Mode script, and pushes the older rows down. With no news the graph stands still. A file
+Every open task is a branch that forks from main. Each tool call adds a row on top with a dot on its branch and
+pushes the older rows down. Code Mode scripts in a row share one row that counts their calls up one by one, like
+`12 tools  Bash 8 · Read 3 · Edit 1`, until Claude writes its next message. With no news the graph stands still. A file
 that Claude changes with Edit or Write is a big dot, and reads, commands and the rest are small ones. A red ring
 marks a call that failed. The branch of a chat ends when it waits for you for 5 minutes or has no news for an hour, and the
 chat forks again when it goes on. A branch turns to a thin line in the color of the card when the
@@ -241,14 +246,16 @@ default login in the start folder, from a task that task's login and folder. `Ta
 | -------- | ----------------------------------------------------------------------------- |
 | `Enter`  | Sign in (opens the sign-in page in the browser), or reconnect                 |
 | `Space`  | Turn the server off or on for this folder, like `/mcp` does                   |
+| `/`      | Search the servers by name or address (`Ctrl+F` too). `Tab` goes to the list, `Esc` closes the search |
 | `o`      | Sign out of an HTTP server                                                    |
 | `Delete` | Remove a server of your own config (press twice)                              |
 | `a`      | Add a server to the login: a name, then a URL (`linear https://mcp.linear.app/mcp`) or a command (`files npx -y @scope/server`) |
 
 Dispatch asks a `claude -p` process with no prompt, so the list uses none of your limit. Changes go
-to Claude Code's own config, so the terminal sees them too. New turns use them; a running turn keeps
-the servers it started with. When a turn starts with a server that needs sign-in or failed, the task
-header says so.
+to Claude Code's own config, so the terminal sees them too. After a sign-in, Dispatch reconnects the
+server in every open chat of that login, so the chat can use it at once. Other changes work from the next
+Claude Code process on; a running one keeps the servers it started with. When a turn starts with a
+server that needs sign-in or failed, the task header says so.
 
 ## Settings
 

@@ -391,7 +391,12 @@ impl Editor {
         let me = self.win_id();
         match k {
             'h' | 'j' | 'k' | 'l' => {
-                if let Some(w) = self.beside(me, k) {
+                let empty_side = |w: &WinId| self.wins[w].side.is_some() && self.wins[w].fixed.is_some();
+                let mut to = self.beside(me, k);
+                while let Some(w) = to.filter(empty_side) {
+                    to = self.beside(w, k);
+                }
+                if let Some(w) = to {
                     self.focus(w);
                 }
             }

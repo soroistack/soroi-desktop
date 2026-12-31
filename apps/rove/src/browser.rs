@@ -12,7 +12,7 @@ use soroi_desktop_theme::{Palette, window};
 use crate::access::{self, Access};
 use crate::pages::{self, Instead};
 use crate::settings::{self, Dirs, Run};
-use crate::{apps, demo, extension, links, lists, names, plain, search, tabs, theme, trim};
+use crate::{apps, demo, extension, links, lists, names, plain, search, tabs, theme, tools, trim};
 
 const NEW_TAB: &str = "chrome://newtab/";
 /// The window opens after this time also when the extension did not start.
@@ -66,6 +66,8 @@ pub fn run(start: Start) -> Result<(), String> {
             .map_err(|e| format!("cannot start: {e}"))?;
     // Chromium takes the icon and the name of its windows from here.
     unsafe { std::env::set_var("CHROME_DESKTOP", "rove.desktop") };
+    // Chromium hides "Translate" when it has no key for the services of Google. The translation itself needs none.
+    unsafe { std::env::set_var("GOOGLE_API_KEY", "none") };
     let first_run = !start.dirs.data.exists();
     let files = library_dir();
     let languages = files.join("locales");
@@ -140,6 +142,11 @@ wrap_app! {
             line.append_switch_with_value(Some(&"propagate-iph-for-testing".into()), Some(&"".into()));
             // Chromium keeps no page with an `unload` script for the back button. New versions ignore these scripts.
             line.append_switch_with_value(Some(&"enable-features".into()), Some(&"DeprecateUnload".into()));
+            // With the key for "Translate", Chromium also asks Google for models of its AI helpers. Nothing answers here.
+            line.append_switch_with_value(
+                Some(&"optimization-guide-service-get-models-url".into()),
+                Some(&"https://localhost:1/".into()),
+            );
             if app().start.run == Run::Demo {
                 // The demo must not ask for the passwords of the desktop.
                 line.append_switch_with_value(Some(&"password-store".into()), Some(&"basic".into()));
@@ -199,7 +206,10 @@ wrap_browser_process_handler! {
             }
             let dir = dir.map(CefString::to_string).unwrap_or_default();
             let url = inputs.into_iter().next().and_then(|input| crate::typed_address(Path::new(&dir), &input));
-            open_tab(url.as_deref().unwrap_or(NEW_TAB), false);
+            match url {
+                Some(url) => open_tab(&url, false),
+                None => tabs::send_to_any("Target.createTarget", json!({ "url": NEW_TAB, "newWindow": true })),
+            }
             1
         }
     }
@@ -354,6 +364,27 @@ fn open_link(tab: i32, page: String, link: Value) {
         tabs::post(move || {
             if let Some(frame) = tabs::with(tab, |tab| tab.browser()).and_then(|browser| browser.main_frame()) {
                 frame.load_url(Some(&page.as_str().into()));
+            }
+        });
+    });
+}
+
+/// Makes the side tabs small or wide in the window of this tab. `target` is its id in DevTools, the only one that the
+/// extension and this app both know.
+pub fn toggle_side_tabs(target: String) {
+    std::thread::spawn(move || {
+        let is_it = |tab: &i32| {
+            tools::listen(*tab).is_ok()
+                && tools::cdp(*tab, "Target.getTargetInfo", json!({}))
+                    .is_ok_and(|answer| answer["targetInfo"]["targetId"] == target.as_str())
+        };
+        let Some(tab) = tabs::all_ids().unwrap_or_default().into_iter().find(is_it) else { return };
+        tabs::post(move || {
+            let command = trim::id("IDC_TOGGLE_VERTICAL_TABS_COLLAPSE");
+            let host = tabs::with(tab, |tab| tab.browser()).and_then(|browser| browser.host());
+            // With the tabs on top there is nothing to do.
+            if let Some(host) = host.filter(|host| host.can_execute_chrome_command(command) == 1) {
+                host.execute_chrome_command(command, WindowOpenDisposition::CURRENT_TAB);
             }
         });
     });

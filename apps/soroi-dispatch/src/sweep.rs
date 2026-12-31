@@ -534,6 +534,10 @@ fn worktrees_of(repo: &Path) -> Vec<Wt> {
 /// Fetches origin and gives its default branch, like `origin/main`. None when that fails.
 fn fetch(repo: &Path) -> Option<String> {
     git_wait(repo, &["fetch", "-q", "--prune", "origin"])?;
+    default_branch(repo)
+}
+
+fn default_branch(repo: &Path) -> Option<String> {
     git(repo, &["rev-parse", "--abbrev-ref", "origin/HEAD"])
         .map(|s| s.trim().to_string())
         .filter(|s| s.starts_with("origin/") && s != "origin/HEAD")
@@ -558,6 +562,13 @@ fn merged(repo: &Path, rev: &str, base: &str) -> bool {
 fn pushed(repo: &Path) -> bool {
     git(repo, &["status", "--porcelain"]).is_some_and(|s| s.trim().is_empty())
         && git(repo, &["log", "--oneline", "--branches", "--not", "--remotes"]).is_some_and(|s| s.trim().is_empty())
+}
+
+pub fn diff_base(worktree: &Path) -> Option<String> {
+    let head = git(worktree, &["rev-parse", "HEAD"])?;
+    let base =
+        default_branch(worktree).and_then(|b| git(worktree, &["merge-base", "HEAD", &b])).unwrap_or(head.clone());
+    (base != head || !clean(worktree)).then(|| base.trim().to_string())
 }
 
 fn clean(dir: &Path) -> bool {
@@ -899,6 +910,14 @@ mod tests {
         ]
         .join("\n");
         assert_eq!(worktrees(&text, &app), vec![wt("a"), wt("b")]);
+
+        let start = git(&app, &["rev-parse", "HEAD"]).map(|s| s.trim().to_string());
+        sh(&app, "git update-ref refs/remotes/origin/main main");
+        assert_eq!(diff_base(&wt("a")), None);
+        std::fs::write(wt("a").join("new"), "").unwrap();
+        assert_eq!(diff_base(&wt("a")), start);
+        sh(&wt("b"), &format!("{g} commit -q --allow-empty -m work"));
+        assert_eq!(diff_base(&wt("b")), start);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -79,6 +79,16 @@ impl Server {
     pub fn disabled(&self) -> bool {
         self.status == "disabled"
     }
+
+    fn has_words(&self, words: &[String]) -> bool {
+        let text = format!("{} {}", self.name, self.target).to_lowercase();
+        words.iter().all(|w| text.contains(w.as_str()))
+    }
+}
+
+pub fn matching(servers: &[Server], query: &str) -> Vec<Server> {
+    let words = crate::search::words(query);
+    servers.iter().filter(|s| s.has_words(&words)).cloned().collect()
 }
 
 /// A line for the form: what happened, or an error.
@@ -130,11 +140,20 @@ struct State {
     reconnecting: Vec<String>,
     /// Errors and notes for the form to show.
     message: Option<Note>,
+    signed_in: Vec<String>,
     /// A URL to open in the browser.
     open: Option<String>,
     exited: bool,
     /// The list changed on disk: the form starts a new process.
     restart: bool,
+}
+
+impl State {
+    fn finish_sign_in(&mut self, name: String) {
+        self.signing_in.remove(&name);
+        self.message = Some(info(format!("Signed in to {name}")));
+        self.signed_in.push(name);
+    }
 }
 
 /// One `claude -p` process for the MCP form. Dropping it ends the process.
@@ -255,6 +274,10 @@ impl Manager {
         self.state.lock().unwrap().message.take()
     }
 
+    pub fn take_signed_in(&self) -> Vec<String> {
+        std::mem::take(&mut self.state.lock().unwrap().signed_in)
+    }
+
     /// True once after `claude mcp add` or `remove` changed the config.
     pub fn take_restart(&self) -> bool {
         std::mem::take(&mut self.state.lock().unwrap().restart)
@@ -350,8 +373,7 @@ impl Manager {
                 .map(|(name, _)| name.clone())
                 .collect();
             for name in done {
-                st.signing_in.remove(&name);
-                st.message = Some(info(format!("Signed in to {name}")));
+                st.finish_sign_in(name);
             }
         }
         if busy {
@@ -401,8 +423,7 @@ fn take_response(st: &mut State, r: &Value) {
                 st.servers.iter().filter(|s| s.status == "connected").map(|s| s.name.clone()).collect();
             for name in connected {
                 if st.signing_in.get(&name).is_some_and(|s| !s.connected) {
-                    st.signing_in.remove(&name);
-                    st.message = Some(info(format!("Signed in to {name}")));
+                    st.finish_sign_in(name);
                 }
             }
         }
@@ -511,6 +532,18 @@ mod tests {
     }
 
     #[test]
+    fn search_needs_every_word_in_the_name_or_target() {
+        let server =
+            |name: &str, target: &str| Server { name: name.into(), target: target.into(), ..Default::default() };
+        let all = [server("claude.ai Google Calendar", "claude.ai connector"), server("figma", "mcp.figma.com")];
+        let names = |q: &str| matching(&all, q).into_iter().map(|s| s.name).collect::<Vec<_>>();
+        assert_eq!(names("cal GOOGLE"), ["claude.ai Google Calendar"]);
+        assert_eq!(names("figma.com"), ["figma"]);
+        assert_eq!(names(" ").len(), 2);
+        assert!(names("figma google").is_empty());
+    }
+
+    #[test]
     fn sign_in_waits_until_connected() {
         let mut st = State::default();
         st.asked.insert("1".into(), (Ask::SignIn, "ctx".into()));
@@ -527,6 +560,7 @@ mod tests {
         );
         assert!(st.signing_in.is_empty());
         assert_eq!(st.message, Some(info("Signed in to ctx")));
+        assert_eq!(st.signed_in, ["ctx"]);
 
         // A server that was connected before the sign-in waits for its new token instead.
         st.starting.insert("greptile".into(), None);

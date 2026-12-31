@@ -21,6 +21,8 @@ use eframe::egui::{
 };
 use eframe::egui_wgpu;
 
+use soroi_desktop_report::BugDialog;
+
 use crate::actions::{Action, SplitDir};
 use crate::atlas::Atlas;
 use crate::colors::{Palette, mix};
@@ -108,6 +110,7 @@ pub struct App {
     enc: Encoder,
     input: Vec<Event>,
     overlay: Overlay,
+    bug: BugDialog,
     paste_requested: bool,
     drag: Option<Drag>,
     /// The index of the tab being dragged in the tab bar.
@@ -236,6 +239,7 @@ impl App {
             enc: Encoder::default(),
             input: Vec::new(),
             overlay: Overlay::None,
+            bug: BugDialog::default(),
             paste_requested: false,
             drag: None,
             clicks: (Instant::now() - Duration::from_secs(10), (0, 0, 0), 0),
@@ -290,6 +294,7 @@ impl App {
     fn reload_config(&mut self, ctx: &egui::Context) {
         let old = std::mem::take(&mut self.cfg);
         self.cfg = Config::load();
+        soroi_desktop_report::set_enabled(self.cfg.crash_reports);
         if self.cfg.font_size != old.font_size {
             self.font_pt = self.cfg.font_size;
         }
@@ -547,6 +552,7 @@ impl App {
                 let families = font::monospace_families(self.fonts().db());
                 self.overlay = Overlay::Settings { families };
             }
+            Action::Feedback => self.bug.open(),
             Action::EditConfig => {
                 config::first_run();
                 if let Some(path) = config::path() {
@@ -881,7 +887,7 @@ impl App {
     }
 
     fn handle_mouse(&mut self, ctx: &egui::Context) {
-        if !matches!(self.overlay, Overlay::None) {
+        if !matches!(self.overlay, Overlay::None) || self.bug.is_open() {
             return;
         }
         let (events, pointer, over_egui) = ctx.input(|i| {
@@ -1394,6 +1400,7 @@ impl App {
             .inner_margin(12.0)
             .shadow(t.shadow());
         let keys = self.cfg.keys.clone();
+        self.bug.show(ctx, &t);
         match &mut self.overlay {
             Overlay::None => {}
             Overlay::Palette { query, sel } => {
@@ -1656,6 +1663,13 @@ impl App {
                                             .push(("background_opacity", format!("{op:.2}")));
                                     }
                                     ui.end_row();
+                                    ui.label("Crash reports");
+                                    let mut on = cfg.crash_reports;
+                                    if ui.checkbox(&mut on, "").changed() {
+                                        let value = if on { "yes" } else { "no" };
+                                        cfg_changes.push(("crash_reports", value.to_string()));
+                                    }
+                                    ui.end_row();
                                 });
                             if cfg.opacity < 1.0 {
                                 ui.label(
@@ -1671,6 +1685,9 @@ impl App {
                             ui.horizontal(|ui| {
                                 if ui.button("Open config file").clicked() {
                                     run = Some(Action::EditConfig);
+                                }
+                                if ui.button("Send feedback").clicked() {
+                                    run = Some(Action::Feedback);
                                 }
                                 if ui.button("Close").clicked() {
                                     close = true;
@@ -1918,7 +1935,7 @@ impl eframe::App for App {
                 });
             }
         }
-        if !matches!(self.overlay, Overlay::None) {
+        if !matches!(self.overlay, Overlay::None) || self.bug.is_open() {
             return;
         }
         // The terminal takes keyboard input before egui, so Tab, arrows and Escape never move egui focus.

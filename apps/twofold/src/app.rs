@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, Pos2, Rect, Ui, pos2, vec2};
 use eframe::glow;
+use soroi_desktop_report::BugDialog;
 
 use crate::desk::Desk;
 use crate::gl::{Canvas, Gpu};
@@ -80,6 +81,8 @@ impl Placed {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Status {
     Loading,
+    /// The page shows, and its steps still run.
+    Playing,
     Ready,
     /// It shows, but a selector or a step found nothing.
     Doubt(String),
@@ -132,6 +135,7 @@ pub struct App {
     system_palette: Option<Palette>,
     applied: Option<Theme>,
     title: String,
+    pub bug: BugDialog,
 }
 
 impl App {
@@ -184,6 +188,7 @@ impl App {
             system_palette: theme::detect_system(),
             applied: None,
             title: String::new(),
+            bug: BugDialog::default(),
         };
         if let Some(review) = start.review {
             app.open(review, start.change);
@@ -220,10 +225,22 @@ impl App {
         if change >= self.count() {
             return;
         }
+        self.leave_pane();
+        self.close_wandered_pages();
         self.at = change;
         self.came = Instant::now();
         self.zoom = Zoom::default();
-        self.leave_pane();
+    }
+
+    fn close_wandered_pages(&mut self) {
+        let page = What::Page(self.at);
+        for half in &mut self.halves {
+            if let (Some(slot), Some(Ok(pages))) = (half.slots.get(&page), &half.pages)
+                && pages.has_left_home(*slot)
+            {
+                half.close(&page);
+            }
+        }
     }
 
     pub fn step(&mut self, by: isize) {
@@ -271,6 +288,16 @@ impl App {
         for half in &mut self.halves {
             if let Some(Ok(pages)) = &mut half.pages {
                 pages.show_boxes(on);
+            }
+        }
+    }
+
+    /// Goes back (-1) or forward (1) in the pages of these sides.
+    pub fn turn_page(&mut self, sides: &[Side], by: i32) {
+        for side in sides {
+            let half = &mut self.halves[*side as usize];
+            if let (Some(placed), Some(Ok(pages))) = (half.shown, &mut half.pages) {
+                pages.turn(placed.slot, by);
             }
         }
     }
@@ -405,7 +432,8 @@ impl App {
             let status = self.status(ctx, side);
             let half = &self.halves[side as usize];
             let quiet = half.shown.is_none_or(|p| half.desk.quiet(p.slot).is_some_and(|q| q >= QUIET));
-            status != Status::Loading && (quiet || matches!(status, Status::Broken(_) | Status::Absent))
+            !matches!(status, Status::Loading | Status::Playing)
+                && (quiet || matches!(status, Status::Broken(_) | Status::Absent))
         });
         quiet && self.comparing.is_none() && (self.found.contains_key(&self.at) || self.unmarked_pictures().is_none())
     }
@@ -533,12 +561,15 @@ impl App {
         }
         self.poll(&ctx);
         self.compare(&ctx);
-        self.keys(&ctx);
+        if !self.bug.is_open() {
+            self.keys(&ctx);
+        }
         self.dropped(&ctx);
         egui::Frame::NONE.fill(t.base).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             views::show(ui, &t, self);
         });
+        self.bug.show(&ctx, &t);
         self.hold_mouse(&ctx);
         if self.review.is_some() {
             self.preload(&ctx);
@@ -665,7 +696,7 @@ fn page_status(pages: &Pages, slot: u32, view: &View, has_window: bool) -> Statu
         return Status::Broken(format!("{hint}\n\n{e}"));
     }
     if !page.ready || !has_window {
-        return Status::Loading;
+        return if page.painted && has_window { Status::Playing } else { Status::Loading };
     }
     if let Some(css) = &page.missing {
         return Status::Doubt(format!("A step found no {css}"));

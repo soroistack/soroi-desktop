@@ -15,6 +15,7 @@ async function show() {
 }
 
 document.addEventListener("change", async ({ target }) => {
+  if (target.form) return;
   const value = target.type === "checkbox" ? target.checked : target.value;
   if (target.name in (await choices())) await chrome.storage.local.set({ [target.name]: value });
   else await ask(`set/${target.name}/${value}`);
@@ -61,6 +62,27 @@ for (const button of document.querySelectorAll("[data-connect]")) {
     setTimeout(() => (button.textContent = text), 2000);
   });
 }
+
+const FEEDBACK = "https://issues.soroi.dev/api/sdk/feedback?key=pk_6c97499f1e680638c8a00def986cc3fa";
+const feedback = document.getElementById("feedback");
+feedback.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const { kind, message, email } = Object.fromEntries(new FormData(feedback));
+  const send = feedback.querySelector("button");
+  const answer = document.getElementById("answer");
+  send.disabled = true;
+  answer.textContent = "Sending";
+  const tags = { app: "rove", os: navigator.platform };
+  const body = { kind, message, email: email || undefined, release: chrome.runtime.getManifest().version, tags };
+  const stored = await fetch(FEEDBACK, { method: "POST", credentials: "omit", body: JSON.stringify(body) })
+    .then((response) => response.json())
+    .then(({ ok }) => ok, () => false);
+  send.disabled = false;
+  if (stored) feedback.reset();
+  answer.textContent = stored
+    ? "Thank you. The Soroi team got it."
+    : "It did not go through. Your text is still here, so try again later.";
+});
 
 const clear = document.getElementById("clear");
 let sure = false;

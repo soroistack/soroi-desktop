@@ -27,6 +27,7 @@ import secretsIcon from "~/assets/icons/secrets.svg";
 import sheetsIcon from "~/assets/icons/sheets.svg";
 import matineeIcon from "~/assets/icons/matinee.svg";
 import pinholeIcon from "~/assets/icons/pinhole.svg";
+import postsIcon from "~/assets/icons/posts.svg";
 import roundtripIcon from "~/assets/icons/roundtrip.svg";
 import roveIcon from "~/assets/icons/rove.svg";
 import skylineIcon from "~/assets/icons/skyline.svg";
@@ -65,6 +66,7 @@ import secretsShot from "~/assets/screenshots/secrets.png";
 import sheetsShot from "~/assets/screenshots/sheets.png";
 import matineeShot from "~/assets/screenshots/matinee.png";
 import pinholeShot from "~/assets/screenshots/pinhole.png";
+import postsShot from "~/assets/screenshots/posts.png";
 import roundtripShot from "~/assets/screenshots/roundtrip.png";
 import roveShot from "~/assets/screenshots/rove.png";
 import skylineShot from "~/assets/screenshots/skyline.png";
@@ -805,11 +807,12 @@ export const APPS: DesktopApp[] = [
     facts: [
       ["Ads", "Ads and trackers are never downloaded. A new tab shows how many Rove blocked, day by day."],
       ["Banners", "Rove answers cookie banners with reject, or with essential only. It never presses accept. Offers that open by themselves are closed."],
-      ["YouTube", "Skips sponsors and replaces clickbait titles and thumbnails, with data that viewers send to SponsorBlock and DeArrow. You choose what to skip."],
+      ["YouTube", "Plays videos without ads, skips sponsors and replaces clickbait titles and thumbnails, with data that viewers send to SponsorBlock and DeArrow. You choose what to skip."],
       ["Theme", "Rove takes the colors of your GTK theme, or light and dark from your desktop. Websites get the same choice."],
+      ["Translate", "Right-click a page to read it in your language, in place. Its text goes to Google Translate, only after that click."],
       ["Extensions", "Install them from the Chrome Web Store. Rove saves no passwords, so add the password manager you use."],
       ["AI apps", "Connect Claude Code or any app that supports MCP in the settings. A purple ring marks the tabs it uses, and a cursor shows where it reads, clicks and types. It works with your logins, so connect only apps you trust. Disconnect stops it at once."],
-      ["Left out", "Google sign-in, sync, usage reports and Safe Browsing. So Rove does not warn about known fake sites."],
+      ["Left out", "Google sign-in, sync, the usage reports of Chromium and Safe Browsing. So Rove does not warn about known fake sites."],
     ],
     icon: roveIcon,
     shot: {
@@ -819,6 +822,32 @@ export const APPS: DesktopApp[] = [
       height: 800,
     },
     systems: "Arch Linux. It brings its own build of Chromium.",
+  },
+  {
+    id: "posts",
+    name: "Posts",
+    job: "Replies from your brands",
+    group: "desktop",
+    summary:
+      "Your own Claude Code finds threads where one of your brands can help and drafts an answer. You go through them in a small window, and nothing goes out before you press Enter twice.",
+    facts: [
+      ["Enter", "The first Enter opens the thread in Rove and fills the answer in, so you see it on the page. The second Enter posts it."],
+      ["Accounts", "Each brand has its own Rove window with its own logins. Your personal accounts are never in it. Posts checks who is signed in before it reads, fills in or posts, and stops when it cannot tell."],
+      ["Networks", "X, Reddit, Hacker News, Bluesky, Instagram and Facebook. Each has its own rules for text from AI, and Hacker News wants none, so write there yourself."],
+      ["Every day", "Pick a time and it looks by itself from the tray. A notification says when something waits for you."],
+      ["Keyboard", "Arrows move between the threads, E edits, S skips and O opens the thread."],
+      ["Web", "The brands, what to look for and everything that was posted are in Soroi Posts. It needs a Soroi account and Claude Code."],
+    ],
+    icon: postsIcon,
+    shot: {
+      src: postsShot,
+      alt: "Posts in light and dark: a question from Reddit with the drafted answer of one brand, and one from Bluesky with the answer of another",
+      width: 1600,
+      height: 1000,
+    },
+    systems: "Arch Linux. It posts through Rove.",
+    dir: "soroi-posts",
+    web: "posts",
   },
   {
     id: "tether",
@@ -987,6 +1016,7 @@ export const APPS: DesktopApp[] = [
       ["Compositors", "Hyprland, Sway, river, niri, labwc and others with the session lock protocol."],
       ["Light", "The blurred screen is drawn once a minute and cached."],
       ["Safe", "If Latch crashes, the compositor keeps the session locked."],
+      ["Passwords", "On Linux it also opens a password window in the same look when an app needs admin rights."],
     ],
     icon: latchIcon,
     shot: {
@@ -1015,6 +1045,8 @@ export const APPS: DesktopApp[] = [
 ];
 
 export const appDir = (app: DesktopApp) => app.dir ?? app.id;
+
+export const sharedLanding = (app: DesktopApp) => app.web && `https://${app.web}.soroi.dev/?about=1#download`;
 
 /** The released version, or undefined for an app without a package. */
 export const appVersion = (app: DesktopApp) => (versions as Record<string, string | undefined>)[appDir(app)];

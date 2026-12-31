@@ -1,5 +1,8 @@
 //! Nib, a small code editor with Vim keys, made to review the code an AI agent writes.
 
+#[macro_use]
+extern crate soroi_desktop_report;
+
 mod buffer;
 mod color;
 mod command;
@@ -52,6 +55,8 @@ use eframe::egui;
 
 use editor::Editor;
 use text::pos;
+
+const ERRORS_DSN: &str = "https://263107943e11ee0e4083cc451d4996ab@monitor.soroi.dev/desktop-nib";
 
 const HELP: &str = "\
 Usage: nib [options] [file ...]
@@ -161,6 +166,9 @@ fn main() {
         }
     };
     detach(&args);
+    let reports = settings::Settings::load().0.crash_reports;
+    soroi_desktop_report::init("nib", ERRORS_DSN, env!("CARGO_PKG_VERSION"), reports);
+    settings::claim_code_files();
     let mut pipe = Vec::new();
     if args.pipe && std::io::stdin().read_to_end(&mut pipe).is_err() {
         eprintln!("nib: cannot read the text from the pipe");

@@ -1905,7 +1905,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
 name = "dayglass"
-version = "0.7.3"
+version = "0.7.4"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -4137,7 +4137,7 @@ dependencies = [
 
 [[package]]
 name = "latch"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "ab_glyph",
  "dirs",
@@ -4152,6 +4152,7 @@ dependencies = [
  "soroi-desktop-theme",
  "tiny-skia",
  "wayland-client",
+ "zbus",
 ]
 
 [[package]]
@@ -5061,7 +5062,7 @@ checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
 name = "nib"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "alacritty_terminal",
  "dirs",
@@ -5074,6 +5075,7 @@ dependencies = [
  "regex",
  "serde_json",
  "sha2 0.11.3",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
  "tree-sitter",
  "tree-sitter-bash",
@@ -6907,11 +6909,12 @@ dependencies = [
 
 [[package]]
 name = "rove"
-version = "0.8.0"
+version = "0.12.0"
 dependencies = [
  "cef",
  "dirs",
  "serde_json",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
  "ureq",
 ]
@@ -7984,7 +7987,7 @@ dependencies = [
 
 [[package]]
 name = "soroi-dispatch"
-version = "0.38.5"
+version = "0.42.1"
 dependencies = [
  "arboard",
  "dirs",
@@ -8000,7 +8003,7 @@ dependencies = [
 
 [[package]]
 name = "soroi-docs"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "crc32fast",
  "dirs",
@@ -8032,7 +8035,7 @@ dependencies = [
 
 [[package]]
 name = "soroi-mcp"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "dirs",
  "serde_json",
@@ -8155,7 +8158,7 @@ dependencies = [
 
 [[package]]
 name = "soroi-setup"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "dirs",
  "libc",
@@ -8304,7 +8307,7 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
 name = "standby"
-version = "0.7.1"
+version = "0.8.0"
 dependencies = [
  "dirs",
  "eframe",
@@ -8570,7 +8573,7 @@ dependencies = [
 
 [[package]]
 name = "swarm"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "anyhow",
  "dirs",
@@ -8687,7 +8690,7 @@ dependencies = [
 
 [[package]]
 name = "tailor"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "dirs",
  "eframe",
@@ -8753,7 +8756,7 @@ dependencies = [
 
 [[package]]
 name = "tether"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "alacritty_terminal",
  "base64 0.23.1",
@@ -9387,7 +9390,7 @@ dependencies = [
 
 [[package]]
 name = "twofold"
-version = "0.2.0"
+version = "0.4.0"
 dependencies = [
  "cef",
  "dirs",
@@ -9397,6 +9400,7 @@ dependencies = [
  "libc",
  "serde_json",
  "smithay",
+ "soroi-desktop-report",
  "soroi-desktop-theme",
  "wayland-client",
 ]
@@ -9553,7 +9557,7 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
 name = "upkeep"
-version = "0.17.1"
+version = "0.18.0"
 dependencies = [
  "dirs",
  "eframe",

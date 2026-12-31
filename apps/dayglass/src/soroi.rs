@@ -51,6 +51,18 @@ pub fn random_u64() -> u64 {
     h.finish()
 }
 
+pub fn new_id() -> String {
+    let (a, b) = (random_u64(), random_u64());
+    format!(
+        "{:08x}-{:04x}-4{:03x}-{:04x}-{:012x}",
+        a >> 32,
+        (a >> 16) & 0xffff,
+        a & 0xfff,
+        0x8000 | ((b >> 48) & 0x3fff),
+        b & 0xffff_ffff_ffff
+    )
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum ApiError {
     /// The token is wrong, expired or revoked. The person signs in again.
@@ -528,7 +540,12 @@ impl Api {
                 input["eventId"] = json!(id);
                 "events.update"
             }
-            None => "events.create",
+            None => {
+                if let Some(id) = &d.new_id {
+                    input["id"] = json!(id);
+                }
+                "events.create"
+            }
         };
         self.mutate(path, superjson(input, &["startsAt", "endsAt"]))
             .map(|_| ())
@@ -617,6 +634,7 @@ impl Default for Keep {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Draft {
     pub id: Option<String>,
+    pub new_id: Option<String>,
     pub calendar_id: String,
     pub title: String,
     pub starts_at: DateTime<Utc>,
@@ -675,6 +693,7 @@ pub fn draft_of(f: &Form, zone: Tz) -> Result<Draft, String> {
     };
     Ok(Draft {
         id: f.uid.clone(),
+        new_id: f.new_id.clone(),
         calendar_id,
         title: e.summary.clone(),
         starts_at: at(&e.start),
@@ -882,6 +901,20 @@ mod tests {
     }
 
     #[test]
+    fn a_new_form_keeps_one_id() {
+        let zone: Tz = "Europe/Tallinn".parse().unwrap();
+        let day = NaiveDate::from_ymd_opt(2026, 12, 9).unwrap();
+        let now = day.and_hms_opt(8, 0, 0).unwrap();
+        let mut f = Form::new(day, now);
+        f.title = "Dentist".into();
+        f.cal = url_of("c1");
+        let first = draft_of(&f, zone).unwrap().new_id;
+        f.title = "Dentist, later".into();
+        assert_eq!(draft_of(&f, zone).unwrap().new_id, first);
+        assert_ne!(Form::new(day, now).new_id, first);
+    }
+
+    #[test]
     fn form_round_trip() {
         let zone: Tz = "Europe/Tallinn".parse().unwrap();
         let e = ev(
@@ -986,7 +1019,10 @@ mod tests {
         f.title = "Dayglass live test".into();
         f.cal = url_of(&cal.id);
         api.save(&draft_of(&f, zone).unwrap()).unwrap();
+        api.save(&draft_of(&f, zone).unwrap()).unwrap();
         let made = api.fetch().unwrap();
+        let saved = made.events.iter().filter(|e| e.title == f.title).count();
+        assert_eq!(saved, 1, "a save sent again makes no second event");
         let e = made
             .events
             .iter()

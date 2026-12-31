@@ -49,8 +49,10 @@ pictures.
 | `S` `M` | Scroll together, act on both |
 | `W` | Width of the pages |
 | `D` | The design in place of the old version |
-| `R` `L` | Reload, list of changes |
+| `B` | Back to the last page, after you followed a link |
+| `R` `L` | Start the change again, list of changes |
 
+Each page has arrows for back and forward, and the side buttons of a mouse work too.
 A click in a pane gives it the keyboard. A click outside of it or Ctrl+Alt takes it back. Until then these keys work with
 Alt. In a web page the letters work without Alt too, unless you type in a field or the page uses the key itself.
 A click on the title, the description or the address of a page copies it.
@@ -64,7 +66,7 @@ In a picture, the wheel zooms, a drag moves it and a double click shows all of i
 
 ## Files
 
-- `~/.config/twofold/settings`: the theme, highlights, scrolling and the width of pages.
+- `~/.config/twofold/settings`: the theme, highlights, scrolling, the width of pages and `crash_reports`, a report to the Soroi team after a crash.
 - `~/.local/share/twofold`: the reviews you opened, and the cookies of the two browsers.
 
 ## Develop

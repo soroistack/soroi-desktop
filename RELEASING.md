@@ -21,9 +21,9 @@ The tag starts `.github/workflows/release.yml`, which checks that the tag names 
   Debian 12 has glibc 2.36, the oldest one we support. So the binary runs on Debian 12 and 13,
   Ubuntu 24.04 and newer, and every newer distribution. `scripts/package-deb.sh` builds the
   `.deb` from the same files as the archive: the dependencies of the linked libraries come
-  from `dpkg-shlibdeps`, the rest from `apps/<app>/packaging/deb/control`. Rove has no `.deb`,
-  because it uses the `cef` package of Arch.
-- **macOS**, for apps with `packaging/homebrew/<app>.rb.tmpl` (every app but Posts and Rove): build
+  from `dpkg-shlibdeps`, the rest from `apps/<app>/packaging/deb/control`. Posts, Rove and
+  Twofold have no `.deb`, because they need the `cef` package of Arch.
+- **macOS**, for apps with `packaging/homebrew/<app>.rb.tmpl` (every app but Posts, Rove and Twofold): build
   Apple silicon and Intel in one job, add both archives to the same release, write
   `Formula/<app>.rb` and commit it to `main`.
 

@@ -64,4 +64,4 @@ tether --hold -e make test     # keeps the pane open after the program exits
 `font_size`, `background_opacity`, `cursor_shape`, `color0` to `color15`, `map` and the rest.
 `include` works. Tether reloads the file when it changes. `theme` picks a built-in theme
 (`rose-pine`, `catppuccin-mocha`, `tokyo-night`, `gruvbox-dark`, `nord`, `dracula` and more);
-colour lines override it.
+colour lines override it. `crash_reports no` turns off the report Tether sends after a crash.

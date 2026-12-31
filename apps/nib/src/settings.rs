@@ -1,7 +1,7 @@
 //! `~/.config/nib/settings`: one `name = value` per line.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use soroi_desktop_theme::{Choice, Palette, detect_system};
 
@@ -33,6 +33,7 @@ pub struct Settings {
     pub inlay_hints: bool,
     pub sessions: bool,
     pub tree_width: usize,
+    pub crash_reports: bool,
     /// Own keys: what is typed and what it stands for.
     pub maps: Vec<(char, Vec<Key>, Vec<Key>)>,
     /// Language servers and formatters by name. An empty command turns one off.
@@ -54,6 +55,7 @@ impl Default for Settings {
             inlay_hints: false,
             sessions: true,
             tree_width: 34,
+            crash_reports: true,
             maps: Vec::new(),
             servers: HashMap::new(),
             formatters: HashMap::new(),
@@ -78,6 +80,7 @@ pub const SAMPLE: &str = "\
 # inlay_hints = off
 # sessions = on           # opens the files of last time in this folder
 # tree_width = 34
+# crash_reports = on      # sends a report to the Soroi team after a crash
 
 # Own keys: map (normal), vmap (visual) or imap (insert)
 # map <leader>w = <C-w>w
@@ -151,6 +154,7 @@ impl Settings {
             "blame" => self.blame = flag()?,
             "inlay_hints" => self.inlay_hints = flag()?,
             "sessions" => self.sessions = flag()?,
+            "crash_reports" => self.crash_reports = flag()?,
             "tree_width" => self.tree_width = v.parse::<usize>().ok()?.clamp(10, 200),
             _ => return None,
         }
@@ -186,7 +190,7 @@ pub fn home(p: &str) -> PathBuf {
 }
 
 /// A path with `~` for the home folder.
-pub fn tilde(p: &std::path::Path) -> String {
+pub fn tilde(p: &Path) -> String {
     match dirs::home_dir().and_then(|h| p.strip_prefix(&h).ok().map(|r| r.to_path_buf())) {
         Some(r) if r.as_os_str().is_empty() => "~".into(),
         Some(r) => format!("~/{}", r.display()),
@@ -194,9 +198,69 @@ pub fn tilde(p: &std::path::Path) -> String {
     }
 }
 
+const DESKTOP_FILE: &str = include_str!("../assets/nib.desktop");
+
+pub fn claim_code_files() {
+    if !Path::new("/usr/share/applications/nib.desktop").exists() {
+        return;
+    }
+    let Some(path) = dirs::config_dir().map(|d| d.join("mimeapps.list")) else { return };
+    let text = match std::fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(_) => return,
+    };
+    let next = with_code_defaults(&text);
+    if next != text {
+        let _ = crate::buffer::write_file(&path, next.as_bytes());
+    }
+}
+
+fn with_code_defaults(text: &str) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    let head = lines.iter().position(|l| l.trim() == "[Default Applications]");
+    let (before, after) = lines.split_at(head.map_or(lines.len(), |h| h + 1));
+    let chosen: Vec<&str> = after
+        .iter()
+        .take_while(|l| !l.trim_start().starts_with('['))
+        .filter_map(|l| l.split_once('=').map(|(mime, _)| mime.trim()))
+        .collect();
+    let mimes = DESKTOP_FILE.lines().find_map(|l| l.strip_prefix("MimeType=")).unwrap_or_default();
+    let new: Vec<String> = mimes
+        .split(';')
+        .filter(|m| !m.is_empty() && *m != "text/plain" && !chosen.contains(m))
+        .map(|m| format!("{m}=nib.desktop;"))
+        .collect();
+    if new.is_empty() {
+        return text.to_string();
+    }
+    let mut out: Vec<&str> = before.to_vec();
+    if head.is_none() {
+        out.push("[Default Applications]");
+    }
+    out.extend(new.iter().map(String::as_str));
+    out.extend(after);
+    out.join("\n") + "\n"
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn claims_code_files_that_have_no_app_yet() {
+        let list = "[Default Applications]\ntext/markdown=soroi-docs.desktop;\n\n[Added Associations]\napplication/json=code.desktop;\n";
+        let out = with_code_defaults(list);
+        assert!(out.starts_with("[Default Applications]\napplication/json=nib.desktop;\n"));
+        assert!(
+            out.ends_with(
+                "text/markdown=soroi-docs.desktop;\n\n[Added Associations]\napplication/json=code.desktop;\n"
+            )
+        );
+        assert!(!out.contains("text/markdown=nib") && !out.contains("text/plain"));
+        assert_eq!(with_code_defaults(&out), out);
+        assert!(with_code_defaults("").starts_with("[Default Applications]\ntext/markdown=nib.desktop;\n"));
+    }
 
     #[test]
     fn reads_settings_and_names_bad_lines() {

@@ -139,6 +139,8 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
           "Idle timers: dim, lock, screen off and suspend. The first write keeps your file as `hypridle.conf.before-standby`.",
       },
       { paths: ["/etc/tlp.d/90-standby.conf"], holds: "Power profiles and the charge limit. Needs root." },
+      { paths: ["/etc/udev/rules.d/90-standby.rules"], holds: "The CPU power limit. Needs root." },
+      { paths: ["/etc/sysctl.d/90-standby.conf"], holds: "Swap settings for compressed memory. Needs root." },
       { paths: ["/etc/systemd/logind.conf.d/90-standby.conf"], holds: "Lid actions. Needs root." },
     ],
   },
@@ -618,6 +620,22 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
       },
     ],
   },
+  posts: {
+    file: "~/.config/soroi-posts/settings",
+    writes: true,
+    keys: [
+      { key: "theme", default: "system" },
+      CRASH_REPORTS,
+      { key: "work", default: "true", meaning: "`false` stops Claude on this computer." },
+      { key: "login", default: "", meaning: "The Claude Code login to use, by the name in Settings. Empty: the first one that is connected to Rove." },
+      { key: "server", default: "https://posts.soroi.dev", meaning: "The Soroi Posts server that Connect uses. Set it before you connect." },
+    ],
+    files: [
+      { paths: ["~/.config/soroi-posts/account"], holds: "The Soroi server and API token, after you connect. Only you can read it." },
+      { paths: ["~/.cache/soroi-posts/texts.json"], holds: "Answers you changed and did not post yet." },
+      { paths: ["~/.local/share/rove/spaces/"], holds: "The Rove window of each brand, with its logins." },
+    ],
+  },
   photos: {
     file: "~/.config/soroi-photos/settings",
     writes: true,
@@ -838,6 +856,7 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     note: "The settings are the page `rove://settings` in the browser.",
     files: [
       { paths: ["~/.local/share/rove/chromium/"], holds: "History, cookies, extensions and the numbers on the new tab." },
+      { paths: ["~/.local/share/rove/spaces/"], holds: "The same for each `rove --space=NAME`." },
       { paths: ["~/.config/rove/ai-apps.json"], holds: "The AI apps you connected and their keys. Only you can read it." },
       { paths: ["~/.cache/rove/"], holds: "The block lists." },
     ],

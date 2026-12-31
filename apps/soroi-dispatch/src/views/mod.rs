@@ -1,6 +1,7 @@
 pub mod agents;
 pub mod board;
 pub mod graph;
+pub mod looks;
 pub mod markdown;
 pub mod mcp;
 pub mod modal;
@@ -234,7 +235,9 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
     p.line_segment([r.left_top(), r.right_top()], (1.0, t.hl_low));
     let y = r.center().y + 3.0;
     let ask = app.selected.and_then(|id| app.task(id)).is_some_and(|t| t.ask.is_some());
-    let preview = app.selected.and_then(|id| app.task(id)).is_some_and(|t| !t.previews.is_empty());
+    let preview = app.selected.and_then(|id| app.task(id)).is_some_and(|t| {
+        !t.previews.is_empty() || (app.editor.is_some() && !t.worktrees.is_empty())
+    });
     let held = app.selected.and_then(|id| app.task(id)).is_some_and(|t| !t.job.is_empty());
     let done = app.selected.and_then(|id| app.task(id)).is_none_or(|t| t.column == Column::Done);
     let agents = app.selected.and_then(|id| app.task(id)).is_some_and(|t| !t.agents.is_empty());
@@ -246,7 +249,7 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
     } else if issue {
         Some("Try the issue again")
     } else {
-        go_on.then_some("Continue")
+        go_on.then_some("Resume")
     };
     let archived = app.selected.and_then(|id| app.task(id)).is_some_and(|t| t.archived);
     let items: Vec<(&str, &str)> = match app.screen {

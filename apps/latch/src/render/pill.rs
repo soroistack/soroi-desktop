@@ -1,5 +1,6 @@
 use std::f32::consts::PI;
 
+use ab_glyph::FontArc;
 use tiny_skia::{PathBuilder, Pixmap};
 
 use super::blur;
@@ -14,6 +15,16 @@ const DOT_GAP: f32 = 17.0;
 const MAX_DOTS: usize = 13;
 const SHAKE_PX: f32 = 12.0;
 
+pub struct Look<'a> {
+    pub cx: f32,
+    pub cy: f32,
+    pub w: f32,
+    pub h: f32,
+    pub fill: Rgba,
+    pub border: Option<Rgba>,
+    pub hint: &'a str,
+}
+
 /// The password field, drawn on a transparent box of BOX_W x BOX_H logical pixels.
 pub fn render(assets: &Assets, view: &View, scale: f32) -> Pixmap {
     let mut pm = Pixmap::new((BOX_W as f32 * scale) as u32, (BOX_H as f32 * scale) as u32).expect("box size");
@@ -22,26 +33,19 @@ pub fn render(assets: &Assets, view: &View, scale: f32) -> Pixmap {
     }
     let c = &assets.colors;
     let s = scale;
-    let shake = view.shake.map_or(0.0, |p| (p * PI * 6.0).sin() * (1.0 - p).powi(2) * SHAKE_PX);
-    let cx = (PILL_CX + shake) * s;
-    let cy = PILL_CY * s;
     let (w, h) = (PILL_W * s, PILL_H * s);
-    let (x, y) = (cx - w / 2.0, cy - h / 2.0);
-
-    drop_shadow(&mut pm, x, y, w, h, s);
-    let Some(pill) = rounded(x, y, w, h, h / 2.0) else { return pm };
-    fill(&mut pm, &pill, c.surface.alpha(0.94));
-    stroke(&mut pm, &pill, 1.5 * s, border(c, view));
-
-    lock_icon(&mut pm, x + 26.0 * s, cy, s, if view.failed { c.love } else { c.muted });
-
-    if view.dots == 0 {
-        let hint = if view.checking.is_some() { "Checking" } else { "Password" };
-        let line = Line::new(&assets.ui, 11.5 * s, hint);
-        line.draw(&assets.ui, &mut pm, cx - line.width / 2.0, cy - line.height() / 2.0, c.muted, None);
-    } else {
-        dots(&mut pm, view, cx, cy, s, c.rose);
-    }
+    let y = PILL_CY * s - h / 2.0;
+    drop_shadow(&mut pm, (PILL_CX + shake(view)) * s - w / 2.0, y, w, h, s);
+    let look = Look {
+        cx: PILL_CX,
+        cy: PILL_CY,
+        w: PILL_W,
+        h: PILL_H,
+        fill: c.surface.alpha(0.94),
+        border: Some(c.hl_high),
+        hint: "Password",
+    };
+    draw(&mut pm, c, &assets.ui, view, &look, s);
 
     let note = view
         .message
@@ -58,7 +62,33 @@ pub fn render(assets: &Assets, view: &View, scale: f32) -> Pixmap {
     pm
 }
 
-fn border(c: &Colors, view: &View) -> Rgba {
+fn shake(view: &View) -> f32 {
+    view.shake.map_or(0.0, |p| (p * PI * 6.0).sin() * (1.0 - p).powi(2) * SHAKE_PX)
+}
+
+pub fn draw(pm: &mut Pixmap, c: &Colors, ui: &FontArc, view: &View, look: &Look, s: f32) {
+    let cx = (look.cx + shake(view)) * s;
+    let cy = look.cy * s;
+    let (w, h) = (look.w * s, look.h * s);
+    let (x, y) = (cx - w / 2.0, cy - h / 2.0);
+    let Some(pill) = rounded(x, y, w, h, h / 2.0) else { return };
+    fill(pm, &pill, look.fill);
+    if let Some(rest) = look.border {
+        stroke(pm, &pill, 1.5 * s, border(c, view, rest));
+    }
+
+    lock_icon(pm, x + 26.0 * s, cy, s, if view.failed { c.love } else { c.muted });
+
+    if view.dots == 0 {
+        let hint = if view.checking.is_some() { "Checking" } else { look.hint };
+        let line = Line::new(ui, 11.5 * s, hint);
+        line.draw(ui, pm, cx - line.width / 2.0, cy - line.height() / 2.0, c.muted, None);
+    } else {
+        dots(pm, view, cx, cy, s, c.rose);
+    }
+}
+
+fn border(c: &Colors, view: &View, rest: Rgba) -> Rgba {
     if let Some(t) = view.checking {
         let pulse = 0.5 + 0.5 * (t * 5.0).sin();
         return c.hl_high.mix(c.foam, 0.35 + 0.65 * pulse);
@@ -69,7 +99,7 @@ fn border(c: &Colors, view: &View) -> Rgba {
     if view.caps {
         return c.gold;
     }
-    c.hl_high
+    rest
 }
 
 /// Soft shadow under the pill, so it reads on light wallpapers too.
@@ -105,7 +135,7 @@ fn dots(pm: &mut Pixmap, view: &View, cx: f32, cy: f32, s: f32, color: Rgba) {
 }
 
 /// A small padlock: a stroked shackle over a filled body.
-fn lock_icon(pm: &mut Pixmap, cx: f32, cy: f32, s: f32, color: Rgba) {
+pub fn lock_icon(pm: &mut Pixmap, cx: f32, cy: f32, s: f32, color: Rgba) {
     let (bw, bh) = (12.0 * s, 9.0 * s);
     let body_top = cy - bh / 2.0 + 3.0 * s;
     let sr = 3.6 * s;

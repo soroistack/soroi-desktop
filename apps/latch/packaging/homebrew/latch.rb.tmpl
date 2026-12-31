@@ -26,6 +26,7 @@ class Latch < Formula
 
   def install
     bin.install "latch"
+    bin.install "latch-agent" if OS.linux?
   end
 
   test do

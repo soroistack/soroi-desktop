@@ -108,8 +108,8 @@ impl Stage {
                 return true;
             }
             // A game never stops moving.
-            if since.elapsed() > MOVING && Side::BOTH.iter().all(|s| self.app.status(&self.ctx, *s) != Status::Loading)
-            {
+            let waits = |status| matches!(status, Status::Loading | Status::Playing);
+            if since.elapsed() > MOVING && !Side::BOTH.iter().any(|s| waits(self.app.status(&self.ctx, *s))) {
                 return false;
             }
             self.frame();
@@ -130,6 +130,7 @@ impl Stage {
             let words = match self.app.status(&self.ctx, side) {
                 Status::Doubt(words) | Status::Broken(words) => words.replace("\n\n", " ").replace('\n', "\n      "),
                 Status::Loading => format!("nothing showed up in {} seconds", PATIENCE.as_secs()),
+                Status::Playing => format!("the steps did not end in {} seconds", PATIENCE.as_secs()),
                 Status::Ready | Status::Absent => continue,
             };
             out.push(format!("{}: {words}", side.key()));
@@ -175,11 +176,23 @@ mod tests {
 
     impl Stage {
         fn click(&mut self, pos: Pos2) {
+            self.click_with(PointerButton::Primary, pos);
+        }
+
+        fn click_with(&mut self, button: PointerButton, pos: Pos2) {
             let modifiers = Modifiers::NONE;
             self.frame_with(vec![Event::PointerMoved(pos)]);
             for pressed in [true, false] {
-                self.frame_with(vec![Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers }]);
+                self.frame_with(vec![Event::PointerButton { pos, button, pressed, modifiers }]);
             }
+            (0..60).for_each(|_| self.frame());
+        }
+
+        /// The file that the page of a side shows.
+        fn page(&self, side: Side) -> String {
+            let half = &self.app.halves[side as usize];
+            let Some(Ok(pages)) = &half.pages else { return String::new() };
+            half.shown.and_then(|p| pages.get(p.slot)).map(|p| crate::pages::short(&p.url).into()).unwrap_or_default()
         }
 
         fn press(&mut self, key: Key) {
@@ -189,6 +202,85 @@ mod tests {
             }
             (0..30).for_each(|_| self.frame());
         }
+    }
+
+    #[test]
+    #[ignore = "needs a graphics card and the Chromium library"]
+    fn a_page_shows_while_its_steps_run() {
+        let folder = std::env::temp_dir().join(format!("twofold-steps-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let (page, file) = (folder.join("page.html"), folder.join("review.json"));
+        std::fs::write(&page, "<h1>Hello</h1>").unwrap();
+        let url = format!("file://{}", page.display());
+        let item = serde_json::json!({ "before": url, "after": url, "selector": "h1", "actions": [{ "wait": 3000 }] });
+        std::fs::write(&file, serde_json::json!({ "items": [item] }).to_string()).unwrap();
+        let review = Some(Review::load(&file).unwrap());
+        let mut stage = Stage::new(Start { review, is_check: true, change: 0, theme: None }).unwrap();
+
+        let since = Instant::now();
+        while stage.app.status(&stage.ctx, Side::After) == Status::Loading && since.elapsed() < PATIENCE {
+            stage.frame();
+        }
+        assert_eq!(stage.app.status(&stage.ctx, Side::After), Status::Playing);
+        if let Some(shot) = std::env::var_os("TWOFOLD_SHOT") {
+            stage.save(Path::new(&shot)).unwrap();
+        }
+        assert!(stage.settle());
+        assert_eq!(stage.app.status(&stage.ctx, Side::After), Status::Ready);
+        stage.app.end();
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    #[ignore = "needs a graphics card and the Chromium library"]
+    fn a_person_and_a_step_can_go_back() {
+        let folder = std::env::temp_dir().join(format!("twofold-back-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let (list, file) = (folder.join("list.html"), folder.join("review.json"));
+        std::fs::write(&list, "<a id=open href=order.html style='position:fixed;inset:0'>Order 1184</a>").unwrap();
+        std::fs::write(folder.join("order.html"), "<h1>Order 1184</h1>").unwrap();
+        let url = format!("file://{}", list.display());
+        let steps = serde_json::json!([{ "click": "#open" }, { "waitFor": "h1" }, { "back": true }]);
+        let item = serde_json::json!({ "before": url, "after": url, "selector": "#open", "actions": steps });
+        let next = serde_json::json!({ "before": url, "after": url });
+        std::fs::write(&file, serde_json::json!({ "items": [item, next] }).to_string()).unwrap();
+        let review = Some(Review::load(&file).unwrap());
+        let mut stage = Stage::new(Start { review, is_check: true, change: 0, theme: None }).unwrap();
+        assert!(stage.settle());
+        assert_eq!(stage.problems(), Vec::<String>::new());
+        assert_eq!(Side::BOTH.map(|s| stage.page(s)), ["list.html", "list.html"]);
+
+        let middle = stage.app.halves[Side::After as usize].shown.unwrap().rect.center();
+        stage.click(middle);
+        assert_eq!(Side::BOTH.map(|s| stage.page(s)), ["list.html", "order.html"]);
+        // The second one has nowhere to go.
+        for _ in 0..2 {
+            stage.click_with(PointerButton::Extra1, middle);
+            assert_eq!(stage.page(Side::After), "list.html");
+        }
+        stage.click_with(PointerButton::Extra2, middle);
+        assert_eq!(stage.page(Side::After), "order.html");
+        if let Some(shot) = std::env::var_os("TWOFOLD_SHOT") {
+            stage.save(Path::new(&shot)).unwrap();
+        }
+        stage.press(Key::B);
+        assert_eq!(stage.page(Side::After), "list.html");
+        // Next to the name of the pane.
+        let pane = stage.app.halves[Side::After as usize].body;
+        stage.click(pane.left_top() + vec2(86.0, -16.0));
+        assert_eq!(stage.page(Side::After), "order.html");
+
+        let slots = |stage: &Stage| Side::BOTH.map(|s| stage.app.halves[s as usize].shown.unwrap().slot);
+        let old = slots(&stage);
+        stage.app.go(1);
+        assert!(stage.settle());
+        stage.app.go(0);
+        assert!(stage.settle());
+        assert_eq!(Side::BOTH.map(|s| stage.page(s)), ["list.html", "list.html"]);
+        let new = slots(&stage);
+        assert_eq!((new[0] == old[0], new[1] == old[1]), (true, false));
+        stage.app.end();
+        let _ = std::fs::remove_dir_all(folder);
     }
 
     #[test]

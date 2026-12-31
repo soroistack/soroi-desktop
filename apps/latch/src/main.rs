@@ -1,24 +1,12 @@
 #[macro_use]
 extern crate soroi_desktop_report;
 
-mod auth;
-mod clock;
-mod field;
-mod layout;
-#[cfg(not(target_os = "macos"))]
-mod lock;
-#[cfg(target_os = "macos")]
-#[path = "lock_mac.rs"]
-mod lock;
-mod password;
-mod render;
-mod settings;
-
 use std::process::exit;
 use std::time::{Duration, Instant};
 
-use field::{Field, Key};
-use settings::Settings;
+use latch::field::{Field, Key};
+use latch::settings::Settings;
+use latch::{auth, clock, layout, load_assets_for, lock, render};
 
 const HELP: &str = "latch: lock the Wayland session until you type your password.
 
@@ -38,12 +26,8 @@ Settings live in ~/.config/latch/settings, one `key = value` per line:
   pam_service = latch                 default: latch, hyprlock, swaylock, screensaver or login,
                                       the first in /etc/pam.d";
 
-/// Where crash and bug reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str = "https://60a615b0815b4e553f0628996edf91bc@errors.soroi.dev/desktop-latch";
-
 fn main() {
-    let crash_reports = settings::Settings::load().crash_reports;
-    soroi_desktop_report::init("latch", ERRORS_DSN, env!("CARGO_PKG_VERSION"), crash_reports);
+    latch::init_reports();
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         None => exit(lock::run(Settings::load())),
@@ -55,14 +39,6 @@ fn main() {
             exit(2);
         }
     }
-}
-
-fn quote_for(settings: &Settings, yday: u32) -> Option<String> {
-    settings.quotes.as_ref().and_then(|p| clock::quote_of_day(p, yday))
-}
-
-fn load_assets_for(settings: &Settings, yday: u32) -> render::Assets {
-    render::Assets::load(settings, quote_for(settings, yday))
 }
 
 fn preview(args: &[String]) {

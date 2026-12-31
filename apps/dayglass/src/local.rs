@@ -186,6 +186,7 @@ pub fn to_ics(name: &str, events: &[Event]) -> String {
 pub struct Form {
     /// None for a new event.
     pub uid: Option<String>,
+    pub new_id: Option<String>,
     pub title: String,
     pub date: String,
     pub all_day: bool,
@@ -221,6 +222,7 @@ impl Form {
             9
         };
         Form {
+            new_id: Some(crate::soroi::new_id()),
             date: day.format("%Y-%m-%d").to_string(),
             start: format!("{hour:02}:00"),
             end: format!("{:02}:00", (hour + 1).min(23)),

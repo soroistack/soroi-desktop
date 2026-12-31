@@ -1,4 +1,0 @@
-Section: net
-Depends: ${gui:Depends}
-Recommends: xdg-utils, libnotify-bin
-Description: go through replies that Claude finds and drafts, and post each one with Enter

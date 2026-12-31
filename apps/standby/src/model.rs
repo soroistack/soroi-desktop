@@ -202,6 +202,8 @@ pub struct Config {
     pub profile_bat: Option<Profile>,
     /// None charges to full.
     pub limit: Option<Limit>,
+    pub cpu_watts: Option<u32>,
+    pub zram_tuned: bool,
     pub idle: Idle,
     pub lid: Lid,
 }
@@ -209,7 +211,7 @@ pub struct Config {
 impl Config {
     /// True when the parts that need root differ.
     pub fn system_differs(&self, o: &Config) -> bool {
-        self.profile_ac != o.profile_ac || self.profile_bat != o.profile_bat || self.limit != o.limit || self.lid != o.lid
+        self.profile_ac != o.profile_ac || self.profile_bat != o.profile_bat || self.limit != o.limit || self.cpu_watts != o.cpu_watts || self.zram_tuned != o.zram_tuned || self.lid != o.lid
     }
 
     #[cfg_attr(target_os = "macos", allow(dead_code))]
@@ -221,7 +223,8 @@ impl Config {
     pub fn changes(&self, o: &Config) -> usize {
         let idle = Step::ALL.iter().flat_map(|&s| Source::ALL.map(|src| (s, src))).filter(|&(s, src)| self.idle.get(s, src) != o.idle.get(s, src)).count();
         let lid = [self.lid.battery != o.lid.battery, self.lid.plugged != o.lid.plugged, self.lid.docked != o.lid.docked].iter().filter(|&&b| b).count();
-        idle + lid + usize::from(self.profile_ac != o.profile_ac) + usize::from(self.profile_bat != o.profile_bat) + usize::from(self.limit != o.limit)
+        let system = [self.profile_ac != o.profile_ac, self.profile_bat != o.profile_bat, self.limit != o.limit, self.cpu_watts != o.cpu_watts, self.zram_tuned != o.zram_tuned].iter().filter(|&&b| b).count();
+        idle + lid + system
     }
 }
 
