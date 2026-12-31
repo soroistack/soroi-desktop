@@ -10,6 +10,11 @@ systemd-logind one place to set them, so you no longer edit three config files b
   firmware to its Custom mode. *Charge to 100% once* lifts the limit until the next boot.
 - **Power profile**: switch between Performance, Balanced and Power saver now, and pick the profile
   TLP uses when you plug in and when you unplug.
+- **CPU power in long work**: many Intel laptops start with a low firmware limit. Raise it to 28, 35 or
+  45 W for faster long builds, with more heat and fan noise. The CPU still slows down when it gets
+  too hot. It shows only when Linux can change the limit.
+- **Memory**: how much memory is in use and how much zram has packed. *Pack earlier* sets the swap
+  settings for zram instead of a disk. It shows only when zram is your swap.
 - **When idle**: dim, lock, screen off and suspend timers, each for plugged in and on battery.
 - **Keep awake**: one switch that pauses every idle timer, for a game or a film. It works at once and
   stays on after you close Standby, until you turn it off, log out or restart. Your timers do not
@@ -26,6 +31,8 @@ Keep awake holds a systemd idle inhibitor, so it needs no config change and no p
 | ---------------------------- | -------------------------------------------- | ---------- |
 | Idle timers                  | `~/.config/hypr/hypridle.conf`               | no         |
 | Profiles and charge limit    | `/etc/tlp.d/90-standby.conf`                 | yes        |
+| CPU power limit              | `/etc/udev/rules.d/90-standby.rules`         | yes        |
+| Swap settings for zram       | `/etc/sysctl.d/90-standby.conf`              | yes        |
 | Lid actions                  | `/etc/systemd/logind.conf.d/90-standby.conf` | yes        |
 
 **hypridle.conf**: Standby owns the dim, lock, screen-off and suspend listeners. It writes a
@@ -36,8 +43,9 @@ does not know, such as a keyboard light. The first write keeps your file as
 `standby --print-idle` shows the file Standby would write, without writing it.
 
 **Root**: Apply runs `pkexec standby --apply-system key=value...` once. It asks for your
-password once per Apply. This part takes only known keys and values and writes only the two files
-above. Then it runs `tlp start` and `systemctl reload systemd-logind`. `standby --print-system
+password once per Apply. This part takes only known keys and values and writes only the files
+above, plus the CPU limit in `/sys` and the swap settings
+in `/proc/sys`. Then it runs `tlp start` and `systemctl reload systemd-logind`. `standby --print-system
 key=value...` prints what it would write and run. Values in `/etc/tlp.conf` win over drop-ins, so
 Standby warns when that file sets a profile or threshold.
 

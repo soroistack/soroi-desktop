@@ -162,7 +162,7 @@ mod live {
             Some(false) => profile_bat.map(|p| (p, true)),
             _ => profile_ac.map(|p| (p, false)),
         };
-        let config = Config { profile_ac, profile_bat, limit: None, idle: idle_of(&custom), lid: Default::default() };
+        let config = Config { profile_ac, profile_bat, limit: None, cpu_watts: None, zram_tuned: false, idle: idle_of(&custom), lid: Default::default() };
         Snapshot {
             battery,
             on_ac,
@@ -172,6 +172,8 @@ mod live {
             idle_running: true,
             awake: false,
             platform_profile: None,
+            cpu: None,
+            memory: None,
             config,
             system_theme: None,
         }

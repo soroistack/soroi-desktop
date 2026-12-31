@@ -106,6 +106,8 @@ fn run(job: Job) -> Outcome {
                 let r = Request {
                     tlp: profiles.map(|(ac, bat)| (ac, bat, charge)),
                     lid: (draft.lid != live.lid).then(|| draft.lid.clone()),
+                    cpu_watts: (draft.cpu_watts != live.cpu_watts).then_some(draft.cpu_watts),
+                    zram_tuned: (draft.zram_tuned != live.zram_tuned).then_some(draft.zram_tuned),
                     ..Default::default()
                 };
                 if let Err(e) = as_root(&r) {
@@ -144,6 +146,10 @@ fn run_demo(d: &demo::Shared, job: Job) -> Outcome {
                 if let Some((_, mode)) = &mut b.charge_types {
                     *mode = if draft.limit.is_some() { "Custom" } else { "Standard" }.into();
                 }
+            }
+            if let Some(c) = &mut s.cpu {
+                c.chosen = draft.cpu_watts;
+                c.now = draft.cpu_watts.unwrap_or(c.firmware);
             }
             s.config = *draft;
             Outcome::ok("Applied", "Demo: nothing on this machine changed")
