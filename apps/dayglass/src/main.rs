@@ -75,17 +75,11 @@ hl.window_rule({
 },"#;
 
 /// Where crash reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str =
-    "https://7ea85238d8977298eeb80375892dfdca@errors.soroi.dev/desktop-dayglass";
+const ERRORS_DSN: &str = "https://7ea85238d8977298eeb80375892dfdca@errors.soroi.dev/desktop-dayglass";
 
 fn main() -> Result<(), String> {
     let crash_reports = settings::Settings::load().crash_reports;
-    soroi_desktop_report::init(
-        "dayglass",
-        ERRORS_DSN,
-        env!("CARGO_PKG_VERSION"),
-        crash_reports,
-    );
+    soroi_desktop_report::init("dayglass", ERRORS_DSN, env!("CARGO_PKG_VERSION"), crash_reports);
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("-h" | "--help") => {
@@ -194,26 +188,17 @@ fn print_events(args: &[String]) -> Result<(), String> {
     use chrono::{Duration, NaiveDate};
     let local = tz::local();
     let from = match args.first() {
-        Some(d) => {
-            NaiveDate::parse_from_str(d, "%Y-%m-%d").map_err(|_| "write the date as YYYY-MM-DD")?
-        }
+        Some(d) => NaiveDate::parse_from_str(d, "%Y-%m-%d").map_err(|_| "write the date as YYYY-MM-DD")?,
         None => chrono::Local::now().with_timezone(&local).date_naive(),
     };
-    let days: i64 = args
-        .get(1)
-        .map_or(Ok(7), |d| d.parse().map_err(|_| "days must be a number"))?;
+    let days: i64 = args.get(1).map_or(Ok(7), |d| d.parse().map_err(|_| "days must be a number"))?;
     let settings = settings::Settings::load();
     let mut store = store::Store::from_cache(&settings.calendars);
     for url in store.stale(&settings.calendars) {
         let result = sync::fetch(&url);
         store.apply(sync::Done { url, result });
     }
-    let list = store.instances(
-        &settings.calendars,
-        from,
-        from + Duration::days(days),
-        local,
-    );
+    let list = store.instances(&settings.calendars, from, from + Duration::days(days), local);
     for day in (0..days).map(|d| from + Duration::days(d)) {
         let items: Vec<_> = list.iter().filter(|i| i.on(day)).collect();
         if items.is_empty() {
@@ -226,20 +211,13 @@ fn print_events(args: &[String]) -> Result<(), String> {
             } else {
                 format!("{}-{}", i.start.format("%H:%M"), i.end.format("%H:%M"))
             };
-            let cal = settings
-                .calendars
-                .get(i.cal)
-                .map_or("", |c| c.name.as_str());
+            let cal = settings.calendars.get(i.cal).map_or("", |c| c.name.as_str());
             let done = match i.done {
                 Some(true) => " [done]",
                 Some(false) => " [task]",
                 None => "",
             };
-            let place = if i.location.is_empty() {
-                String::new()
-            } else {
-                format!(" @ {}", i.location)
-            };
+            let place = if i.location.is_empty() { String::new() } else { format!(" @ {}", i.location) };
             println!("  {when:<11}  {}{done}{place}  ({cal})", i.title);
         }
     }

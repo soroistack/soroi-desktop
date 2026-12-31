@@ -217,8 +217,7 @@ mod tests {
     #[test]
     fn settings_round_trip() {
         let s = Settings {
-            theme: Choice::Fixed(Palette::Nord),
-            crash_reports: false,
+            theme: Choice::Fixed(Palette::Nord), crash_reports: false,
             week_numbers: false,
             calendars: vec![
                 Calendar {
