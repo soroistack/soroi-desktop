@@ -19,7 +19,7 @@ pub mod settings;
 use settings::Settings;
 
 /// Where crash and bug reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str = "https://60a615b0815b4e553f0628996edf91bc@errors.soroi.dev/desktop-latch";
+const ERRORS_DSN: &str = "https://60a615b0815b4e553f0628996edf91bc@monitor.soroi.dev/desktop-latch";
 
 pub fn init_reports() {
     soroi_desktop_report::init("latch", ERRORS_DSN, env!("CARGO_PKG_VERSION"), Settings::load().crash_reports);

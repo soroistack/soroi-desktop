@@ -40,7 +40,7 @@ Keys: / filter, arrows select, Enter connect, Ctrl C copy the ssh command, P pin
 config, N add a host, R read and check again.";
 
 /// Where crash reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str = "https://3109965d8784cb123e72b9dd0ff6c855@errors.soroi.dev/desktop-gangway";
+const ERRORS_DSN: &str = "https://3109965d8784cb123e72b9dd0ff6c855@monitor.soroi.dev/desktop-gangway";
 
 fn main() -> Result<(), String> {
     let crash_reports = settings::Settings::load().crash_reports;

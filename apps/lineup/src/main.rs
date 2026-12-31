@@ -33,7 +33,7 @@ Works on Hyprland, GNOME, KDE Plasma, Sway, niri, other wlroots desktops (wlr-ra
 Brightness of external screens needs ddcutil.";
 
 /// Where crash reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str = "https://dacf71b690da03c25c4644ba0e9136ec@errors.soroi.dev/desktop-lineup";
+const ERRORS_DSN: &str = "https://dacf71b690da03c25c4644ba0e9136ec@monitor.soroi.dev/desktop-lineup";
 
 fn main() -> Result<(), String> {
     let crash_reports = settings::Settings::load().crash_reports;

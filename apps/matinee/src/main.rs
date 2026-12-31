@@ -41,7 +41,7 @@ Needs libmpv (the mpv package). ffmpeg makes the seek bar previews.
 Settings: ~/.config/matinee/settings. Positions: ~/.local/state/matinee/history";
 
 /// Where crash reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str = "https://fc10ac8b9edc4364202d346672ec3622@errors.soroi.dev/desktop-matinee";
+const ERRORS_DSN: &str = "https://fc10ac8b9edc4364202d346672ec3622@monitor.soroi.dev/desktop-matinee";
 
 fn main() -> Result<(), String> {
     let crash_reports = settings::Settings::load().crash_reports;

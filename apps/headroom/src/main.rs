@@ -31,7 +31,7 @@ Keys: click a folder to zoom in, Backspace up, arrows select, Enter open, Ctrl+O
 file manager, Ctrl+C copy path, Del move to trash, Ctrl+R or F5 refresh, Ctrl+D disks.";
 
 /// Where crash reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str = "https://382c7c62a32c25808ca45d8da96835ad@errors.soroi.dev/desktop-headroom";
+const ERRORS_DSN: &str = "https://382c7c62a32c25808ca45d8da96835ad@monitor.soroi.dev/desktop-headroom";
 
 fn main() -> Result<(), String> {
     let crash_reports = settings::Settings::load().crash_reports;

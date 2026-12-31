@@ -44,7 +44,7 @@ Keys: / filter, arrows select, Enter show again, Delete delete, D do not disturb
 History: ~/.local/share/tidings/history.jsonl. App rules: ~/.config/tidings/rules.";
 
 /// Where crash reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str = "https://381fb42681af2ce8dbd2904867488246@errors.soroi.dev/desktop-tidings";
+const ERRORS_DSN: &str = "https://381fb42681af2ce8dbd2904867488246@monitor.soroi.dev/desktop-tidings";
 
 fn main() -> Result<(), String> {
     let crash_reports = settings::Settings::load().crash_reports;

@@ -53,7 +53,7 @@ Settings live in ~/.config/skyline/settings, one `key = value` per line. Saved c
 Modules: clock calendar workspaces window tray network battery backlight notifications volume updates";
 
 /// Where crash and bug reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str = "https://72b8b8d7d421e60fd6428acb9d396d28@errors.soroi.dev/desktop-skyline";
+const ERRORS_DSN: &str = "https://72b8b8d7d421e60fd6428acb9d396d28@monitor.soroi.dev/desktop-skyline";
 
 fn main() {
     let crash_reports = settings::Settings::load().crash_reports;

@@ -75,7 +75,7 @@ hl.window_rule({
 },"#;
 
 /// Where crash reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str = "https://7ea85238d8977298eeb80375892dfdca@errors.soroi.dev/desktop-dayglass";
+const ERRORS_DSN: &str = "https://7ea85238d8977298eeb80375892dfdca@monitor.soroi.dev/desktop-dayglass";
 
 fn main() -> Result<(), String> {
     let crash_reports = settings::Settings::load().crash_reports;

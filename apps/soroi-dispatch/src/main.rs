@@ -56,7 +56,7 @@ Tasks are saved in ~/.local/share/soroi-dispatch/tasks.json. Dispatch runs `clau
 own Claude Code login and subscription.";
 
 /// Where crash reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str = "https://b9eac1616f67bc6d2e0f937040ca8e22@errors.soroi.dev/desktop-dispatch";
+const ERRORS_DSN: &str = "https://b9eac1616f67bc6d2e0f937040ca8e22@monitor.soroi.dev/desktop-dispatch";
 
 fn main() -> Result<(), String> {
     let crash_reports = settings::Settings::load().crash_reports;

@@ -33,7 +33,7 @@ qt6ct, qt5ct and Kvantum, Hyprland settings to ~/.config/hypr/tailor.lua.
 Keys: Ctrl+1..9 or Ctrl+Up/Down switch pages, F5 reads everything again.";
 
 /// Where crash reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str = "https://5a0f20d9d3de119e9a6f7c41d3ff00ba@errors.soroi.dev/desktop-tailor";
+const ERRORS_DSN: &str = "https://5a0f20d9d3de119e9a6f7c41d3ff00ba@monitor.soroi.dev/desktop-tailor";
 
 fn main() -> Result<(), String> {
     let crash_reports = settings::Settings::load().crash_reports;

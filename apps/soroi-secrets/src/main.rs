@@ -59,7 +59,7 @@ The vault is saved encrypted in ~/.local/share/soroi-secrets.";
 
 /// Where crash reports go. A DSN is public: it can only send reports.
 const ERRORS_DSN: &str =
-    "https://abc238c7071be615dfc53a0617bf508f@errors.soroi.dev/desktop-secrets";
+    "https://abc238c7071be615dfc53a0617bf508f@monitor.soroi.dev/desktop-secrets";
 
 fn main() {
     let crash_reports = settings::Settings::load().crash_reports;

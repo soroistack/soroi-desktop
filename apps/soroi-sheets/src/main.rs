@@ -40,7 +40,7 @@ Delete clears, Ctrl+B bold, Ctrl+I italic, Ctrl+D fill down, Ctrl+R fill right, 
 Ctrl+C/X/V copy, cut and paste, Ctrl+T new tab, Ctrl+N new sheet, Ctrl+O open a file.";
 
 /// Where crash reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str = "https://2620b2675169d1eba57a7621d6c20791@errors.soroi.dev/desktop-sheets";
+const ERRORS_DSN: &str = "https://2620b2675169d1eba57a7621d6c20791@monitor.soroi.dev/desktop-sheets";
 
 fn main() -> Result<(), String> {
     let crash_reports = settings::Settings::load().crash_reports;

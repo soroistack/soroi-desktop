@@ -53,7 +53,7 @@ fn bad_usage(e: impl std::fmt::Display) -> ! {
 }
 
 /// Where crash reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str = "https://de8578247db47c7661384a20cc393370@errors.soroi.dev/desktop-photos";
+const ERRORS_DSN: &str = "https://de8578247db47c7661384a20cc393370@monitor.soroi.dev/desktop-photos";
 
 pub fn now_ms() -> i64 {
     scan::millis(std::time::SystemTime::now())

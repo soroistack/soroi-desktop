@@ -28,7 +28,7 @@ Lid actions go to systemd-logind. Applying system settings asks for your passwor
 Keys: Enter apply, Esc undo changes, R refresh.";
 
 /// Where crash reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str = "https://140edcb029f2ac6017ef3a70c1aea0c6@errors.soroi.dev/desktop-standby";
+const ERRORS_DSN: &str = "https://140edcb029f2ac6017ef3a70c1aea0c6@monitor.soroi.dev/desktop-standby";
 
 fn main() -> Result<(), String> {
     let crash_reports = settings::Settings::load().crash_reports;

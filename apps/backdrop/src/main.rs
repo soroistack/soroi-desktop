@@ -33,7 +33,7 @@ const USAGE: &str = "usage: backdrop [--apply | --daemon | --status] [--at HH:MM
 Settings: ~/.config/backdrop/settings.";
 
 /// Where crash reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str = "https://6b98a6bc255df7e6588c1841d189e029@errors.soroi.dev/desktop-backdrop";
+const ERRORS_DSN: &str = "https://6b98a6bc255df7e6588c1841d189e029@monitor.soroi.dev/desktop-backdrop";
 
 fn main() -> Result<(), String> {
     let crash_reports = settings::Settings::load().crash_reports;

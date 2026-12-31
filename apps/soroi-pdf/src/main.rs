@@ -38,7 +38,7 @@ Ctrl+Y redo, Ctrl+S save, Ctrl+Shift+S save as new, Ctrl+P print, Ctrl+O open, C
 Ctrl+minus zoom, Ctrl+0 fit the width, Page Up and Page Down.";
 
 /// Where crash reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str = "https://038cec3083b81a42ec5465e676687ca5@errors.soroi.dev/desktop-pdf";
+const ERRORS_DSN: &str = "https://038cec3083b81a42ec5465e676687ca5@monitor.soroi.dev/desktop-pdf";
 
 fn main() -> Result<(), String> {
     let crash_reports = settings::Settings::load().crash_reports;

@@ -43,7 +43,7 @@ T filmstrip. E optimizes or converts. S slideshow. Delete moves to the trash. Ct
 Settings: ~/.config/pinhole/settings";
 
 /// Where crash reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str = "https://69399779eb96a1ae2c775307f5484afc@errors.soroi.dev/desktop-pinhole";
+const ERRORS_DSN: &str = "https://69399779eb96a1ae2c775307f5484afc@monitor.soroi.dev/desktop-pinhole";
 
 fn main() -> Result<(), String> {
     let crash_reports = settings::Settings::load().crash_reports;

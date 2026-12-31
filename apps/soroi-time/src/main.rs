@@ -72,7 +72,7 @@ fn bad_usage(e: impl std::fmt::Display) -> ! {
 }
 
 /// Where crash reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str = "https://0b131ef2bcbf2e76e8168f694311bb7e@errors.soroi.dev/desktop-time";
+const ERRORS_DSN: &str = "https://0b131ef2bcbf2e76e8168f694311bb7e@monitor.soroi.dev/desktop-time";
 
 fn main() {
     let crash_reports = settings::Settings::load().crash_reports;

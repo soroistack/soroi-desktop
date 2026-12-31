@@ -113,7 +113,7 @@ fn parse(args: &[String]) -> Result<Mode, String> {
 }
 
 /// Where crash and bug reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str = "https://09095933018ba8e7946e784053977109@errors.soroi.dev/desktop-setup";
+const ERRORS_DSN: &str = "https://09095933018ba8e7946e784053977109@monitor.soroi.dev/desktop-setup";
 
 fn main() {
     let crash_reports = settings::Settings::load().crash_reports;

@@ -32,7 +32,7 @@ R scan.
 Needs NetworkManager and nmcli.";
 
 /// Where crash reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str = "https://1e521def803cf0ad7bafa964d2ff3a8a@errors.soroi.dev/desktop-uplink";
+const ERRORS_DSN: &str = "https://1e521def803cf0ad7bafa964d2ff3a8a@monitor.soroi.dev/desktop-uplink";
 
 fn main() -> Result<(), String> {
     let crash_reports = settings::Settings::load().crash_reports;

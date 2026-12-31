@@ -13,7 +13,7 @@ mod theme;
 use cli::{Cmd, Options, USAGE};
 
 /// Where crash and bug reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str = "https://ae6234ce8d856040e0c659adfb0dc42a@errors.soroi.dev/desktop-viewfinder";
+const ERRORS_DSN: &str = "https://ae6234ce8d856040e0c659adfb0dc42a@monitor.soroi.dev/desktop-viewfinder";
 
 fn main() {
     let crash_reports = settings::Settings::load().crash_reports;

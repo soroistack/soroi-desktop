@@ -45,7 +45,7 @@ Ctrl D date and reminder, Ctrl T task, Shift Tab from the text to the title,
 [[ link a page, Ctrl+click follow a link.";
 
 /// Where crash reports go. A DSN is public: it can only send reports.
-const ERRORS_DSN: &str = "https://ec65241b5dd13d875f49d99a06089637@errors.soroi.dev/desktop-notes";
+const ERRORS_DSN: &str = "https://ec65241b5dd13d875f49d99a06089637@monitor.soroi.dev/desktop-notes";
 
 fn main() -> Result<(), String> {
     let crash_reports = settings::Settings::load().crash_reports;
