@@ -2147,6 +2147,16 @@
   ],
   "rove": [
     {
+      "version": "0.11.1",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "No crash on a closed output pipe in Nib, Rove and Twofold"
+        }
+      ]
+    },
+    {
       "version": "0.11.0",
       "date": "2026-12-30",
       "changes": [
