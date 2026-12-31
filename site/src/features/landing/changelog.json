@@ -2516,6 +2516,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.41.0",
+      "date": "2026-12-31",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Resume a cut-off Dispatch chat without a continue message"
+        }
+      ]
+    },
+    {
       "version": "0.40.0",
       "date": "2026-12-30",
       "changes": [
