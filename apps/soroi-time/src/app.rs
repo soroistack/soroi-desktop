@@ -2,6 +2,7 @@
 //! It opens as a popover by default: Esc closes it, and so does a click outside it.
 
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
@@ -46,6 +47,7 @@ pub struct App {
     pub connect: Option<signin::Pending>,
     pub connect_tx: Sender<signin::Event>,
     connect_rx: Receiver<signin::Event>,
+    signing_out: Option<JoinHandle<bool>>,
     next_refresh: Instant,
     pub demo: bool,
     /// Moves the clock for `--demo`, so screenshots show a working afternoon at any hour.
@@ -115,6 +117,7 @@ impl App {
             connect: None,
             connect_tx,
             connect_rx,
+            signing_out: None,
             next_refresh: Instant::now() + LOCAL_REFRESH,
             demo: opts.demo,
             shift,
@@ -182,6 +185,9 @@ impl App {
                 Err(Failure::Other(e)) => self.error = Some(e),
             }
         }
+        if signin::sign_out_failed(&mut self.signing_out) {
+            self.error = Some(signin::NOT_SIGNED_OUT.into());
+        }
         while let Ok(event) = self.connect_rx.try_recv() {
             self.connect = None;
             match event {
@@ -207,9 +213,10 @@ impl App {
         ctx.request_repaint_after(if running { Duration::from_millis(500) } else { self.next_refresh - Instant::now() });
     }
 
-    pub fn disconnect(&mut self) {
+    /// Ends the sign-in here and on the server.
+    pub fn disconnect(&mut self, ctx: &egui::Context) {
         Account::forget();
-        self.account = None;
+        self.signing_out = self.account.take().map(|a| signin::sign_out(a, ctx.clone()));
         if let Some(path) = crate::local::default_path() {
             let _ = self.jobs.send(Job::Switch(Backend::Local(path)));
             self.waiting += 1;
@@ -303,6 +310,12 @@ fn visuals(t: &Theme) -> egui::Visuals {
 }
 
 impl eframe::App for App {
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if let Some(t) = self.signing_out.take() {
+            let _ = t.join();
+        }
+    }
+
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         self.frame(ui);
         if self.popover {

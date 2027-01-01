@@ -53,6 +53,9 @@ impl App {
     }
 
     pub fn poll_link(&mut self, ctx: &egui::Context) {
+        if signin::sign_out_failed(&mut self.signing_out) {
+            self.toast(false, signin::NOT_SIGNED_OUT);
+        }
         match &self.link {
             Link::Browser { rx, .. } => match rx.try_recv() {
                 Ok(signin::Event::Done(conn)) => self.look_up(ctx, conn),
@@ -286,10 +289,15 @@ impl App {
         }
     }
 
-    pub fn disconnect(&mut self) {
+    /// Ends the sign-in here and on the server.
+    pub fn disconnect(&mut self, ctx: &egui::Context) {
         Connection::forget();
         self.cloud.stop();
-        self.cloud.conn = None;
+        self.signing_out = self
+            .cloud
+            .conn
+            .take()
+            .map(|c| signin::sign_out(c, ctx.clone()));
         self.link = Link::Idle;
     }
 }

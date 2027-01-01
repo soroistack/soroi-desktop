@@ -77,4 +77,4 @@ On macOS, `brew services start soroi-time` keeps the menu bar item running.
 "Connect to Soroi" opens `<server>/desktop` in the browser. You confirm there, and Soroi Time makes an
 API token with the `time` scope for this computer, bound to your workspace. The app talks to
 `/api/timer` with it. Hours made on this computer before you connect stay in `time.json`; Time does
-not upload them. Disconnect forgets the token here. Revoke it in Soroi Account to end it everywhere.
+not upload them. Disconnect deletes the token here and on the server.

@@ -72,7 +72,8 @@ impl Connection {
         crate::store::write_private(&path(), text.as_bytes())
     }
 
-    /// Forgets the token here. The device stays in the list on the web until it is removed there.
+    /// Forgets the token here. `signin::sign_out` ends it on the server. The device stays in the list on the web until
+    /// it is removed there.
     pub fn forget() {
         let _ = std::fs::remove_file(path());
     }

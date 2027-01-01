@@ -171,7 +171,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         app.start_connect(ctx);
     }
     if disconnect {
-        app.disconnect(None);
+        app.disconnect(ctx, None);
         app.toast("Disconnected. Your pages stay on this computer.");
     }
     if sync_now {

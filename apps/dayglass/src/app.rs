@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::{Duration as StdDuration, Instant, SystemTime};
 
 use chrono::{Datelike, Duration, Local, Months, NaiveDate, NaiveDateTime};
@@ -150,6 +151,7 @@ pub struct App {
     pub signin: Option<signin::Pending>,
     signin_tx: Sender<signin::Event>,
     signin_rx: Receiver<signin::Event>,
+    signing_out: Option<JoinHandle<bool>>,
     /// The last Soroi download: calendar roles and the stored events for edits.
     pub soroi: Snapshot,
     remote_tx: Sender<Remote>,
@@ -231,6 +233,7 @@ impl App {
             signin: None,
             signin_tx,
             signin_rx,
+            signing_out: None,
             soroi,
             remote_tx,
             remote_rx,
@@ -344,7 +347,7 @@ impl App {
         let snap = match result {
             Ok(snap) => snap,
             Err(e) => {
-                if e == ApiError::Unauthorized {
+                if e == ApiError::Unauthorized && self.account.is_some() {
                     self.soroi_error = Some(e.to_string());
                 }
                 for c in self.settings.calendars.clone() {
@@ -462,6 +465,9 @@ impl App {
                 }
             }
         }
+        if signin::sign_out_failed(&mut self.signing_out) {
+            self.soroi_error = Some(signin::NOT_SIGNED_OUT.into());
+        }
         while let Ok(ev) = self.signin_rx.try_recv() {
             self.signin = None;
             match ev {
@@ -496,10 +502,14 @@ impl App {
         }
     }
 
-    /// Forgets the token and drops the Soroi calendars from this computer. Soroi keeps them.
-    pub fn disconnect_soroi(&mut self) {
+    /// Ends the sign-in here and on the server, and drops the Soroi calendars from this computer.
+    /// Soroi keeps them.
+    pub fn disconnect_soroi(&mut self, ctx: &egui::Context) {
         Account::forget();
-        self.account = None;
+        self.signing_out = self
+            .account
+            .take()
+            .map(|a| signin::sign_out(a, ctx.clone()));
         self.signin = None;
         self.soroi_error = None;
         let urls: Vec<String> = self
@@ -1186,6 +1196,9 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if let Some(t) = self.signing_out.take() {
+            let _ = t.join();
+        }
         single::release();
     }
 }

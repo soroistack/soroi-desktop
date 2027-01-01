@@ -231,7 +231,7 @@ pub fn settings(ui: &mut Ui, t: &Theme, app: &mut App) {
             app.cloud.soon();
         }
         if parts::button(ui, t, "Disconnect", Btn::Ghost, None).clicked() {
-            app.disconnect();
+            app.disconnect(&ctx);
         }
     });
 }

@@ -60,7 +60,7 @@ fn soroi(ui: &mut Ui, t: &Theme, app: &mut App) {
     if let Some(a) = app.account.clone() {
         row(ui, t, &a.workspace, &format!("{} on {}", a.email, a.server), |ui| {
             if parts::button(ui, t, "Disconnect", Btn::Secondary, None, None).clicked() {
-                app.disconnect();
+                app.disconnect(ui.ctx());
             }
         });
         note(ui, t, "The timer is your Soroi Time timer. The web app and the browser extension see it too.");

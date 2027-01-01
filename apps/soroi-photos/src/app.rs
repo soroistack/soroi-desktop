@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{
@@ -48,6 +49,7 @@ pub struct App {
     connect: Option<signin::Pending>,
     connect_tx: Sender<signin::Event>,
     connect_rx: Receiver<signin::Event>,
+    signing_out: Option<JoinHandle<bool>>,
     pick_tx: Sender<pick::Picked>,
     pick_rx: Receiver<pick::Picked>,
     /// The typed folder path, shown when the folder dialog is missing.
@@ -81,6 +83,7 @@ impl App {
             connect: None,
             connect_tx,
             connect_rx,
+            signing_out: None,
             pick_tx,
             pick_rx,
             typed: None,
@@ -131,6 +134,9 @@ impl App {
     }
 
     fn poll(&mut self, ctx: &egui::Context) {
+        if signin::sign_out_failed(&mut self.signing_out) {
+            self.error = Some(signin::NOT_SIGNED_OUT.into());
+        }
         while let Ok(event) = self.connect_rx.try_recv() {
             self.connect = None;
             match event {
@@ -451,6 +457,7 @@ impl App {
                 if quiet_button(ui, t, "Disconnect").clicked() && !self.demo {
                     Account::forget();
                     self.account = None;
+                    self.signing_out = Some(signin::sign_out(a, ui.ctx().clone()));
                 }
             } else if let Some(p) = &self.connect {
                 ui.label("Finish in the browser. It asks you to confirm.");
@@ -614,6 +621,12 @@ fn save_png(path: &Path, img: &ColorImage) -> Result<(), String> {
 }
 
 impl eframe::App for App {
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if let Some(t) = self.signing_out.take() {
+            let _ = t.join();
+        }
+    }
+
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         let t = self.palette(&ctx).theme();

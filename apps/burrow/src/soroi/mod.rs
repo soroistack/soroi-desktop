@@ -78,7 +78,7 @@ impl Account {
         opts.open(&p).and_then(|mut f| f.write_all(self.serialize().as_bytes())).map_err(|e| e.to_string())
     }
 
-    /// Forgets the token on this computer. Soroi keeps it until it expires or the person revokes it in Account.
+    /// Forgets the token on this computer. `signin::sign_out` ends it on the server.
     pub fn forget() {
         if let Some(p) = path() {
             let _ = std::fs::remove_file(p);

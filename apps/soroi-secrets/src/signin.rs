@@ -1,19 +1,26 @@
 //! Sign-in through the browser. The app listens on a random port of 127.0.0.1 and opens
-//! `<server>/desktop`. There the person confirms, the web app makes a workspace-bound API token
-//! and sends the browser back to `http://127.0.0.1:<port>/callback` with it.
+//! `<server>/desktop`. There the person confirms, the web app makes an API token and sends the
+//! browser back to `http://127.0.0.1:<port>/callback` with a one-time code. The app swaps the code
+//! and its PKCE verifier for the token, so the token never gets into the browser history.
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use data_encoding::BASE64;
+use data_encoding::{BASE64, BASE64URL_NOPAD};
 use eframe::egui;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 use crate::cloud::Connection;
 use crate::theme::{self, Theme, W};
+
+/// What the person reads when a sign-out does not reach the server.
+pub const NOT_SIGNED_OUT: &str = "Soroi did not answer. To finish the sign-out, revoke Soroi Secrets desktop on the Security page of your Soroi account.";
 
 pub enum Event {
     Done(Connection),
@@ -62,8 +69,13 @@ pub fn start(
     let state = soroi_secrets_crypto::b64(
         &soroi_secrets_crypto::random::<24>().map_err(|e| e.to_string())?,
     );
+    let verifier =
+        BASE64URL_NOPAD.encode(&soroi_secrets_crypto::random::<32>().map_err(|e| e.to_string())?);
     let server = server.trim_end_matches('/').to_string();
-    let url = format!("{server}/desktop?port={port}&state={state}");
+    let url = format!(
+        "{server}/desktop?port={port}&state={state}&challenge={}",
+        challenge(&verifier)
+    );
     let cancel = Arc::new(AtomicBool::new(false));
     let stop = cancel.clone();
     std::thread::spawn(move || {
@@ -75,7 +87,7 @@ pub fn start(
             }
             match listener.accept() {
                 Ok((stream, _)) => {
-                    if let Some(event) = handle(stream, &state, &server, &theme) {
+                    if let Some(event) = handle(stream, &state, &verifier, &server, &theme) {
                         let _ = tx.send(event);
                         ctx.request_repaint();
                         break;
@@ -93,6 +105,73 @@ pub fn start(
     });
     open_url(&url);
     Ok(Pending { url, cancel })
+}
+
+fn challenge(verifier: &str) -> String {
+    BASE64URL_NOPAD.encode(Sha256::digest(verifier).as_ref())
+}
+
+fn agent(timeout: u64) -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(timeout)))
+        .http_status_as_error(false)
+        .build()
+        .new_agent()
+}
+
+/// Deletes the token on the server. True when it is gone.
+fn revoke(a: &Connection) -> bool {
+    let sent = agent(5)
+        .post(format!("{}/api/connect/sign-out", a.server))
+        .header("Authorization", format!("Bearer {}", a.token))
+        .send_empty();
+    sent.is_ok_and(|r| matches!(r.status().as_u16(), 200 | 401))
+}
+
+/// Ends the sign-in on the server too. The token is no longer on this computer, so it tries only
+/// now. False when the server did not end it.
+pub fn sign_out(a: Connection, ctx: egui::Context) -> JoinHandle<bool> {
+    std::thread::spawn(move || {
+        let gone = revoke(&a) || revoke(&a);
+        ctx.request_repaint_after(Duration::from_millis(100));
+        gone
+    })
+}
+
+/// True once, when a sign-out ended without an answer from the server.
+pub fn sign_out_failed(signing_out: &mut Option<JoinHandle<bool>>) -> bool {
+    signing_out
+        .take_if(|t| t.is_finished())
+        .is_some_and(|t| !t.join().unwrap_or(false))
+}
+
+/// Swaps the one-time code for the connection.
+fn exchange(server: &str, code: &str, verifier: &str) -> Result<Connection, String> {
+    let mut resp = agent(30)
+        .post(format!("{server}/api/connect/token"))
+        .header("Content-Type", "application/json")
+        .send(json!({ "code": code, "verifier": verifier }).to_string())
+        .map_err(|_| "Soroi did not answer. Try again.")?;
+    let text = resp
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| e.to_string())?;
+    let v: Value = serde_json::from_str(&text).unwrap_or_default();
+    let get = |key: &str| v[key].as_str().unwrap_or_default().to_string();
+    let token = get("token");
+    if !token.starts_with("sv_") {
+        return Err(v["error"]
+            .as_str()
+            .unwrap_or("The sign-in did not finish. Try again.")
+            .to_string());
+    }
+    Ok(Connection {
+        server: server.to_string(),
+        token,
+        workspace: get("workspace"),
+        email: get("email"),
+        ..Default::default()
+    })
 }
 
 fn hex(c: egui::Color32) -> String {
@@ -172,7 +251,13 @@ fn respond(stream: &mut TcpStream, status: &str, body: &str) {
 }
 
 /// Handles one request. Returns an event only for a callback with the right state.
-fn handle(mut stream: TcpStream, state: &str, server: &str, t: &Theme) -> Option<Event> {
+fn handle(
+    mut stream: TcpStream,
+    state: &str,
+    verifier: &str,
+    server: &str,
+    t: &Theme,
+) -> Option<Event> {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let mut buf = [0u8; 8192];
@@ -189,7 +274,12 @@ fn handle(mut stream: TcpStream, state: &str, server: &str, t: &Theme) -> Option
         respond(
             &mut stream,
             "404 Not Found",
-            &page(t, false, "Not found", "This address only takes the sign-in callback."),
+            &page(
+                t,
+                false,
+                "Not found",
+                "This address only takes the sign-in callback.",
+            ),
         );
         return None;
     };
@@ -204,41 +294,43 @@ fn handle(mut stream: TcpStream, state: &str, server: &str, t: &Theme) -> Option
         respond(
             &mut stream,
             "400 Bad Request",
-            &page(t, false, "Sign-in did not match", "Start again in the Secrets app."),
-        );
-        return None;
-    }
-    let token = get("token").unwrap_or_default();
-    if !token.starts_with("sv_") {
-        respond(
-            &mut stream,
-            "400 Bad Request",
             &page(
                 t,
                 false,
-                "Sign-in failed",
-                "The browser sent no token. Start again in the Secrets app.",
+                "Sign-in did not match",
+                "Start again in the Secrets app.",
             ),
         );
-        return Some(Event::Failed("The browser sent no token.".into()));
+        return None;
     }
-    respond(
-        &mut stream,
-        "200 OK",
-        &page(
-            t,
-            true,
-            "Connected",
-            "Go back to the Secrets app. You can close this tab.",
-        ),
-    );
-    Some(Event::Done(Connection {
-        server: server.to_string(),
-        token,
-        workspace: get("workspace").unwrap_or_default(),
-        email: get("email").unwrap_or_default(),
-        ..Default::default()
-    }))
+    match exchange(server, &get("code").unwrap_or_default(), verifier) {
+        Ok(account) => {
+            respond(
+                &mut stream,
+                "200 OK",
+                &page(
+                    t,
+                    true,
+                    "Connected",
+                    "Go back to the Secrets app. You can close this tab.",
+                ),
+            );
+            Some(Event::Done(account))
+        }
+        Err(e) => {
+            respond(
+                &mut stream,
+                "400 Bad Request",
+                &page(
+                    t,
+                    false,
+                    "Sign-in failed",
+                    "Start again in the Secrets app.",
+                ),
+            );
+            Some(Event::Failed(e))
+        }
+    }
 }
 
 /// Decodes a URLSearchParams value: `+` is a space, `%XX` a byte.
@@ -268,6 +360,8 @@ pub fn percent_decode(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::mpsc::Receiver;
+
     use super::*;
 
     #[test]
@@ -276,25 +370,115 @@ mod tests {
         assert_eq!(percent_decode("50%"), "50%");
     }
 
+    /// A server that gives one answer. Gives its address and the request it gets.
+    fn serve(status: &str, answer: &str, end: &'static str) -> (String, Receiver<String>) {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", server.local_addr().unwrap());
+        let answer = format!(
+            "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
+            answer.len()
+        );
+        let (tx, got) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let (mut s, _) = server.accept().unwrap();
+            let (mut request, mut buf) = (String::new(), [0u8; 4096]);
+            while !request.ends_with(end) {
+                let n = s.read(&mut buf).unwrap();
+                request.push_str(&String::from_utf8_lossy(&buf[..n]));
+            }
+            tx.send(request).unwrap();
+            s.write_all(answer.as_bytes()).unwrap();
+        });
+        (base, got)
+    }
+
+    /// Calls the app like the browser does, with a server that answers the exchange with `answer`.
+    /// Gives the event and the request the server got.
+    fn callback(path: &str, answer: &str) -> (Option<Event>, String) {
+        let (base, got) = serve("200 OK", answer, "}");
+        let app = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut browser = TcpStream::connect(app.local_addr().unwrap()).unwrap();
+        write!(browser, "GET {path} HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
+        let event = handle(
+            app.accept().unwrap().0,
+            "abcdefabcdefabcd",
+            "v3rifier",
+            &base,
+            &Theme::MAIN,
+        );
+        (event, got.try_recv().unwrap_or_default())
+    }
+
     #[test]
     fn callback_needs_the_state() {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let send = |path: &str| {
-            let mut c = TcpStream::connect(("127.0.0.1", port)).unwrap();
-            write!(c, "GET {path} HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
-            let (s, _) = listener.accept().unwrap();
-            handle(s, "abcdefabcdefabcd", "http://x", &Theme::MAIN)
-        };
-        assert!(send("/callback?state=wrong&token=sv_1").is_none());
-        assert!(send("/favicon.ico").is_none());
-        match send("/callback?state=abcdefabcdefabcd&token=sv_1&workspace=Acme+Inc&email=a%40b.c") {
-            Some(Event::Done(a)) => {
-                assert_eq!(a.token, "sv_1");
-                assert_eq!(a.workspace, "Acme Inc");
-                assert_eq!(a.email, "a@b.c");
-            }
-            _ => panic!("expected sign-in"),
+        for path in [
+            "/callback?state=wrong&code=one-time",
+            "/callback?code=one-time",
+            "/favicon.ico",
+        ] {
+            let (event, request) = callback(path, "{}");
+            assert!(event.is_none() && request.is_empty(), "{path}");
         }
+    }
+
+    #[test]
+    fn a_code_becomes_the_account() {
+        let answer = r#"{"token":"sv_1","email":"a@b.c","workspace":"Stuudio Põhi"}"#;
+        let (event, request) = callback("/callback?state=abcdefabcdefabcd&code=one-time", answer);
+        assert!(
+            request.starts_with("POST /api/connect/token ")
+                && request.contains("one-time")
+                && request.contains("v3rifier")
+        );
+        let Some(Event::Done(a)) = event else {
+            panic!("no sign-in")
+        };
+        assert_eq!(
+            (a.token.as_str(), a.email.as_str(), a.workspace.as_str()),
+            ("sv_1", "a@b.c", "Stuudio Põhi")
+        );
+    }
+
+    #[test]
+    fn a_token_in_the_address_does_not_sign_in() {
+        let (event, _) = callback(
+            "/callback?state=abcdefabcdefabcd&token=sv_1",
+            r#"{"error":"This sign-in expired."}"#,
+        );
+        assert!(matches!(event, Some(Event::Failed(e)) if e == "This sign-in expired."));
+    }
+
+    #[test]
+    fn signing_out_deletes_the_token_on_the_server() {
+        let run = |status: &str| {
+            let (server, got) = serve(status, "{}", "\r\n\r\n");
+            let account = Connection {
+                server,
+                token: "sv_1".into(),
+                ..Default::default()
+            };
+            let gone = sign_out(account, egui::Context::default()).join().unwrap();
+            (got.recv().unwrap().to_lowercase(), gone)
+        };
+        let (request, gone) = run("200 OK");
+        assert!(
+            request.starts_with("post /api/connect/sign-out ")
+                && request.contains("authorization: bearer sv_1")
+        );
+        assert!(gone);
+        assert!(run("401 Unauthorized").1, "the token was gone already");
+        assert!(
+            !run("500 Internal Server Error").1,
+            "the person hears about it"
+        );
+    }
+
+    #[test]
+    fn makes_s256_challenges() {
+        // The example of RFC 7636.
+        assert_eq!(
+            challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
+            "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+        );
     }
 }

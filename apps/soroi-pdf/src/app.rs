@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions, ViewportCommand};
@@ -194,6 +195,7 @@ pub struct Connect {
     pub pending: Option<signin::Pending>,
     tx: Sender<signin::Event>,
     rx: Receiver<signin::Event>,
+    signing_out: Option<JoinHandle<bool>>,
     pub error: Option<String>,
 }
 
@@ -302,7 +304,7 @@ impl App {
         let (files_tx, files_rx) = mpsc::channel();
         let lib = Library::open(opts.library.clone().or_else(library::default_dir));
         let mut app = App {
-            connect: Connect { server: settings.server.clone(), pending: None, tx, rx, error: None },
+            connect: Connect { server: settings.server.clone(), pending: None, tx, rx, signing_out: None, error: None },
             settings,
             account,
             lib,
@@ -1068,6 +1070,9 @@ impl App {
     }
 
     fn poll_connect(&mut self, ctx: &egui::Context) {
+        if signin::sign_out_failed(&mut self.connect.signing_out) {
+            self.toast(false, signin::NOT_SIGNED_OUT);
+        }
         while let Ok(ev) = self.connect.rx.try_recv() {
             self.connect.pending = None;
             match ev {
@@ -1105,9 +1110,10 @@ impl App {
         let _ = std::fs::write(file, who);
     }
 
-    pub fn disconnect(&mut self) {
+    /// Ends the sign-in here and on the server.
+    pub fn disconnect(&mut self, ctx: &egui::Context) {
         Account::forget();
-        self.account = None;
+        self.connect.signing_out = self.account.take().map(|a| signin::sign_out(a, ctx.clone()));
         self.link = None;
         self.sync_status = SyncStatus::Off;
         self.toast(true, "Disconnected. Your PDFs stay on this computer.");
@@ -1300,6 +1306,12 @@ impl eframe::App for App {
         self.tick_sync(&ctx);
         self.show_toast(&ctx, &t);
         self.screenshot(&ctx);
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if let Some(t) = self.connect.signing_out.take() {
+            let _ = t.join();
+        }
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {

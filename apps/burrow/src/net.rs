@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use eframe::egui;
@@ -40,6 +41,8 @@ pub enum Event {
     UnmountFailed(String),
     SignedIn,
     SignInFailed(String),
+    /// The sign-out did not reach the server.
+    NotSignedOut,
     /// Items went to the Soroi Files trash. `error` names the first one that did not.
     SoroiTrashed { done: usize, error: Option<String> },
 }
@@ -62,6 +65,7 @@ pub struct Net {
     /// The Soroi Files account. None until the person connects it in Settings.
     pub soroi: Option<Account>,
     signing_in: Option<SigningIn>,
+    signing_out: Option<JoinHandle<bool>>,
     trashing: Option<Receiver<(usize, Option<String>)>>,
     demo: bool,
 }
@@ -81,6 +85,7 @@ impl Net {
             unmounting: None,
             soroi,
             signing_in: None,
+            signing_out: None,
             trashing: None,
             demo,
         }
@@ -105,7 +110,7 @@ impl Net {
         self.signing_in = None;
     }
 
-    /// Forgets the token and unmounts Soroi Files.
+    /// Unmounts Soroi Files and ends the sign-in here and on the server.
     pub fn sign_out(&mut self, ctx: &egui::Context) {
         if self.demo {
             return;
@@ -114,8 +119,15 @@ impl Net {
             self.unmount(ctx, &r);
         }
         Account::forget();
-        self.soroi = None;
+        self.signing_out = self.soroi.take().map(|a| signin::sign_out(a, ctx.clone()));
         self.refreshed = None;
+    }
+
+    /// Waits for a sign-out before the app closes.
+    pub fn finish_sign_out(&mut self) {
+        if let Some(t) = self.signing_out.take() {
+            let _ = t.join();
+        }
     }
 
     /// The Soroi Files row: the mount when it is mounted, else a row that mounts it.
@@ -217,6 +229,9 @@ impl Net {
     /// Runs each frame: starts a refresh when it is due and hands back finished work.
     pub fn poll(&mut self, ctx: &egui::Context) -> Vec<Event> {
         let mut out = Vec::new();
+        if signin::sign_out_failed(&mut self.signing_out) {
+            out.push(Event::NotSignedOut);
+        }
         if let Some(s) = &self.signing_in {
             match s.rx.try_recv() {
                 Ok(signin::Event::Done(a)) => {

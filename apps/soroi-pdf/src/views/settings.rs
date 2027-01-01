@@ -170,7 +170,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
         app.start_connect(ctx);
     }
     if disconnect {
-        app.disconnect();
+        app.disconnect(ctx);
     }
     if sync_now {
         app.sync_now();

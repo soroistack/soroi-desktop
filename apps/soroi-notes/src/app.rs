@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, ColorImage, Frame, Key, Modifiers, TextEdit, Ui, ViewportCommand};
@@ -166,6 +167,7 @@ pub struct App {
     pub toast: Option<(String, Instant)>,
     signin_tx: Sender<signin::Event>,
     signin_rx: Receiver<signin::Event>,
+    signing_out: Option<JoinHandle<bool>>,
     asks: Receiver<Ask>,
     listening: bool,
     shot: Option<Shot>,
@@ -275,6 +277,7 @@ impl App {
             toast: None,
             signin_tx,
             signin_rx,
+            signing_out: None,
             asks,
             listening,
             shot,
@@ -314,11 +317,12 @@ impl App {
         }
     }
 
-    /// Stops syncing and forgets the token on this computer. Every page stays here.
-    pub fn disconnect(&mut self, message: Option<String>) {
+    /// Stops syncing and ends the sign-in here and on the server. Every page stays here.
+    pub fn disconnect(&mut self, ctx: &egui::Context, message: Option<String>) {
         let n = &mut self.notes;
-        if n.account.take().is_some() {
+        if let Some(a) = n.account.take() {
             Account::forget();
+            self.signing_out = Some(signin::sign_out(a, ctx.clone()));
         }
         if let Backend::Local(l) = &n.worker.backend {
             *l.cloud.lock().unwrap_or_else(|e| e.into_inner()) = None;
@@ -328,6 +332,9 @@ impl App {
     }
 
     fn take_sign_in(&mut self, ctx: &egui::Context) {
+        if signin::sign_out_failed(&mut self.signing_out) {
+            self.toast(signin::NOT_SIGNED_OUT);
+        }
         while let Ok(ev) = self.signin_rx.try_recv() {
             match ev {
                 signin::Event::Done(a) => {
@@ -896,7 +903,7 @@ impl eframe::App for App {
         crate::theme::title_bar(ui, &t, "Notes");
         self.take_sign_in(&ctx);
         if self.take_messages(&ctx).is_some() && self.notes.account.is_some() {
-            self.disconnect(Some("Your Soroi sign-in ended. Connect again to keep syncing.".into()));
+            self.disconnect(&ctx, Some("Your Soroi sign-in ended. Connect again to keep syncing.".into()));
             self.toast("Soroi sign-in ended. Your notes stay on this computer.");
         }
         self.take_asks(&ctx);
@@ -912,6 +919,9 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if let Some(t) = self.signing_out.take() {
+            let _ = t.join();
+        }
         if self.listening {
             instance::release();
         }

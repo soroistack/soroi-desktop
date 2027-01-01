@@ -2,6 +2,7 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Ui, ViewportCommand};
@@ -242,6 +243,7 @@ pub struct App {
     pub listening: Result<(), String>,
     pub cloud: Cloud,
     pub link: Link,
+    pub signing_out: Option<JoinHandle<bool>>,
     /// The connect step to show again when the work for it fails.
     pub link_retry: Option<Link>,
     pub relay: crate::relay::Relay,
@@ -304,6 +306,7 @@ impl App {
             listening,
             cloud: Cloud::new(if opts.demo { None } else { Connection::load() }),
             link: Link::Idle,
+            signing_out: None,
             link_retry: None,
             relay: Default::default(),
         };
@@ -640,6 +643,9 @@ impl eframe::App for App {
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.queue.clear();
+        if let Some(t) = self.signing_out.take() {
+            let _ = t.join();
+        }
         if self.listening.is_ok() && !self.demo {
             ipc::release();
         }

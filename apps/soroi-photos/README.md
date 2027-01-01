@@ -67,4 +67,4 @@ On macOS, `brew services start soroi-photos` keeps the menu bar item running.
 an API token (`ph_`, one year) for this computer. The app sends `POST /api/known` with up to 500
 hashes, then one `POST /api/upload` per new file, with the computer's time zone in `x-time-zone` so a
 photo without EXIF gets the right date. Photos ignores workspaces: the library is yours.
-Disconnect forgets the token here. Revoke it in Soroi Account to end it everywhere.
+Disconnect deletes the token here and on the server.

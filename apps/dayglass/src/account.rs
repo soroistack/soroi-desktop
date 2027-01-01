@@ -71,7 +71,7 @@ impl Account {
             .map_err(|e| e.to_string())
     }
 
-    /// Forgets the token on this computer. The server keeps it until it expires or is revoked.
+    /// Forgets the token on this computer. `signin::sign_out` ends it on the server.
     pub fn forget() {
         if let Some(p) = path() {
             let _ = std::fs::remove_file(p);

@@ -40,7 +40,7 @@ Dates, reminders and task states stay on this computer. Soroi Notes on the web d
 Nothing leaves the computer until you press **Connect to Soroi** in Settings (the gear, bottom left).
 The app then listens on a random port of `127.0.0.1` and opens `<server>/desktop`. There you confirm,
 and Notes creates an API token (`sn_…`) for your current workspace, valid for 365 days. The browser hands
-it back to the app, which keeps it in `~/.config/soroi-notes/account`, readable only by you.
+the app a one-time code, never the token. The app swaps the code for the token and keeps it in `~/.config/soroi-notes/account`, readable only by you.
 
 Sync runs after each save and every minute:
 
@@ -50,7 +50,7 @@ Sync runs after each save and every minute:
 - A page changed here and on the server keeps both: the server version stays, and the edit made here
   becomes a new page, "<title> (conflict copy)".
 - A delete travels both ways. A page edited here but deleted on the server goes back up.
-- **Disconnect** forgets the token and keeps every page here. Connecting a different account or workspace
+- **Disconnect** deletes the token here and on the server, and keeps every page here. Connecting a different account or workspace
   later uploads every page to it as new.
 
 The default server is `https://notes.soroi.dev`. Change it in Settings, with `--server`, or with

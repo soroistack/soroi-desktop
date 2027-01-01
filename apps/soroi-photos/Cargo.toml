@@ -11,6 +11,7 @@ keywords = ["photos", "backup", "sync", "soroi", "egui"]
 categories = ["gui"]
 
 [dependencies]
+base64 = "0.23.1"
 soroi-desktop-report = { workspace = true, features = ["ui"] }
 soroi-desktop-theme.workspace = true
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }

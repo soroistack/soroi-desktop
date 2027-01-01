@@ -221,7 +221,7 @@ fn soroi(ui: &mut Ui, t: &Theme, app: &mut App) {
                 .on_hover_text("Removes the Soroi calendars from this computer. Soroi keeps them.")
                 .clicked()
             {
-                app.disconnect_soroi();
+                app.disconnect_soroi(&ctx);
             }
         });
     } else if let Some(url) = app.signin.as_ref().map(|p| p.url.clone()) {

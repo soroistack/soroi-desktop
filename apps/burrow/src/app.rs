@@ -1236,6 +1236,7 @@ impl App {
                     }
                 }
                 net::Event::SignInFailed(e) => self.toast(false, "Cannot connect to Soroi Files", &e),
+                net::Event::NotSignedOut => self.toast(false, "Soroi Files is still signed in", crate::soroi::signin::NOT_SIGNED_OUT),
                 net::Event::SoroiTrashed { done, error } => {
                     match error {
                         Some(e) => self.toast(false, "Cannot move to the Soroi Files trash", &e),
@@ -1925,6 +1926,7 @@ impl App {
 
 impl eframe::App for App {
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.net.finish_sign_out();
         // A running archive job would leave its hidden work folder. Stop it and wait a moment for its clean-up.
         if let Some(job) = self.job.as_ref().filter(|j| j.stoppable()) {
             job.stop.store(true, std::sync::atomic::Ordering::Relaxed);

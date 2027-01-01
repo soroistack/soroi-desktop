@@ -39,7 +39,9 @@ Commits and pushes follow the CLAUDE.md at the repository root.
 
 - Notes enables `@soroi/auth` tokens with the prefix `sn`. Only Notes accepts them.
 - `/desktop` (web) makes the token. It needs a sign-in in the last 15 minutes, or the password.
-- The token goes only to `http://127.0.0.1:<port>/callback`, with the state the app made.
+- The browser brings only a one-time code to `http://127.0.0.1:<port>/callback`, with the state the app made. The app swaps
+  the code and its PKCE verifier for the token at `POST /api/mobile/token`. The token never goes into an address.
+- Disconnect deletes the token on the server with `POST /api/mobile/sign-out`.
 
 ## Screenshots
 

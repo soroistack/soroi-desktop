@@ -1026,6 +1026,7 @@ checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 name = "burrow"
 version = "0.17.4"
 dependencies = [
+ "base64 0.23.1",
  "blocking",
  "bzip2",
  "dirs",
@@ -1045,6 +1046,7 @@ dependencies = [
  "ruzstd",
  "serde_json",
  "sevenz-rust2",
+ "sha2 0.11.3",
  "soroi-desktop-mac",
  "soroi-desktop-report",
  "soroi-desktop-terminal",
@@ -1917,6 +1919,7 @@ dependencies = [
  "png",
  "rrule",
  "serde_json",
+ "sha2 0.11.3",
  "soroi-desktop-popover",
  "soroi-desktop-report",
  "soroi-desktop-theme",
@@ -8005,6 +8008,7 @@ dependencies = [
 name = "soroi-docs"
 version = "0.9.1"
 dependencies = [
+ "base64 0.23.1",
  "crc32fast",
  "dirs",
  "eframe",
@@ -8016,6 +8020,7 @@ dependencies = [
  "png",
  "roxmltree",
  "serde_json",
+ "sha2 0.11.3",
  "soroi-desktop-files",
  "soroi-desktop-report",
  "soroi-desktop-theme",
@@ -8047,12 +8052,14 @@ name = "soroi-notes"
 version = "0.8.3"
 dependencies = [
  "arboard",
+ "base64 0.23.1",
  "chrono",
  "dirs",
  "eframe",
  "image",
  "png",
  "serde_json",
+ "sha2 0.11.3",
  "soroi-desktop-report",
  "soroi-desktop-theme",
  "ureq",
@@ -8062,12 +8069,14 @@ dependencies = [
 name = "soroi-pdf"
 version = "0.5.1"
 dependencies = [
+ "base64 0.23.1",
  "dirs",
  "eframe",
  "libc",
  "pdfium-render",
  "png",
  "serde_json",
+ "sha2 0.11.3",
  "soroi-desktop-files",
  "soroi-desktop-report",
  "soroi-desktop-theme",
@@ -8078,6 +8087,7 @@ dependencies = [
 name = "soroi-photos"
 version = "0.3.2"
 dependencies = [
+ "base64 0.23.1",
  "chrono",
  "dirs",
  "eframe",
@@ -8174,6 +8184,7 @@ dependencies = [
 name = "soroi-sheets"
 version = "0.8.2"
 dependencies = [
+ "base64 0.23.1",
  "crc32fast",
  "dirs",
  "eframe",
@@ -8182,6 +8193,7 @@ dependencies = [
  "png",
  "roxmltree",
  "serde_json",
+ "sha2 0.11.3",
  "soroi-desktop-report",
  "soroi-desktop-theme",
  "ureq",
@@ -8191,12 +8203,14 @@ dependencies = [
 name = "soroi-time"
 version = "0.7.3"
 dependencies = [
+ "base64 0.23.1",
  "chrono",
  "dirs",
  "eframe",
  "libc",
  "png",
  "serde_json",
+ "sha2 0.11.3",
  "soroi-desktop-popover",
  "soroi-desktop-report",
  "soroi-desktop-theme",

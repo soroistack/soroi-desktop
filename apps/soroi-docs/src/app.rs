@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, ColorImage, Key, Modifiers, Ui, ViewportCommand};
@@ -68,6 +69,7 @@ pub struct Connect {
     pub pending: Option<signin::Pending>,
     tx: Sender<signin::Event>,
     rx: Receiver<signin::Event>,
+    signing_out: Option<JoinHandle<bool>>,
     pub error: Option<String>,
 }
 
@@ -153,7 +155,7 @@ impl App {
             store,
             editor: None,
             title: String::new(),
-            connect: Connect { server: settings.server.clone(), pending: None, tx, rx, error: None },
+            connect: Connect { server: settings.server.clone(), pending: None, tx, rx, signing_out: None, error: None },
             settings,
             settings_open: opts.settings,
             bug: Default::default(),
@@ -523,6 +525,9 @@ impl App {
     }
 
     fn poll_connect(&mut self, ctx: &egui::Context) {
+        if signin::sign_out_failed(&mut self.connect.signing_out) {
+            self.toast(false, signin::NOT_SIGNED_OUT);
+        }
         let Ok(ev) = self.connect.rx.try_recv() else { return };
         self.connect.pending = None;
         match ev {
@@ -558,12 +563,13 @@ impl App {
         let _ = std::fs::write(file, who);
     }
 
-    pub fn disconnect(&mut self) {
+    /// Ends the sign-in here and on the server.
+    pub fn disconnect(&mut self, ctx: &egui::Context) {
         Account::forget();
+        self.connect.signing_out = self.account.take().map(|a| signin::sign_out(a, ctx.clone()));
         if let Some(l) = self.link.take() {
             let _ = l.tx.send(Ask::Stop);
         }
-        self.account = None;
         self.sync_status = SyncStatus::Off;
         self.toast(true, "Disconnected. Your documents stay on this computer.");
     }
@@ -704,6 +710,9 @@ impl eframe::App for App {
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.close();
         self.save_due(true);
+        if let Some(t) = self.connect.signing_out.take() {
+            let _ = t.join();
+        }
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {

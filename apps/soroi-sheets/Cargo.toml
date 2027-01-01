@@ -11,6 +11,8 @@ keywords = ["spreadsheet", "csv", "soroi", "gui", "egui"]
 categories = ["gui", "office"]
 
 [dependencies]
+base64 = "0.23.1"
+sha2 = "0.11.3"
 soroi-desktop-report = { workspace = true, features = ["ui"] }
 soroi-desktop-theme.workspace = true
 crc32fast = "1.5"

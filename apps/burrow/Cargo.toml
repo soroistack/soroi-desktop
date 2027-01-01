@@ -10,6 +10,8 @@ keywords = ["file-manager", "file-browser", "linux", "egui"]
 categories = ["filesystem", "gui"]
 
 [dependencies]
+base64 = "0.23.1"
+sha2 = "0.11.3"
 soroi-desktop-terminal.workspace = true
 soroi-desktop-mac.workspace = true
 soroi-desktop-report = { workspace = true, features = ["ui"] }
