@@ -2788,6 +2788,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.44.0",
+      "date": "2027-01-01",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Ctrl+F in a chat searches that chat: matches light up and Enter goes from one to the next"
+        }
+      ]
+    },
+    {
       "version": "0.43.0",
       "date": "2027-01-01",
       "changes": [
