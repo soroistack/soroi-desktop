@@ -346,6 +346,20 @@
   ],
   "burrow": [
     {
+      "version": "0.18.0",
+      "date": "2027-01-01",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Your sign-in no longer leaves a key in the browser history"
+        },
+        {
+          "kind": "fix",
+          "text": "Disconnect also ends the sign-in on the Soroi server"
+        }
+      ]
+    },
+    {
       "version": "0.17.4",
       "date": "2026-12-31",
       "changes": [
@@ -636,6 +650,24 @@
     }
   ],
   "dayglass": [
+    {
+      "version": "0.8.0",
+      "date": "2027-01-01",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Your sign-in no longer leaves a key in the browser history"
+        },
+        {
+          "kind": "fix",
+          "text": "Disconnect also ends the sign-in on the Soroi server"
+        },
+        {
+          "kind": "fix",
+          "text": "Mac notifications show for events whose name starts with a dash"
+        }
+      ]
+    },
     {
       "version": "0.7.5",
       "date": "2026-12-31",
@@ -3880,6 +3912,20 @@
   ],
   "soroi-docs": [
     {
+      "version": "0.10.0",
+      "date": "2027-01-01",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Your sign-in no longer leaves a key in the browser history"
+        },
+        {
+          "kind": "fix",
+          "text": "Disconnect also ends the sign-in on the Soroi server"
+        }
+      ]
+    },
+    {
       "version": "0.9.1",
       "date": "2026-12-31",
       "changes": [
@@ -4063,6 +4109,20 @@
   ],
   "soroi-notes": [
     {
+      "version": "0.9.0",
+      "date": "2027-01-01",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Your sign-in no longer leaves a key in the browser history"
+        },
+        {
+          "kind": "fix",
+          "text": "Disconnect also ends the sign-in on the Soroi server"
+        }
+      ]
+    },
+    {
       "version": "0.8.3",
       "date": "2026-12-31",
       "changes": [
@@ -4222,6 +4282,20 @@
   ],
   "soroi-pdf": [
     {
+      "version": "0.6.0",
+      "date": "2027-01-01",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Your sign-in no longer leaves a key in the browser history"
+        },
+        {
+          "kind": "fix",
+          "text": "Disconnect also ends the sign-in on the Soroi server"
+        }
+      ]
+    },
+    {
       "version": "0.5.1",
       "date": "2026-12-31",
       "changes": [
@@ -4298,6 +4372,20 @@
     }
   ],
   "soroi-photos": [
+    {
+      "version": "0.4.0",
+      "date": "2027-01-01",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Your sign-in no longer leaves a key in the browser history"
+        },
+        {
+          "kind": "fix",
+          "text": "Disconnect also ends the sign-in on the Soroi server"
+        }
+      ]
+    },
     {
       "version": "0.3.2",
       "date": "2026-12-31",
@@ -4381,6 +4469,20 @@
     }
   ],
   "soroi-secrets": [
+    {
+      "version": "0.6.0",
+      "date": "2027-01-01",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Your sign-in no longer leaves a key in the browser history"
+        },
+        {
+          "kind": "fix",
+          "text": "Disconnect also ends the sign-in on the Soroi server"
+        }
+      ]
+    },
     {
       "version": "0.5.2",
       "date": "2026-12-31",
@@ -4638,6 +4740,20 @@
   ],
   "soroi-sheets": [
     {
+      "version": "0.9.0",
+      "date": "2027-01-01",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Your sign-in no longer leaves a key in the browser history"
+        },
+        {
+          "kind": "fix",
+          "text": "Disconnect also ends the sign-in on the Soroi server"
+        }
+      ]
+    },
+    {
       "version": "0.8.2",
       "date": "2026-12-31",
       "changes": [
@@ -4781,6 +4897,20 @@
     }
   ],
   "soroi-time": [
+    {
+      "version": "0.8.0",
+      "date": "2027-01-01",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Your sign-in no longer leaves a key in the browser history"
+        },
+        {
+          "kind": "fix",
+          "text": "Disconnect also ends the sign-in on the Soroi server"
+        }
+      ]
+    },
     {
       "version": "0.7.3",
       "date": "2026-12-31",

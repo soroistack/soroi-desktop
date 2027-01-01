@@ -1024,7 +1024,7 @@ checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
 name = "burrow"
-version = "0.17.4"
+version = "0.18.0"
 dependencies = [
  "base64 0.23.1",
  "blocking",
@@ -1907,7 +1907,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
 name = "dayglass"
-version = "0.7.5"
+version = "0.8.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -8006,7 +8006,7 @@ dependencies = [
 
 [[package]]
 name = "soroi-docs"
-version = "0.9.1"
+version = "0.10.0"
 dependencies = [
  "base64 0.23.1",
  "crc32fast",
@@ -8049,7 +8049,7 @@ dependencies = [
 
 [[package]]
 name = "soroi-notes"
-version = "0.8.3"
+version = "0.9.0"
 dependencies = [
  "arboard",
  "base64 0.23.1",
@@ -8067,7 +8067,7 @@ dependencies = [
 
 [[package]]
 name = "soroi-pdf"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "base64 0.23.1",
  "dirs",
@@ -8085,7 +8085,7 @@ dependencies = [
 
 [[package]]
 name = "soroi-photos"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -8121,7 +8121,7 @@ dependencies = [
 
 [[package]]
 name = "soroi-secrets"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "arboard",
  "chrono",
@@ -8182,7 +8182,7 @@ dependencies = [
 
 [[package]]
 name = "soroi-sheets"
-version = "0.8.2"
+version = "0.9.0"
 dependencies = [
  "base64 0.23.1",
  "crc32fast",
@@ -8201,7 +8201,7 @@ dependencies = [
 
 [[package]]
 name = "soroi-time"
-version = "0.7.3"
+version = "0.8.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
