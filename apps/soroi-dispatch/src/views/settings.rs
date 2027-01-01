@@ -144,7 +144,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
             0 => ("never".to_string(), "Done cards stay until you archive them".to_string()),
             d => (
                 format!("after {d} day{}", if d == 1 { "" } else { "s" }),
-                "Dispatch stops dev servers, removes merged worktrees and /tmp files, then the card goes".to_string(),
+                "Dispatch stops dev servers, removes merged worktrees, old Rust builds and /tmp files, then the card goes".to_string(),
             ),
         };
         if picker(ui, t, f.row == CLEANUP_ROW, &days, false, &note) {
@@ -154,7 +154,7 @@ pub fn show(ctx: &egui::Context, t: &Theme, app: &mut App) {
 
         modal::label(ui, t, "Set Soroi issues to Done");
         let (value, note) = if f.close_tickets {
-            ("on", "marking a card done sets its ticket to Done in Soroi Issues, with a short Haiku turn")
+            ("on", "a card marked done sets its ticket to Done when all of it is finished (short Haiku turn), else the card stays")
         } else {
             ("off", "Dispatch leaves your issues alone")
         };

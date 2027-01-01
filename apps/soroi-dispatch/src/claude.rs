@@ -63,8 +63,9 @@ Cards have numbers for commands and for briefs to other chats, but Dispatch neve
 When you tell the user about another card, write its title in quotes, shortened when it is long, never its number.";
 
 /// Added when Dispatch sets the ticket to Done itself, so Claude leaves the status alone.
-const ISSUES_RULE: &str = "\nNever move a Soroi Issues issue to In Review or Done yourself. When the user marks \
-this card done, Dispatch sets its ticket to Done.";
+const ISSUES_RULE: &str = "\nNever move a Soroi Issues issue to In Review or Done unless the user asks for it in this \
+chat. When the user marks this card done, Dispatch checks the ticket and sets it to Done only when all of it is \
+finished. When a part of the ticket is left, say in your last message which one.";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {

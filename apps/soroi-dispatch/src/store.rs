@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Value, json};
 
 use crate::model::{Agent, AgentState, Ask, Column, Entry, Kind, Need, Task};
+use crate::ticket::{Issue, State};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Board {
@@ -169,6 +170,7 @@ pub fn serialize(b: &Board) -> String {
                 })),
                 "column": t.column.key(), "need": t.need.key(), "status": t.status,
                 "created": t.created, "updated": t.updated, "entered": t.entered, "cost": t.cost, "context": t.context, "window": t.window, "archived": t.archived, "cleanup": t.cleanup, "cleanup_session": t.cleanup_session,
+                "issue": t.issue.as_ref().map(|i| json!({ "state": i.state.key(), "note": i.note, "at": i.at })),
                 "left": t.left, "swept": t.swept, "browser": t.browser, "from": t.from,
                 "agents": t.agents.iter().map(agent_json).collect::<Vec<_>>(),
                 "log": t.log.iter().map(|e| json!([e.kind.key(), e.text, e.at])).collect::<Vec<_>>(),
@@ -250,6 +252,9 @@ pub fn parse(text: &str) -> Board {
                 model: s(o, "model"),
                 effort: s(o, "effort"),
                 ticket: s(o, "ticket"),
+                issue: o.get("issue").and_then(|v| {
+                    Some(Issue { state: State::from_key(&s(v, "state"))?, note: s(v, "note"), at: i(v, "at") })
+                }),
                 worktrees: o
                     .get("worktrees")
                     .and_then(Value::as_array)
@@ -344,6 +349,7 @@ mod tests {
         t.cleanup_session = Some("def".into());
         t.left = vec!["branch x".into()];
         t.swept = vec!["deleted /tmp/x".into()];
+        t.issue = Some(Issue { state: State::Open, note: "KAA-1 stays open: the phone part".into(), at: 5 });
         t.add_agent(Agent {
             id: "a1".into(),
             tool_use: "toolu_1".into(),

@@ -8,10 +8,11 @@ use soroi_desktop_terminal::CodeEditor;
 use crate::accounts::{self, Account};
 use crate::claude::{self, Answer, Run, Spec};
 use crate::cleanup;
-use crate::model::{Column, Kind, Look, Need, Open, Outcome, Task};
+use crate::model::{Column, Kind, Look, Need, Open, Outcome, Step, Task};
 use crate::settings::{CLEANUP_DAYS, EFFORTS, MODELS, MODES, Settings};
 use crate::store::{self, Board, Usage};
 use crate::theme::{self, Choice, Palette, Theme};
+use crate::ticket::{Issue, State};
 use crate::{demo, format, views};
 
 #[derive(Default)]
@@ -367,8 +368,8 @@ pub struct App {
     sweep_rx: Receiver<(u64, crate::sweep::Report)>,
     sweep_tx: Sender<(u64, crate::sweep::Report)>,
     /// Claude's reply after it set a done card's issue to Done.
-    ticket_rx: Receiver<(u64, String)>,
-    ticket_tx: Sender<(u64, String)>,
+    ticket_rx: Receiver<(u64, Issue)>,
+    ticket_tx: Sender<(u64, Issue)>,
     /// Done cards whose issue Dispatch sets to Done now.
     closing: HashSet<u64>,
     /// When each chat's worktrees were last read from its transcript.
@@ -1818,12 +1819,12 @@ impl App {
     }
 
     /// Resumes a turn that stopped early, for example on the usage limit or a lost connection.
-    /// On a done card whose issue is still open, it tries to set that issue to Done again.
+    /// On a done card whose issue is still open, it checks that issue again.
     pub fn go_on(&mut self, id: u64) {
         let Some(t) = self.task(id) else { return };
-        if t.column == Column::Done && (t.ticket_failed().is_some() || self.closing.contains(&id)) {
-            let msg = format!("Setting {} to Done", t.ticket);
-            self.close_ticket(id);
+        if t.column == Column::Done && (t.open_issue().is_some() || self.closing.contains(&id)) {
+            let msg = format!("Checking {}", t.ticket);
+            self.check_issue(id, false);
             self.say(&msg);
         } else if t.signed_out() && !self.in_turn(id) {
             self.sign_in(id);
@@ -1895,75 +1896,90 @@ impl App {
         t.cleanup_session = None;
         t.left.clear();
         t.swept.clear();
+        t.issue = None;
         let status = if t.status.is_empty() { "Marked done".to_string() } else { t.status.clone() };
         t.set(Column::Done, Need::None, &status);
         let demo = self.demo;
         if let Some(t) = self.task(id).filter(|_| !demo) {
             crate::history::write(t);
             if self.settings.close_tickets && !t.ticket.is_empty() {
-                self.close_ticket(id);
+                self.check_issue(id, false);
             }
         }
         self.say("Marked done");
     }
 
-    /// Sets the card's Soroi issue to Done in the background.
-    fn close_ticket(&mut self, id: u64) {
+    /// Checks the card's Soroi issue in the background and sets it to Done when all of it is finished.
+    /// `look` only reads its status.
+    fn check_issue(&mut self, id: u64, look: bool) {
         let Some(t) = self.task(id) else { return };
+        let others: Vec<&Task> =
+            self.board.tasks.iter().filter(|o| o.id != id && !o.archived && o.ticket == t.ticket).collect();
+        let chat = (!look).then(|| crate::ticket::chat(t, &others));
         let (ticket, account, home) = (t.ticket.clone(), self.account_of(t).clone(), self.home.clone());
         if !self.closing.insert(id) {
             return;
         }
         let (program, tx, ctx) = (self.settings.program(), self.ticket_tx.clone(), self.ctx.clone());
         std::thread::spawn(move || {
-            let _ = tx.send((id, crate::ticket::close(&program, &account, &home, &ticket)));
+            let _ = tx.send((id, crate::ticket::check(&program, &account, &home, &ticket, chat.as_deref())));
             ctx.request_repaint();
         });
     }
 
     /// Why the issue of this done card is still open. None while Dispatch tries again.
-    pub fn ticket_failed<'a>(&self, t: &'a Task) -> Option<&'a str> {
-        t.ticket_failed().filter(|_| !self.closing.contains(&t.id))
+    pub fn open_issue<'a>(&self, t: &'a Task) -> Option<&'a Issue> {
+        t.open_issue().filter(|_| !self.closing.contains(&t.id))
     }
 
     fn take_tickets(&mut self) {
-        while let Ok((id, reply)) = self.ticket_rx.try_recv() {
+        while let Ok((id, issue)) = self.ticket_rx.try_recv() {
             self.closing.remove(&id);
-            if let Some(t) = self.task_mut(id) {
-                t.push(Kind::Note, &reply);
-                self.dirty = true;
+            let Some(t) = self.task_mut(id).filter(|t| t.column == Column::Done) else { continue };
+            if t.issue.as_ref().is_none_or(|i| i.state != issue.state) {
+                t.push(Kind::Note, &issue.note);
             }
+            let ticket = t.ticket.clone();
+            t.issue = Some(issue.clone());
+            if issue.state == State::Closed {
+                for o in self.board.tasks.iter_mut().filter(|o| o.ticket == ticket && o.open_issue().is_some()) {
+                    o.issue = Some(issue.clone());
+                }
+            }
+            self.dirty = true;
         }
     }
 
-    /// Cleans up the oldest card that stayed in Done longer than Settings allow, one at a time.
+    /// Cleans up the oldest card that stayed in Done longer than Settings allow, one at a time. A card
+    /// whose issue is still open stays: Dispatch looks at the issue again each day.
     fn sweep_done(&mut self) {
         while let Ok((id, report)) = self.sweep_rx.try_recv() {
             self.swept(id, report);
         }
         let days = self.settings.cleanup_days;
-        if self.demo || days == 0 || self.sweep_at.is_some_and(|at| at.elapsed() < Duration::from_secs(60)) {
+        if self.demo || self.sweep_at.is_some_and(|at| at.elapsed() < Duration::from_secs(60)) {
             return;
         }
         self.sweep_at = Some(Instant::now());
         self.ctx.request_repaint_after(Duration::from_secs(61));
         let now = format::now();
-        let next = self
+        let mut steps: Vec<(i64, u64, Step)> = self
             .visible()
             .into_iter()
-            .filter(|t| t.column == Column::Done)
-            // A card whose issue is still open stays, or nothing would remind you of it.
-            .filter(|t| t.ticket_failed().is_none())
-            .filter(|t| now - t.entered >= i64::from(days) * 86_400 && !self.in_turn(t.id))
-            .min_by_key(|t| t.entered)
-            .map(|t| t.id);
-        if let Some(id) = next.filter(|_| self.sweeping.is_none()) {
-            self.clean_up(id);
+            .filter(|t| !self.in_turn(t.id))
+            .filter_map(|t| Some((t.entered, t.id, t.next_step(now, days, self.settings.close_tickets)?)))
+            .collect();
+        steps.sort_by_key(|s| s.0);
+        if let Some((_, id, _)) = steps.iter().find(|s| s.2 == Step::CleanUp).filter(|_| self.sweeping.is_none()) {
+            self.clean_up(*id);
+        }
+        if let Some((_, id, step)) = steps.iter().find(|s| s.2 != Step::CleanUp).filter(|_| self.closing.is_empty()) {
+            self.check_issue(*id, *step == Step::Look);
         }
     }
 
     /// Dispatch removes what the task left behind by itself, without Claude: the processes its
-    /// turns left running, its merged worktrees and branches, and its /tmp files.
+    /// turns left running, its merged worktrees and branches, old Rust build files and its /tmp files.
     pub fn clean_up(&mut self, id: u64) {
         if self.in_turn(id) {
             self.say("Claude still works on it. Stop it first.");
@@ -1982,13 +1998,15 @@ impl App {
             .filter(|o| o.id != id && !o.archived && o.column != Column::Done)
             .map(|o| o.cwd.clone())
             .collect();
-        let others = self
-            .board
-            .tasks
-            .iter()
-            .filter(|o| o.id != id && !o.archived)
-            .filter_map(|o| o.session.as_deref().and_then(|s| self.account_of(o).session_file(s, &self.home)))
-            .collect();
+        let transcripts = |open: bool| {
+            self.board
+                .tasks
+                .iter()
+                .filter(|o| o.id != id && !o.archived && !(open && o.column == Column::Done))
+                .filter_map(|o| o.session.as_deref().and_then(|s| self.account_of(o).session_file(s, &self.home)))
+                .collect()
+        };
+        let (others, open) = (transcripts(false), transcripts(true));
         let job = crate::sweep::Job {
             id,
             cwd: t.cwd.clone(),
@@ -1999,6 +2017,7 @@ impl App {
             }),
             busy,
             others,
+            open,
         };
         // Ends the Claude Code process that lingers after the last turn, and the commands in its group.
         if let Some(run) = self.runs.get(&id) {

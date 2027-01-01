@@ -7,6 +7,7 @@ use crate::model::{Column, Need, Task};
 use crate::search::Hit;
 use crate::theme::parts;
 use crate::theme::{Theme, W};
+use crate::ticket::{Issue, State};
 
 const GAP: f32 = 14.0;
 const PAD: f32 = 14.0;
@@ -269,7 +270,7 @@ fn card_list(ui: &mut Ui, t: &Theme, app: &App, cards: &[&Task]) -> (Option<u64>
     for task in cards {
         let selected = app.selected == Some(task.id);
         let login = several.then(|| app.account_of(task).shown());
-        let issue = app.ticket_failed(task);
+        let issue = app.open_issue(task);
         let found = app.hits().and_then(|h| h.get(&task.id)).map(|h| (h, words.as_slice()));
         let r = card(ui, t, task, selected, app.working(task.id), &at, login, issue, found);
         if selected && app.scroll_to_selected {
@@ -372,7 +373,7 @@ fn card(
     running: bool,
     at: &At,
     login: Option<&str>,
-    issue: Option<&str>,
+    issue: Option<&Issue>,
     found: Option<(&Hit, &[String])>,
 ) -> eframe::egui::Response {
     let now = at.now;
@@ -385,11 +386,12 @@ fn card(
     };
     let color = match issue {
         _ if task.archived => t.muted,
-        Some(_) => t.love,
+        Some(i) if i.state == State::Failed => t.love,
+        Some(_) => t.gold,
         None => state_color(t, task),
     };
     let (status, sc) = match task.column {
-        _ if let Some(why) = issue => (why.to_string(), t.readable(color, t.surface)),
+        _ if let Some(i) = issue => (i.note.clone(), t.readable(color, t.surface)),
         _ if !task.started() => ("Not started. s sends it".to_string(), t.muted),
         Column::Working => (task.status.clone(), t.subtle),
         _ => (task.status.clone(), t.readable(color, t.surface)),
@@ -433,8 +435,10 @@ fn card(
     if agents > 0 {
         tags.push((if agents == 1 { "1 agent".into() } else { format!("{agents} agents") }, t.iris));
     }
-    if task.need == Need::Failed || issue.is_some() {
+    if task.need == Need::Failed || issue.is_some_and(|i| i.state == State::Failed) {
         tags.push(("failed".into(), t.love));
+    } else if issue.is_some() {
+        tags.push(("issue open".into(), t.gold));
     }
     // A narrow card has no room for every label. The state and the ticket stay, the login goes first.
     let width = |s: &str, w: W| parts::text_size(&p, s, w, 11.0).x + 8.0;

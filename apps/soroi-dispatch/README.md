@@ -64,7 +64,9 @@ and says in one line what it needs from you. Keyboard only.
   after `nohup` or `setsid`. It stops the ones that serve a port or run in the task's folders,
   removes the worktrees and branches the task made when origin's default
   branch has their work (also after a squash merge; uncommitted changes go to `git stash`), and
-  deletes the /tmp files the task made. Then the card is deleted for good, without a question.
+  deletes the /tmp files the task made. Rust build folders go too: whole ones under `~/.cache` that
+  the task used and no open chat names, and in the worktrees of its repositories what Cargo has not
+  used for 3 days. Then the card is deleted for good, without a question.
   What it cannot remove safely (unmerged work, a process it did not start) stays where it is and
   goes to the log. Only this task's own work that is on no remote, and that no other card names,
   moves the card to Needs you: `Ctrl+Enter` leaves the work and removes the card, a reply lets
@@ -96,7 +98,7 @@ the letter also work on the board.
 | `Delete`     | `Ctrl+Delete`| Archive the card (task: reply box empty)                        |
 | `Shift+X`    |              | Clean up after the task, then delete the card                   |
 | `k`          | `Ctrl+K`     | Stop the Claude Code background job that holds the card's session, go on here |
-| `Ctrl+R`     | `Ctrl+R`     | Resume a turn that stopped early (usage limit, lost connection), with no message from you in the chat. On a done card whose issue is still open: set it to Done again |
+| `Ctrl+R`     | `Ctrl+R`     | Resume a turn that stopped early (usage limit, lost connection), with no message from you in the chat. On a done card whose issue is still open: check it again |
 | `Ctrl+C`     | `Ctrl+C`     | Copy the card's title                                           |
 | `Ctrl+Enter` | `Ctrl+Enter` | Mark the task done                                              |
 | `m`          | `Ctrl+M`     | MCP servers                                                     |
@@ -168,8 +170,11 @@ own screenshot folder in `~/.cache/soroi-dispatch/previews/`, and Claude may wri
 
 When Claude finds the issue a task belongs to (a Linear or GitHub id, from your message or a
 branch name), it adds `ticket: KAA-50`, and the card shows the id. With "Set Soroi issues to Done" on in
-Settings, marking a card done also sets its Soroi issue to Done. If that fails, the card shows why in
-red and cleanup leaves it alone; `Ctrl+R` tries again.
+Settings, marking a card done starts a short Haiku turn that reads the issue and what the chat says is
+finished. It sets the Soroi issue to Done only when all of it is finished, or gives it the status you
+asked for in the chat. Else the card shows what is left and cleanup leaves it alone. Dispatch looks at the
+issue again each day and cleans up once it is Done. If the check fails, the card shows why in red and
+Dispatch tries again after 6 hours. `Ctrl+R` checks at once, `Shift+X` cleans up anyway.
 
 Each turn runs in a small runner process of its own (`soroi-dispatch --runner`), apart from the
 window. Close Dispatch and the turn goes on; the next start shows what happened meanwhile. The

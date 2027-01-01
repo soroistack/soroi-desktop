@@ -1,12 +1,15 @@
 //! Cleanup without Claude. Dispatch removes what a done task left behind by itself: the
-//! processes its turns left running, its merged worktrees and branches, and its /tmp files.
+//! processes its turns left running, its merged worktrees and branches, its Rust build files and its
+//! /tmp files.
 //! What it cannot remove safely stays where it is. Only unpushed work of this task alone makes the
 //! card ask you.
 
 use std::collections::HashMap;
+use std::fs::File;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::Value;
 
@@ -32,6 +35,7 @@ pub struct Job {
     pub busy: Vec<PathBuf>,
     /// The transcripts of the other cards. Work one of them names belongs to that card.
     pub others: Vec<PathBuf>,
+    pub open: Vec<PathBuf>,
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -46,6 +50,8 @@ pub struct Report {
 /// /tmp entries of Claude Code and the desktop session. A task can name them but never owns them.
 const SYSTEM_TMP: &[&str] = &["claude", "tmux-", "systemd-", "ssh-", "pulse-", "snap-", "nvim", "hypr"];
 const GIT_WAIT: Duration = Duration::from_secs(60);
+const BUILD_UNUSED: Duration = Duration::from_secs(3 * 86_400);
+const BUILD_DEPTH: usize = 4;
 
 /// The processes this task's turns started and that still run. The runner gives Claude Code
 /// `DISPATCH_TASK`, and every command inherits it, also after `nohup`, `setsid` or `&` moved it
@@ -203,7 +209,117 @@ pub fn run(job: &Job) -> Report {
             Err(e) => r.kept.push(format!("{}: {e}", p.display())),
         }
     }
+    clean_builds(job, &repos, &made.caches, &mut r);
     r
+}
+
+fn clean_builds(job: &Job, repos: &[PathBuf], caches: &[PathBuf], r: &mut Report) {
+    let old = SystemTime::now() - BUILD_UNUSED;
+    let mut freed: Vec<(PathBuf, u64)> = Vec::new();
+    for w in repos.iter().flat_map(|repo| worktrees_of(repo)) {
+        freed.extend(builds(&w.path, BUILD_DEPTH).into_iter().map(|b| (b.clone(), trim(&b, old))));
+    }
+    for c in caches {
+        let found = builds(c, BUILD_DEPTH);
+        if found.is_empty() {
+            continue;
+        }
+        let name = format!(".cache/{}", c.file_name().unwrap_or_default().to_string_lossy());
+        let shared = names(&job.open, &[name]);
+        let users = users();
+        for b in found {
+            let used = shared || users.iter().any(|u| u.paths.iter().any(|p| p.starts_with(&b)));
+            let size = if used { trim(&b, old) } else { remove_build(&b) };
+            freed.push((b, size));
+        }
+    }
+    for (b, size) in freed.into_iter().filter(|(_, size)| *size >= 1 << 20) {
+        r.done.push(format!("deleted {} MB of Rust build files in {}", size >> 20, crate::format::tilde(&b)));
+    }
+}
+
+fn builds(dir: &Path, depth: usize) -> Vec<PathBuf> {
+    if dir.join("CACHEDIR.TAG").is_file() && dir.join(".rustc_info.json").is_file() {
+        return vec![dir.to_path_buf()];
+    }
+    if depth == 0 {
+        return Vec::new();
+    }
+    entries(dir)
+        .into_iter()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .filter(|e| ![".git", ".claude", "node_modules"].iter().any(|s| e.file_name() == *s))
+        .flat_map(|e| builds(&e.path(), depth - 1))
+        .collect()
+}
+
+fn entries(dir: &Path) -> Vec<std::fs::DirEntry> {
+    std::fs::read_dir(dir).into_iter().flatten().flatten().collect()
+}
+
+fn lock(profile: &Path) -> Option<Vec<File>> {
+    entries(profile)
+        .into_iter()
+        .filter(|e| e.file_name().to_string_lossy().starts_with(".cargo-"))
+        .map(|e| File::open(e.path()).ok().filter(|f| f.try_lock().is_ok()))
+        .collect()
+}
+
+fn profiles(build: &Path) -> Vec<PathBuf> {
+    let dirs = |d: &Path| entries(d).into_iter().map(|e| e.path()).filter(|p| p.is_dir()).collect::<Vec<_>>();
+    let top = dirs(build);
+    let nested: Vec<PathBuf> = top.iter().filter(|p| !p.join(".cargo-lock").exists()).flat_map(|p| dirs(p)).collect();
+    top.into_iter().chain(nested).filter(|p| p.join(".cargo-lock").exists()).collect()
+}
+
+fn remove_build(build: &Path) -> u64 {
+    let Some(_locks) = profiles(build).iter().map(|p| lock(p)).collect::<Option<Vec<_>>>() else { return 0 };
+    let size = usage(build).1;
+    if std::fs::remove_dir_all(build).is_ok() { size } else { 0 }
+}
+
+/// Deletes what Cargo has not used since `old`. Cargo reads the fingerprint of every unit of a build,
+/// so the files of one unit count as used together, by the hash in their names.
+fn trim(build: &Path, old: SystemTime) -> u64 {
+    let mut freed = 0;
+    for profile in profiles(build) {
+        let Some(_locks) = lock(&profile) else { continue };
+        let mut units: HashMap<String, (SystemTime, u64, Vec<PathBuf>)> = HashMap::new();
+        for dir in [".fingerprint", "build", "deps", "examples", "incremental"] {
+            for e in entries(&profile.join(dir)) {
+                let name = e.file_name().to_string_lossy().into_owned();
+                let (used, size) = usage(&e.path());
+                let unit = units.entry(unit_of(&name).unwrap_or(name)).or_insert((used, 0, Vec::new()));
+                unit.0 = unit.0.max(used);
+                unit.1 += size;
+                unit.2.push(e.path());
+            }
+        }
+        for (used, size, paths) in units.into_values() {
+            if used >= old {
+                continue;
+            }
+            freed += size;
+            for p in paths {
+                let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+            }
+        }
+    }
+    freed
+}
+
+fn unit_of(name: &str) -> Option<String> {
+    name.split(['-', '.']).find(|p| p.len() == 16 && p.bytes().all(|b| b.is_ascii_hexdigit())).map(str::to_string)
+}
+
+fn usage(p: &Path) -> (SystemTime, u64) {
+    let Ok(m) = std::fs::symlink_metadata(p) else { return (SystemTime::now(), 0) };
+    let changed = m.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+    if m.is_dir() {
+        return entries(p).iter().map(|e| usage(&e.path())).fold((changed, 0), |a, b| (a.0.max(b.0), a.1 + b.1));
+    }
+    let size = if m.nlink() > 1 { 0 } else { m.blocks() * 512 };
+    (changed.max(m.accessed().unwrap_or(changed)), size)
 }
 
 /// Stops the saved processes that serve a port or run in a place this cleanup removes.
@@ -294,6 +410,8 @@ pub struct Made {
     pub dirs: Vec<PathBuf>,
     /// Entries right under /tmp.
     pub tmp: Vec<PathBuf>,
+    /// Entries right under ~/.cache.
+    pub caches: Vec<PathBuf>,
 }
 
 impl Made {
@@ -329,6 +447,7 @@ pub fn made(tools: &[(String, Value)], cwd: &Path) -> Made {
 
 fn bash(cmd: &str, here: &mut PathBuf, m: &mut Made) {
     tmp_paths(cmd, &mut m.tmp);
+    cache_paths(cmd, &mut m.caches);
     for seg in cmd.split(['\n', ';', '|', '&', '(', ')']) {
         let w = words(seg);
         let w: Vec<&str> = w.iter().map(String::as_str).collect();
@@ -443,6 +562,21 @@ fn tmp_paths(text: &str, out: &mut Vec<PathBuf>) {
         let system = SYSTEM_TMP.iter().any(|s| name.starts_with(s));
         if !name.is_empty() && !name.starts_with('.') && !glob && !system {
             push(out, Path::new("/tmp").join(name));
+        }
+    }
+}
+
+fn cache_paths(text: &str, out: &mut Vec<PathBuf>) {
+    let home = dirs::home_dir().unwrap_or_default();
+    for (i, slash) in text.match_indices("/.cache/") {
+        if !["~", "$HOME", "${HOME}", &*home.to_string_lossy()].iter().any(|h| text[..i].ends_with(h)) {
+            continue;
+        }
+        let rest = &text[i + slash.len()..];
+        let name: String =
+            rest.chars().take_while(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.')).collect();
+        if !name.is_empty() && !name.starts_with('.') && !rest[name.len()..].starts_with(['*', '?', '[', '{', '$']) {
+            push(out, home.join(".cache").join(name));
         }
     }
 }
@@ -587,7 +721,11 @@ fn place_key(p: &Path) -> String {
 /// True when another card's transcript names one of these, like a worktree path or a branch.
 /// That card works on it, so this cleanup leaves it to that card.
 fn claimed(job: &Job, needles: &[String]) -> bool {
-    job.others
+    names(&job.others, needles)
+}
+
+fn names(transcripts: &[PathBuf], needles: &[String]) -> bool {
+    transcripts
         .iter()
         .filter_map(|f| std::fs::read_to_string(f).ok())
         .any(|t| needles.iter().any(|n| t.contains(n.as_str())))
@@ -853,6 +991,7 @@ mod tests {
             claude: None,
             busy: vec![],
             others: vec![],
+            open: vec![],
         };
         let r = run(&job);
         let _ = server.wait();
@@ -882,6 +1021,47 @@ mod tests {
         let r = run(&job);
         assert!(r.ask.is_empty() && app.join("wt/open").exists(), "{r:?}");
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn deletes_unused_rust_build_files() {
+        let root = std::env::temp_dir().join(format!("dispatch-builds-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let target = root.join("app/src-tauri/target");
+        let debug = target.join("debug");
+        let now = SystemTime::now();
+        let file = |p: &str, days: u64| {
+            let p = debug.join(p);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, vec![1; 8192]).unwrap();
+            let at = now - Duration::from_secs(days * 86_400);
+            let times = std::fs::FileTimes::new().set_accessed(at).set_modified(at);
+            File::options().write(true).open(&p).unwrap().set_times(times).unwrap();
+        };
+        file(".cargo-lock", 9);
+        file("app", 9);
+        file("deps/libold-00000000000000aa.rlib", 9);
+        file("deps/libused-00000000000000bb.rlib", 9);
+        file(".fingerprint/used-00000000000000bb/lib-used", 0);
+        std::fs::write(target.join("CACHEDIR.TAG"), "").unwrap();
+        assert!(builds(&root, 4).is_empty());
+        std::fs::write(target.join(".rustc_info.json"), "").unwrap();
+        assert_eq!(builds(&root, 4), vec![target.clone()]);
+
+        let old = now - BUILD_UNUSED;
+        let held = File::open(debug.join(".cargo-lock")).unwrap();
+        held.lock().unwrap();
+        assert_eq!((trim(&target, old), remove_build(&target)), (0, 0));
+        drop(held);
+        assert_eq!(trim(&target, old), 8192);
+        assert!(!debug.join("deps/libold-00000000000000aa.rlib").exists());
+        assert!(debug.join("deps/libused-00000000000000bb.rlib").exists() && debug.join("app").exists());
+        assert!(remove_build(&target) > 0 && !target.exists());
+        let _ = std::fs::remove_dir_all(&root);
+
+        let mut caches = Vec::new();
+        cache_paths("CARGO_TARGET_DIR=$HOME/.cache/nib-target cargo build; ls ~/.cache/*; cat /x/.cache/y", &mut caches);
+        assert_eq!(caches, vec![dirs::home_dir().unwrap().join(".cache/nib-target")]);
     }
 
     /// The worktrees a chat was in and made, without the main one, a sub-agent's or a removed one.

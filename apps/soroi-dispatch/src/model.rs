@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use serde_json::Value;
 
 use crate::format;
+use crate::ticket::{Issue, State};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 /// A task starts when you write it, like a chat in Claude Code, so there is no Todo column.
@@ -214,6 +215,7 @@ pub struct Task {
     pub previews: Vec<String>,
     /// The issue or ticket id Claude says this task belongs to, like `KAA-50`. Empty: none.
     pub ticket: String,
+    pub issue: Option<Issue>,
     /// The git worktrees the chat made or worked in, read from its transcript, oldest first.
     /// Empty: none known, the header shows `cwd`.
     pub worktrees: Vec<String>,
@@ -265,6 +267,14 @@ const ENTRY_MAX: usize = 6000;
 const LOG_MAX: usize = 600;
 const AGENTS_MAX: usize = 40;
 const STEPS_MAX: usize = 150;
+const RETRY: i64 = 6 * 3600;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    Check,
+    Look,
+    CleanUp,
+}
 
 /// How often each tool is in `names`, in the order they first came.
 pub fn by_tool<'a>(names: impl Iterator<Item = &'a str>) -> Vec<(&'a str, usize)> {
@@ -335,11 +345,23 @@ impl Task {
                 .is_some_and(|e| matches!(e.kind, Kind::Claude | Kind::Error) && signed_out(&e.text))
     }
 
-    /// Why the issue of this done card is still open: the note of the last try, if that try failed.
-    pub fn ticket_failed(&self) -> Option<&str> {
-        let mut since = self.log.iter().rev().take_while(|e| e.kind != Kind::Outcome);
-        let note = since.find(|e| e.kind == Kind::Note)?;
-        (self.column == Column::Done && note.text.starts_with(crate::ticket::FAILED)).then_some(note.text.as_str())
+    pub fn open_issue(&self) -> Option<&Issue> {
+        self.issue.as_ref().filter(|i| self.column == Column::Done && i.state != State::Closed)
+    }
+
+    pub fn next_step(&self, now: i64, days: u32, check_issues: bool) -> Option<Step> {
+        if self.column != Column::Done {
+            return None;
+        }
+        let due = days > 0 && now - self.entered >= i64::from(days) * 86_400;
+        let step = match &self.issue {
+            _ if !check_issues || self.ticket.is_empty() => Step::CleanUp,
+            None => Step::Check,
+            Some(i) if i.state == State::Closed => Step::CleanUp,
+            Some(i) if i.state == State::Failed => return (now - i.at >= RETRY).then_some(Step::Check),
+            Some(i) => return (due && now - i.at >= 86_400).then_some(Step::Look),
+        };
+        due.then_some(step)
     }
 
     pub fn new(id: u64, title: &str, cwd: PathBuf, prompt: &str) -> Task {
@@ -355,6 +377,7 @@ impl Task {
             effort: String::new(),
             previews: Vec::new(),
             ticket: String::new(),
+            issue: None,
             worktrees: Vec::new(),
             run: String::new(),
             run_offset: 0,
@@ -994,14 +1017,27 @@ mod tests {
     }
 
     #[test]
-    fn ticket_failed_until_a_try_works() {
+    fn cleanup_waits_for_the_issue() {
         let mut t = Task::new(1, "t", PathBuf::from("/tmp"), "p");
         t.set(Column::Done, Need::None, "Ready");
-        assert_eq!(t.ticket_failed(), None);
-        t.push(Kind::Note, "Could not set KAA-1 to Done: no login");
-        assert_eq!(t.ticket_failed(), Some("Could not set KAA-1 to Done: no login"));
-        t.push(Kind::Note, "Set KAA-1 to Done.");
-        assert_eq!(t.ticket_failed(), None);
+        let now = t.entered + 90_000;
+        assert_eq!(t.next_step(now, 1, true), Some(Step::CleanUp));
+        t.ticket = "KAA-1".into();
+        assert_eq!(t.next_step(t.entered, 1, true), None);
+        assert_eq!(t.next_step(now, 1, true), Some(Step::Check));
+        assert_eq!(t.next_step(now, 1, false), Some(Step::CleanUp));
+        let issue = |state, at| Some(Issue { state, note: String::new(), at });
+        t.issue = issue(State::Open, t.entered);
+        assert_eq!(t.next_step(now, 1, true), Some(Step::Look));
+        assert_eq!(t.next_step(now, 7, true), None);
+        t.issue = issue(State::Open, now - 60);
+        assert_eq!(t.next_step(now, 1, true), None);
+        t.issue = issue(State::Failed, t.entered);
+        assert_eq!(t.next_step(now, 7, true), Some(Step::Check));
+        t.issue = issue(State::Closed, now);
+        assert_eq!(t.next_step(now, 1, true), Some(Step::CleanUp));
+        t.set(Column::NeedsYou, Need::Review, "");
+        assert_eq!(t.next_step(now, 1, true), None);
     }
 
     #[test]
