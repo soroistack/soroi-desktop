@@ -56,8 +56,8 @@ pub struct Style {
 }
 
 pub enum Event {
-    /// The person scrolled: how far down, from 0 to 1, and which part of the page. An empty part is the whole page.
-    Scroll { slot: u32, at: f64, part: String },
+    /// The person scrolled: how far down, from 0 to 1, and where on the screen the part that moved is.
+    Scroll { slot: u32, at: f64, place: Value },
     /// A letter that the page itself did not use.
     Key { slot: u32, key: String },
 }
@@ -195,8 +195,8 @@ impl Pages {
         }
     }
 
-    pub fn scroll(&mut self, slot: u32, at: f64, part: &str) {
-        self.run(slot, &format!("window.__twofold?.scroll({at}, {})", json!(part)));
+    pub fn scroll(&mut self, slot: u32, at: f64, place: &Value) {
+        self.run(slot, &format!("window.__twofold?.scroll({at}, {place})"));
     }
 
     /// -1 is one page back, 1 is one forward.
@@ -265,8 +265,7 @@ impl Pages {
                 page.home = page.url.clone();
             }
             if let Some(at) = event["scroll"]["at"].as_f64() {
-                let part = event["scroll"]["in"].as_str().unwrap_or_default().into();
-                out.push(Event::Scroll { slot, at, part });
+                out.push(Event::Scroll { slot, at, place: event["scroll"]["place"].clone() });
             }
             if let Some(key) = event["key"].as_str() {
                 out.push(Event::Key { slot, key: key.into() });

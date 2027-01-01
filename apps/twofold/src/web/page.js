@@ -32,7 +32,14 @@
   let touched = false;
   let readyAt = 0;
   for (const type of ['wheel', 'pointerdown', 'keydown']) {
-    addEventListener(type, () => (touched = true), { capture: true, passive: true });
+    addEventListener(
+      type,
+      () => {
+        if (!touched) quietUntil = 0;
+        touched = true;
+      },
+      { capture: true, passive: true },
+    );
   }
 
   // Back puts a page where it was. Each side shows its own place then, so nobody scrolls it.
@@ -184,22 +191,36 @@
 
   // Many apps scroll a part of the page and not the page itself.
   const range = (e) => e.scrollHeight - e.clientHeight;
-  function path(element) {
-    const parts = [];
-    for (let e = element; e.parentElement; e = e.parentElement) {
-      parts.unshift(`:nth-child(${[...e.parentElement.children].indexOf(e) + 1})`);
-    }
-    return parts.join('>');
+  const scrolls = (e) => range(e) > 0 && (e === document.scrollingElement || /auto|scroll/.test(getComputedStyle(e).overflowY));
+  function placeOf(element) {
+    if (element === document.scrollingElement) return [0, 0, innerWidth, innerHeight];
+    const r = element.getBoundingClientRect();
+    return [r.left, r.top, r.right, r.bottom];
   }
+  function overlap(a, b) {
+    const area = ([left, top, right, bottom]) => Math.max(0, right - left) * Math.max(0, bottom - top);
+    const shared = area([Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])]);
+    return shared / (area(a) + area(b) - shared);
+  }
+  function partAtSamePlace(place) {
+    let best;
+    let most = 0.3;
+    const top = document.elementFromPoint((place[0] + place[2]) / 2, (place[1] + place[3]) / 2);
+    for (let e = top ?? document.scrollingElement; e; e = e.parentElement) {
+      const same = scrolls(e) ? overlap(place, placeOf(e)) : 0;
+      if (same > most) [best, most] = [e, same];
+    }
+    return best;
+  }
+  const scrollToOfTheBrowser = Element.prototype.scrollTo;
   let last = '';
   document.addEventListener(
     'scroll',
     (event) => {
       if (Date.now() < quietUntil) return;
-      const page = event.target === document;
-      const element = page ? document.scrollingElement : event.target;
+      const element = event.target === document ? document.scrollingElement : event.target;
       if (!element || range(element) <= 0) return;
-      const next = { at: element.scrollTop / range(element), in: page ? '' : path(element) };
+      const next = { at: element.scrollTop / range(element), place: placeOf(element) };
       if (JSON.stringify(next) !== last) tell({ scroll: next });
       last = JSON.stringify(next);
     },
@@ -237,12 +258,13 @@
       zoom = to;
       draw();
     },
-    scroll(at, css) {
-      const element = css ? all(':root>' + css)?.[0] : document.scrollingElement;
+    scroll(at, place) {
+      const element = partAtSamePlace(place);
       if (!element) return;
       touched = true;
+      last = '';
       quietUntil = Date.now() + 200;
-      element.scrollTo({ top: at * range(element), behavior: 'instant' });
+      scrollToOfTheBrowser.call(element, { top: at * range(element), behavior: 'instant' });
     },
   };
 

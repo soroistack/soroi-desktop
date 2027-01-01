@@ -172,7 +172,7 @@ pub fn run(review: Review, theme: Option<crate::theme::Choice>, folder: Option<&
 
 #[cfg(test)]
 mod tests {
-    use eframe::egui::{Event, Key, Modifiers, PointerButton, Pos2};
+    use eframe::egui::{Event, Key, Modifiers, MouseWheelSource, MouseWheelUnit, PointerButton, Pos2, TouchPhase};
 
     use super::*;
 
@@ -187,6 +187,18 @@ mod tests {
             for pressed in [true, false] {
                 self.frame_with(vec![Event::PointerButton { pos, button, pressed, modifiers }]);
             }
+            (0..60).for_each(|_| self.frame());
+        }
+
+        fn wheel(&mut self, pos: Pos2) {
+            self.frame_with(vec![Event::PointerMoved(pos)]);
+            self.frame_with(vec![Event::MouseWheel {
+                unit: MouseWheelUnit::Line,
+                source: MouseWheelSource::Wheel,
+                delta: vec2(0.0, -10.0),
+                phase: TouchPhase::Move,
+                modifiers: Modifiers::NONE,
+            }]);
             (0..60).for_each(|_| self.frame());
         }
 
@@ -330,5 +342,41 @@ mod tests {
         stage.click(page.center_bottom() + vec2(0.0, 10.0));
         assert_eq!(stage.app.focus, None);
         stage.app.end();
+    }
+
+    #[test]
+    #[ignore = "needs a graphics card and the Chromium library"]
+    fn a_scroll_moves_the_same_part_of_the_other_page() {
+        let folder = std::env::temp_dir().join(format!("twofold-scroll-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let page = |name: &str, banner: &str| {
+            let text = format!(
+                "<body style='margin:0;height:100vh;display:flex;flex-direction:column'>{banner}<div id=list style='flex:1;overflow:auto'>\
+                 <h1>Orders</h1><div style='height:4000px'></div></div><script>\
+                 list.scrollTo = ({{ y = 0 }}) => (list.scrollTop = y);\
+                 list.onscroll = () => history.replaceState(null, '', '#' + Math.round(list.scrollTop / (list.scrollHeight - list.clientHeight) * 100));\
+                 </script>"
+            );
+            std::fs::write(folder.join(name), text).unwrap();
+            format!("file://{}", folder.join(name).display())
+        };
+        let before = page("before.html", "");
+        let after = page("after.html", "<p>Free delivery until Friday</p>");
+        let item = serde_json::json!({ "before": before, "after": after, "selector": "h1" });
+        let file = folder.join("review.json");
+        std::fs::write(&file, serde_json::json!({ "items": [item] }).to_string()).unwrap();
+        let review = Some(Review::load(&file).unwrap());
+        let mut stage = Stage::new(Start { review, is_check: true, change: 0, theme: None }).unwrap();
+        assert!(stage.settle());
+
+        let mut old = 0;
+        for side in [Side::After, Side::Before] {
+            stage.wheel(stage.app.halves[side as usize].shown.unwrap().rect.center());
+            let at = Side::BOTH.map(|s| stage.page(s).split_once('#').map_or(0, |(_, at)| at.parse::<i32>().unwrap()));
+            assert!(at[side as usize] > old && (at[0] - at[1]).abs() <= 1, "{side:?}: {at:?}");
+            old = at[side as usize];
+        }
+        stage.app.end();
+        let _ = std::fs::remove_dir_all(folder);
     }
 }

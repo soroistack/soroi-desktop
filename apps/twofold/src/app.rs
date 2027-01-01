@@ -511,13 +511,13 @@ impl App {
             let shown = half.shown.map(|p| p.slot);
             for event in events {
                 match event {
-                    Event::Scroll { slot, at, part } => {
+                    Event::Scroll { slot, at, place } => {
                         let other = &mut self.halves[side.other() as usize];
                         if let (true, Some(to), Some(Ok(pages))) =
                             (self.settings.scroll_together, other.shown, &mut other.pages)
                             && shown == Some(slot)
                         {
-                            pages.scroll(to.slot, at, &part);
+                            pages.scroll(to.slot, at, &place);
                         }
                     }
                     // With "Act on both" the other page gets the same key.
