@@ -262,7 +262,8 @@ pub struct Task {
     pub ask: Option<Ask>,
 }
 
-/// Each entry is cut to this many characters, so the task file stays small.
+/// Tool calls, errors and notes are cut to this many characters, so the task file stays small.
+/// Your messages and Claude's stay whole: you copy and resend them.
 const ENTRY_MAX: usize = 6000;
 const LOG_MAX: usize = 600;
 const AGENTS_MAX: usize = 40;
@@ -466,11 +467,7 @@ impl Task {
         if text.trim().is_empty() {
             return;
         }
-        let text = if text.chars().count() > ENTRY_MAX {
-            format!("{}\u{2026}", text.chars().take(ENTRY_MAX).collect::<String>())
-        } else {
-            text.to_string()
-        };
+        let text = if matches!(kind, Kind::You | Kind::Claude) { text.to_string() } else { cut(text) };
         self.log.push(Entry { kind, text, at });
         self.pushed += 1;
         if self.log.len() > LOG_MAX {
@@ -1071,5 +1068,11 @@ mod tests {
         t.push(Kind::Note, "   ");
         assert_eq!(t.log.len(), LOG_MAX);
         assert_eq!(t.log[0].text, "5");
+        let long = "x".repeat(ENTRY_MAX + 500);
+        for (kind, len) in [(Kind::You, ENTRY_MAX + 500), (Kind::Claude, ENTRY_MAX + 500), (Kind::Error, ENTRY_MAX + 1)]
+        {
+            t.push(kind, &long);
+            assert_eq!(t.log.last().unwrap().text.chars().count(), len);
+        }
     }
 }
