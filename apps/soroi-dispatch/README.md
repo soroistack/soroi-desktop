@@ -34,13 +34,13 @@ and says in one line what it needs from you. Keyboard only.
 - **Your subscription**: Dispatch runs the `claude` program, so it uses your own Claude Code
   login, settings, CLAUDE.md files, MCP servers and hooks. It needs no API key. The top bar
   shows how much of your 5-hour and 7-day limits you have used.
-- **Previews**: Claude ends visible work with a `preview:` link or screenshot. The card shows a
+- **Previews**: Claude ends visible work with a named `preview:` link or screenshot. The card shows a
   preview tag, the task view shows the picture or link, and `p` (`Ctrl+P` in the task view)
   opens it. A command runs in a terminal, or directly when it starts an installed window app.
   Each worktree of the chat with changes is there too: as a diff against the default branch in Nib, or
   without Nib as a folder in your default code editor (Linux).
   With more than one thing to open you pick from a list: a Twofold review first, then the worktrees, then
-  the rest. A number or `Enter` opens one.
+  the rest. Each row says in plain words what it shows and how it opens. A number or `Enter` opens one.
 - **Inbox**: other programs add cards by putting a task JSON file (the same form as in
   `tasks.json`, without `id`) in `~/.local/share/soroi-dispatch/inbox/`. With a `session` and an
   `account`, a reply goes on in that Claude Code session. `"start": true` sends the prompt at once.
@@ -158,7 +158,7 @@ card in Working. Claude ends it with `waiting:`, or with no clear line while Dis
 wait, and Claude Code goes on by itself when the command ends. The card moves with that next turn. A
 line from the table always goes to Needs you, also when a server Claude started still runs.
 
-Dispatch also asks Claude to add a `preview: <URL or path>` line when there is something to look
+Dispatch also asks Claude to add a `preview: [what it shows](URL, path or command)` line when there is something to look
 at: the dev server page, the deployed page, or a PNG screenshot for a small visual change. It
 points only at what already exists, so it needs no tool or skill of its own. Each task gets its
 own screenshot folder in `~/.cache/soroi-dispatch/previews/`, and Claude may write there.

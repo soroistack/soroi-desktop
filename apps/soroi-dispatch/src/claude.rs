@@ -39,7 +39,10 @@ branch. Uncommitted edits, a local commit and a pushed branch all count, also wh
 4. can close: nothing is left.\n\
 When the user can look at what you made (a page, a UI change, a picture, a document), add one line \
 for each thing to look at, at most 3, just before the last line:\n\
-preview: <URL, absolute file path or shell command>\n\
+preview: [<what it shows or does, 3 to 6 plain words>](<URL, absolute file path or shell command>)\n\
+The user picks from a list by the words in brackets, so write them for someone who forgot the details, like \
+Orders page with the new filter or Start the phone app with test data. Never put a file name, an address, \
+a command or a bare word like Report there.\n\
 Give the URL of a running dev server or of the deployed page, or the path of the HTML file, \
 document or report, when there is one. For a desktop app, CLI or TUI, give the shell command that \
 starts it: Dispatch runs it in the task's folder, an installed window app directly and anything \

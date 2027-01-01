@@ -363,14 +363,15 @@ fn previews(ui: &mut Ui, t: &Theme, shots: &[String], app: &mut App, id: u64) {
             ui.label(RichText::new("Preview").font(font(W::SemiBold, 13.0)).color(t.text));
             ui.label(RichText::new("Ctrl P").font(font(W::Medium, 12.0)).color(t.muted));
         });
-        for p in shots {
+        for shot in shots {
+            let (name, p) = crate::model::split_preview(shot);
             if let Some(tex) = app.preview_image(ui.ctx(), p) {
                 let size = tex.size_vec2();
                 let scale = (ui.available_width() / size.x).min(320.0 / size.y).min(1.0);
                 let img = egui::Image::new(&tex).fit_to_exact_size(size * scale).corner_radius(6);
                 let resp = ui.add(img.sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand);
                 if resp.clicked() {
-                    app.open_shot(id, p, shots);
+                    app.open_shot(id, shot, shots);
                 }
             }
             let shown = if crate::model::is_command(p) {
@@ -378,14 +379,21 @@ fn previews(ui: &mut Ui, t: &Theme, shots: &[String], app: &mut App, id: u64) {
             } else if p.starts_with('/') {
                 format::tilde(std::path::Path::new(p))
             } else {
-                p.clone()
+                p.to_string()
             };
-            let link = RichText::new(format!("{shown}  \u{2197}"))
-                .font(font(W::Mono, SMALL))
-                .color(t.readable(t.iris, t.surface));
+            let iris = t.readable(t.iris, t.surface);
+            let mut link = egui::text::LayoutJob::default();
+            if let Some(name) = name {
+                let format = egui::TextFormat::simple(font(W::SemiBold, 13.5), iris);
+                link.append(&format!("{name}  \u{2197}"), 0.0, format);
+                link.append(&shown, 14.0, egui::TextFormat::simple(font(W::Mono, 12.0), t.muted));
+            } else {
+                let format = egui::TextFormat::simple(font(W::Mono, SMALL), iris);
+                link.append(&format!("{shown}  \u{2197}"), 0.0, format);
+            }
             let resp = ui.add(egui::Label::new(link).sense(Sense::click()).truncate());
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                app.open_shot(id, p, shots);
+                app.open_shot(id, shot, shots);
             }
         }
     });

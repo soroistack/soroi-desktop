@@ -696,16 +696,18 @@ pub fn ticket(text: &str) -> Option<String> {
     text.lines().filter_map(ticket_of).next_back()
 }
 
-/// The link or file of a `preview:` line, without Markdown around it.
 fn preview_of(line: &str) -> Option<String> {
-    let v = tagged(line, "preview:")?;
-    let v = v.as_str();
-    // A Markdown link [text](url) gives its url.
-    let v = v.rsplit_once("](").map_or(v, |(_, u)| u.trim_end_matches(')'));
-    (!v.is_empty()).then(|| v.to_string())
+    tagged(line, "preview:").filter(|v| !split_preview(v).1.is_empty())
 }
 
-/// The `preview:` links and files in Claude's text, in order.
+pub fn split_preview(preview: &str) -> (Option<&str>, &str) {
+    let Some((name, target)) = preview.rsplit_once("](") else { return (None, preview) };
+    let name = name.trim_matches(['[', '`', ' ']);
+    let target = target.strip_suffix(')').unwrap_or(target).trim_matches(['`', '<', '>', ' ']);
+    ((!name.is_empty()).then_some(name), target)
+}
+
+/// The `preview:` lines in Claude's text, in order.
 pub fn previews(text: &str) -> Vec<String> {
     text.lines().filter_map(preview_of).collect()
 }
@@ -729,6 +731,7 @@ pub fn opens_window(command: &str) -> bool {
 
 pub struct Look {
     pub name: String,
+    pub kind: String,
     pub detail: String,
     pub open: Open,
 }
@@ -739,27 +742,55 @@ pub enum Open {
     Terminal(String),
 }
 
+const TWOFOLD: &str = "Before and after in Twofold";
+
 pub fn looks(previews: &[String], worktrees: Vec<Look>) -> Vec<Look> {
-    let (mut looks, rest): (Vec<Look>, Vec<Look>) = previews.iter().map(|p| look(p)).partition(|l| l.name == "Twofold");
+    let (mut looks, rest): (Vec<Look>, Vec<Look>) = previews.iter().map(|p| look(p)).partition(|l| l.kind == TWOFOLD);
     looks.extend(worktrees);
     looks.extend(rest);
     looks
 }
 
 fn look(preview: &str) -> Look {
-    let short = || format::tilde(std::path::Path::new(preview));
-    let (name, detail) = if let Some(review) = preview.strip_prefix("twofold ") {
-        ("Twofold", format::folder_name(std::path::Path::new(review)).trim_end_matches(".json").to_string())
-    } else if is_command(preview) {
-        ("Command", short())
-    } else if let Some((_, address)) = preview.split_once("://") {
-        ("Page", address.to_string())
-    } else if is_image(preview) {
-        ("Picture", short())
+    let (name, target) = split_preview(preview);
+    let file = || format::folder_name(std::path::Path::new(target));
+    let (kind, detail, title) = if let Some(review) = target.strip_prefix("twofold ") {
+        let name = format::folder_name(std::path::Path::new(review)).trim_end_matches(".json").to_string();
+        (TWOFOLD, name, review_title(review))
+    } else if is_command(target) {
+        (if opens_window(target) { "App" } else { "Runs in a terminal" }, short_command(target), None)
+    } else if let Some((_, address)) = target.split_once("://") {
+        ("Web page", address.trim_end_matches('/').to_string(), None)
+    } else if is_image(target) {
+        ("Picture", file(), None)
+    } else if target.ends_with(".html") {
+        ("Web page", file(), page_title(target))
     } else {
-        ("File", short())
+        ("File", file(), None)
     };
-    Look { name: name.to_string(), detail, open: Open::Preview(preview.to_string()) }
+    let name = name.map(str::to_string).or(title).unwrap_or_else(|| detail.clone());
+    let detail = if name == detail { String::new() } else { detail };
+    Look { name, kind: kind.to_string(), detail, open: Open::Preview(preview.to_string()) }
+}
+
+fn short_command(command: &str) -> String {
+    let last = command.rsplit("&&").next().unwrap_or(command);
+    let words = last.split_whitespace().skip_while(|w| w.contains('='));
+    words
+        .map(|w| if w.starts_with(['/', '~']) { format::folder_name(std::path::Path::new(w)) } else { w.to_string() })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn review_title(path: &str) -> Option<String> {
+    let review: Value = serde_json::from_str(&std::fs::read_to_string(format::expand(path)).ok()?).ok()?;
+    review.get("title")?.as_str().map(str::to_string)
+}
+
+fn page_title(path: &str) -> Option<String> {
+    let html = std::fs::read_to_string(format::expand(path)).ok()?;
+    let title = html.split_once("<title>")?.1.split_once("</title>")?.0.trim().replace("&amp;", "&");
+    (!title.is_empty()).then_some(title)
 }
 
 pub fn is_image(path: &str) -> bool {
@@ -875,19 +906,31 @@ mod tests {
         let text = "Done.\npreview: http://localhost:5173/x\n**Preview:** `/tmp/a.png`\nresult: made it";
         assert_eq!(previews(text), vec!["http://localhost:5173/x", "/tmp/a.png"]);
         assert_eq!(without_marker(text), "Done.");
-        assert_eq!(previews("preview: [page](https://a.dev/p)"), vec!["https://a.dev/p"]);
+        let named = previews("preview: [Orders with the new filter](cd /w && PORT=1 pnpm dev)");
+        assert_eq!(split_preview(&named[0]), (Some("Orders with the new filter"), "cd /w && PORT=1 pnpm dev"));
+        assert_eq!(split_preview("https://a.dev/p"), (None, "https://a.dev/p"));
         assert_eq!(previews("preview: `cargo run -p burrow`"), vec!["cargo run -p burrow"]);
         assert!(is_command("cargo run -p burrow"));
         assert!(!is_command("http://localhost:5173/x") && !is_command("/tmp/a.png"));
         assert!(is_command("cd /tmp && BASE_URL=http://localhost:3104 pnpm dev"));
         assert!(is_command("/bin/sh --demo") && !is_command("/etc/passwd") && !is_command("/tmp"));
         let shown = looks(
-            &["https://a.dev/p".into(), "twofold ~/reviews/fix-cart.json".into()],
-            vec![Look { name: "Nib diff".into(), detail: "fix-cart".into(), open: Open::Terminal(String::new()) }],
+            &["https://a.dev/p".into(), named[0].clone(), "[Cart before and after](twofold ~/none/fix-cart.json)".into()],
+            vec![Look {
+                name: "Code changes in fix-cart".into(),
+                kind: "Diff in Nib".into(),
+                detail: String::new(),
+                open: Open::Terminal(String::new()),
+            }],
         );
         assert_eq!(
-            shown.iter().map(|l| (l.name.as_str(), l.detail.as_str())).collect::<Vec<_>>(),
-            [("Twofold", "fix-cart"), ("Nib diff", "fix-cart"), ("Page", "a.dev/p")]
+            shown.iter().map(|l| (l.name.as_str(), l.kind.as_str(), l.detail.as_str())).collect::<Vec<_>>(),
+            [
+                ("Cart before and after", TWOFOLD, "fix-cart"),
+                ("Code changes in fix-cart", "Diff in Nib", ""),
+                ("a.dev/p", "Web page", ""),
+                ("Orders with the new filter", "Runs in a terminal", "pnpm dev"),
+            ]
         );
         let text = "Fixed.\n**Ticket:** `KAA-50` Dispatch\nresult: done";
         assert_eq!(ticket(text).as_deref(), Some("KAA-50"));

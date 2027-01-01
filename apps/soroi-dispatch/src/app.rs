@@ -198,17 +198,16 @@ pub enum Editor {
 impl Editor {
     fn look(&self, worktree: std::path::PathBuf) -> Option<Look> {
         let base = crate::sweep::diff_base(&worktree)?;
-        let detail = format::folder_name(&worktree);
-        Some(match self {
-            Editor::Nib => {
-                Look { name: "Nib diff".into(), detail, open: Open::Window(format!("nib --review {base}"), worktree) }
-            }
+        let name = format!("Code changes in {}", format::folder_name(&worktree));
+        let (kind, open) = match self {
+            Editor::Nib => ("Diff in Nib".into(), Open::Window(format!("nib --review {base}"), worktree)),
             Editor::Default(app) => {
                 let line = app.command(&crate::resets::quote(&worktree.to_string_lossy()));
                 let open = if app.terminal { Open::Terminal(line) } else { Open::Window(line, worktree) };
-                Look { name: app.name.clone(), detail, open }
+                (format!("Folder in {}", app.name), open)
             }
-        })
+        };
+        Some(Look { name, kind, detail: String::new(), open })
     }
 }
 
@@ -655,7 +654,7 @@ impl App {
             Open::Terminal(line) => crate::resets::terminal(line).map(|_| ()),
         };
         match opened {
-            Ok(()) => self.say(&format!("Opening {}: {}", look.name, look.detail)),
+            Ok(()) => self.say(&format!("Opening {}", look.name)),
             Err(e) => self.say(&e),
         }
     }
@@ -698,12 +697,14 @@ impl App {
     /// Opens one preview line of `shots`: an installed app with its own window directly, any other
     /// command in a terminal in the task's folder, a picture in a folder with only the pictures of
     /// `shots`, anything else in the browser or default app.
-    pub fn open_shot(&mut self, id: u64, p: &str, shots: &[String]) {
+    pub fn open_shot(&mut self, id: u64, preview: &str, shots: &[String]) {
+        let (name, p) = crate::model::split_preview(preview);
+        let shown = format::line(name.unwrap_or(p), 60);
         if crate::model::is_command(p) {
             let cwd = self.task(id).map(|t| t.cwd.clone()).unwrap_or_default();
             if crate::model::opens_window(p) {
                 match crate::resets::window(p, &cwd) {
-                    Ok(()) => self.say(&format!("Opening {}", format::line(p, 60))),
+                    Ok(()) => self.say(&format!("Opening {shown}")),
                     Err(e) => self.say(&e),
                 }
                 return;
@@ -713,14 +714,14 @@ impl App {
             let (cwd, command) = (crate::resets::quote(&cwd.to_string_lossy()), crate::resets::quote(p));
             let line = format!("cd {cwd} && \"${{SHELL:-sh}}\" -ic {command}; exec \"${{SHELL:-sh}}\"");
             match crate::resets::terminal(&line) {
-                Ok(term) => self.say(&format!("Running {} in {term}", format::line(p, 50))),
+                Ok(term) => self.say(&format!("Running {shown} in {term}")),
                 Err(e) => self.say(&e),
             }
             return;
         }
         let at = crate::model::is_image(p).then(|| picture_set(id, p, shots)).flatten();
         views::markdown::open(&at.map_or(p.to_string(), |a| a.to_string_lossy().to_string()));
-        self.say(&format!("Opening {}", format::line(p, 60)));
+        self.say(&format!("Opening {shown}"));
     }
 
     /// Opens a terminal in the chat's newest worktree, or in the folder the chat started in when it has none.
@@ -3430,7 +3431,8 @@ fn picture_set(id: u64, p: &str, shots: &[String]) -> Option<std::path::PathBuf>
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).ok()?;
     let mut opened = None;
-    for (i, s) in shots.iter().filter(|s| crate::model::is_image(s)).enumerate() {
+    let targets = shots.iter().map(|s| crate::model::split_preview(s).1);
+    for (i, s) in targets.filter(|s| crate::model::is_image(s)).enumerate() {
         let from = std::path::Path::new(s);
         let Some(name) = from.file_name() else { continue };
         let to = dir.join(format!("{}-{}", i + 1, name.to_string_lossy()));
