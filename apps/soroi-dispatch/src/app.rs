@@ -125,6 +125,17 @@ pub struct SearchForm {
     was: Option<u64>,
 }
 
+#[derive(Default)]
+pub struct FindForm {
+    pub query: String,
+    pub found_for: String,
+    pub at: usize,
+    pub count: usize,
+    pub step: isize,
+    pub from: f32,
+    pub focus: bool,
+}
+
 pub struct Rename {
     pub id: u64,
     pub title: String,
@@ -278,6 +289,7 @@ pub struct App {
     pub new: Option<NewForm>,
     pub rename: Option<Rename>,
     pub search: Option<SearchForm>,
+    pub find: Option<FindForm>,
     pub settings_form: Option<SettingsForm>,
     pub bug: soroi_desktop_report::BugDialog,
     pub mcp_form: Option<McpForm>,
@@ -494,6 +506,7 @@ impl App {
             new: None,
             rename: None,
             search: None,
+            find: None,
             settings_form: None,
             bug: Default::default(),
             mcp_form: None,
@@ -2736,6 +2749,9 @@ impl App {
         }
         let typing = ctx.memory(|m| m.focused().is_some());
         if let Screen::Task(id) = self.screen {
+            if self.find_keys(ctx) {
+                return;
+            }
             // Left in an empty reply box has nothing to move over, so it goes back like Esc.
             let empty = self.drafts.get(&id).is_none_or(|d| d.is_empty());
             if take(ctx, K::Escape, Modifiers::NONE) || (empty && take(ctx, K::ArrowLeft, Modifiers::NONE)) {
@@ -2766,7 +2782,7 @@ impl App {
                 return;
             }
             if take(ctx, K::F, Modifiers::COMMAND) {
-                self.open_search(ctx);
+                self.open_find(ctx);
                 return;
             }
             // The reply box usually has the cursor, so the card keys need Ctrl here.
@@ -3122,7 +3138,6 @@ impl App {
 
     /// Opens the search field above the board. An open one gets the cursor back, with its words selected.
     fn open_search(&mut self, ctx: &egui::Context) {
-        self.screen = Screen::Board;
         let was = self.selected;
         let f = self.search.get_or_insert_with(|| SearchForm {
             query: String::new(),
@@ -3130,14 +3145,46 @@ impl App {
             found_for: (String::new(), 0),
             was,
         });
-        let field = views::search::field_id();
-        let end = egui::text::CCursor::new(f.query.chars().count());
-        let mut state = egui::TextEdit::load_state(ctx, field).unwrap_or_default();
-        state.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(0), end)));
-        state.store(ctx, field);
         // The field needs the focus before it draws, or egui drops the selection. So the "/" must not reach it.
-        ctx.memory_mut(|m| m.request_focus(field));
+        focus_selected(ctx, views::search::field_id(), &f.query);
         drop_text(ctx);
+    }
+
+    fn open_find(&mut self, ctx: &egui::Context) {
+        let (offset, height, _) = self.log_view;
+        let f = self.find.get_or_insert_with(|| FindForm { from: offset + height, ..Default::default() });
+        f.focus = true;
+        focus_selected(ctx, views::find::field_id(), &f.query);
+    }
+
+    fn find_keys(&mut self, ctx: &egui::Context) -> bool {
+        if self.find.is_none() {
+            return false;
+        }
+        if take(ctx, K::Escape, Modifiers::NONE) {
+            self.find = None;
+            self.focus_reply = true;
+            return true;
+        }
+        if !ctx.memory(|m| m.has_focus(views::find::field_id())) {
+            return false;
+        }
+        if take(ctx, K::Tab, Modifiers::NONE) || take(ctx, K::Tab, Modifiers::SHIFT) {
+            ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+            self.focus_reply = true;
+        }
+        if take(ctx, K::F, Modifiers::COMMAND) {
+            self.open_find(ctx);
+        }
+        if let Some(p) = page_key(ctx) {
+            self.log_scroll = Some(p.offset(self.log_view));
+        }
+        let newer = take(ctx, K::Enter, Modifiers::SHIFT) || take(ctx, K::ArrowDown, Modifiers::NONE);
+        let older = take(ctx, K::Enter, Modifiers::NONE) || take(ctx, K::ArrowUp, Modifiers::NONE);
+        if let Some(f) = &mut self.find {
+            f.step = isize::from(newer) - isize::from(older);
+        }
+        true
     }
 
     fn close_search(&mut self) {
@@ -3211,6 +3258,7 @@ impl App {
         }
         self.selected = Some(id);
         (self.log_follow, self.log_scroll) = (true, None);
+        self.find = None;
         // A height no transcript has, so the new task's view starts at its end.
         self.log_view.2 = -1.0;
         self.screen = Screen::Task(id);
@@ -3369,6 +3417,14 @@ fn drop_new_images() {
     if let Some(dir) = dirs::cache_dir() {
         let _ = std::fs::remove_dir_all(dir.join("soroi-dispatch/pasted/new"));
     }
+}
+
+fn focus_selected(ctx: &egui::Context, field: egui::Id, text: &str) {
+    let end = egui::text::CCursor::new(text.chars().count());
+    let mut state = egui::TextEdit::load_state(ctx, field).unwrap_or_default();
+    state.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(0), end)));
+    state.store(ctx, field);
+    ctx.memory_mut(|m| m.request_focus(field));
 }
 
 fn cursor_to(ctx: &egui::Context, box_id: egui::Id, at: usize) {

@@ -3,7 +3,7 @@ use eframe::egui::{
     TextEdit, Ui, UiBuilder, pos2, vec2,
 };
 
-use super::state_color;
+use super::{find, state_color};
 use std::sync::Arc;
 
 use crate::app::App;
@@ -241,8 +241,20 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
     if let Some(to) = app.log_scroll.take() {
         area = area.vertical_scroll_offset(to);
     }
-    let follow = app.log_follow;
+    let follow = app.log_follow && app.find.as_ref().is_none_or(|f| f.count == 0);
     let last_height = app.log_view.2;
+    let dialog = app.settings_form.is_some()
+        || app.rename.is_some()
+        || app.new.is_some()
+        || app.mcp_form.is_some()
+        || app.resets_form.is_some()
+        || app.bug.is_open()
+        || app.agents_form.is_some()
+        || app.looks_form.is_some();
+    if !dialog {
+        find::bar(ui, t, app, ui.max_rect());
+    }
+    find::start(ui, t, app);
     let out = area.show(ui, |ui| {
         ui.add_space(6.0);
         if !task.started() {
@@ -287,7 +299,7 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
                 Kind::Tool => tool(ui, t, &e.text),
                 Kind::Script => script(ui, t, &e.text),
                 Kind::Error => {
-                    ui.label(RichText::new(&e.text).font(font(W::Mono, SMALL)).color(t.readable(t.love, t.base)));
+                    plain(ui, &e.text, font(W::Mono, SMALL), t.readable(t.love, t.base));
                 }
                 Kind::Note => note(ui, t, &e.text),
                 Kind::Outcome => {
@@ -316,11 +328,6 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
         mine
     });
     let offset = out.state.clamped_offset().y;
-    let dialog = app.settings_form.is_some()
-        || app.rename.is_some()
-        || app.new.is_some()
-        || app.agents_form.is_some()
-        || app.looks_form.is_some();
     // The pin shows the message whose replies you read now: the last one above the view.
     let above = out.inner.iter().rev().find(|(at, _)| at.min.y + 12.0 < out.inner_rect.min.y);
     if let Some((at, text)) = above
@@ -330,6 +337,7 @@ fn transcript(ui: &mut Ui, t: &Theme, task: &Task, app: &mut App) {
     }
     app.log_view = (offset, out.inner_rect.height(), out.content_size.y);
     app.log_follow = offset >= out.content_size.y - out.inner_rect.height() - 4.0;
+    find::settle(ui, t, app, out.inner_rect);
 }
 
 /// The live row while Claude works, like Claude Code's: what it does now and for how long.
@@ -391,7 +399,9 @@ fn previews(ui: &mut Ui, t: &Theme, shots: &[String], app: &mut App, id: u64) {
                 let format = egui::TextFormat::simple(font(W::Mono, SMALL), iris);
                 link.append(&format!("{shown}  \u{2197}"), 0.0, format);
             }
-            let resp = ui.add(egui::Label::new(link).sense(Sense::click()).truncate());
+            let (pos, galley, resp) = egui::Label::new(link).sense(Sense::click()).truncate().layout_in_ui(ui);
+            find::mark(ui, pos, &galley);
+            ui.painter().galley(pos, galley, iris);
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 app.open_shot(id, shot, shots);
             }
@@ -408,8 +418,7 @@ fn tool(ui: &mut Ui, t: &Theme, text: &str) {
         let mono = |w, c| egui::TextFormat::simple(font(w, SMALL), c);
         job.append(name, 0.0, mono(W::MonoMedium, t.readable(t.iris, t.surface)));
         job.append(rest, SMALL * 0.6 * 2.0, mono(W::Mono, t.text));
-        job.wrap.max_width = ui.available_width();
-        ui.label(job);
+        super::markdown::paint(ui, job, &[], t.text, true);
     });
 }
 
@@ -427,8 +436,7 @@ fn script(ui: &mut Ui, t: &Theme, text: &str) {
         let count = format!("{n} tool{}", if n == 1 { "" } else { "s" });
         job.append(&count, 0.0, mono(W::MonoMedium, t.text));
         job.append(&by_tool, SMALL * 1.2, mono(W::Mono, t.muted));
-        job.wrap.max_width = ui.available_width();
-        ui.label(job);
+        super::markdown::paint(ui, job, &[], t.text, true);
     });
 }
 
@@ -500,7 +508,12 @@ fn sent(ui: &Ui, t: &Theme, message: Rect, at: i64) {
 }
 
 fn note(ui: &mut Ui, t: &Theme, text: &str) {
-    ui.label(RichText::new(text).font(font(W::Medium, 12.0)).color(t.muted));
+    plain(ui, text, font(W::Medium, 12.0), t.muted);
+}
+
+fn plain(ui: &mut Ui, text: &str, font: egui::FontId, color: egui::Color32) {
+    let job = egui::text::LayoutJob::simple(text.to_string(), font, color, ui.available_width());
+    super::markdown::paint(ui, job, &[], color, true);
 }
 
 /// Where a turn left the card. It stays at that point of the chat; new messages come below it.

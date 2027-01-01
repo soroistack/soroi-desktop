@@ -297,11 +297,12 @@ fn rich(ui: &mut Ui, t: &Theme, text: &str, size: f32, color: Color32) {
 
 /// Lays the job out as a selectable label. A click on a link opens it.
 /// `wrap`: break lines at the available width.
-fn paint(ui: &mut Ui, job: LayoutJob, links: &[(Range<usize>, String)], color: Color32, wrap: bool) {
+pub fn paint(ui: &mut Ui, job: LayoutJob, links: &[(Range<usize>, String)], color: Color32, wrap: bool) {
     let label = Label::new(job).sense(Sense::click());
     let label = if wrap { label.wrap() } else { label.extend() };
     let (pos, galley, resp) = label.layout_in_ui(ui);
     let hit = resp.hover_pos().and_then(|p| link_at(&galley, p - pos, links));
+    super::find::mark(ui, pos, &galley);
     LabelSelectionState::label_text_selection(ui, &resp, pos, galley, color, Stroke::NONE);
     if let Some(url) = hit {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);

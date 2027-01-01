@@ -1,5 +1,6 @@
 pub mod agents;
 pub mod board;
+pub mod find;
 pub mod graph;
 pub mod looks;
 pub mod markdown;
@@ -313,9 +314,18 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
         Screen::Stats => {
             vec![("Esc", "Board"), ("Tab \u{2190}\u{2192}", "Time range"), ("1-4", "Pick range"), (",", "Settings")]
         }
+        Screen::Task(_) if app.find.is_some() && ui.memory(|m| m.has_focus(find::field_id())) => {
+            vec![
+                ("Enter \u{2191}", "Older match"),
+                ("Shift Enter \u{2193}", "Newer match"),
+                ("Tab", "To the reply"),
+                ("Esc", "Close search"),
+            ]
+        }
         Screen::Task(_) => {
             let running = app.selected.is_some_and(|id| app.in_turn(id));
-            let mut v = vec![("Esc \u{2190}", "Board"), ("Enter", "Send")];
+            let esc = if app.find.is_some() { ("Esc", "Close search") } else { ("Esc \u{2190}", "Board") };
+            let mut v = vec![esc, ("Enter", "Send")];
             if running && !ask {
                 v.push(("Alt Enter", "Send now"));
             }
@@ -351,7 +361,7 @@ fn hint_bar(ui: &mut Ui, t: &Theme, app: &App, r: Rect) {
             if app.accounts.len() > 1 {
                 v.push(("Ctrl U", "Other login"));
             }
-            v.push(("Ctrl F", "Search"));
+            v.push(("Ctrl F", "Search in chat"));
             v.push(("Ctrl M", "MCP servers"));
             v.push(("Ctrl ,", "Settings"));
             v
