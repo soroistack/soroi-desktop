@@ -46,7 +46,8 @@ a command or a bare word like Report there.\n\
 Give the URL of a running dev server or of the deployed page, or the path of the HTML file, \
 document or report, when there is one. For a desktop app, CLI or TUI, give the shell command that \
 starts it: Dispatch runs it in the task's folder, an installed window app directly and anything \
-else in a terminal. Give a PNG screenshot only for a small visual change with nothing else to \
+else in a terminal. For a review in Twofold give only twofold <review.json>, never a script around it: \
+what must start first goes in the \"serve\" command of the review (twofold --guide). Give a PNG screenshot only for a small visual change with nothing else to \
 open. Put the newest thing first. Your newest preview \
 lines replace all older ones, so repeat one that still counts. Point only at what already exists: \
 a preview line never needs an extra tool, skill or review step. Leave it out when there is nothing \
