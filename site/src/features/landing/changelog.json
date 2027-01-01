@@ -6,7 +6,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -143,7 +143,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -289,7 +289,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -350,12 +350,8 @@
       "date": "2027-01-01",
       "changes": [
         {
-          "kind": "fix",
-          "text": "Your sign-in no longer leaves a key in the browser history"
-        },
-        {
-          "kind": "fix",
-          "text": "Disconnect also ends the sign-in on the Soroi server"
+          "kind": "new",
+          "text": "Sign in with a one-time code and delete the token on sign-out"
         }
       ]
     },
@@ -365,7 +361,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -656,15 +652,11 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Your sign-in no longer leaves a key in the browser history"
+          "text": "Show mac notifications for events whose title starts with a dash"
         },
         {
-          "kind": "fix",
-          "text": "Disconnect also ends the sign-in on the Soroi server"
-        },
-        {
-          "kind": "fix",
-          "text": "Mac notifications show for events whose name starts with a dash"
+          "kind": "new",
+          "text": "Sign in with a one-time code and delete the token on sign-out"
         }
       ]
     },
@@ -674,7 +666,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -910,7 +902,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -1022,7 +1014,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -1119,7 +1111,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -1320,7 +1312,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -1410,7 +1402,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -1557,7 +1549,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -1691,7 +1683,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -1823,7 +1815,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -1944,7 +1936,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -2001,7 +1993,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -2231,7 +2223,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -2594,7 +2586,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -2793,7 +2785,7 @@
       "changes": [
         {
           "kind": "new",
-          "text": "Ctrl+F in a chat searches that chat: matches light up and Enter goes from one to the next"
+          "text": "Search inside the open Dispatch chat with Ctrl f"
         }
       ]
     },
@@ -2803,7 +2795,7 @@
       "changes": [
         {
           "kind": "new",
-          "text": "The preview list says in plain words what each item shows and how it opens"
+          "text": "Name each preview in Dispatch in plain words"
         }
       ]
     },
@@ -2813,7 +2805,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -3936,12 +3928,8 @@
       "date": "2027-01-01",
       "changes": [
         {
-          "kind": "fix",
-          "text": "Your sign-in no longer leaves a key in the browser history"
-        },
-        {
-          "kind": "fix",
-          "text": "Disconnect also ends the sign-in on the Soroi server"
+          "kind": "new",
+          "text": "Sign in with a one-time code and delete the token on sign-out"
         }
       ]
     },
@@ -3951,7 +3939,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -4133,12 +4121,8 @@
       "date": "2027-01-01",
       "changes": [
         {
-          "kind": "fix",
-          "text": "Your sign-in no longer leaves a key in the browser history"
-        },
-        {
-          "kind": "fix",
-          "text": "Disconnect also ends the sign-in on the Soroi server"
+          "kind": "new",
+          "text": "Sign in with a one-time code and delete the token on sign-out"
         }
       ]
     },
@@ -4148,7 +4132,7 @@
       "changes": [
         {
           "kind": "new",
-          "text": "Checklists: write - [ ] for an open item and - [x] for a done one"
+          "text": "Edit checklists in soroi-notes"
         }
       ]
     },
@@ -4158,7 +4142,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -4306,12 +4290,8 @@
       "date": "2027-01-01",
       "changes": [
         {
-          "kind": "fix",
-          "text": "Your sign-in no longer leaves a key in the browser history"
-        },
-        {
-          "kind": "fix",
-          "text": "Disconnect also ends the sign-in on the Soroi server"
+          "kind": "new",
+          "text": "Sign in with a one-time code and delete the token on sign-out"
         }
       ]
     },
@@ -4321,7 +4301,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -4397,12 +4377,8 @@
       "date": "2027-01-01",
       "changes": [
         {
-          "kind": "fix",
-          "text": "Your sign-in no longer leaves a key in the browser history"
-        },
-        {
-          "kind": "fix",
-          "text": "Disconnect also ends the sign-in on the Soroi server"
+          "kind": "new",
+          "text": "Sign in with a one-time code and delete the token on sign-out"
         }
       ]
     },
@@ -4412,7 +4388,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -4472,12 +4448,8 @@
       "date": "2027-01-01",
       "changes": [
         {
-          "kind": "fix",
-          "text": "Your sign-in no longer leaves a key in the browser history"
-        },
-        {
-          "kind": "fix",
-          "text": "Disconnect also ends the sign-in on the Soroi server"
+          "kind": "new",
+          "text": "Sign in to posts with a one-time code and delete the token on sign-out"
         }
       ]
     },
@@ -4497,7 +4469,7 @@
       "changes": [
         {
           "kind": "new",
-          "text": "The first version: Claude fills in replies from your brands, and Enter posts them"
+          "text": "Add posts, which fills in replies from your brands and sends them on Enter"
         }
       ]
     }
@@ -4508,12 +4480,8 @@
       "date": "2027-01-01",
       "changes": [
         {
-          "kind": "fix",
-          "text": "Your sign-in no longer leaves a key in the browser history"
-        },
-        {
-          "kind": "fix",
-          "text": "Disconnect also ends the sign-in on the Soroi server"
+          "kind": "new",
+          "text": "Sign in with a one-time code and delete the token on sign-out"
         }
       ]
     },
@@ -4523,7 +4491,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -4651,19 +4619,14 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
     {
       "version": "0.8.0",
       "date": "2026-12-31",
-      "changes": [
-        {
-          "kind": "new",
-          "text": "Start the Latch password window with your session"
-        }
-      ]
+      "changes": []
     },
     {
       "version": "0.7.0",
@@ -4778,12 +4741,8 @@
       "date": "2027-01-01",
       "changes": [
         {
-          "kind": "fix",
-          "text": "Your sign-in no longer leaves a key in the browser history"
-        },
-        {
-          "kind": "fix",
-          "text": "Disconnect also ends the sign-in on the Soroi server"
+          "kind": "new",
+          "text": "Sign in with a one-time code and delete the token on sign-out"
         }
       ]
     },
@@ -4793,7 +4752,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -4936,12 +4895,8 @@
       "date": "2027-01-01",
       "changes": [
         {
-          "kind": "fix",
-          "text": "Your sign-in no longer leaves a key in the browser history"
-        },
-        {
-          "kind": "fix",
-          "text": "Disconnect also ends the sign-in on the Soroi server"
+          "kind": "new",
+          "text": "Sign in with a one-time code and delete the token on sign-out"
         }
       ]
     },
@@ -4951,7 +4906,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -5053,7 +5008,15 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
+        },
+        {
+          "kind": "fix",
+          "text": "Standby says when no password window is running"
+        },
+        {
+          "kind": "new",
+          "text": "Standby sets the CPU power limit and zram swap settings"
         }
       ]
     },
@@ -5281,7 +5244,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -5574,7 +5537,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -5685,6 +5648,16 @@
   ],
   "twofold": [
     {
+      "version": "0.5.0",
+      "date": "2027-01-01",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Start the servers of a review in Twofold"
+        }
+      ]
+    },
+    {
       "version": "0.4.0",
       "date": "2026-12-31",
       "changes": [
@@ -5766,7 +5739,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -6107,7 +6080,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
@@ -6233,7 +6206,7 @@
       "changes": [
         {
           "kind": "fix",
-          "text": "Send crash reports to the new Soroi Monitor address"
+          "text": "Send crash reports to the new Soroi monitor address"
         }
       ]
     },
