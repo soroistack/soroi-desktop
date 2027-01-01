@@ -4448,6 +4448,20 @@
   ],
   "soroi-posts": [
     {
+      "version": "0.2.0",
+      "date": "2027-01-01",
+      "changes": [
+        {
+          "kind": "fix",
+          "text": "Your sign-in no longer leaves a key in the browser history"
+        },
+        {
+          "kind": "fix",
+          "text": "Disconnect also ends the sign-in on the Soroi server"
+        }
+      ]
+    },
+    {
       "version": "0.1.1",
       "date": "2026-12-31",
       "changes": [
