@@ -307,6 +307,13 @@ fn pages_stay_whole_and_ai_apps_stay_in_their_limits() {
     sleep(Duration::from_secs(2));
     assert_eq!(std::fs::read_dir(browser.home.join("Downloads")).unwrap().count(), 0, "AI apps download nothing");
 
+    browser.open("handoff?mailto:mari@example.com");
+    let tabs = browser.call("tabs", json!({})).unwrap().lines().count();
+    browser.call("click", json!({ "element": "e1" })).unwrap();
+    sleep(Duration::from_secs(1));
+    let after = browser.call("tabs", json!({})).unwrap();
+    assert!(after.lines().count() == tabs && after.contains("mailto:mari"), "AI apps start no other app: {after}");
+
     // The warning about a wrong certificate is such an error page, and its buttons are for the person.
     assert!(browser.call("open_tab", json!({ "url": "http://127.0.0.1:1/" })).is_err());
     let click = browser.call("click", json!({ "element": "e99" })).unwrap_err();

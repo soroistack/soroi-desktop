@@ -2,6 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::{OnceLock, mpsc};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -12,7 +13,7 @@ use soroi_desktop_theme::{Palette, window};
 use crate::access::{self, Access};
 use crate::pages::{self, Instead};
 use crate::settings::{self, Dirs, Run};
-use crate::{apps, demo, extension, links, lists, names, plain, search, tabs, theme, tools, trim};
+use crate::{address, apps, demo, extension, links, lists, names, plain, search, tabs, theme, tools, trim};
 
 const NEW_TAB: &str = "chrome://newtab/";
 /// The window opens after this time also when the extension did not start.
@@ -355,6 +356,31 @@ pub fn open_tab(url: &str, background: bool) {
     tabs::send_to_any("Target.createTarget", json!({ "url": url, "background": background }));
 }
 
+fn open_other_app(browser: &mut Browser, url: &str, clicked: bool) -> bool {
+    if tabs::ai_works_in(Some(browser)) {
+        return true;
+    }
+    if !address::is_mail(url) || has_mail_app() {
+        return false;
+    }
+    if clicked {
+        let (id, page) = (browser.identifier(), address::in_gmail(url));
+        tabs::post(move || {
+            let frame = tabs::with(id, |tab| tab.browser()).and_then(|browser| browser.main_frame());
+            match frame.filter(|frame| tabs::text(&frame.url()).is_empty()) {
+                Some(frame) => frame.load_url(Some(&page.as_str().into())),
+                None => open_tab(&page, false),
+            }
+        });
+    }
+    true
+}
+
+fn has_mail_app() -> bool {
+    let answer = Command::new("xdg-mime").args(["query", "default", "x-scheme-handler/mailto"]).output();
+    answer.is_ok_and(|answer| !answer.stdout.trim_ascii().is_empty())
+}
+
 /// Opens the page of a link that an AI app made.
 fn open_link(tab: i32, page: String, link: Value) {
     std::thread::spawn(move || {
@@ -484,19 +510,35 @@ wrap_request_handler! {
     struct Requests {}
 
     impl RequestHandler {
+        fn resource_request_handler(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            request: Option<&mut Request>,
+            _is_navigation: i32,
+            _is_download: i32,
+            _initiator: Option<&CefString>,
+            _disable_default: Option<&mut i32>,
+        ) -> Option<ResourceRequestHandler> {
+            address::opens_other_app(&tabs::text(&request?.url())).then(OtherApps::new)
+        }
+
         fn on_before_browse(
             &self,
             browser: Option<&mut Browser>,
             frame: Option<&mut Frame>,
             request: Option<&mut Request>,
-            _gesture: i32,
+            gesture: i32,
             _redirect: i32,
         ) -> i32 {
             let (Some(browser), Some(frame), Some(request)) = (browser, frame, request) else { return 0 };
+            let url = tabs::text(&request.url());
+            if address::opens_other_app(&url) {
+                return open_other_app(browser, &url, gesture == 1).into();
+            }
             if frame.is_main() != 1 {
                 return 0;
             }
-            let url = tabs::text(&request.url());
             let id = browser.identifier();
             if let Some((page, link)) = links::find(&url) {
                 open_link(id, page, link);
@@ -518,6 +560,34 @@ wrap_request_handler! {
                 }
             });
             1
+        }
+    }
+}
+
+wrap_resource_request_handler! {
+    struct OtherApps {}
+
+    impl ResourceRequestHandler {
+        fn on_before_resource_load(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            _request: Option<&mut Request>,
+            _callback: Option<&mut Callback>,
+        ) -> ReturnValue {
+            ReturnValue::CONTINUE
+        }
+
+        fn on_protocol_execution(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            _request: Option<&mut Request>,
+            allow: Option<&mut i32>,
+        ) {
+            if let Some(allow) = allow {
+                *allow = 1;
+            }
         }
     }
 }

@@ -22,6 +22,8 @@ A Chromium browser that keeps ads, trackers and cookie banners out. AI apps can 
 - **Your theme**: the window and the pages of Rove take the colors of your GTK theme when it is Rosé Pine, Catppuccin,
   Tokyo Night, Gruvbox, Nord or Dracula. With another theme they are light or dark like the desktop, and websites are
   too. A change shows at the next start.
+- **Mail links** open your mail app. Without one, they open a new message in Gmail. A link for another app, like Telegram,
+  asks first.
 - **Extensions**: install them from the Chrome Web Store.
 - **One browser for you and your AI apps**: they work in the same tabs, with the same logins. The site icon of a
   tab an AI app uses has a purple ring. In the tab on the screen, a cursor shows where the app reads, clicks and
@@ -79,7 +81,7 @@ What limits it:
 - It cannot copy or paste, because your clipboard can hold a password.
 - A link sets cookies and storage of its own site only.
 - It cannot run its own scripts. While it works in a tab, downloads and file uploads are refused, and page dialogs get
-  the answer "Cancel". It can open pages on this computer, such as your dev servers.
+  the answer "Cancel". Links for mail and other apps do nothing. It can open pages on this computer, such as your dev servers.
 
 ## Install
 

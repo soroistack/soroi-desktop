@@ -41,13 +41,47 @@ pub fn host(url: &str) -> Option<String> {
     (!name.is_empty()).then(|| name.to_ascii_lowercase())
 }
 
-/// The URL of a file. Letters like `#` have another meaning in a URL.
+/// The URL of a file.
 pub fn of_file(path: &Path) -> String {
+    format!("file://{}", encoded(path.as_os_str().as_bytes()))
+}
+
+/// Letters like `#` have another meaning in a URL.
+fn encoded(text: &[u8]) -> String {
     let letter = |b: &u8| match b {
         b if b.is_ascii_alphanumeric() || b"/-._~".contains(b) => char::from(*b).to_string(),
         b => format!("%{b:02X}"),
     };
-    format!("file://{}", path.as_os_str().as_bytes().iter().map(letter).collect::<String>())
+    text.iter().map(letter).collect()
+}
+
+pub fn is_mail(url: &str) -> bool {
+    url.starts_with("mailto:")
+}
+
+pub fn in_gmail(mail: &str) -> String {
+    format!("https://mail.google.com/mail/?extsrc=mailto&url={}", encoded(mail.as_bytes()))
+}
+
+pub fn opens_other_app(url: &str) -> bool {
+    const OWN: [&str; 15] = [
+        "http",
+        "https",
+        "about",
+        "data",
+        "blob",
+        "file",
+        "filesystem",
+        "javascript",
+        "view-source",
+        "chrome",
+        "chrome-error",
+        "chrome-extension",
+        "chrome-untrusted",
+        "devtools",
+        "rove",
+    ];
+    url.split_once(':').is_some_and(|(scheme, _)| !OWN.contains(&scheme))
 }
 
 /// Hides the values of URL parameters that look like a password or a token, also after a `#`, where logins put them.
@@ -95,6 +129,15 @@ mod tests {
     #[test]
     fn a_file_name_can_have_any_letter() {
         assert_eq!(of_file(Path::new("/tmp/50% a#1?.html")), "file:///tmp/50%25%20a%231%3F.html");
+    }
+
+    #[test]
+    fn a_mail_link_keeps_its_subject_in_gmail() {
+        let mail = "mailto:mari@a.ee?subject=Tere%20Mari&body=1";
+        assert!(opens_other_app(mail) && !opens_other_app("https://a.ee/mailto:b"));
+        let gmail =
+            "https://mail.google.com/mail/?extsrc=mailto&url=mailto%3Amari%40a.ee%3Fsubject%3DTere%2520Mari%26body%3D1";
+        assert_eq!(in_gmail(mail), gmail);
     }
 
     #[test]
