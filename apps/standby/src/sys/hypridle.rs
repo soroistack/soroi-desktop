@@ -12,6 +12,8 @@ const HEADER: &str = "# Written by Standby.";
 /// `systemd-ac-power` exits 0 on mains power, so `||` runs the command on battery only.
 const ON_BATTERY: &str = "systemd-ac-power ||";
 const PLUGGED: &str = "systemd-ac-power &&";
+const RESTORE: &str = "brightnessctl -r";
+const RESTORE_ONCE: &str = "brightnessctl -r; rm -f $XDG_RUNTIME_DIR/brightnessctl/backlight/*";
 
 const DEFAULT_GENERAL: &str = "general {
     lock_cmd = pidof hyprlock || hyprlock
@@ -168,7 +170,7 @@ pub fn parse(text: &str) -> File {
 
 fn default_kept(step: Step) -> Kept {
     let (cmd, resume) = match step {
-        Step::Dim => ("brightnessctl -s set 10%", Some("brightnessctl -r")),
+        Step::Dim => ("brightnessctl -s set 10%", Some(RESTORE_ONCE)),
         Step::Lock => ("loginctl lock-session", None),
         Step::ScreenOff => ("hyprctl dispatch dpms off", Some("hyprctl dispatch dpms on")),
         Step::Suspend => ("systemctl suspend", None),
@@ -199,7 +201,7 @@ impl File {
         for step in Step::ALL {
             let k = self.kept[step as usize].clone().unwrap_or_else(|| default_kept(step));
             let (p, b) = (idle.get(step, Source::Plugged), idle.get(step, Source::Battery));
-            let resume = k.resume.as_deref();
+            let resume = k.resume.as_deref().map(|r| if step == Step::Dim && r == RESTORE { RESTORE_ONCE } else { r });
             if p == b && p > 0 {
                 write_listener(&mut out, step.label(), p, &k.cmd, resume);
                 continue;
@@ -344,6 +346,8 @@ listener {
         assert!(text.contains("on-timeout = systemd-ac-power || hyprctl dispatch dpms off"));
         assert!(text.contains("on-timeout = systemd-ac-power || systemctl suspend"));
         assert!(!text.contains("# Lock (plugged)"));
+        assert!(text.contains(&format!("on-timeout = systemd-ac-power || brightnessctl -s set 5\n    on-resume = {RESTORE_ONCE}\n")));
+        assert!(text.contains("on-resume = brightnessctl -rd rgb:kbd_backlight\n"));
         let again = parse(&text);
         assert_eq!(again.idle, idle);
         assert_eq!(again.head, f.head);
