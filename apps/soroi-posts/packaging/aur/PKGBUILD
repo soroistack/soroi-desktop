@@ -2,7 +2,7 @@
 # Builds soroi-posts from the Soroi Desktop monorepo. Updated by .github/workflows/release.yml.
 pkgname=soroi-posts
 _app=soroi-posts
-pkgver=0.1.1
+pkgver=0.2.0
 pkgrel=1
 pkgdesc="Posts: answer threads from the accounts of your brands, and send each reply with Enter"
 arch=('x86_64' 'aarch64')
