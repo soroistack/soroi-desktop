@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, Event, Id, Key, Modifiers, Stroke, Ui};
@@ -61,6 +62,7 @@ pub struct App {
     pub connect: Option<signin::Pending>,
     pub connect_tx: Sender<signin::Event>,
     connect_rx: Receiver<signin::Event>,
+    signing_out: Option<JoinHandle<bool>>,
     jobs: Sender<Job>,
     replies: Receiver<Reply>,
     waiting: usize,
@@ -146,6 +148,7 @@ impl App {
             connect: None,
             connect_tx,
             connect_rx,
+            signing_out: None,
             jobs,
             replies,
             waiting: 0,
@@ -366,17 +369,21 @@ impl App {
         }
     }
 
-    pub fn disconnect(&mut self) {
+    pub fn disconnect(&mut self, ctx: &egui::Context) {
         self.status.stop_look();
         crate::status::stop(self.status.fill);
+        let account = self.account.take();
         if !self.demo {
             Account::forget();
+            self.signing_out = account.map(|a| signin::sign_out(a, ctx.clone()));
         }
-        self.account = None;
         self.state = None;
     }
 
     fn poll(&mut self, ctx: &egui::Context) {
+        if signin::sign_out_failed(&mut self.signing_out) {
+            self.error = Some(signin::NOT_SIGNED_OUT.into());
+        }
         while let Ok(reply) = self.replies.try_recv() {
             self.waiting = self.waiting.saturating_sub(1);
             match reply {
@@ -532,6 +539,12 @@ fn visuals(t: &Theme) -> egui::Visuals {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         self.frame(ui);
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if let Some(t) = self.signing_out.take() {
+            let _ = t.join();
+        }
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {

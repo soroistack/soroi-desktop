@@ -133,7 +133,7 @@ fn soroi(ui: &mut Ui, t: &Theme, app: &mut App) {
     };
     row(ui, t, &a.workspace, &format!("{} on {}", a.email, a.server), |ui| {
         if parts::button(ui, t, "Disconnect", Btn::Secondary, None, None).clicked() {
-            app.disconnect();
+            app.disconnect(ui.ctx());
         }
     });
     row(ui, t, "Brands and accounts", "You change them on the web", |ui| {
