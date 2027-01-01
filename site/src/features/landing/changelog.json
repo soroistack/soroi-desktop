@@ -2780,6 +2780,16 @@
   ],
   "soroi-dispatch": [
     {
+      "version": "0.45.0",
+      "date": "2027-01-01",
+      "changes": [
+        {
+          "kind": "new",
+          "text": "Give Twofold reviews as a plain command in Dispatch previews"
+        }
+      ]
+    },
+    {
       "version": "0.44.0",
       "date": "2027-01-01",
       "changes": [
