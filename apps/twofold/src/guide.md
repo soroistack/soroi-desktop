@@ -70,6 +70,16 @@ A path starts at the folder of the review, or at `~`.
 A side can hold any of these fields itself, and then it wins over the item. Without a selector or a region, Twofold marks
 the differences between two pictures by itself. On a page or in a program nothing is marked then.
 
+## Servers
+
+`"serve": "./start.sh"` next to `items` starts what the pages need. It is a shell command that runs in the folder of the
+review. Twofold runs it when the review opens, waits up to 60 seconds until the pages answer, and stops it when the
+review closes. Use it when the servers may be gone by the time the person looks.
+
+- The command stays in the foreground. For two servers: `"serve": "./old.sh & ./new.sh & wait"`.
+- A port that is in use already is fine: the pages then come from the server that has it.
+- Give the person `twofold <file>` and never a script around it.
+
 ## Pages behind a login
 
 Each side has its own browser with its own cookies. Two ways in:

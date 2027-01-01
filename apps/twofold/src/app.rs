@@ -26,6 +26,7 @@ const LIVE_PROGRAMS: usize = 2;
 const PRELOAD: Duration = Duration::from_millis(1200);
 /// A window without changes for this time has finished drawing.
 const QUIET: Duration = Duration::from_millis(700);
+pub const SERVER_START: Duration = Duration::from_secs(60);
 const TOAST: Duration = Duration::from_secs(3);
 
 pub struct Start {
@@ -107,6 +108,7 @@ pub struct App {
     pub settings: Settings,
     is_check: bool,
     pub review: Option<Review>,
+    server: Option<(Result<Program, String>, Instant)>,
     pub at: usize,
     came: Instant,
     pub halves: [Half; 2],
@@ -166,6 +168,7 @@ impl App {
             settings,
             is_check: start.is_check,
             review: None,
+            server: None,
             at: 0,
             came: Instant::now(),
             halves: [half(Side::Before)?, half(Side::After)?],
@@ -202,6 +205,8 @@ impl App {
             recent::add(&review);
         }
         (self.found, self.comparing, self.error) = (HashMap::new(), None, None);
+        let folder = review.file.parent().unwrap_or(std::path::Path::new("/"));
+        self.server = review.serve.as_ref().map(|run| (Program::serve(run, folder), Instant::now() + SERVER_START));
         self.review = Some(review);
         self.go(change);
     }
@@ -321,6 +326,15 @@ impl App {
                 half.close(&what);
             }
         }
+        self.server = None;
+    }
+
+    fn server_trouble(&mut self) -> Option<String> {
+        let (server, _) = self.server.as_mut()?;
+        match server {
+            Err(e) => Some(e.clone()),
+            Ok(server) => server.ended().filter(|end| !end.success()).map(|_| server.last_words()),
+        }
     }
 
     /// Stops everything that runs in the panes.
@@ -362,6 +376,7 @@ impl App {
                     Pages::start(side, &half.desk, forget, Arc::new(move || ctx.request_repaint()))
                 });
                 if let Ok(pages) = pages {
+                    pages.server_due = self.server.as_ref().map(|(_, due)| *due);
                     pages.open(slot, page, &view.marks, &item.title, &style, place.page);
                 }
             }
@@ -393,6 +408,7 @@ impl App {
     }
 
     pub fn status(&mut self, ctx: &egui::Context, side: Side) -> Status {
+        let trouble = self.server_trouble();
         let Some(view) = self.review.as_ref().and_then(|r| r.changes[self.at].sides[side as usize].as_ref()) else {
             return Status::Absent;
         };
@@ -420,7 +436,12 @@ impl App {
             },
             (Shows::Page(_), Some(slot)) => match &half.pages {
                 Some(Err(e)) => Status::Broken(e.clone()),
-                Some(Ok(pages)) => page_status(pages, slot, view, half.desk.has_window(slot)),
+                Some(Ok(pages)) => match (page_status(pages, slot, view, half.desk.has_window(slot)), trouble) {
+                    (Status::Broken(e), Some(words)) => {
+                        Status::Broken(format!("{e}\n\nThe \"serve\" command of the review failed.\n{words}"))
+                    }
+                    (status, _) => status,
+                },
                 None => Status::Loading,
             },
         }
@@ -472,12 +493,16 @@ impl App {
     }
 
     fn poll(&mut self, ctx: &egui::Context) {
+        let server_failed = self.server_trouble().is_some();
         for side in Side::BOTH {
             let half = &mut self.halves[side as usize];
             if let Some(text) = half.desk.take_copied() {
                 ctx.copy_text(text);
             }
             let Some(Ok(pages)) = &mut half.pages else { continue };
+            if server_failed {
+                pages.server_due = None;
+            }
             let events = pages.poll();
             if let Some(e) = pages.failed.take() {
                 half.pages = Some(Err(e));

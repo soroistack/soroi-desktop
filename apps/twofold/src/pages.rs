@@ -15,6 +15,7 @@ use crate::review::{Auth, Mark, PageSpec, Side};
 
 /// Pages of a phone size get the page rules of a phone.
 const PHONE: i32 = 500;
+const SERVER_RETRY: Duration = Duration::from_millis(500);
 
 #[derive(Default)]
 pub struct Page {
@@ -35,8 +36,8 @@ pub struct Page {
     order: Value,
     auth: Option<Auth>,
     logged_in_again: bool,
-    /// The login command runs, and what the page shows until then does not count.
-    logs_in: bool,
+    /// The login command runs or the server starts, and what the page shows until then does not count.
+    on_hold: bool,
     view: Option<View>,
 }
 
@@ -67,9 +68,10 @@ pub struct Pages {
     orders: Option<ChildStdin>,
     events: Receiver<Value>,
     pages: HashMap<u32, Page>,
-    logins: (mpsc::Sender<u32>, Receiver<u32>),
+    restarts: (mpsc::Sender<u32>, Receiver<u32>),
     repaint: Arc<dyn Fn() + Send + Sync>,
     visits: u64,
+    pub server_due: Option<Instant>,
     /// The engine did not start, or it ended.
     pub failed: Option<String>,
     data: PathBuf,
@@ -106,9 +108,10 @@ impl Pages {
             orders: Some(orders),
             events,
             pages: HashMap::new(),
-            logins: mpsc::channel(),
+            restarts: mpsc::channel(),
             repaint,
             visits: 0,
+            server_due: None,
             failed: None,
             data,
             forget,
@@ -161,7 +164,7 @@ impl Pages {
     /// Cookies are read each time, because the login command writes new ones.
     fn start_page(&mut self, slot: u32) {
         let Some(page) = self.pages.get_mut(&slot) else { return };
-        (page.logs_in, page.painted) = (false, false);
+        (page.on_hold, page.painted) = (false, false);
         let cookies = page.auth.as_ref().and_then(|a| std::fs::read_to_string(&a.cookies).ok());
         page.order["cookies"] = cookies.map(|text| read_cookies(&text)).unwrap_or_default().into();
         page.order["view"] = page.view.map_or(Value::Null, View::order);
@@ -214,7 +217,7 @@ impl Pages {
     /// Reads what happened in the pages since the last frame.
     pub fn poll(&mut self) -> Vec<Event> {
         let mut out = Vec::new();
-        while let Ok(slot) = self.logins.1.try_recv() {
+        while let Ok(slot) = self.restarts.1.try_recv() {
             self.send(&json!({ "do": "close", "slot": slot }));
             self.start_page(slot);
         }
@@ -224,7 +227,7 @@ impl Pages {
                 continue;
             }
             let slot = event["slot"].as_u64().unwrap_or_default() as u32;
-            let Some(page) = self.pages.get_mut(&slot).filter(|p| !p.logs_in) else { continue };
+            let Some(page) = self.pages.get_mut(&slot).filter(|p| !p.on_hold) else { continue };
             if let Some(loading) = event["loading"].as_bool() {
                 page.loading = loading;
                 if loading {
@@ -235,6 +238,16 @@ impl Pages {
                 page.url = url.into();
             }
             if let Some(error) = event["error"].as_str() {
+                if error.contains("CONNECTION_") && self.server_due.is_some_and(|due| Instant::now() < due) {
+                    (page.on_hold, page.painted) = (true, false);
+                    let (send, repaint) = (self.restarts.0.clone(), self.repaint.clone());
+                    std::thread::spawn(move || {
+                        std::thread::sleep(SERVER_RETRY);
+                        let _ = send.send(slot);
+                        repaint();
+                    });
+                    continue;
+                }
                 page.error = Some(error.into());
             }
             if let Some(css) = event["missing"].as_str() {
@@ -261,8 +274,8 @@ impl Pages {
             if event["loggedOut"] == json!(true) && !page.logged_in_again {
                 page.logged_in_again = true;
                 if let Some(Auth { cookies, refresh: Some(refresh), .. }) = page.auth.clone() {
-                    (page.logs_in, page.painted) = (true, false);
-                    let (send, repaint) = (self.logins.0.clone(), self.repaint.clone());
+                    (page.on_hold, page.painted) = (true, false);
+                    let (send, repaint) = (self.restarts.0.clone(), self.repaint.clone());
                     std::thread::spawn(move || {
                         let status = Command::new("sh")
                             .arg("-c")

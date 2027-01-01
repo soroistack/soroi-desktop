@@ -32,6 +32,7 @@ pub struct Review {
     pub file: PathBuf,
     pub title: String,
     pub changes: Vec<Change>,
+    pub serve: Option<String>,
     /// Kept out of the title bar: a test user for each side.
     pub logins: [Option<Login>; 2],
 }
@@ -151,6 +152,7 @@ impl Review {
             file: file.into(),
             title: text(&json["title"]).unwrap_or_else(|| name.into()),
             changes,
+            serve: text(&json["serve"]),
             logins: Side::BOTH.map(|side| login(per_side(&json["login"], side))),
         })
     }
@@ -335,6 +337,7 @@ mod tests {
             "title": "IB-123 Checkout",
             "before": "http://localhost:3000",
             "after": "http://shop.test:3001/",
+            "serve": "./start.sh",
             "login": { "before": { "user": "a@b.test", "password": "x" }, "after": { "user": "c@d.test" } },
             "auth": { "cookies": "jar.txt", "loggedOut": "sisse" },
             "items": [
@@ -347,6 +350,7 @@ mod tests {
         .unwrap();
         assert_eq!(url(&review, 0, Side::Before), "http://localhost:3000/checkout?id=1");
         assert_eq!(url(&review, 0, Side::After), "http://shop.test:3001/checkout?id=2");
+        assert_eq!(review.serve.as_deref(), Some("./start.sh"));
         assert_eq!(review.changes[1].title, "Only here");
         assert!(review.changes[1].sides[0].is_none() && review.changes[1].checks.is_empty());
         let marks = &review.changes[1].sides[1].as_ref().unwrap().marks;

@@ -8,7 +8,7 @@ use eframe::egui::{self, Rect, pos2, vec2};
 use eframe::egui_glow::{Painter, glow};
 use khronos_egl as egl;
 
-use crate::app::{App, Start, Status};
+use crate::app::{App, SERVER_START, Start, Status};
 use crate::gl::{Egl, load_egl};
 use crate::review::{Review, Side};
 
@@ -102,7 +102,9 @@ impl Stage {
         let since = Instant::now();
         // The first frames place the panes.
         (0..20).for_each(|_| self.frame());
-        while since.elapsed() < PATIENCE {
+        let serves = self.app.review.as_ref().is_some_and(|r| r.serve.is_some());
+        let patience = if serves { PATIENCE + SERVER_START } else { PATIENCE };
+        while since.elapsed() < patience {
             if self.app.is_settled(&self.ctx) {
                 self.frame();
                 return true;
@@ -129,8 +131,8 @@ impl Stage {
         for side in Side::BOTH {
             let words = match self.app.status(&self.ctx, side) {
                 Status::Doubt(words) | Status::Broken(words) => words.replace("\n\n", " ").replace('\n', "\n      "),
-                Status::Loading => format!("nothing showed up in {} seconds", PATIENCE.as_secs()),
-                Status::Playing => format!("the steps did not end in {} seconds", PATIENCE.as_secs()),
+                Status::Loading => "nothing showed up in time".into(),
+                Status::Playing => "the steps did not end in time".into(),
                 Status::Ready | Status::Absent => continue,
             };
             out.push(format!("{}: {words}", side.key()));
@@ -228,6 +230,35 @@ mod tests {
         assert!(stage.settle());
         assert_eq!(stage.app.status(&stage.ctx, Side::After), Status::Ready);
         stage.app.end();
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    #[ignore = "needs a graphics card and the Chromium library"]
+    fn a_review_starts_its_own_server() {
+        let folder = std::env::temp_dir().join(format!("twofold-server-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("index.html"), "<h1>Hello</h1>").unwrap();
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let open = |serve: String| {
+            let item = serde_json::json!({ "path": "/", "before": false, "selector": "h1" });
+            let site = format!("http://127.0.0.1:{port}");
+            let review = serde_json::json!({ "after": site, "serve": serve, "items": [item] });
+            std::fs::write(folder.join("review.json"), review.to_string()).unwrap();
+            let review = Some(Review::load(&folder.join("review.json")).unwrap());
+            Stage::new(Start { review, is_check: true, change: 0, theme: None }).unwrap()
+        };
+        let mut stage = open("echo no such shop >&2; exit 3".into());
+        stage.settle();
+        assert!(stage.problems()[0].contains("no such shop"));
+        stage.app.end();
+        drop(stage);
+
+        let mut stage = open(format!("sleep 2; python3 -m http.server {port} --bind 127.0.0.1"));
+        assert!(stage.settle());
+        assert_eq!(stage.problems(), Vec::<String>::new());
+        stage.app.end();
+        assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_err());
         let _ = std::fs::remove_dir_all(folder);
     }
 
