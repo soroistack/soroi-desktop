@@ -6912,7 +6912,7 @@ dependencies = [
 
 [[package]]
 name = "rove"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "cef",
  "dirs",
