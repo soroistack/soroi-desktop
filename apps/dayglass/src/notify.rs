@@ -145,7 +145,7 @@ mod imp {
             cmd.args(["-e", line]);
         }
         let status = cmd
-            .args([&n.title, &n.body])
+            .args(["--", &n.title, &n.body])
             .status()
             .map_err(|e| e.to_string())?;
         if !status.success() {
