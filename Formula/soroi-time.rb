@@ -3,24 +3,24 @@
 class SoroiTime < Formula
   desc "Timer for your hours in the menu bar, with optional Soroi Time sync"
   homepage "https://desktop.soroi.dev/time"
-  version "0.7.3"
+  version "0.8.0"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-time-v0.7.3/soroi-time-v0.7.3-aarch64-apple-darwin.tar.gz"
-      sha256 "3e520363984d7f64e62ec18e7f32b71b52aedc9cc85f39c5968d836b411e66ae"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-time-v0.8.0/soroi-time-v0.8.0-aarch64-apple-darwin.tar.gz"
+      sha256 "6f8e78dab83e3a7a96b2dab34d7d822ded32da992d09ebea4ee3f5b811e0ae13"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-time-v0.7.3/soroi-time-v0.7.3-x86_64-apple-darwin.tar.gz"
-      sha256 "917d9a7f5d2acc1f91753ed17c21134ba5ce113d8e99e7a73294fb89401b4e2b"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-time-v0.8.0/soroi-time-v0.8.0-x86_64-apple-darwin.tar.gz"
+      sha256 "e5f94b5346485e07f80637254399c8cc0fb98e1ef63a19ebcf005b850ab1cde6"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-time-v0.7.3/soroi-time-v0.7.3-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "87c69e802c58f02cd85f0fe546a9b4f94a35312fa2279b2ded014eb02a4fb1c4"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/soroi-time-v0.8.0/soroi-time-v0.8.0-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "f469e07b980645c6ce065e7c793d51033cd3a25756d78f24c327cc6f64652cd6"
     end
   end
 
