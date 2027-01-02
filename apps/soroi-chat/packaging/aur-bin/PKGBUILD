@@ -2,7 +2,7 @@
 # Installs the prebuilt soroi-chat binary from the GitHub release. Updated by .github/workflows/release.yml.
 pkgname=soroi-chat-bin
 _app=soroi-chat
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc="Chat: personal chats and channels of all your Soroi workspaces, live in a native window (prebuilt binary)"
 arch=('x86_64')
