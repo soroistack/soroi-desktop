@@ -11,6 +11,7 @@ h2 { margin: 32px 0 0; font-size: 17px; font-weight: 600; }
 .row > :last-child { flex: none; }
 button, select, input[type="search"], input[type="email"], .choice span { height: 36px; padding: 0 14px; border: 0; border-radius: 8px; background: var(--overlay); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; transition: background-color 150ms, color 150ms; }
 button:hover, select:hover { background-color: var(--high); }
+select { appearance: none; padding-right: 32px; background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='24'%20height='16'%20fill='none'%20stroke='%236f7c8b'%20stroke-width='1.5'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M4%206l4%204%204-4'/%3E%3C/svg%3E"); background-position: right center; background-repeat: no-repeat; }
 select option { background: var(--overlay); color: var(--text); }
 input[type="search"] { width: 260px; background: var(--surface); cursor: text; }
 input[type="email"] { flex: 1; min-width: 0; background: var(--surface); cursor: text; }
