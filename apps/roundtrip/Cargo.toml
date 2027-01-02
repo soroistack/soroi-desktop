@@ -1,6 +1,6 @@
 [package]
 name = "roundtrip"
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 description = "Shows a project's HTTP API: endpoints, inputs to try and flows. Your AI agent writes it and keeps it up to date"
 license.workspace = true
