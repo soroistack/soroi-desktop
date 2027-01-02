@@ -50,6 +50,7 @@ pub enum Icon {
     Bell,
     Left,
     Right,
+    Down,
     X,
     Hash,
     Send,
@@ -227,6 +228,7 @@ pub fn icon(p: &Painter, center: Pos2, ic: Icon, size: f32, c: Color32) {
                 line(&[(2.4, 10.1), (4.2, 10.1), (2.4, 12.9), (4.3, 12.9)]);
             }
         }
+        Icon::Down => line(&[(4.5, 6.5), (8.0, 10.0), (11.5, 6.5)]),
         Icon::Menu => {
             rect(2.0, 3.0, 14.0, 13.0, 2.0);
             line(&[(6.25, 3.0), (6.25, 13.0)]);

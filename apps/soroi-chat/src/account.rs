@@ -1,4 +1,4 @@
-//! The signed-in account: server, API token, person, workspace name and e-mail.
+//! The signed-in account: server, API token, person, e-mail and the space that was open last.
 //! Stored in the config folder, readable only by the user.
 
 use std::path::PathBuf;
@@ -13,7 +13,7 @@ pub struct Account {
     pub token: String,
     /// The id of the person.
     pub user: String,
-    pub workspace: String,
+    pub space: String,
     pub email: String,
 }
 
@@ -37,7 +37,7 @@ impl Account {
                 "server" => a.server = v,
                 "token" => a.token = v,
                 "user" => a.user = v,
-                "workspace" => a.workspace = v,
+                "space" => a.space = v,
                 "email" => a.email = v,
                 _ => {}
             }
@@ -48,11 +48,11 @@ impl Account {
     fn serialize(&self) -> String {
         let clean = |s: &str| s.replace(['\n', '\r'], " ");
         format!(
-            "server={}\ntoken={}\nuser={}\nworkspace={}\nemail={}\n",
+            "server={}\ntoken={}\nuser={}\nspace={}\nemail={}\n",
             clean(&self.server),
             clean(&self.token),
             clean(&self.user),
-            clean(&self.workspace),
+            clean(&self.space),
             clean(&self.email)
         )
     }
@@ -80,11 +80,11 @@ mod tests {
             server: "http://chat.soroi.localhost:3205".into(),
             token: "ch_abc".into(),
             user: "u1".into(),
-            workspace: "Acme\nInc".into(),
+            space: "w1\nx".into(),
             email: "mari@soroi.test".into(),
         };
         let back = Account::parse(&a.serialize());
         assert_eq!((back.token.as_str(), back.user.as_str()), ("ch_abc", "u1"));
-        assert_eq!(back.workspace, "Acme Inc");
+        assert_eq!(back.space, "w1 x");
     }
 }

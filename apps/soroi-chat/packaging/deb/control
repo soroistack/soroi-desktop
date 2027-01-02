@@ -1,4 +1,4 @@
 Section: net
 Depends: ${gui:Depends}
 Recommends: xdg-utils, zenity
-Description: channels and direct messages of your Soroi workspace in a native window
+Description: personal chats and channels of all your Soroi workspaces in a native window

@@ -1,6 +1,7 @@
 //! Desktop notifications, and what the person clicks on them.
 
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex};
 
 // macOS shows no buttons, so it uses only a part.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -12,6 +13,13 @@ pub struct Note {
     pub body: String,
     /// Key and label. The key "default" is a click on the notification itself.
     pub actions: Vec<(&'static str, &'static str)>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Target {
+    pub space: String,
+    pub room: String,
+    pub thread: Option<String>,
 }
 
 /// A notification on screen: the bus name of the program that shows it, and its number there.
@@ -117,4 +125,35 @@ mod imp {
     }
 }
 
-pub use imp::{listen, send};
+pub fn poster(clicked: impl Fn(Target) + Send + 'static) -> Sender<(Note, Target)> {
+    let (tx, rx) = channel::<(Note, Target)>();
+    std::thread::spawn(move || {
+        // The listener starts with the first notification.
+        let Ok(first) = rx.recv() else { return };
+        let shown = Arc::new(Mutex::new(Vec::<(Shown, Target)>::new()));
+        let (clicks, on) = channel();
+        imp::listen(clicks);
+        let list = shown.clone();
+        std::thread::spawn(move || {
+            for id in on {
+                let mut list = list.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(i) = list.iter().position(|(s, _)| *s == id) {
+                    clicked(list.remove(i).1);
+                }
+            }
+        });
+        for (note, target) in std::iter::once(first).chain(rx) {
+            match imp::send(&note) {
+                Ok(s) => {
+                    let mut list = shown.lock().unwrap_or_else(|e| e.into_inner());
+                    list.push((s, target));
+                    if list.len() > 50 {
+                        list.remove(0);
+                    }
+                }
+                Err(e) => eprintln!("soroi-chat: no notification: {e}"),
+            }
+        }
+    });
+    tx
+}

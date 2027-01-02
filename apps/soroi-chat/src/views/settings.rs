@@ -2,13 +2,14 @@
 
 use eframe::egui::{self, Align2, CornerRadius, CursorIcon, Id, Key, Modifiers, Order, Rect, Sense, Ui, Vec2, pos2, vec2};
 
-use crate::client::Client;
+use crate::app::Home;
 use crate::settings::Settings;
 use crate::theme::{Choice, Palette, Theme, W, parts};
+use crate::tray;
 use crate::views::{Action, dialog, field, kbd, line, mod_key, primary_button};
 
 /// Returns true for a sign-out, and true for "Send feedback".
-pub fn show(ui: &Ui, t: &Theme, c: Option<&mut Client>, s: &mut Settings, actions: &mut Vec<Action>) -> (bool, bool) {
+pub fn show(ui: &Ui, t: &Theme, home: Option<&Home>, s: &mut Settings, actions: &mut Vec<Action>) -> (bool, bool) {
     let mut sign_out = false;
     let mut feedback = false;
     dialog(ui, t, "settings", 440.0, actions, |ui, actions| {
@@ -17,8 +18,19 @@ pub fn show(ui: &Ui, t: &Theme, c: Option<&mut Client>, s: &mut Settings, action
         // The rows have a hover fill that reaches 10 px over their text.
         egui::Frame::NONE.outer_margin(egui::Margin::symmetric(-10, 0)).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
-            let (width, note) = (ui.available_width(), "For mentions and direct messages, while Chat runs");
-            let changed = soroi_desktop_report::switch_row(ui, t, &mut s.notifications, "Notifications", note, width);
+            let (width, note) = (ui.available_width(), "For mentions and direct messages");
+            let mut changed = soroi_desktop_report::switch_row(ui, t, &mut s.notifications, "Notifications", note, width);
+            if cfg!(target_os = "linux") {
+                let note = "In the tray, also after a restart, so you still hear about messages";
+                if soroi_desktop_report::switch_row(ui, t, &mut s.background, "Run with the window closed", note, width) {
+                    changed = true;
+                    s.save();
+                    match s.background && home.is_some_and(|h| h.account.is_some()) {
+                        true => tray::keep(),
+                        false => tray::stop(),
+                    }
+                }
+            }
             let rows = soroi_desktop_report::rows(ui, t, &mut s.crash_reports, width);
             if changed || rows.toggled {
                 s.save();
@@ -27,17 +39,16 @@ pub fn show(ui: &Ui, t: &Theme, c: Option<&mut Client>, s: &mut Settings, action
         });
         ui.add_space(12.0);
         line(ui, "Soroi account", W::SemiBold, 12.0, t.subtle);
-        match c.as_ref().and_then(|c| c.account.as_ref()) {
+        match home.and_then(|h| h.account.as_ref()) {
             Some(a) => {
-                let workspace = if a.workspace.is_empty() { "your workspace" } else { &a.workspace };
-                line(ui, &format!("Connected to {workspace} as {}.", a.email), W::Medium, 13.0, t.text);
+                line(ui, &format!("Connected as {}.", a.email), W::Medium, 13.0, t.text);
                 line(ui, &a.server, W::Mono, 12.0, t.muted);
                 ui.add_space(8.0);
                 sign_out = parts::button(ui, t, "Sign out", parts::Btn::Secondary, Some(parts::Icon::SignOut))
                     .on_hover_text("Ends the sign-in, and removes your drafts and saved pictures from this computer")
                     .clicked();
             }
-            None if c.is_some() => line(ui, "Demo chats, kept in memory.", W::Medium, 13.0, t.text),
+            None if home.is_some() => line(ui, "Demo chats, kept in memory.", W::Medium, 13.0, t.text),
             None => line(ui, "Not connected.", W::Medium, 13.0, t.text),
         }
         ui.add_space(14.0);
@@ -51,9 +62,6 @@ pub fn show(ui: &Ui, t: &Theme, c: Option<&mut Client>, s: &mut Settings, action
                 }
             });
         });
-        if let Some(c) = c {
-            c.notifications = s.notifications;
-        }
     });
     (sign_out, feedback)
 }

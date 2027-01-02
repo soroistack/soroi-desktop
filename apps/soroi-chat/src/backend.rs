@@ -5,14 +5,14 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 
-use eframe::egui::{self, ColorImage};
+use eframe::egui;
 
-use crate::api::{Api, Chat, MAX_FILE, Outgoing, Page, Result};
+use crate::api::{Chat, MAX_FILE, Outgoing, Page, Result};
 use crate::files::Cache;
 use crate::live::Signal;
-use crate::model::{Attachment, CustomEmoji, Listed, Member, Message, Notice, Reaction, Room, RoomInfo};
-use crate::notify::{self, Note};
-use crate::{emoji, files, live};
+use crate::model::{Ask, Asks, Attachment, CustomEmoji, Listed, Member, Message, Notice, Reaction, Room, RoomInfo};
+use crate::pictures::Picture;
+use crate::{emoji, files};
 
 /// What the app loads. Also the key that keeps one load of a kind running at a time.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -25,6 +25,7 @@ pub enum Load {
     Messages(String, Option<i64>),
     Thread(String),
     Activity,
+    Asks,
 }
 
 pub enum Loaded {
@@ -34,8 +35,9 @@ pub enum Loaded {
     Members(Vec<Member>),
     Emojis(Vec<CustomEmoji>),
     Messages(Page),
-    Thread(Message, Vec<Message>),
+    Thread(Box<Message>, Vec<Message>),
     Activity(Vec<Notice>),
+    Asks(Asks),
 }
 
 #[derive(Clone, Debug)]
@@ -50,6 +52,9 @@ pub enum Write {
     Join(String),
     Leave(String),
     OpenDirect(String),
+    Ask(String),
+    Withdraw(String),
+    Answer(Ask, bool),
 }
 
 pub enum Written {
@@ -65,13 +70,11 @@ pub enum Msg {
     Written(Write, Result<Written>),
     Live(Signal),
     /// A picture by its server path.
-    Picture(String, std::result::Result<ColorImage, String>),
+    Picture(String, std::result::Result<Picture, String>),
     Uploaded(u64, Result<Attachment>),
     /// The channel and the composer that the files were picked for.
     Picked(String, String, std::result::Result<Vec<PathBuf>, String>),
     Toast(String),
-    /// A click on a notification: the channel and the thread.
-    Clicked(String, Option<String>),
 }
 
 pub struct Worker {
@@ -79,7 +82,6 @@ pub struct Worker {
     loads: Sender<Load>,
     writes: Sender<Write>,
     pictures: Sender<String>,
-    notes: Sender<(Note, String, Option<String>)>,
     out: Sender<Msg>,
     pub rx: Receiver<Msg>,
     ctx: egui::Context,
@@ -120,22 +122,12 @@ fn queue<T: Send + 'static>(out: &Out, threads: usize, run: impl Fn(T) -> Msg + 
 }
 
 impl Worker {
-    pub fn server(api: Api, ctx: &egui::Context) -> Worker {
-        let live = api.clone();
-        let w = Worker::new(ctx, |_| Arc::new(api));
-        let out = w.out();
-        live::spawn(live, move |s| out.send(Msg::Live(s)));
-        w
-    }
-
-    /// `make` gets the way to send live signals.
-    pub fn new(ctx: &egui::Context, make: impl FnOnce(Out) -> Arc<dyn Chat>) -> Worker {
+    pub fn new(ctx: &egui::Context, chat: Arc<dyn Chat>) -> Worker {
         let (tx, rx) = channel();
         let out = Out {
             tx: tx.clone(),
             ctx: ctx.clone(),
         };
-        let chat = make(out.clone());
         let c = chat.clone();
         let loads = queue(&out, 4, move |l: Load| {
             let r = load(&*c, &l);
@@ -149,7 +141,9 @@ impl Worker {
         let cache = Cache::new(files::cache_dir());
         let (c, disk) = (chat.clone(), cache.clone());
         let pictures = queue(&out, 4, move |path: String| {
-            let picture = bytes(&*c, &disk, &path).map_err(|e| e.to_string()).and_then(|b| decode(&b));
+            let picture = bytes(&*c, &disk, &path)
+                .map_err(|e| e.to_string())
+                .and_then(|b| Picture::decode(&b));
             Msg::Picture(path, picture)
         });
         Worker {
@@ -157,7 +151,6 @@ impl Worker {
             loads,
             writes,
             pictures,
-            notes: notes(&out),
             out: tx,
             rx,
             ctx: ctx.clone(),
@@ -165,7 +158,7 @@ impl Worker {
         }
     }
 
-    fn out(&self) -> Out {
+    pub fn out(&self) -> Out {
         Out {
             tx: self.out.clone(),
             ctx: self.ctx.clone(),
@@ -182,10 +175,6 @@ impl Worker {
 
     pub fn picture(&self, path: &str) {
         let _ = self.pictures.send(path.to_string());
-    }
-
-    pub fn notify(&self, note: Note, room: String, thread: Option<String>) {
-        let _ = self.notes.send((note, room, thread));
     }
 
     pub fn upload(&self, ticket: u64, room: String, name: String, bytes: Vec<u8>) {
@@ -256,59 +245,6 @@ fn bytes(c: &dyn Chat, cache: &Cache, path: &str) -> Result<Vec<u8>> {
     Ok(b)
 }
 
-/// Decodes a picture. Big ones shrink to 1800 px, enough for the window.
-fn decode(bytes: &[u8]) -> std::result::Result<ColorImage, String> {
-    let img = image::load_from_memory(bytes).map_err(|_| "This picture does not show here.".to_string())?;
-    let img = if img.width().max(img.height()) > 1800 {
-        img.thumbnail(1800, 1800)
-    } else {
-        img
-    };
-    let rgba = img.to_rgba8();
-    Ok(ColorImage::from_rgba_unmultiplied(
-        [rgba.width() as usize, rgba.height() as usize],
-        rgba.as_raw(),
-    ))
-}
-
-/// Shows notifications and passes clicks on them back.
-fn notes(out: &Out) -> Sender<(Note, String, Option<String>)> {
-    let (tx, rx) = channel::<(Note, String, Option<String>)>();
-    let out = out.clone();
-    std::thread::spawn(move || {
-        // The listener starts with the first notification.
-        let Ok(first) = rx.recv() else { return };
-        let shown = Arc::new(Mutex::new(Vec::<(notify::Shown, String, Option<String>)>::new()));
-        let (clicks, clicked) = channel();
-        notify::listen(clicks);
-        let list = shown.clone();
-        std::thread::spawn(move || {
-            for on in clicked {
-                let mut list = list.lock().unwrap_or_else(|e| e.into_inner());
-                if let Some(i) = list.iter().position(|(s, ..)| *s == on) {
-                    let (_, room, thread) = list.remove(i);
-                    if !out.send(Msg::Clicked(room, thread)) {
-                        return;
-                    }
-                }
-            }
-        });
-        for (note, room, thread) in std::iter::once(first).chain(rx) {
-            match notify::send(&note) {
-                Ok(s) => {
-                    let mut list = shown.lock().unwrap_or_else(|e| e.into_inner());
-                    list.push((s, room, thread));
-                    if list.len() > 50 {
-                        list.remove(0);
-                    }
-                }
-                Err(e) => eprintln!("soroi-chat: no notification: {e}"),
-            }
-        }
-    });
-    tx
-}
-
 fn load(c: &dyn Chat, l: &Load) -> Result<Loaded> {
     Ok(match l {
         Load::Rooms => Loaded::Rooms(c.rooms()?),
@@ -319,9 +255,10 @@ fn load(c: &dyn Chat, l: &Load) -> Result<Loaded> {
         Load::Messages(room, before) => Loaded::Messages(c.messages(room, *before)?),
         Load::Thread(root) => {
             let (root, replies) = c.thread(root)?;
-            Loaded::Thread(root, replies)
+            Loaded::Thread(Box::new(root), replies)
         }
         Load::Activity => Loaded::Activity(c.activity()?),
+        Load::Asks => Loaded::Asks(c.asks()?),
     })
 }
 
@@ -348,6 +285,12 @@ fn write(c: &dyn Chat, w: &Write) -> Result<Written> {
             Written::Done
         }
         Write::OpenDirect(user) => Written::Room(c.open_direct(user)?),
+        Write::Ask(email) => c.ask(email)?.map_or(Written::Done, Written::Room),
+        Write::Withdraw(id) => {
+            c.withdraw(id)?;
+            Written::Done
+        }
+        Write::Answer(ask, yes) => c.answer(ask, *yes)?.map_or(Written::Done, Written::Room),
     })
 }
 

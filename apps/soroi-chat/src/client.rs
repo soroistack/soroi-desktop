@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use eframe::egui;
+use eframe::egui::{self, Color32};
 
 use crate::account::Account;
 use crate::api::{ApiError, Outgoing};
@@ -14,10 +14,10 @@ use crate::compose::{Composer, Upload, UploadState};
 use crate::drafts::Drafts;
 use crate::emoji;
 use crate::live::Signal;
-use crate::model::{self, Attachment, CustomEmoji, Listed, Member, Message, Notice, Room, RoomInfo};
-use crate::notify::Note;
+use crate::model::{self, Asks, Attachment, CustomEmoji, Listed, Member, Message, Notice, Quote, Room, RoomInfo, Space};
 use crate::pictures::Pictures;
 use crate::text;
+use crate::theme::{Theme, parts};
 use crate::views::list::Rows;
 
 /// One page of messages on the server.
@@ -73,6 +73,7 @@ pub struct Pending {
     pub out: Outgoing,
     pub at: i64,
     pub files: Vec<Attachment>,
+    pub quote: Option<Quote>,
     pub failed: Option<ApiError>,
 }
 
@@ -86,12 +87,11 @@ pub struct Cursor {
 pub enum Effect {
     Toast(String),
     SignedOut,
-    /// A notification was clicked.
-    Focus,
 }
 
 pub struct Client {
     pub worker: Worker,
+    pub space: Space,
     pub account: Option<Account>,
     pub demo: bool,
     /// The id of the person who uses the app.
@@ -102,6 +102,7 @@ pub struct Client {
     pub rooms_loaded: bool,
     pub all_rooms: Vec<Listed>,
     pub activity: Vec<Notice>,
+    pub asks: Asks,
     pub error: Option<String>,
     pub view: View,
     pub room: Option<String>,
@@ -117,7 +118,6 @@ pub struct Client {
     pub cursor: Option<Cursor>,
     pub online: bool,
     pub focused: bool,
-    pub notifications: bool,
     pub pictures: Pictures,
     pub recent: Vec<String>,
     /// The composer that gets the keyboard on the next frame.
@@ -129,8 +129,6 @@ pub struct Client {
     again: Option<Instant>,
     /// Read marks the server did not get, by channel.
     unmarked: HashMap<String, i64>,
-    /// The newest notice the app knows. Later ones give a notification.
-    notified: Option<i64>,
     ticket: u64,
     /// None in the demo, which saves nothing.
     pub drafts: Option<Drafts>,
@@ -138,7 +136,8 @@ pub struct Client {
 }
 
 impl Client {
-    pub fn new(worker: Worker, account: Option<Account>, demo: bool, notifications: bool) -> Client {
+    pub fn new(worker: Worker, space: Space, account: Option<Account>) -> Client {
+        let demo = account.is_none();
         let recent = if demo { Vec::new() } else { emoji::load_recent() };
         let me = if demo {
             crate::demo::ME.into()
@@ -147,6 +146,7 @@ impl Client {
         };
         let mut c = Client {
             worker,
+            space,
             account,
             demo,
             me,
@@ -156,6 +156,7 @@ impl Client {
             rooms_loaded: false,
             all_rooms: Vec::new(),
             activity: Vec::new(),
+            asks: Asks::default(),
             error: None,
             view: View::Room,
             room: None,
@@ -169,7 +170,6 @@ impl Client {
             cursor: None,
             online: true,
             focused: true,
-            notifications,
             pictures: Pictures::default(),
             recent,
             focus: None,
@@ -177,7 +177,6 @@ impl Client {
             loading: HashMap::new(),
             again: None,
             unmarked: HashMap::new(),
-            notified: None,
             ticket: 0,
             drafts: None,
             effects: Vec::new(),
@@ -187,7 +186,8 @@ impl Client {
     }
 
     fn refresh(&mut self) {
-        for l in [Load::Members, Load::Rooms, Load::Emojis, Load::Activity] {
+        let news = if self.space.personal() { Load::Asks } else { Load::Activity };
+        for l in [Load::Members, Load::Rooms, Load::Emojis, news] {
             self.load(l);
         }
         if let Some(id) = self.room.clone() {
@@ -213,6 +213,11 @@ impl Client {
             self.worker.write(Write::MarkRead(room, seq));
         }
         self.refresh();
+    }
+
+    pub fn park(&mut self) {
+        self.set_focus(false);
+        self.pictures = Pictures::default();
     }
 
     /// Something waits for an answer or for its next try.
@@ -249,7 +254,7 @@ impl Client {
 
     /// "design-review", or the names in a direct message.
     pub fn title(&self, direct: bool, name: &str, people: &[String]) -> String {
-        if !direct {
+        if !direct || !name.is_empty() {
             return name.to_string();
         }
         let others: Vec<String> = people.iter().filter(|p| **p != self.me).map(|p| self.name(p)).collect();
@@ -257,6 +262,14 @@ impl Client {
             "Notes to yourself".into()
         } else {
             others.join(", ")
+        }
+    }
+
+    pub fn face(&self, t: &Theme, name: &str, people: &[String]) -> Color32 {
+        let who = people.iter().find(|p| **p != self.me).unwrap_or(&self.me);
+        match self.member(who) {
+            Some(p) if name.is_empty() => parts::person_color(t, &p.color),
+            _ => t.iris,
         }
     }
 
@@ -271,7 +284,7 @@ impl Client {
     pub fn can_write(&self) -> bool {
         self.current()
             .and_then(|o| o.info.as_ref())
-            .is_some_and(|i| !i.archived && (i.joined || i.direct))
+            .is_some_and(|i| !i.archived && (i.joined || i.direct) && i.blocked.is_none())
     }
 
     /// A loaded message of the open channel or thread.
@@ -457,20 +470,38 @@ impl Client {
         let out = Outgoing {
             id: model::new_id(),
             parent: (key != room).then(|| key.to_string()),
+            quote: done.quote.as_ref().map(|q| q.id.clone()),
             room,
             body: done.text.trim().to_string(),
             files: files.iter().map(|f| f.id.clone()).collect(),
         };
         self.to_bottom = out.parent.is_none();
-        self.post(out, model::now_ms(), files);
+        self.post(out, model::now_ms(), files, done.quote);
     }
 
-    pub fn post(&mut self, out: Outgoing, at: i64, files: Vec<Attachment>) {
+    pub fn quote(&mut self, id: &str) {
+        let Some(quote) = self.message(id).filter(|m| !m.deleted).map(Quote::to) else {
+            return;
+        };
+        let Some(key) = self.key(false).filter(|_| self.can_write()) else {
+            return;
+        };
+        let c = self.composers.entry(key.clone()).or_default();
+        if c.editing.is_some() {
+            c.stop_editing();
+        }
+        c.quote = Some(quote);
+        self.cursor = None;
+        self.focus = Some(key);
+    }
+
+    pub fn post(&mut self, out: Outgoing, at: i64, files: Vec<Attachment>, quote: Option<Quote>) {
         self.worker.write(Write::Send(out.clone()));
         self.pending.push(Pending {
             out,
             at,
             files,
+            quote,
             failed: None,
         });
     }
@@ -594,8 +625,12 @@ impl Client {
         }
     }
 
+    pub fn read(&self) -> Option<&String> {
+        self.room.as_ref().filter(|_| self.focused && self.view == View::Room)
+    }
+
     fn reading(&self, room: &str) -> bool {
-        self.focused && self.view == View::Room && self.room.as_deref() == Some(room)
+        self.read().is_some_and(|r| r == room)
     }
 
     /// Takes everything the worker sent since the last frame.
@@ -625,13 +660,6 @@ impl Client {
                 Msg::Uploaded(ticket, result) => self.uploaded(ticket, result),
                 Msg::Picked(room, key, Ok(paths)) => self.attach_paths(&room, &key, &paths),
                 Msg::Picked(_, _, Err(e)) | Msg::Toast(e) => self.toast(e),
-                Msg::Clicked(room, thread) => {
-                    match thread {
-                        Some(root) => self.open_thread(&room, &root),
-                        None => self.open_room(&room),
-                    }
-                    self.effects.push(Effect::Focus);
-                }
             }
         }
         if self.online && self.again.is_some_and(|at| at <= Instant::now()) {
@@ -696,17 +724,15 @@ impl Client {
             }
             Loaded::Thread(first, replies) => {
                 if let Some(t) = self.thread.as_mut().filter(|t| t.root == first.id) {
-                    t.first = Some(first);
+                    t.first = Some(*first);
                     t.replies = replies;
                 }
             }
             Loaded::Members(list) => self.members = list,
             Loaded::Emojis(list) => self.emojis = list,
             Loaded::AllRooms(list) => self.all_rooms = list,
-            Loaded::Activity(list) => {
-                self.activity = list;
-                self.notify();
-            }
+            Loaded::Activity(list) => self.activity = list,
+            Loaded::Asks(asks) => self.asks = asks,
         }
         let room = self.room.clone();
         let open = |id: &str| self.open.get(id);
@@ -740,52 +766,9 @@ impl Client {
         }
     }
 
-    /// Desktop notifications for new mentions and direct messages.
-    fn notify(&mut self) {
-        let newest = self.activity.iter().map(|n| n.message.seq).max().unwrap_or(0);
-        let Some(known) = self.notified.replace(newest.max(self.notified.unwrap_or(0))) else {
-            return;
-        };
-        if !self.notifications {
-            return;
-        }
-        let new: Vec<&Notice> = self
-            .activity
-            .iter()
-            .filter(|n| n.message.seq > known && (n.mentioned || n.direct) && n.message.author != self.me && !self.reading(&n.message.room))
-            .collect();
-        for (i, n) in new.iter().take(4).enumerate() {
-            let m = &n.message;
-            let who = self.author(m);
-            let mut note = Note {
-                app: "Chat",
-                icon: "soroi-chat",
-                title: if n.direct { who } else { format!("{who} in #{}", n.room_name) },
-                body: self.preview(m, 200),
-                actions: vec![("default", "Open")],
-            };
-            if i == 3 && new.len() > 4 {
-                note.title = format!("{} more messages for you", new.len() - 3);
-                note.body = "They are in Activity.".into();
-            }
-            self.worker.notify(note, m.room.clone(), m.parent.clone());
-        }
-    }
-
     /// The text of a message on one line. A message with only files names them.
     pub fn preview(&self, m: &Message, max: usize) -> String {
-        let plain = text::plain(&m.body, &|id| self.name(id))
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ");
-        if plain.is_empty() {
-            return m.files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join(", ");
-        }
-        if plain.chars().count() <= max {
-            plain
-        } else {
-            plain.chars().take(max).collect::<String>() + "…"
-        }
+        text::preview(&m.body, &m.file_names(), max, &|id| self.name(id))
     }
 
     fn signal(&mut self, s: Signal) {
@@ -798,7 +781,9 @@ impl Client {
             Signal::Unauthorized => self.effects.push(Effect::SignedOut),
             Signal::Message { room, id, parent } => {
                 self.load(Load::Rooms);
-                self.load(Load::Activity);
+                if !self.space.personal() {
+                    self.load(Load::Activity);
+                }
                 if self
                     .thread
                     .as_ref()
@@ -824,6 +809,10 @@ impl Client {
                 }
                 if self.view == View::Browse {
                     self.load(Load::AllRooms);
+                }
+                if self.space.personal() {
+                    self.load(Load::Asks);
+                    self.load(Load::Members);
                 }
             }
             Signal::Read => self.load(Load::Rooms),
@@ -861,7 +850,16 @@ impl Client {
                 self.load(Load::Room(id));
                 self.load(Load::AllRooms);
             }
+            (Write::Ask(email), Written::Done) => {
+                self.load(Load::Asks);
+                self.toast(format!("The request went to {email}. The chat opens when they accept it."));
+            }
+            (Write::Withdraw(_) | Write::Answer(..), Written::Done) => self.load(Load::Asks),
             (_, Written::Room(id)) => {
+                if self.space.personal() {
+                    self.load(Load::Asks);
+                    self.load(Load::Members);
+                }
                 self.load(Load::Rooms);
                 self.open_room(&id);
             }
@@ -904,6 +902,7 @@ pub mod tests {
     use std::sync::atomic::Ordering::SeqCst;
 
     use super::*;
+    use crate::api::Chat;
     use crate::backend::Out;
     use crate::demo::{Broken, Demo, Net};
 
@@ -919,13 +918,18 @@ pub mod tests {
         }
     }
 
+    fn new(chat: Arc<dyn Chat>) -> Client {
+        let worker = Worker::new(&egui::Context::default(), chat);
+        Client::new(worker, Space::default(), None)
+    }
+
     fn client() -> Client {
-        let worker = Worker::new(&egui::Context::default(), |out| {
-            std::sync::Arc::new(Demo::new(move |s| {
-                out.send(Msg::Live(s));
-            }))
+        let demo = Arc::new(Demo::work());
+        let mut c = new(demo.clone());
+        let out = c.worker.out();
+        demo.listen(move |s| {
+            out.send(Msg::Live(s));
         });
-        let mut c = Client::new(worker, None, true, false);
         until(&mut c, "loads", |c| !c.members.is_empty() && c.current().is_some_and(|o| o.fresh()));
         c
     }
@@ -957,20 +961,15 @@ pub mod tests {
     }
 
     pub fn over(broken: &Arc<Broken>) -> (Client, Out) {
-        let mut out = None;
-        let worker = Worker::new(&egui::Context::default(), |o| {
-            out = Some(o.clone());
-            Arc::new(Net::new(
-                move |s| {
-                    o.send(Msg::Live(s));
-                },
-                broken.clone(),
-            ))
+        let net = Arc::new(Net::new(broken.clone()));
+        let mut c = new(net.clone());
+        let (out, live) = (c.worker.out(), c.worker.out());
+        net.demo.listen(move |s| {
+            live.send(Msg::Live(s));
         });
-        let mut c = Client::new(worker, None, true, false);
         c.open_room("demo-general");
         until(&mut c, "loads", |c| !c.members.is_empty() && c.current().is_some_and(|o| o.fresh()));
-        (c, out.unwrap())
+        (c, out)
     }
 
     pub fn write(c: &mut Client, key: &str, text: &str) {

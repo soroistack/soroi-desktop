@@ -41,7 +41,8 @@ fn items(c: &Client, s: &Palette) -> Vec<Item> {
         rooms.sort_by_key(|r| (!r.unread, Some(&r.id) == c.room.as_ref()));
         for r in rooms {
             let who = r.people.iter().find(|p| **p != c.me).unwrap_or(&c.me);
-            let person = r.direct.then(|| c.member(who).map_or(String::new(), |p| p.color.clone()));
+            let who = c.member(who).filter(|_| r.name.is_empty());
+            let person = r.direct.then(|| who.map_or(String::new(), |p| p.color.clone()));
             out.push(Item {
                 label: c.room_title(r),
                 note: String::new(),
@@ -64,7 +65,12 @@ fn items(c: &Client, s: &Palette) -> Vec<Item> {
             });
         }
     }
-    for m in c.members.iter().filter(|m| hit(m.shown()) || hit(&m.email)) {
+    for m in c
+        .members
+        .iter()
+        .filter(|_| !c.space.personal())
+        .filter(|m| hit(m.shown()) || hit(&m.email))
+    {
         let known = c
             .rooms
             .iter()
@@ -112,7 +118,10 @@ pub fn show(ui: &Ui, t: &Theme, c: &Client, s: &mut Palette, actions: &mut Vec<A
             let hint = if s.people {
                 "Who do you want to write to?"
             } else {
-                "Jump to a channel or a person"
+                match c.space.personal() {
+                    true => "Jump to a chat",
+                    false => "Jump to a channel or a person",
+                }
             };
             let field = ui.add(
                 TextEdit::singleline(&mut s.query)

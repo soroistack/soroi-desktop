@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -5,20 +6,27 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Event, Frame, Key, Modifiers, Rect, Ui};
 
 use crate::account::Account;
-use crate::api::Api;
+use crate::api::{Api, ApiError, Hub};
 use crate::backend::{Msg, Worker};
 use crate::client::{Client, Effect, View};
-use crate::demo::Demo;
+use crate::demo::DemoHub;
+use crate::files::{self, Cache};
+use crate::instance::{Reading, Request};
+use crate::live::Signal;
+use crate::model::Space;
+use crate::notify::{self, Note, Target};
 use crate::settings::Settings;
 use crate::theme::{self, Choice, Palette, Theme};
 use crate::views::{self, Action, PickFor, composer, palette, picker, settings::NewRoom, viewer};
-use crate::{drafts, emoji, instance, signin, text};
+use crate::watch::{self, Event as News};
+use crate::{drafts, emoji, instance, signin, text, tray};
 
 #[derive(Default)]
 pub struct Options {
     pub theme: Option<Choice>,
     pub demo: bool,
     pub server: Option<String>,
+    pub open: Option<Target>,
 }
 
 impl Options {
@@ -31,6 +39,13 @@ impl Options {
                 "--theme" => o.theme = Some(Choice::from_key(&value()?).ok_or("unknown theme")?),
                 "--demo" => o.demo = true,
                 "--server" => o.server = Some(value()?),
+                "--open" => {
+                    o.open = Some(Target {
+                        space: value()?,
+                        room: value()?,
+                        thread: Some(value()?).filter(|t| !t.is_empty()),
+                    })
+                }
                 _ => return Err(format!("unknown argument {a}")),
             }
         }
@@ -56,11 +71,73 @@ pub enum Overlay {
     Settings,
     Theme(Rect),
     Shortcuts,
+    Spaces(Rect),
+    NewChat(String),
+}
+
+pub struct Home {
+    hub: Arc<dyn Hub>,
+    pub account: Option<Account>,
+    pub spaces: Vec<Space>,
+    pub problem: Option<String>,
+    parked: Vec<Client>,
+    news: Receiver<News>,
+    notes: Sender<(Note, Target)>,
+    go: Option<Target>,
+}
+
+impl Home {
+    fn new(ctx: &egui::Context, hub: Arc<dyn Hub>, account: Option<Account>, requests: Sender<Request>, go: Option<Target>) -> Home {
+        let (tx, news) = channel();
+        let me = account.as_ref().map_or(crate::demo::ME.into(), |a| a.user.clone());
+        let (wake, clicked) = (ctx.clone(), ctx.clone());
+        watch::spawn(hub.clone(), me, move |e| {
+            let ok = tx.send(e).is_ok();
+            wake.request_repaint();
+            ok
+        });
+        Home {
+            hub,
+            account,
+            spaces: Vec::new(),
+            problem: None,
+            parked: Vec::new(),
+            news,
+            notes: notify::poster(move |target| {
+                let _ = requests.send(Request::Open(target));
+                clicked.request_repaint();
+            }),
+            go,
+        }
+    }
+
+    fn client(&mut self, ctx: &egui::Context, space: Space) -> Client {
+        if let Some(i) = self.parked.iter().position(|c| c.space.id == space.id) {
+            let mut c = self.parked.swap_remove(i);
+            if !c.demo {
+                c.recent = emoji::load_recent();
+            }
+            c.focus = c.key(c.thread.is_some());
+            return c;
+        }
+        let worker = Worker::new(ctx, self.hub.chat(&space.id));
+        let drafts = drafts::path(&space.id).filter(|_| self.account.is_some());
+        let mut c = Client::new(worker, space, self.account.clone());
+        if let Some(path) = drafts {
+            c.restore(path);
+        }
+        c
+    }
+
+    pub fn one_workspace(&self) -> bool {
+        self.account.is_some() && !self.spaces.is_empty() && !self.spaces.iter().any(Space::personal)
+    }
 }
 
 pub struct App {
+    pub home: Option<Home>,
     /// None until a Soroi account is connected.
-    pub client: Option<Box<Client>>,
+    pub client: Option<Client>,
     pub connect: Connect,
     pub overlay: Overlay,
     pub settings: Settings,
@@ -71,7 +148,9 @@ pub struct App {
     applied: Option<Theme>,
     signin_tx: Sender<signin::Event>,
     signin_rx: Receiver<signin::Event>,
-    wakes: Receiver<()>,
+    request_tx: Sender<Request>,
+    requests: Receiver<Request>,
+    reading: Reading,
     listening: bool,
     /// Tells the server about a sign-out.
     signing_out: Option<JoinHandle<()>>,
@@ -91,23 +170,15 @@ impl App {
         if let Some(s) = opts.server.or_else(|| std::env::var("SOROI_CHAT_URL").ok()) {
             settings.server = s;
         }
-        let client = if opts.demo {
-            let worker = Worker::new(ctx, |out| {
-                std::sync::Arc::new(Demo::new(move |s| {
-                    out.send(Msg::Live(s));
-                }))
-            });
-            Some(Box::new(Client::new(worker, None, true, settings.notifications)))
-        } else {
-            Account::load().map(|a| connected(ctx, a, settings.notifications))
-        };
         let (signin_tx, signin_rx) = channel();
-        let (wake_tx, wakes) = channel();
+        let (request_tx, requests) = channel();
+        let reading = Reading::default();
         if !opts.demo {
-            instance::listen(ctx.clone(), wake_tx);
+            instance::listen(ctx.clone(), request_tx.clone(), reading.clone());
         }
-        App {
-            client,
+        let mut app = App {
+            home: None,
+            client: None,
             connect: Connect {
                 server: settings.server.clone(),
                 pending: None,
@@ -121,11 +192,142 @@ impl App {
             applied: None,
             signin_tx,
             signin_rx,
-            wakes,
+            request_tx,
+            requests,
+            reading,
             listening: !opts.demo,
             signing_out: None,
             bug: Default::default(),
+        };
+        if opts.demo {
+            let hub = Arc::new(DemoHub::new());
+            app.home = Some(Home::new(ctx, hub, None, app.request_tx.clone(), opts.open));
+        } else if let Some(a) = Account::load() {
+            app.begin(ctx, a, opts.open);
         }
+        app
+    }
+
+    fn begin(&mut self, ctx: &egui::Context, a: Account, go: Option<Target>) {
+        let hub = Arc::new(Api::new(&a.server, &a.token));
+        let last = go.as_ref().map_or(a.space.clone(), |t| t.space.clone());
+        self.home = Some(Home::new(ctx, hub, Some(a), self.request_tx.clone(), go));
+        if !last.is_empty() {
+            self.show_space(ctx, &last);
+        }
+        if self.settings.background {
+            tray::keep();
+        }
+    }
+
+    pub fn show_space(&mut self, ctx: &egui::Context, id: &str) {
+        let Some(home) = self.home.as_mut().filter(|_| self.client.as_ref().is_none_or(|c| c.space.id != id)) else {
+            return;
+        };
+        let known = home.spaces.iter().find(|s| s.id == id).cloned();
+        let space = known.unwrap_or(Space {
+            id: id.into(),
+            ..Default::default()
+        });
+        let next = home.client(ctx, space);
+        if let Some(mut old) = self.client.replace(next) {
+            old.park();
+            home.parked.push(old);
+        }
+        self.overlay = Overlay::None;
+        self.sidebar = false;
+        if let Some(a) = home.account.as_mut().filter(|a| a.space != id) {
+            a.space = id.into();
+            if let Err(e) = a.save() {
+                eprintln!("soroi-chat: cannot save the open workspace: {e}");
+            }
+        }
+    }
+
+    fn go(&mut self, ctx: &egui::Context, target: Target) {
+        let Some(home) = &mut self.home else { return };
+        if home.spaces.is_empty() {
+            home.go = Some(target);
+            return;
+        }
+        if !home.spaces.iter().any(|s| s.id == target.space) {
+            return;
+        }
+        self.show_space(ctx, &target.space);
+        self.overlay = Overlay::None;
+        let Some(c) = self.client.as_mut().filter(|_| !target.room.is_empty()) else {
+            return;
+        };
+        match &target.thread {
+            Some(root) => c.open_thread(&target.room, root),
+            None => c.open_room(&target.room),
+        }
+    }
+
+    fn take_news(&mut self, ctx: &egui::Context) {
+        while let Some(news) = self.home.as_ref().and_then(|h| h.news.try_recv().ok()) {
+            let Some(home) = &mut self.home else { return };
+            match news {
+                News::Signal(_, Signal::Unauthorized) | News::Spaces(Err(ApiError::Unauthorized)) => return self.signed_out(),
+                News::Signal(space, signal) => {
+                    for c in self.client.iter().chain(&home.parked) {
+                        if space.as_ref().is_none_or(|id| *id == c.space.id) {
+                            c.worker.out().send(Msg::Live(signal.clone()));
+                        }
+                    }
+                }
+                News::Spaces(Err(e)) => home.problem = Some(e.to_string()),
+                News::Spaces(Ok(list)) => self.take_spaces(ctx, list),
+                News::Notes(list) => {
+                    if !self.settings.notifications || tray::running() {
+                        continue;
+                    }
+                    let reading = self.client.as_ref().and_then(|c| Some((&c.space.id, c.read()?)));
+                    for (note, target) in list {
+                        if reading != Some((&target.space, &target.room)) {
+                            let _ = home.notes.send((note, target));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn take_spaces(&mut self, ctx: &egui::Context, list: Vec<Space>) {
+        let Some(home) = &mut self.home else { return };
+        home.problem = list.is_empty().then(|| "This account has no workspace.".into());
+        let first = home.spaces.is_empty();
+        home.spaces = list;
+        for c in self.client.iter_mut().chain(&mut home.parked) {
+            if let Some(s) = home.spaces.iter().find(|s| s.id == c.space.id) {
+                c.space = s.clone();
+            }
+        }
+        if first && home.account.is_some() {
+            drafts::move_old(&home.spaces);
+            for s in home.spaces.clone() {
+                let open = self.client.iter().chain(&home.parked).any(|c| c.space.id == s.id);
+                if !open && drafts::path(&s.id).is_some_and(|p| p.exists()) {
+                    let mut c = home.client(ctx, s);
+                    c.park();
+                    home.parked.push(c);
+                }
+            }
+        }
+        let on_screen = self.client.as_ref().map(|c| &c.space.id);
+        let gone = !home.spaces.iter().any(|s| Some(&s.id) == on_screen);
+        let go = home.go.take();
+        if gone && let Some(s) = home.spaces.first().map(|s| s.id.clone()) {
+            self.show_space(ctx, &s);
+        }
+        if let Some(target) = go {
+            self.go(ctx, target);
+        }
+    }
+
+    fn clients(&mut self) -> impl Iterator<Item = &mut Client> {
+        let parked = self.home.iter_mut().flat_map(|h| &mut h.parked);
+        self.client.iter_mut().chain(parked)
     }
 
     pub fn palette(&self, ctx: &egui::Context) -> Palette {
@@ -158,28 +360,31 @@ impl App {
     }
 
     /// Forgets the account, and the files of its chats on this computer.
-    fn forget(&mut self) -> Option<Box<Client>> {
+    fn forget(&mut self) -> Option<Account> {
         self.overlay = Overlay::None;
         self.connect.error = None;
-        let c = self.client.take().filter(|c| c.account.is_some())?;
         Account::forget();
         emoji::forget_recent();
-        c.worker.cache.close();
-        Some(c)
+        self.clients().for_each(|c| c.worker.cache.close());
+        Cache::new(files::cache_dir()).close();
+        self.client = None;
+        self.home.take()?.account
     }
 
     pub fn sign_out(&mut self, ctx: &egui::Context) {
-        if let Some(mut c) = self.forget() {
-            c.forget_drafts();
-            self.signing_out = c.account.take().map(|a| signin::sign_out(a, ctx.clone(), self.signin_tx.clone()));
+        if let Some(a) = self.forget() {
+            drafts::forget();
+            tray::stop();
+            self.signing_out = Some(signin::sign_out(a, ctx.clone(), self.signin_tx.clone()));
         }
     }
 
     /// The server ended the sign-in. What the person wrote stays for the next one.
     fn signed_out(&mut self) {
-        if let Some(mut c) = self.forget() {
+        self.clients().for_each(|c| {
             c.save_drafts(true);
-        }
+        });
+        self.forget();
         self.connect.error = Some("Your Soroi sign-in ended. Connect again to see your chats.".into());
     }
 
@@ -187,7 +392,7 @@ impl App {
         while let Ok(ev) = self.signin_rx.try_recv() {
             if let signin::Event::NotSignedOut = ev {
                 let text = "Soroi did not answer. To finish the sign-out, revoke Chat desktop on the Security page of your Soroi account.";
-                match self.client {
+                match self.home {
                     Some(_) => self.toast(text),
                     None => self.connect.error = Some(text.into()),
                 }
@@ -195,16 +400,25 @@ impl App {
             }
             self.connect.pending = None;
             match ev {
-                signin::Event::Done(a) => {
+                signin::Event::Done(mut a) => {
+                    self.clients().for_each(|c| {
+                        c.save_drafts(true);
+                    });
+                    self.client = None;
+                    if let Some(old) = self.home.take().and_then(|h| h.account) {
+                        a.space = old.space.clone();
+                        self.signing_out = Some(signin::sign_out(old, ctx.clone(), self.signin_tx.clone()));
+                    }
                     if let Err(e) = a.save() {
                         eprintln!("soroi-chat: cannot save the sign-in: {e}");
                     }
                     self.connect.error = None;
                     self.settings.server = a.server.clone();
                     self.settings.save();
-                    self.client = Some(connected(ctx, a, self.settings.notifications));
+                    self.begin(ctx, a, None);
                     instance::focus(ctx);
                 }
+                signin::Event::Failed(e) if self.home.is_some() => self.toast(e),
                 signin::Event::Failed(e) => self.connect.error = Some(e),
                 signin::Event::NotSignedOut => {}
             }
@@ -212,14 +426,10 @@ impl App {
     }
 
     fn take_messages(&mut self, ctx: &egui::Context) {
-        let Some(c) = &mut self.client else { return };
-        for e in c.take(ctx) {
+        let effects: Vec<Effect> = self.clients().flat_map(|c| c.take(ctx)).collect();
+        for e in effects {
             match e {
                 Effect::Toast(s) => self.toast(s),
-                Effect::Focus => {
-                    self.overlay = Overlay::None;
-                    instance::focus(ctx);
-                }
                 Effect::SignedOut => return self.signed_out(),
             }
         }
@@ -257,7 +467,7 @@ impl App {
             .iter()
             .flatten()
             .any(|k| composer::has_selection(ctx, k));
-        let action = if hit(ctrl | Modifiers::SHIFT, Key::A) {
+        let action = if !c.space.personal() && hit(ctrl | Modifiers::SHIFT, Key::A) {
             Some(Action::Activity)
         } else if !selected && hit(ctrl, Key::K) {
             Some(Action::Jump)
@@ -333,15 +543,6 @@ impl App {
     }
 }
 
-fn connected(ctx: &egui::Context, a: Account, notifications: bool) -> Box<Client> {
-    let worker = Worker::server(Api::new(&a.server, &a.token), ctx);
-    let mut c = Client::new(worker, Some(a), false, notifications);
-    if let Some(path) = drafts::path() {
-        c.restore(path);
-    }
-    Box::new(c)
-}
-
 /// The keys for the picked message.
 fn message_key(ctx: &egui::Context, c: &mut Client) -> Option<Action> {
     let id = c.cursor.as_ref()?.id.clone();
@@ -354,7 +555,11 @@ fn message_key(ctx: &egui::Context, c: &mut Client) -> Option<Action> {
     }
     let m = c.message(&id)?;
     if hit(Key::Enter) || hit(Key::T) {
-        return Some(Action::Thread(m.parent.clone().unwrap_or(id)));
+        return Some(if c.space.personal() {
+            Action::Quote(id)
+        } else {
+            Action::Thread(m.parent.clone().unwrap_or(id))
+        });
     }
     if hit(Key::R) && c.can_write() {
         let at = ctx
@@ -391,13 +596,23 @@ impl eframe::App for App {
             c.set_focus(ctx.input(|i| i.raw.focused));
         }
         self.take_sign_in(ctx);
-        self.take_messages(ctx);
-        while self.wakes.try_recv().is_ok() {
-            instance::focus(ctx);
+        while let Ok(request) = self.requests.try_recv() {
+            match request {
+                Request::Focus => instance::focus(ctx),
+                Request::Open(target) => {
+                    self.go(ctx, target);
+                    instance::focus(ctx);
+                }
+                Request::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            }
         }
+        self.take_news(ctx);
+        self.take_messages(ctx);
+        let reading = self.client.as_ref().and_then(|c| Some((c.space.id.clone(), c.read()?.clone())));
+        *self.reading.lock().unwrap_or_else(|e| e.into_inner()) = reading;
         // The clock moves "Today" on, and a message that hangs shows "Sending…".
-        let wait = if self.client.as_ref().is_some_and(|c| c.waits()) { 1 } else { 60 };
-        let save = self.client.as_mut().and_then(|c| c.save_drafts(false));
+        let wait = if self.clients().any(|c| c.waits()) { 1 } else { 60 };
+        let save = self.clients().filter_map(|c| c.save_drafts(false)).min();
         ctx.request_repaint_after(save.unwrap_or(Duration::from_secs(wait)));
     }
 
@@ -406,9 +621,9 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
-        if let Some(c) = &mut self.client {
+        self.clients().for_each(|c| {
             c.save_drafts(true);
-        }
+        });
         if let Some(t) = self.signing_out.take() {
             let _ = t.join();
         }
@@ -437,7 +652,7 @@ mod tests {
         let mut frame = eframe::Frame::_new_kittest();
         let start = Instant::now();
         // eframe calls only `logic` while the window is hidden.
-        while !app.client.as_ref().unwrap().rooms_loaded {
+        while !app.client.as_ref().is_some_and(|c| c.rooms_loaded) {
             assert!(start.elapsed() < Duration::from_secs(5), "nothing came in");
             eframe::App::logic(&mut app, &ctx, &mut frame);
             std::thread::sleep(Duration::from_millis(5));

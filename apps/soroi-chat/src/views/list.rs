@@ -444,9 +444,9 @@ mod tests {
         fn new(messages: usize) -> Window {
             let ctx = Context::default();
             crate::theme::install(&ctx);
-            let worker = Worker::new(&ctx, |_| std::sync::Arc::new(Demo::new(|_| {})));
+            let worker = Worker::new(&ctx, std::sync::Arc::new(Demo::work()));
             let mut w = Window {
-                c: Client::new(worker, None, true, false),
+                c: Client::new(worker, Default::default(), None),
                 ctx,
                 s: Rows::default(),
                 list: (0..messages as i64).map(|i| message(i + 1000)).collect(),

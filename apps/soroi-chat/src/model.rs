@@ -4,6 +4,23 @@ use std::io::Read;
 
 use serde_json::Value;
 
+pub const PERSONAL: &str = "00000000-0000-0000-0000-000000000000";
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Space {
+    pub id: String,
+    pub name: String,
+    pub unread: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Last {
+    pub author: String,
+    pub body: String,
+    pub file: String,
+    pub at: i64,
+}
+
 /// A channel or a direct message in the sidebar.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Room {
@@ -14,6 +31,7 @@ pub struct Room {
     pub notices: u32,
     /// The other side of a direct message. A note to yourself has only you.
     pub people: Vec<String>,
+    pub last: Option<Last>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -26,6 +44,7 @@ pub struct RoomInfo {
     pub joined: bool,
     pub last_read: i64,
     pub people: Vec<String>,
+    pub blocked: Option<String>,
 }
 
 /// A row of "All channels".
@@ -64,11 +83,21 @@ pub struct Reaction {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
+pub struct Quote {
+    pub id: String,
+    pub author: String,
+    pub body: String,
+    pub file: String,
+    pub deleted: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Message {
     pub id: String,
     pub seq: i64,
     pub room: String,
     pub parent: Option<String>,
+    pub quote: Option<Quote>,
     pub author: String,
     pub body: String,
     /// Milliseconds since 1970.
@@ -127,6 +156,21 @@ pub struct Notice {
     pub room_name: String,
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Ask {
+    pub id: String,
+    pub group: Option<String>,
+    pub from: String,
+    pub email: String,
+    pub color: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Asks {
+    pub received: Vec<Ask>,
+    pub sent: Vec<(String, String)>,
+}
+
 fn s(v: &Value, k: &str) -> String {
     v[k].as_str().unwrap_or("").to_string()
 }
@@ -150,15 +194,96 @@ pub fn list<T>(v: &Value, of: impl Fn(&Value) -> T) -> Vec<T> {
     v.as_array().map_or(Vec::new(), |a| a.iter().map(of).collect())
 }
 
+impl Space {
+    pub fn of(v: &Value) -> Space {
+        Space {
+            id: s(v, "id"),
+            name: s(v, "name"),
+            unread: v["unread"].as_u64().unwrap_or(0) as u32,
+        }
+    }
+
+    pub fn personal(&self) -> bool {
+        self.id == PERSONAL
+    }
+}
+
+impl Last {
+    fn of(v: &Value) -> Last {
+        Last {
+            author: s(v, "authorId"),
+            body: s(v, "body"),
+            file: s(v, "fileName"),
+            at: time(v, "createdAt"),
+        }
+    }
+}
+
+impl Quote {
+    pub fn of(v: &Value) -> Quote {
+        Quote {
+            id: s(v, "id"),
+            author: s(v, "authorId"),
+            body: s(v, "body"),
+            file: s(v, "fileName"),
+            deleted: v["deleted"] == true,
+        }
+    }
+
+    pub fn to(m: &Message) -> Quote {
+        Quote {
+            id: m.id.clone(),
+            author: m.author.clone(),
+            body: m.body.clone(),
+            file: m.files.first().map_or(String::new(), |f| f.name.clone()),
+            deleted: false,
+        }
+    }
+}
+
+impl Asks {
+    pub fn of(v: &Value) -> Asks {
+        let person = |v: &Value| {
+            let from = Member::of(&v["from"]);
+            (from.shown().to_string(), from.color)
+        };
+        let mut received = list(&v["received"], |v| {
+            let (from, color) = person(v);
+            Ask {
+                id: s(v, "id"),
+                group: None,
+                from,
+                email: s(v, "email"),
+                color,
+            }
+        });
+        received.extend(list(&v["invites"], |v| {
+            let (from, color) = person(v);
+            Ask {
+                id: s(v, "channelId"),
+                group: Some(s(v, "name")),
+                from,
+                email: String::new(),
+                color,
+            }
+        }));
+        Asks {
+            received,
+            sent: list(&v["sent"], |v| (s(v, "id"), s(v, "email"))),
+        }
+    }
+}
+
 impl Room {
     pub fn of(v: &Value) -> Room {
         Room {
             id: s(v, "id"),
-            direct: v["kind"] == "direct",
+            direct: v["kind"] != "channel",
             name: s(v, "name"),
             unread: v["unread"] == true,
             notices: v["notices"].as_u64().unwrap_or(0) as u32,
             people: ids(&v["people"]),
+            last: v["last"].is_object().then(|| Last::of(&v["last"])),
         }
     }
 }
@@ -167,13 +292,14 @@ impl RoomInfo {
     pub fn of(v: &Value) -> RoomInfo {
         RoomInfo {
             id: s(v, "id"),
-            direct: v["kind"] == "direct",
+            direct: v["kind"] != "channel",
             name: s(v, "name"),
             topic: s(v, "topic"),
             archived: v["archivedAt"].is_string(),
             joined: v["joined"] == true,
             last_read: v["lastReadSeq"].as_i64().unwrap_or(0),
             people: ids(&v["people"]),
+            blocked: some(v, "blocked"),
         }
     }
 }
@@ -221,6 +347,7 @@ impl Message {
             seq: v["seq"].as_i64().unwrap_or(0),
             room: s(v, "channelId"),
             parent: some(v, "parentId"),
+            quote: v["replyTo"].is_object().then(|| Quote::of(&v["replyTo"])),
             author: s(v, "authorId"),
             body: s(v, "body"),
             at: time(v, "createdAt"),
@@ -263,9 +390,15 @@ impl Notice {
         Notice {
             message: Message::of(v),
             mentioned: v["mentioned"] == true,
-            direct: v["channelKind"] == "direct",
+            direct: v["channelKind"] != "channel",
             room_name: s(v, "channelName"),
         }
+    }
+}
+
+impl Message {
+    pub fn file_names(&self) -> String {
+        self.files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join(", ")
     }
 }
 

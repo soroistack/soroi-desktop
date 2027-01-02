@@ -42,6 +42,7 @@ pub fn show(ui: &mut Ui, t: &Theme, c: &mut Client, narrow: bool, actions: &mut 
     let Some(id) = c.room.clone() else {
         let note = match &c.error {
             Some(e) => ("The chats did not load.", e.as_str()),
+            None if c.rooms_loaded && c.space.personal() => ("No chats yet", "Start one with the + button, next to Chats."),
             None if c.rooms_loaded => ("No channels yet", "Open All channels to join one or make a new one."),
             None => ("", "Loading chats…"),
         };
@@ -76,7 +77,7 @@ fn header(ui: &mut Ui, t: &Theme, c: &Client, o: &Open, head: Rect, narrow: bool
     if narrow {
         let r = Rect::from_center_size(pos2(head.min.x + 28.0, head.center().y), vec2(32.0, 32.0));
         if parts::quiet_icon(ui, t, Id::unique("show-sidebar"), r, parts::Icon::Menu)
-            .on_hover_text("Channels")
+            .on_hover_text(if c.space.personal() { "Chats" } else { "Channels" })
             .clicked()
         {
             actions.push(Action::ToggleSidebar);
@@ -87,15 +88,8 @@ fn header(ui: &mut Ui, t: &Theme, c: &Client, o: &Open, head: Rect, narrow: bool
     let cy = head.center().y;
     let title = c.title(info.direct, &info.name, &info.people);
     if info.direct {
-        let who = info.people.iter().find(|p| **p != c.me).unwrap_or(&c.me);
-        let color = c.member(who).map_or(t.iris, |p| parts::person_color(t, &p.color));
-        parts::avatar(
-            ui.painter(),
-            t,
-            Rect::from_center_size(pos2(x + 13.0, cy), vec2(26.0, 26.0)),
-            &c.name(who),
-            color,
-        );
+        let face = Rect::from_center_size(pos2(x + 13.0, cy), vec2(26.0, 26.0));
+        parts::avatar(ui.painter(), t, face, &title, c.face(t, &info.name, &info.people));
         x += 36.0;
     } else {
         parts::icon(ui.painter(), pos2(x + 8.0, cy), parts::Icon::Hash, 16.0, t.subtle);
@@ -117,7 +111,11 @@ fn header(ui: &mut Ui, t: &Theme, c: &Client, o: &Open, head: Rect, narrow: bool
     }
     let title = parts::fit(ui.painter(), &title, W::SemiBold, 15.0, right - x);
     let r = parts::text(ui.painter(), pos2(x, cy), Align2::LEFT_CENTER, &title, W::SemiBold, 15.0, t.text);
-    let topic = info.topic.replace('\n', " ");
+    let topic = if info.direct && !info.name.is_empty() {
+        c.title(true, "", &info.people)
+    } else {
+        info.topic.replace('\n', " ")
+    };
     let room = right - r.max.x - 14.0;
     if !topic.is_empty() && room > 60.0 {
         let topic = parts::fit(ui.painter(), &topic, W::Regular, 13.0, room);
@@ -141,6 +139,8 @@ fn room(ui: &mut Ui, t: &Theme, c: &mut Client, id: &str, narrow: bool, actions:
 
     let info = c.open.get(id).and_then(|o| o.info.clone());
     let foot = match &info {
+        Some(i) if i.blocked.as_deref() == Some("mine") => Some(("You blocked this person. You can unblock them in the browser.", None)),
+        Some(i) if i.blocked.is_some() => Some(("You cannot write in this chat now.", None)),
         Some(i) if i.archived => Some(("This channel is archived. You can read it, but not write.", None)),
         Some(i) if !i.joined && !i.direct => Some(("You are not in this channel yet.", Some("Join channel"))),
         _ => None,
@@ -161,7 +161,7 @@ fn room(ui: &mut Ui, t: &Theme, c: &mut Client, id: &str, narrow: bool, actions:
         None => {
             let name = info.as_ref().map_or(String::new(), |i| {
                 if i.direct {
-                    c.title(true, "", &i.people)
+                    c.title(true, &i.name, &i.people)
                 } else {
                     format!("#{}", i.name)
                 }

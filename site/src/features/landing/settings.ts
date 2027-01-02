@@ -598,7 +598,8 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
     keys: [
       { key: "theme", default: "system" },
       CRASH_REPORTS,
-      { key: "notifications", default: "true", meaning: "`true` shows a desktop notification for mentions and direct messages while Chat runs." },
+      { key: "notifications", default: "true", meaning: "`true` shows a desktop notification for mentions, direct messages and personal chats." },
+      { key: "background", default: "true", meaning: "`true` keeps Chat in the tray when its window is closed and starts it there when you log in. Linux only." },
       {
         key: "server",
         default: "https://chat.soroi.dev",
@@ -611,8 +612,12 @@ export const APP_SETTINGS: Record<string, AppSettings> = {
         holds: "The Soroi server and API token, after you connect. Only you can read it.",
       },
       {
-        paths: ["~/.config/soroi-chat/drafts"],
-        holds: "Your drafts and unsent messages, until you send them. Only you can read it. Signing out removes it.",
+        paths: ["~/.config/soroi-chat/drafts-*"],
+        holds: "Your drafts and unsent messages, one file for Personal and each workspace. Only you can read them. Signing out removes them.",
+      },
+      {
+        paths: ["~/.config/autostart/soroi-chat-tray.desktop"],
+        holds: "Starts the tray icon when you log in. Turning off Run with the window closed removes it.",
       },
       {
         paths: ["~/.cache/soroi-chat/"],

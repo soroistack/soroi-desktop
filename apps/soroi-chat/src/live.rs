@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 
 use serde_json::Value;
 
-use crate::api::{Api, ApiError};
+use crate::api::{Api, ApiError, Listener};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Signal {
@@ -33,13 +33,13 @@ pub enum Signal {
 /// The server pings every 25 seconds. A longer silence means the connection is dead, like after sleep.
 const SILENCE: Duration = Duration::from_secs(70);
 
-fn signal_of(line: &str) -> Option<Signal> {
+fn signal_of(line: &str) -> Option<(Option<String>, Signal)> {
     if line.starts_with(':') {
-        return Some(Signal::Ping);
+        return Some((None, Signal::Ping));
     }
     let v: Value = serde_json::from_str(line.strip_prefix("data:")?.trim()).ok()?;
     let s = |k: &str| v[k].as_str().unwrap_or("").to_string();
-    Some(match v["kind"].as_str()? {
+    let signal = match v["kind"].as_str()? {
         "message" => Signal::Message {
             room: s("channelId"),
             id: s("messageId"),
@@ -49,27 +49,28 @@ fn signal_of(line: &str) -> Option<Signal> {
         "read" => Signal::Read,
         "emoji" => Signal::Emojis,
         _ => return None,
-    })
+    };
+    Some((v["workspaceId"].as_str().map(str::to_string), signal))
 }
 
 /// Passes signals on until `out` returns false.
-pub fn spawn(api: Api, out: impl Fn(Signal) -> bool + Send + 'static) {
+pub fn spawn(api: Api, out: Listener) {
     std::thread::spawn(move || {
         let mut wait = 1;
         loop {
             match api.events() {
                 Ok(stream) => {
                     wait = 1;
-                    if !out(Signal::Online) || !follow(stream, &out, SystemTime::now) || !out(Signal::Offline) {
+                    if !out(None, Signal::Online) || !follow(stream, &out, SystemTime::now) || !out(None, Signal::Offline) {
                         return;
                     }
                 }
                 Err(ApiError::Unauthorized) => {
-                    out(Signal::Unauthorized);
+                    out(None, Signal::Unauthorized);
                     return;
                 }
                 Err(_) => {
-                    if !out(Signal::Offline) {
+                    if !out(None, Signal::Offline) {
                         return;
                     }
                 }
@@ -82,7 +83,11 @@ pub fn spawn(api: Api, out: impl Fn(Signal) -> bool + Send + 'static) {
 
 /// Reads one connection to its end. False when the app does not listen any more.
 /// The clock is the one on the wall, because the others stop while the computer sleeps.
-fn follow(stream: impl std::io::Read + Send + 'static, out: &impl Fn(Signal) -> bool, now: impl Fn() -> SystemTime) -> bool {
+fn follow(
+    stream: impl std::io::Read + Send + 'static,
+    out: &impl Fn(Option<String>, Signal) -> bool,
+    now: impl Fn() -> SystemTime,
+) -> bool {
     let (tx, rx) = channel();
     // A dead connection can block a read for hours, so the read has a thread of its own.
     std::thread::spawn(move || {
@@ -98,8 +103,8 @@ fn follow(stream: impl std::io::Read + Send + 'static, out: &impl Fn(Signal) -> 
         match rx.recv_timeout(Duration::from_secs(1)) {
             Ok(line) => {
                 (heard, quiet) = (now(), 0);
-                if let Some(s) = signal_of(&line)
-                    && !out(s)
+                if let Some((space, s)) = signal_of(&line)
+                    && !out(space, s)
                 {
                     return false;
                 }
@@ -124,13 +129,16 @@ mod tests {
         let line = r#"data: {"workspaceId":"w","channelId":"c","audience":null,"kind":"message","messageId":"m","parentId":null}"#;
         assert_eq!(
             signal_of(line),
-            Some(Signal::Message {
-                room: "c".into(),
-                id: "m".into(),
-                parent: None
-            })
+            Some((
+                Some("w".into()),
+                Signal::Message {
+                    room: "c".into(),
+                    id: "m".into(),
+                    parent: None
+                }
+            ))
         );
-        assert_eq!(signal_of(": ping"), Some(Signal::Ping));
+        assert_eq!(signal_of(": ping"), Some((None, Signal::Ping)));
         assert_eq!(signal_of("retry: 3000"), None);
         assert_eq!(signal_of(r#"data: {"kind":"elsewhere"}"#), None);
     }
@@ -156,12 +164,12 @@ mod tests {
             clock.set(clock.get() + Duration::from_secs(3600));
             clock.get()
         };
-        assert!(follow(Dead(false), &|_| true, now));
+        assert!(follow(Dead(false), &|_, _| true, now));
         assert!(start.elapsed() < Duration::from_secs(5));
     }
 
     #[test]
     fn signing_out_ends_the_connection() {
-        assert!(!follow(Dead(false), &|_| false, SystemTime::now));
+        assert!(!follow(Dead(false), &|_, _| false, SystemTime::now));
     }
 }

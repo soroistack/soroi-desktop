@@ -47,7 +47,7 @@ pub fn show(ui: &mut Ui, t: &Theme, c: &mut Connect) -> bool {
     } else {
         line(
             ui,
-            "The channels and direct messages of your Soroi workspace, in a window of their own.",
+            "Your personal chats and the channels of your Soroi workspaces, in a window of their own.",
             W::Regular,
             14.0,
             t.subtle,

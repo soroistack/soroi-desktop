@@ -20,14 +20,29 @@ mod settings;
 mod signin;
 mod text;
 mod theme;
+#[cfg(target_os = "linux")]
+mod tray;
+#[cfg(not(target_os = "linux"))]
+mod tray {
+    pub fn running() -> bool {
+        false
+    }
+
+    pub fn keep() {}
+
+    pub fn stop() {}
+}
 mod views;
+mod watch;
 
 use eframe::egui;
 
-const USAGE: &str = "usage: soroi-chat [--server <url>] [--theme <name>] [--demo]
+const USAGE: &str = "usage: soroi-chat [--tray] [--server <url>] [--theme <name>] [--demo]
 
-Chat shows the channels and direct messages of your Soroi workspace. It needs a Soroi account.
+Chat shows your personal chats, and the channels and direct messages of your Soroi workspaces. It needs a
+Soroi account.
 
+  --tray    Shows only the icon in the tray (Linux), and notifies about messages for you. Chat starts it by itself.
   --demo    Shows made-up chats in memory, to try the app and for screenshots. Nothing is saved.
   --server  The Soroi Chat address to connect to. Default: https://chat.soroi.dev, or SOROI_CHAT_URL.
             Local development: http://chat.soroi.localhost:3205
@@ -55,11 +70,15 @@ fn main() -> Result<(), String> {
         }
         _ => {}
     }
+    #[cfg(target_os = "linux")]
+    if args.first().is_some_and(|a| a == "--tray") {
+        return tray::run();
+    }
     let opts = app::Options::parse(&args).unwrap_or_else(|e| {
         eprintln!("soroi-chat: {e}\n\n{USAGE}");
         std::process::exit(2);
     });
-    if !opts.demo && instance::wake() {
+    if !opts.demo && instance::wake(opts.open.as_ref()) {
         return Ok(());
     }
     let mut viewport = egui::ViewportBuilder::default()

@@ -17,7 +17,7 @@ use crate::emoji;
 use crate::files::size_label;
 use crate::text::{self, Block, Kind, Style};
 use crate::theme::{Theme, W, font, parts};
-use crate::views::{Action, PickFor, body, mod_key};
+use crate::views::{Action, PickFor, body, mod_key, personal};
 
 const LINE: f32 = 22.0;
 const MAX_LINES: f32 = 9.0;
@@ -235,7 +235,11 @@ fn draw(ui: &mut Ui, t: &Theme, c: &mut Client, comp: &mut Composer, key: &str, 
     let galley = ui.fonts_mut(|f| f.layout_job(job));
     let text_h = galley.size().y.clamp(LINE, LINE * MAX_LINES);
     let files_h = if comp.files.is_empty() { 0.0 } else { 42.0 };
-    let head_h = if comp.editing.is_some() { 28.0 } else { 0.0 };
+    let head_h = match (&comp.editing, &comp.quote) {
+        (Some(_), _) => 28.0,
+        (None, Some(_)) => 46.0,
+        (None, None) => 0.0,
+    };
     let link_h = if comp.link.is_some() { 40.0 } else { 0.0 };
     let h = 12.0 + head_h + files_h + text_h + link_h + 4.0 + BAR;
     let frame = Rect::from_min_max(pos2(outer.min.x, outer.max.y - h), outer.max);
@@ -264,6 +268,15 @@ fn draw(ui: &mut Ui, t: &Theme, c: &mut Client, comp: &mut Composer, key: &str, 
             12.0,
             t.muted,
         );
+        y += head_h;
+    } else if let Some(q) = &comp.quote {
+        let r = Rect::from_min_size(pos2(left, y - 2.0), vec2(width - 36.0, 36.0));
+        personal::quote(ui, t, c, q, r, t.surface);
+        let x = Rect::from_center_size(pos2(left + width - 12.0, r.center().y), Vec2::splat(26.0));
+        let close = parts::quiet_icon(ui, t, id.with("quote"), x, parts::Icon::X);
+        if close.on_hover_text("Write without the quote (Esc)").clicked() {
+            comp.quote = None;
+        }
         y += head_h;
     }
     if !comp.files.is_empty() {
@@ -393,6 +406,10 @@ fn keys(
     }
     if comp.editing.is_some() && hit(Modifiers::NONE, Key::Escape) {
         comp.stop_editing();
+        return None;
+    }
+    if comp.quote.is_some() && hit(Modifiers::NONE, Key::Escape) {
+        comp.quote = None;
         return None;
     }
     if comp.text.is_empty() && hit(Modifiers::NONE, Key::ArrowUp) {

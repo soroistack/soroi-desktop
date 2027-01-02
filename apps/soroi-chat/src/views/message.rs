@@ -9,11 +9,12 @@ use crate::client::{Client, Cursor, Pending};
 use crate::files::size_label;
 use crate::model::{Attachment, Message};
 use crate::theme::{Theme, W, parts};
-use crate::views::{Action, PickFor, body};
+use crate::views::{Action, PickFor, body, personal};
 
 pub const LEFT: f32 = 66.0;
 const RIGHT: f32 = 22.0;
 const AVATAR: f32 = 34.0;
+const QUOTE: f32 = 36.0;
 
 pub fn clock(at: i64) -> String {
     Local
@@ -62,7 +63,7 @@ pub fn guess(m: &Message, compact: bool, in_thread: bool, width: f32) -> f32 {
     let content = if m.deleted {
         22.0
     } else {
-        text(&m.body) + files.sum::<f32>() + if m.reactions.is_empty() { 0.0 } else { 32.0 }
+        m.quote.as_ref().map_or(0.0, |_| QUOTE + 6.0) + text(&m.body) + files.sum::<f32>() + if m.reactions.is_empty() { 0.0 } else { 32.0 }
     };
     let name = if compact || m.deleted { 0.0 } else { 20.0 };
     let thread = if m.replies > 0 && !in_thread { 32.0 } else { 0.0 };
@@ -136,6 +137,7 @@ pub fn show(ui: &mut Ui, t: &Theme, c: &Client, item: &Item, actions: &mut Vec<A
             );
             y += 20.0;
         }
+        y += quote(ui, t, c, m, pos2(x, y), w);
         if !m.body.trim().is_empty() {
             y += body::show(ui, t, c, key, &m.body, m.edited, pos2(x, y), w, actions);
         }
@@ -236,6 +238,13 @@ pub fn show(ui: &mut Ui, t: &Theme, c: &Client, item: &Item, actions: &mut Vec<A
     h
 }
 
+fn quote(ui: &Ui, t: &Theme, c: &Client, m: &Message, at: eframe::egui::Pos2, width: f32) -> f32 {
+    let Some(q) = &m.quote else { return 0.0 };
+    let rect = Rect::from_min_size(at + vec2(0.0, 2.0), vec2(width.min(520.0), QUOTE));
+    personal::quote(ui, t, c, q, rect, t.base);
+    QUOTE + 6.0
+}
+
 /// The small buttons on the message under the pointer.
 fn buttons(ui: &mut Ui, t: &Theme, c: &Client, m: &Message, in_thread: bool, row: Rect, actions: &mut Vec<Action>) -> Rect {
     use parts::Icon;
@@ -244,7 +253,11 @@ fn buttons(ui: &mut Ui, t: &Theme, c: &Client, m: &Message, in_thread: bool, row
     if c.can_write() {
         list.push((Icon::Smile, "React (R)"));
     }
-    if !in_thread {
+    if c.space.personal() {
+        if c.can_write() {
+            list.push((Icon::Reply, "Reply (T)"));
+        }
+    } else if !in_thread {
         list.push((Icon::Reply, "Reply in thread (T)"));
     }
     list.push((Icon::Copy, "Copy text (C)"));
@@ -272,6 +285,7 @@ fn buttons(ui: &mut Ui, t: &Theme, c: &Client, m: &Message, in_thread: bool, row
         }
         actions.push(match ic {
             Icon::Smile => Action::Pick(PickFor::Message(m.id.clone()), bar),
+            Icon::Reply if c.space.personal() => Action::Quote(m.id.clone()),
             Icon::Reply => Action::Thread(m.id.clone()),
             Icon::Copy => Action::Copy(m.id.clone()),
             Icon::Pencil => Action::Edit(m.id.clone()),
@@ -434,6 +448,7 @@ pub fn pending(ui: &mut Ui, t: &Theme, c: &Client, p: &Pending, compact: bool, a
         body: p.out.body.clone(),
         at: p.at,
         files: p.files.clone(),
+        quote: p.quote.clone(),
         ..Default::default()
     };
     let note = match &p.failed {
@@ -471,6 +486,7 @@ pub fn pending(ui: &mut Ui, t: &Theme, c: &Client, p: &Pending, compact: bool, a
             );
             y += 20.0;
         }
+        y += quote(ui, t, c, &m, pos2(x, y), w);
         if !m.body.is_empty() {
             y += body::show(ui, t, c, key, &m.body, false, pos2(x, y), w, actions);
         }

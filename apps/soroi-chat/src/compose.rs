@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use crate::model::Attachment;
+use crate::model::{Attachment, Quote};
 use crate::text::prefix_len;
 
 pub enum UploadState {
@@ -22,6 +22,7 @@ pub struct Upload {
 pub struct Composer {
     pub text: String,
     pub files: Vec<Upload>,
+    pub quote: Option<Quote>,
     /// The message being edited. `kept` is the unsent text from before.
     pub editing: Option<String>,
     pub kept: String,

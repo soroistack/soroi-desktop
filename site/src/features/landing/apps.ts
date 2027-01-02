@@ -778,12 +778,13 @@ export const APPS: DesktopApp[] = [
     job: "Team chat",
     group: "both",
     summary:
-      "The channels and direct messages of your Soroi workspace, in a window of their own instead of a browser tab. It needs a Soroi account, because the chats live on the server.",
+      "Your personal chats and the channels of all your Soroi workspaces, in a window of their own instead of a browser tab. It needs a Soroi account, because the chats live on the server.",
     facts: [
       ["Live", "New messages, edits, reactions and unread counts show at once. What you send without a connection goes out when it is back, and drafts survive a restart."],
-      ["Notifications", "A desktop notification for mentions and direct messages. A click opens the message's channel."],
+      ["All in one", "One sign-in opens your personal chats and every workspace. Switch at the top of the sidebar, where a number shows what waits in the others."],
+      ["Notifications", "For mentions, direct messages and personal chats. On Linux Chat stays in the tray, so they also come while the window is closed. A click opens the chat."],
       ["Keyboard", "Ctrl+K jumps to a channel or a person. Up picks a message, then one key reacts, replies, edits or copies."],
-      ["Files", "Drop, paste or pick files up to 50 MB. Pictures open large in the window, other files in their own app."],
+      ["Files", "Drop, paste or pick files up to 50 MB. Pictures open large in the window, GIFs move, and other files open in their own app."],
     ],
     icon: chatIcon,
     shot: {

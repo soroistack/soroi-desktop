@@ -5,9 +5,10 @@ use eframe::egui::{
 };
 
 use crate::client::{Client, View};
-use crate::model::Room;
+use crate::model::{Room, Space};
 use crate::theme::{Theme, W, motion, parts};
-use crate::views::{Action, kbd, mod_key};
+use crate::views::spaces::{self, count};
+use crate::views::{Action, kbd, mod_key, personal};
 
 pub const WIDTH: f32 = 264.0;
 
@@ -37,20 +38,7 @@ fn row(ui: &mut Ui, t: &Theme, ic: parts::Icon, label: &str, keys: &str, on: boo
 /// The number of messages for you, or a dot for other new ones.
 fn unread(ui: &Ui, t: &Theme, r: &Room, right: egui::Pos2) -> f32 {
     if r.notices > 0 {
-        let n = if r.notices > 99 { "99+".into() } else { r.notices.to_string() };
-        let w = (parts::text_size(ui.painter(), &n, W::SemiBold, 11.0).x + 11.0).max(18.0);
-        let b = Rect::from_min_size(right - vec2(w, 9.0), vec2(w, 18.0));
-        ui.painter().rect_filled(b, CornerRadius::same(9), t.iris);
-        parts::text(
-            ui.painter(),
-            b.center(),
-            Align2::CENTER_CENTER,
-            &n,
-            W::SemiBold,
-            11.0,
-            t.on_accent(t.iris),
-        );
-        return w + 8.0;
+        return count(ui, t, r.notices, right) + 8.0;
     }
     if r.unread {
         ui.painter().circle_filled(right - vec2(8.0, 0.0), 3.5, t.iris);
@@ -73,9 +61,8 @@ fn room(ui: &mut Ui, t: &Theme, c: &Client, r: &Room) -> Response {
     };
     let at = pos2(rect.min.x + 16.0, rect.center().y);
     if r.direct {
-        let who = r.people.iter().find(|p| **p != c.me).unwrap_or(&c.me);
-        let color = c.member(who).map_or(t.iris, |p| parts::person_color(t, &p.color));
-        parts::avatar(ui.painter(), t, Rect::from_center_size(at, Vec2::splat(20.0)), &c.name(who), color);
+        let face = Rect::from_center_size(at, Vec2::splat(20.0));
+        parts::avatar(ui.painter(), t, face, &c.room_title(r), c.face(t, &r.name, &r.people));
     } else {
         parts::icon(ui.painter(), at, parts::Icon::Hash, 13.0, ink.gamma_multiply(0.8));
     }
@@ -94,7 +81,7 @@ fn room(ui: &mut Ui, t: &Theme, c: &Client, r: &Room) -> Response {
     resp
 }
 
-fn heading(ui: &mut Ui, t: &Theme, label: &str, tip: &str) -> bool {
+fn label(ui: &mut Ui, t: &Theme, label: &str) -> Rect {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
     parts::text(
         ui.painter(),
@@ -105,13 +92,56 @@ fn heading(ui: &mut Ui, t: &Theme, label: &str, tip: &str) -> bool {
         11.5,
         t.muted,
     );
+    r
+}
+
+fn heading(ui: &mut Ui, t: &Theme, title: &str, tip: &str) -> bool {
+    let r = label(ui, t, title);
     let b = Rect::from_center_size(pos2(r.max.x - 15.0, r.center().y), Vec2::splat(24.0));
-    parts::quiet_icon(ui, t, Id::unique(("heading", label)), b, parts::Icon::Plus)
+    parts::quiet_icon(ui, t, Id::unique(("heading", title)), b, parts::Icon::Plus)
         .on_hover_text(tip)
         .clicked()
 }
 
-pub fn show(ui: &mut Ui, t: &Theme, c: &Client, actions: &mut Vec<Action>) {
+fn rooms(ui: &mut Ui, t: &Theme, c: &Client, actions: &mut Vec<Action>) {
+    if heading(ui, t, "Channels", "New channel") {
+        actions.push(Action::NewRoom);
+    }
+    for r in c.rooms.iter().filter(|r| !r.direct) {
+        if room(ui, t, c, r).clicked() {
+            actions.push(Action::Open(r.id.clone()));
+        }
+    }
+    ui.add_space(10.0);
+    if heading(ui, t, "Direct messages", "New message") {
+        actions.push(Action::NewDirect);
+    }
+    for r in c.rooms.iter().filter(|r| r.direct) {
+        if room(ui, t, c, r).clicked() {
+            actions.push(Action::Open(r.id.clone()));
+        }
+    }
+}
+
+fn chats(ui: &mut Ui, t: &Theme, c: &Client, actions: &mut Vec<Action>) {
+    if !c.asks.received.is_empty() {
+        label(ui, t, "Requests");
+    }
+    for a in &c.asks.received {
+        personal::ask(ui, t, a, actions);
+        ui.add_space(4.0);
+    }
+    if heading(ui, t, "Chats", "New chat") {
+        actions.push(Action::NewDirect);
+    }
+    for r in &c.rooms {
+        if personal::chat(ui, t, c, r).clicked() {
+            actions.push(Action::Open(r.id.clone()));
+        }
+    }
+}
+
+pub fn show(ui: &mut Ui, t: &Theme, c: &Client, spaces: &[Space], actions: &mut Vec<Action>) {
     let full = ui.max_rect();
     ui.painter().rect_filled(full, 0.0, t.surface);
     ui.painter().vline(
@@ -124,42 +154,19 @@ pub fn show(ui: &mut Ui, t: &Theme, c: &Client, actions: &mut Vec<Action>) {
     let ui = &mut child;
     ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
 
-    let (head, _) = ui.allocate_exact_size(vec2(inner.width(), 40.0), Sense::hover());
-    parts::brand(ui.painter(), Rect::from_min_size(head.min + vec2(4.0, 4.0), vec2(30.0, 30.0)));
-    parts::text(
-        ui.painter(),
-        head.min + vec2(44.0, 12.0),
-        Align2::LEFT_CENTER,
-        "Chat",
-        W::SemiBold,
-        14.0,
-        t.text,
-    );
-    let workspace = match &c.account {
-        Some(a) if !a.workspace.is_empty() => a.workspace.as_str(),
-        Some(_) => "Soroi workspace",
-        None => "Demo workspace",
-    };
-    let workspace = parts::fit(ui.painter(), workspace, W::Medium, 12.0, inner.width() - 48.0);
-    parts::text(
-        ui.painter(),
-        head.min + vec2(44.0, 29.0),
-        Align2::LEFT_CENTER,
-        &workspace,
-        W::Medium,
-        12.0,
-        t.muted,
-    );
+    spaces::head(ui, t, c, spaces, actions);
     ui.add_space(8.0);
 
     if row(ui, t, parts::Icon::Search, "Jump to", &format!("{} K", mod_key()), false).clicked() {
         actions.push(Action::Jump);
     }
-    if row(ui, t, parts::Icon::Bell, "Activity", "", c.view == View::Activity).clicked() {
-        actions.push(Action::Activity);
-    }
-    if row(ui, t, parts::Icon::Hash, "All channels", "", c.view == View::Browse).clicked() {
-        actions.push(Action::Browse);
+    if !c.space.personal() {
+        if row(ui, t, parts::Icon::Bell, "Activity", "", c.view == View::Activity).clicked() {
+            actions.push(Action::Activity);
+        }
+        if row(ui, t, parts::Icon::Hash, "All channels", "", c.view == View::Browse).clicked() {
+            actions.push(Action::Browse);
+        }
     }
     ui.add_space(8.0);
 
@@ -170,22 +177,10 @@ pub fn show(ui: &mut Ui, t: &Theme, c: &Client, actions: &mut Vec<Action>) {
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
-            if heading(ui, t, "Channels", "New channel") {
-                actions.push(Action::NewRoom);
-            }
-            for r in c.rooms.iter().filter(|r| !r.direct) {
-                if room(ui, t, c, r).clicked() {
-                    actions.push(Action::Open(r.id.clone()));
-                }
-            }
-            ui.add_space(10.0);
-            if heading(ui, t, "Direct messages", "New message") {
-                actions.push(Action::NewDirect);
-            }
-            for r in c.rooms.iter().filter(|r| r.direct) {
-                if room(ui, t, c, r).clicked() {
-                    actions.push(Action::Open(r.id.clone()));
-                }
+            if c.space.personal() {
+                chats(ui, t, c, actions);
+            } else {
+                rooms(ui, t, c, actions);
             }
         });
 

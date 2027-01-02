@@ -1,5 +1,5 @@
 //! Sign-in through the browser. The app listens on a random port of 127.0.0.1 and opens
-//! `<server>/desktop`. There the person confirms, the web app makes a workspace-bound API token
+//! `<server>/desktop`. There the person confirms, the web app makes an API token for all their workspaces
 //! and sends the browser back to `http://127.0.0.1:<port>/callback` with a one-time code. The app
 //! swaps the code and its PKCE verifier for the token, so the token never gets into the browser history.
 
@@ -58,7 +58,10 @@ pub fn start(server: &str, ctx: egui::Context, tx: Sender<Event>) -> Result<Pend
     let state = format!("{:016x}{:016x}", random_u64(), random_u64());
     let verifier: String = (0..4).map(|_| format!("{:016x}", random_u64())).collect();
     let server = server.trim_end_matches('/').to_string();
-    let url = format!("{server}/desktop?port={port}&state={state}&challenge={}", challenge(&verifier));
+    let url = format!(
+        "{server}/desktop?port={port}&state={state}&challenge={}&spaces=all",
+        challenge(&verifier)
+    );
     let cancel = Arc::new(AtomicBool::new(false));
     let stop = cancel.clone();
     std::thread::spawn(move || {
@@ -133,7 +136,7 @@ fn exchange(server: &str, code: &str, verifier: &str) -> Result<Account, String>
         server: server.to_string(),
         token: get("token"),
         user: get("userId"),
-        workspace: get("workspace"),
+        space: String::new(),
         email: get("email"),
     };
     if !account.token.starts_with("ch_") || account.user.is_empty() {
@@ -287,14 +290,11 @@ mod tests {
 
     #[test]
     fn a_code_becomes_the_account() {
-        let answer = r#"{"token":"ch_1","userId":"u1","email":"a@b.c","workspace":"Stuudio Põhi"}"#;
+        let answer = r#"{"token":"ch_1","userId":"u1","email":"a@b.c","workspace":""}"#;
         let (event, request) = callback("/callback?state=abcdefabcdefabcd&code=one-time", answer);
         assert!(request.starts_with("POST /api/mobile/token ") && request.contains("one-time") && request.contains("v3rifier"));
         let Some(Event::Done(a)) = event else { panic!("no sign-in") };
-        assert_eq!(
-            (a.token.as_str(), a.user.as_str(), a.workspace.as_str()),
-            ("ch_1", "u1", "Stuudio Põhi")
-        );
+        assert_eq!((a.token.as_str(), a.user.as_str(), a.email.as_str()), ("ch_1", "u1", "a@b.c"));
     }
 
     #[test]

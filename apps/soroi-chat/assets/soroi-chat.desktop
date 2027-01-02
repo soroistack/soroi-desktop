@@ -2,7 +2,7 @@
 Type=Application
 Name=Chat
 GenericName=Chat
-Comment=Channels and direct messages of your Soroi workspace
+Comment=Personal chats and channels of your Soroi workspaces
 Exec=soroi-chat
 Icon=soroi-chat
 Terminal=false

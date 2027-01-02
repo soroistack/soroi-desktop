@@ -1,12 +1,13 @@
 //! The Soroi Chat web API: tRPC over HTTP with superjson bodies, plus files. Every request carries the
-//! desktop API token (`ch_…`, bound to one workspace) as `Authorization: Bearer`.
+//! desktop API token (`ch_…`) as `Authorization: Bearer`, and `x-workspace-id` names the workspace.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::model::{Attachment, CustomEmoji, Listed, Member, Message, Notice, Reaction, Room, RoomInfo, list};
+use crate::live::{self, Signal};
+use crate::model::{Ask, Asks, Attachment, CustomEmoji, Listed, Member, Message, Notice, PERSONAL, Reaction, Room, RoomInfo, Space, list};
 
 /// The server takes files up to 50 MB.
 pub const MAX_FILE: u64 = 50 * 1024 * 1024;
@@ -43,8 +44,17 @@ pub struct Outgoing {
     pub id: String,
     pub room: String,
     pub parent: Option<String>,
+    pub quote: Option<String>,
     pub body: String,
     pub files: Vec<String>,
+}
+
+pub type Listener = Box<dyn Fn(Option<String>, Signal) -> bool + Send + Sync>;
+
+pub trait Hub: Send + Sync {
+    fn spaces(&self) -> Result<Vec<Space>>;
+    fn chat(&self, space: &str) -> Arc<dyn Chat>;
+    fn listen(&self, out: Listener);
 }
 
 /// The calls the app needs. The server and the demo answer them.
@@ -70,12 +80,17 @@ pub trait Chat: Send + Sync {
     fn upload(&self, room: &str, name: &str, bytes: &[u8], size: Option<(u32, u32)>) -> Result<Attachment>;
     /// The bytes behind a path like `/api/files/<id>`.
     fn bytes(&self, path: &str) -> Result<Vec<u8>>;
+    fn asks(&self) -> Result<Asks>;
+    fn ask(&self, email: &str) -> Result<Option<String>>;
+    fn withdraw(&self, id: &str) -> Result<()>;
+    fn answer(&self, ask: &Ask, yes: bool) -> Result<Option<String>>;
 }
 
 #[derive(Clone)]
 pub struct Api {
     pub base: String,
     token: String,
+    space: String,
     agent: Arc<Mutex<ureq::Agent>>,
     transfer: Duration,
 }
@@ -132,9 +147,19 @@ impl Api {
         Api {
             base: base.trim_end_matches('/').to_string(),
             token: token.to_string(),
+            space: String::new(),
             agent: Arc::new(Mutex::new(new_agent())),
             transfer: TRANSFER,
         }
+    }
+
+    fn url(&self, path: &str) -> String {
+        let personal = if self.space == PERSONAL && path != "spaces.list" {
+            "personal."
+        } else {
+            ""
+        };
+        format!("{}/api/trpc/{personal}{path}", self.base)
     }
 
     fn agent(&self) -> ureq::Agent {
@@ -146,12 +171,16 @@ impl Api {
     }
 
     fn query(&self, path: &str, input: Option<Value>) -> Result<Value> {
-        let mut url = format!("{}/api/trpc/{path}", self.base);
+        let mut url = self.url(path);
         if let Some(input) = input {
             url.push_str("?input=");
             url.push_str(&percent_encode(&json!({ "json": input }).to_string()));
         }
-        let req = self.agent().get(&url).header("Authorization", self.auth());
+        let req = self
+            .agent()
+            .get(&url)
+            .header("Authorization", self.auth())
+            .header("x-workspace-id", &self.space);
         let mut resp = req.config().timeout_global(Some(CALL)).build().call().map_err(network)?;
         let status = resp.status().as_u16();
         trpc_result(status, &resp.body_mut().read_to_string().map_err(network)?)
@@ -160,8 +189,9 @@ impl Api {
     fn mutate(&self, path: &str, input: Value) -> Result<Value> {
         let mut resp = self
             .agent()
-            .post(format!("{}/api/trpc/{path}", self.base))
+            .post(self.url(path))
             .header("Authorization", self.auth())
+            .header("x-workspace-id", &self.space)
             .header("Content-Type", "application/json")
             .config()
             .timeout_global(Some(CALL))
@@ -189,6 +219,23 @@ impl Api {
             401 => Err(ApiError::Unauthorized),
             s => Err(ApiError::Server(format!("The server answered {s}."))),
         }
+    }
+}
+
+impl Hub for Api {
+    fn spaces(&self) -> Result<Vec<Space>> {
+        Ok(list(&self.query("spaces.list", None)?, Space::of))
+    }
+
+    fn chat(&self, space: &str) -> Arc<dyn Chat> {
+        Arc::new(Api {
+            space: space.to_string(),
+            ..self.clone()
+        })
+    }
+
+    fn listen(&self, out: Listener) {
+        live::spawn(self.clone(), out);
     }
 }
 
@@ -231,7 +278,7 @@ impl Chat for Api {
     }
 
     fn send(&self, out: &Outgoing) -> Result<Message> {
-        let input = json!({ "id": out.id, "channelId": out.room, "parentId": out.parent, "body": out.body, "attachmentIds": out.files });
+        let input = json!({ "id": out.id, "channelId": out.room, "parentId": out.parent, "replyToId": out.quote, "body": out.body, "attachmentIds": out.files });
         Ok(Message::of(&self.mutate("messages.send", input)?))
     }
 
@@ -314,6 +361,29 @@ impl Chat for Api {
             404 => Err(ApiError::Server("The file is gone.".into())),
             s => Err(ApiError::Server(format!("The server answered {s}."))),
         }
+    }
+
+    fn asks(&self) -> Result<Asks> {
+        Ok(Asks::of(&self.query("requests.list", None)?))
+    }
+
+    fn ask(&self, email: &str) -> Result<Option<String>> {
+        let v = self.mutate("requests.send", json!({ "email": email }))?;
+        Ok(v["channelId"].as_str().map(str::to_string))
+    }
+
+    fn withdraw(&self, id: &str) -> Result<()> {
+        self.mutate("requests.withdraw", json!({ "id": id })).map(|_| ())
+    }
+
+    fn answer(&self, ask: &Ask, yes: bool) -> Result<Option<String>> {
+        let answer = if yes { "accept" } else { "decline" };
+        if ask.group.is_some() {
+            self.mutate("groups.answer", json!({ "channelId": ask.id, "answer": answer }))?;
+            return Ok(yes.then(|| ask.id.clone()));
+        }
+        let v = self.mutate("requests.answer", json!({ "id": ask.id, "answer": answer }))?;
+        Ok(v["channelId"].as_str().map(str::to_string))
     }
 }
 
@@ -403,10 +473,15 @@ mod tests {
     #[ignore = "needs a running Chat server"]
     fn live() {
         let var = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("{k} is not set"));
-        let api = Api::new(&var("SOROI_CHAT_TEST_URL"), &var("SOROI_CHAT_TEST_TOKEN"));
+        let hub = Api::new(&var("SOROI_CHAT_TEST_URL"), &var("SOROI_CHAT_TEST_TOKEN"));
         let (tx, rx) = std::sync::mpsc::channel();
-        crate::live::spawn(api.clone(), move |s| s == crate::live::Signal::Ping || tx.send(s).is_ok());
-        assert_eq!(rx.recv_timeout(Duration::from_secs(10)).unwrap(), crate::live::Signal::Online);
+        hub.listen(Box::new(move |_, s| s == Signal::Ping || tx.send(s).is_ok()));
+        let spaces = hub.spaces().unwrap();
+        let api = Api {
+            space: spaces.iter().find(|s| !s.personal()).unwrap().id.clone(),
+            ..hub.clone()
+        };
+        assert_eq!(rx.recv_timeout(Duration::from_secs(10)).unwrap(), Signal::Online);
 
         let rooms = api.rooms().unwrap();
         let general = rooms.iter().find(|r| r.name == "general").unwrap();
@@ -420,10 +495,7 @@ mod tests {
         let sent = api.send(&out).unwrap();
         assert_eq!(api.send(&out).unwrap().seq, sent.seq, "a resent id is stored once");
         let event = rx.recv_timeout(Duration::from_secs(10)).unwrap();
-        assert!(
-            matches!(&event, crate::live::Signal::Message { room, .. } if *room == general.id),
-            "{event:?}"
-        );
+        assert!(matches!(&event, Signal::Message { room, .. } if *room == general.id), "{event:?}");
 
         let on = api.react(&sent.id, "👍", true).unwrap();
         assert_eq!(on[0].emoji, "👍");

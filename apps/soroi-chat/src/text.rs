@@ -395,6 +395,18 @@ pub fn plain(body: &str, name_of: &dyn Fn(&str) -> String) -> String {
     out.join("\n")
 }
 
+pub fn preview(body: &str, files: &str, max: usize, name_of: &dyn Fn(&str) -> String) -> String {
+    let plain = plain(body, name_of).split_whitespace().collect::<Vec<_>>().join(" ");
+    if plain.is_empty() {
+        return files.to_string();
+    }
+    if plain.chars().count() <= max {
+        plain
+    } else {
+        plain.chars().take(max).collect::<String>() + "…"
+    }
+}
+
 /// The first link in the text, for opening it with a key.
 pub fn first_link(body: &str) -> Option<String> {
     let of = |lines: &[Line]| lines.iter().flat_map(|l| &l.pieces).find_map(|p| p.link.clone());

@@ -6,15 +6,17 @@ pub mod list;
 pub mod message;
 pub mod pages;
 pub mod palette;
+pub mod personal;
 pub mod picker;
 pub mod settings;
 pub mod shell;
 pub mod sidebar;
+pub mod spaces;
 pub mod viewer;
 
 use eframe::egui::{Align2, Color32, CornerRadius, CursorIcon, Id, Order, Rect, Response, Sense, Ui, pos2, vec2};
 
-use crate::model::Attachment;
+use crate::model::{Ask, Attachment};
 use crate::theme::{Theme, W, motion, parts};
 
 /// Where a picked emoji goes.
@@ -39,6 +41,13 @@ pub enum Action {
     Create(String, String),
     Join(String),
     Leave(String),
+    Spaces(Rect),
+    Space(String),
+    SignInAgain,
+    Ask(String),
+    Withdraw(String),
+    Answer(Ask, bool),
+    Quote(String),
     Settings,
     ThemeMenu(Rect),
     Shortcuts,
