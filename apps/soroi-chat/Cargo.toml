@@ -1,6 +1,6 @@
 [package]
 name = "soroi-chat"
-version = "0.1.0"
+version = "0.2.0"
 edition.workspace = true
 description = "Chat: personal chats and channels of all your Soroi workspaces, live in a native window"
 license.workspace = true
