@@ -3,24 +3,24 @@
 class Roundtrip < Formula
   desc "HTTP API viewer and tester that your AI agent keeps up to date"
   homepage "https://desktop.soroi.dev/roundtrip"
-  version "0.1.0"
+  version "0.2.0"
   license "MIT"
 
   on_macos do
     on_arm do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/roundtrip-v0.1.0/roundtrip-v0.1.0-aarch64-apple-darwin.tar.gz"
-      sha256 "cb50bb65b0b463b06e126d361016f3893c6be9ee7937c126981196ac6d65a159"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/roundtrip-v0.2.0/roundtrip-v0.2.0-aarch64-apple-darwin.tar.gz"
+      sha256 "746fd97ee5307cdebe70841877ce6f5ae5b44f0d133c499490ec7ae432f89ae7"
     end
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/roundtrip-v0.1.0/roundtrip-v0.1.0-x86_64-apple-darwin.tar.gz"
-      sha256 "16a0f94cfbe9519bb0e7825cddb14f119dacf9f9e8a5976e223b6660e41edfd6"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/roundtrip-v0.2.0/roundtrip-v0.2.0-x86_64-apple-darwin.tar.gz"
+      sha256 "d54318ab3c089d7776199fa60e6564ba45f82c3700c82577cf6de2db1ee8e8fa"
     end
   end
 
   on_linux do
     on_intel do
-      url "https://github.com/soroistack/soroi-desktop/releases/download/roundtrip-v0.1.0/roundtrip-v0.1.0-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "6f02fafa02560050a09cbf826e0ed7e56025c463b3f000cdbf4bc8dfc69e17c4"
+      url "https://github.com/soroistack/soroi-desktop/releases/download/roundtrip-v0.2.0/roundtrip-v0.2.0-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "45b8c3962d3f68e7d653850143285147fe339e16ba5d502cc5d36064894d8da9"
     end
   end
 
