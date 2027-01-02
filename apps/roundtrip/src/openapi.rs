@@ -143,7 +143,7 @@ fn endpoint(doc: &Value, path: &str, method: &str, item: &Value, op: &Value, old
         let Ok(status) = status.parse() else { continue };
         let media = object(&r["content"]).next().map(|m| m.1);
         let example = media.map(|m| media_example(doc, m)).filter(|v| !v.is_null());
-        e.responses.push(Reply { status, about: text(&r["description"]), example });
+        e.responses.push(Reply { status, about: text(&r["description"]), example, ..Default::default() });
     }
     if let Some(w) = was {
         (e.source, e.cases, e.save) = (w.source.clone(), w.cases.clone(), w.save.clone());

@@ -53,7 +53,7 @@ Every field is optional, except the ones marked *.
         "example": { "items": [{ "productId": 3, "count": 2 }] }
       },
       "responses": [
-        { "status": 201, "about": "The new order", "example": { "id": 118, "total": 760 } },
+        { "status": 201, "about": "The new order", "fields": [{ "name": "total", "type": "integer", "required": true, "about": "In cents" }], "example": { "id": 118, "total": 760 } },
         { "status": 422, "about": "A product is sold out or unknown" }
       ],
       "cases": [
@@ -102,6 +102,7 @@ Every field is optional, except the ones marked *.
 - **body**: `type` is `json` (default), `form`, `multipart` or `text`. The example of a form is an
   object. A multipart value like `@/path/photo.jpg` sends that file. Field names are paths:
   `address.city`, `items[].count`.
+- **responses**: `status`*. `fields` describe the answer, with names like in the body.
 - **cases**: inputs worth a try, each with the status you `expect`*. Start with the one that works,
   then the ones the code refuses: a missing field, a wrong type, somebody else's id, no login
   (`"auth": false`). What a case leaves out in `params` and `body` comes from the examples of the

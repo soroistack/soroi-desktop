@@ -173,6 +173,8 @@ pub struct Reply {
     pub status: u16,
     #[serde(skip_serializing_if = "empty")]
     pub about: String,
+    #[serde(skip_serializing_if = "empty")]
+    pub fields: Vec<Field>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub example: Option<Value>,
 }
